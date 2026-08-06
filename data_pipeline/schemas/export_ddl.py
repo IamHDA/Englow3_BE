@@ -7,10 +7,12 @@ output/_db/ ứng với đúng một bảng dưới đây.
     python schemas/export_ddl.py
     python schemas/export_ddl.py --out <path>
 
-⚠️  Mặc định ghi vào data_pipeline/migrations/, KHÔNG ghi thẳng vào
-    src/main/resources/db/migration/ của Spring Boot. Blocker B4 chưa chốt —
-    xem docs/TODO.md. Flyway phải là chủ sở hữu schema duy nhất, nên việc đưa
-    file vào đó là quyết định của Owner chứ không phải của script này.
+Ghi vào src/main/resources/db/migration/ để Flyway là chủ sở hữu schema duy
+nhất (blocker B4 đã chốt — xem docs/decisions.md D8).
+
+⚠️  Flyway KHÔNG BAO GIỜ được sửa migration đã chạy. Một khi file này đã áp lên
+    một DB thật, mọi thay đổi schema phải là V2, V3... chứ không phải sinh đè
+    lên V1. Trước lần chạy đầu tiên thì sinh đè thoải mái.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 EMBEDDING_CONFIG = ROOT / "schemas" / "embedding_config.yaml"
-DEFAULT_OUT = ROOT / "migrations" / "V1__content_tables.sql"
+DEFAULT_OUT = ROOT.parent / "src" / "main" / "resources" / "db" / "migration" / "V1__content_tables.sql"
 
 
 def load_embedding_config() -> dict:
@@ -169,10 +171,8 @@ CREATE TABLE IF NOT EXISTS exam_items (
     explanation_vi  TEXT NOT NULL,
     embedding_text  TEXT NOT NULL,
     embedding       vector({dim}),
-    review_status   TEXT NOT NULL DEFAULT 'draft',
-    -- Chưa có lượt trả lời thì không được khai đã hiệu chuẩn
-    CHECK (calibration_status <> 'calibrated'  OR n_responses >= 200),
-    CHECK (calibration_status <> 'provisional' OR n_responses >= 30)
+    review_status   TEXT NOT NULL DEFAULT 'draft'
+    -- Owner từ chối CHECK ràng buộc calibration_status với n_responses (D7)
 );
 
 CREATE TABLE IF NOT EXISTS exam_item_options (
@@ -334,8 +334,8 @@ def main() -> int:
     print(f"  vector({dim}) — {pg['index_type']} / {pg['opclass']}")
     print(f"  model: {cfg['model']['name']}")
     print()
-    print("Chưa chạy được trên DB: không có Postgres nào truy cập được (blocker B1).")
-    print("Chưa ghi vào src/main/resources/db/migration/: blocker B4 chưa chốt.")
+    print("CHƯA chạy trên Postgres nào — cú pháp chưa được xác nhận (blocker B1).")
+    print("Flyway sẽ áp file này khi app khởi động lần đầu với một DB thật.")
     return 0
 
 
