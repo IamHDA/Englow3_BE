@@ -80,7 +80,8 @@ class AdminExamController {
     ResponseEntity<ExamResponse> create(@Valid @RequestBody CreateExamRequest request) {
         CreateExamCommand command = new CreateExamCommand(request.title(), request.description(), request.examType(),
                 request.certificateType(), request.certificateVariant(), request.targetLevel(),
-                request.durationSeconds(), request.maxRawScore(), request.passScore());
+                request.durationSeconds(), request.maxRawScore(), request.passScore(),
+                request.submissionWindowSeconds());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(ExamResponse.from(adminExamService.create(command)));
     }
@@ -107,7 +108,8 @@ class AdminExamController {
     ResponseEntity<ExamResponse> update(@PathVariable UUID id, @Valid @RequestBody UpdateExamRequest request) {
         UpdateExamCommand command = new UpdateExamCommand(id, request.title(), request.description(),
                 request.examType(), request.certificateType(), request.certificateVariant(), request.targetLevel(),
-                request.durationSeconds(), request.maxRawScore(), request.passScore());
+                request.durationSeconds(), request.maxRawScore(), request.passScore(),
+                request.submissionWindowSeconds());
 
         return ResponseEntity.ok(ExamResponse.from(adminExamService.update(command)));
     }
