@@ -90,6 +90,10 @@ public final class SubmissionGrader {
 
         for (SubmittedAnswer submitted : submittedAnswers) {
             GradingQuestion question = questionById.get(submitted.questionId());
+            if (question.questionType().isProductive()) {
+                throw new BadRequestException("RESPONSE_NOT_ACCEPTED_HERE",
+                        "Written and spoken answers are handed in with their section of an attempt with a submission window");
+            }
             String text = question.questionType() == QuestionType.TEXT_ENTRY ? blankToNull(submitted.textAnswer())
                     : null;
             AnswerKey.Grade grade = question.key().grade(new HashSet<>(submitted.selectedOptionIds()), text);
