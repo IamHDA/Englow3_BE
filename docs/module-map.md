@@ -62,6 +62,8 @@ skills, and onboarding.
 
 ## `exam`
 
+> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking chuyển vào đây; lượt thi làm nhiều buổi và chờ chấm; bỏ các bảng full test.
+
 Owns exam authoring, paper structure, questions, scoring configuration, attempts,
 answers, and section results.
 
@@ -263,6 +265,8 @@ module's table as a JPA entity.
 
 ## `roadmap`
 
+> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - level check thành một đề `LEVEL_CHECK` ba section trong `exam`; bỏ `level_checks` và `level_check_conversions`, giữ `level_check_weights`.
+
 Each sitting can pass at most one milestone of a roadmap, for both ordinary mock
 papers and IELTS full tests. Settlement checks consumed result IDs under the roadmap
 lock; timestamp equality never allows reuse. Explicit mock attachment also checks
@@ -389,6 +393,8 @@ it, and what the assessment made of it.
 
 ## `assessment`
 
+> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - module này được thay bởi `grading`; đề viết/nói chuyển sang `exam`.
+
 Owns rubric-based productive practice for free Writing and Speaking responses.
 Pronunciation read-aloud tasks remain in `speaking`; they measure a different
 exercise and retain their existing percentage scores.
@@ -433,6 +439,21 @@ exercise and retain their existing percentage scores.
   grading is disabled, submitted work goes directly to the human review queue.
 - **Review:** human grading and administrator corrections save an audit row,
   including the previous report and the reviewer note.
+
+## `grading` (đã lên kế hoạch, chưa có trong code)
+
+Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
+
+- **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
+  `answer_review_assignments`.
+- **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
+- **Talks to:** `exam` gọi `grading.api` để yêu cầu chấm và đọc kết quả; `grading` phát
+  sự kiện "bài đã chấm" cho `exam`. `grading` không phụ thuộc `exam`. Job chấm dùng hàng
+  đợi `ai` sẵn có.
+- **Why:** "chấm" theo tiêu chí bằng AI hoặc giáo viên có vòng đời riêng (chờ, lỗi, chấm
+  lại, sửa điểm, phân công), khác hẳn chấm so đáp án của `exam`; đề và bài làm vẫn là của
+  bài thi.
+- **Revisit if:** `grading` cần đọc dữ liệu của `exam` ngoài bản chụp đề.
 
 ## `tutor`
 
