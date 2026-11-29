@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -80,5 +81,16 @@ class SubmissionGraderTest {
                 .validate(List.of(new SubmittedAnswer(gap.id(), List.of(), "a".repeat(201))), only(gap)))
                         .isInstanceOf(BadRequestException.class)
                         .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("TEXT_ANSWER_TOO_LONG"));
+    }
+
+    @Test
+    void aWrittenOrSpokenAnswerIsNeverGradedByAnAnswerKey() {
+        for (GradingQuestion response : List.of(question(QuestionType.WRITTEN_RESPONSE, SectionType.WRITING),
+                question(QuestionType.SPOKEN_RESPONSE, SectionType.SPEAKING))) {
+            assertThatThrownBy(() -> SubmissionGrader.grade(UUID.randomUUID(),
+                    List.of(new SubmittedAnswer(response.id(), List.of())), only(response), Instant.now()))
+                            .isInstanceOf(BadRequestException.class)
+                            .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("RESPONSE_NOT_ACCEPTED_HERE"));
+        }
     }
 }

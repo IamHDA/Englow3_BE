@@ -140,6 +140,31 @@ class ExamAttemptServiceTest {
     }
 
     @Test
+    void refusesToPracticeAWritingOrSpeakingPartBeforeAnythingIsWritten() {
+        Exam exam = publishedExam();
+        UUID listening = UUID.randomUUID(), writing = UUID.randomUUID(), speaking = UUID.randomUUID();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(outlineQuery.load(exam.getId())).thenReturn(List.of(outlinePart(listening, SectionType.LISTENING),
+                outlinePart(writing, SectionType.WRITING), outlinePart(speaking, SectionType.SPEAKING)));
+
+        for (UUID part : List.of(writing, speaking)) {
+            assertThatThrownBy(() -> service.start(practiceOf(exam, listening, part)))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("PRACTICE_PRODUCTIVE_NOT_AVAILABLE");
+        }
+        verify(attemptRepo, never()).save(any());
+    }
+
+    private static ExamOutlineQuery.OutlinePart outlinePart(UUID id, SectionType sectionType) {
+        return new ExamOutlineQuery.OutlinePart(id, UUID.randomUUID(), sectionType, 1, 1, "Part", 2L, BigDecimal.TEN);
+    }
+
+    private static com.englow3.exam.dto.command.StartExamAttemptCommand practiceOf(Exam exam, UUID... partIds) {
+        return new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.PRACTICE, Set.of(partIds), null, null);
+    }
+
+    @Test
     void explicitReplacementCreatesANewAttemptEvenWithTheSameConfiguration() {
         Exam exam = publishedExam();
         var active = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
@@ -527,6 +552,25 @@ class ExamAttemptServiceTest {
             assertThat(review.textAnswer()).isEqualTo("Museum");
             assertThat(review.acceptedAnswers()).containsExactly("museum");
         });
+    }
+
+    @Test
+    void aWholeAttemptSubmitRefusesAWrittenAnswerInsteadOfFailingInTheAnswerKey() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant());
+        GradingQuestion essay = new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN,
+                null, List.of(), SECTION_ID, SectionType.WRITING, List.of(), "Discuss", "Notes", 250);
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(essay));
+
+        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+                List.of(new SubmittedAnswer(essay.id(), List.of(), "My essay")))))
+                        .isInstanceOf(BadRequestException.class)
+                        .extracting(error -> ((BadRequestException) error).getCode())
+                        .isEqualTo("RESPONSE_NOT_ACCEPTED_HERE");
+        verify(answerRepo, never()).saveAll(any());
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
     }
 
     @Test
