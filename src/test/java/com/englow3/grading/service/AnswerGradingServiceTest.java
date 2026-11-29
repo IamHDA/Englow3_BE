@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,7 +26,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import com.englow3.ai.api.AiJobQueue;
 import com.englow3.grading.api.AnswerGraded;
 import com.englow3.grading.api.AnswerGrader;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
@@ -38,6 +41,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
 import com.englow3.shared.error.NotFoundException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class AnswerGradingServiceTest {
@@ -51,8 +55,9 @@ class AnswerGradingServiceTest {
             """;
 
     private final AnswerGradingRepository answerGradingRepo = mock(AnswerGradingRepository.class);
+    private final AiJobQueue queue = mock(AiJobQueue.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo,
+    private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo, queue,
             JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events);
 
     private final UUID answerId = UUID.randomUUID();
@@ -60,6 +65,29 @@ class AnswerGradingServiceTest {
 
     private AnswerGrader.Request request() {
         return new AnswerGrader.Request(answerId, learner, "WRITING", "{\"title\":\"Opinion\"}", "My essay", null);
+    }
+
+    private AnswerGrader.Request speakingRequest() {
+        return new AnswerGrader.Request(answerId, learner, "SPEAKING", "{\"title\":\"Talk\"}", null, "rec/a.wav");
+    }
+
+    private void markAutomatically(boolean writing, boolean speaking) {
+        ReflectionTestUtils.setField(service, "aiEnabled", true);
+        ReflectionTestUtils.setField(service, "automaticWriting", writing);
+        ReflectionTestUtils.setField(service, "automaticSpeaking", speaking);
+    }
+
+    private AnswerGrading savedGrading() {
+        ArgumentCaptor<AnswerGrading> saved = ArgumentCaptor.forClass(AnswerGrading.class);
+        verify(answerGradingRepo).save(saved.capture());
+        return saved.getValue();
+    }
+
+    private JsonNode enqueuedPayload(AnswerGrading grading) throws Exception {
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(queue).enqueueAnswerGrading(eq(grading.getId()), payload.capture(), eq("grading:" + grading.getId()),
+                eq("productive-v1"), eq(learner));
+        return JsonMapper.builderWithJackson2Defaults().build().readTree(payload.getValue());
     }
 
     private AnswerGrading waitingGrading() {
@@ -79,27 +107,97 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void requestSavesTheGradingForTheAnswer() {
+    void aWritingRequestIsQueuedForTheAiWhenAutomaticMarkingIsOn() throws Exception {
+        markAutomatically(true, false);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(request());
 
-        ArgumentCaptor<AnswerGrading> saved = ArgumentCaptor.forClass(AnswerGrading.class);
-        verify(answerGradingRepo).save(saved.capture());
-        assertThat(saved.getValue().getAnswerId()).isEqualTo(answerId);
-        assertThat(saved.getValue().getSubmittedBy()).isEqualTo(learner);
-        assertThat(saved.getValue().getSkill()).isEqualTo(GradingSkill.WRITING);
-        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
+        AnswerGrading grading = savedGrading();
+        assertThat(grading.getAnswerId()).isEqualTo(answerId);
+        assertThat(grading.getSubmittedBy()).isEqualTo(learner);
+        assertThat(grading.getSkill()).isEqualTo(GradingSkill.WRITING);
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
+        assertThat(grading.getCreatedAt()).isEqualTo(NOW);
+        JsonNode payload = enqueuedPayload(grading);
+        assertThat(payload.path("gradingId").asString()).isEqualTo(grading.getId().toString());
+        assertThat(payload.path("skill").asString()).isEqualTo("WRITING");
+        assertThat(payload.path("promptSnapshot").asString()).isEqualTo("{\"title\":\"Opinion\"}");
+        assertThat(payload.path("answerText").asString()).isEqualTo("My essay");
+        assertThat(payload.path("objectKey").isNull()).isTrue();
     }
 
     @Test
-    void requestingAnAnswerThatAlreadyHasAGradingChangesNothing() {
+    void aSpeakingRequestCarriesItsRecordingKeyToTheAi() throws Exception {
+        markAutomatically(false, true);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(speakingRequest());
+
+        AnswerGrading grading = savedGrading();
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
+        JsonNode payload = enqueuedPayload(grading);
+        assertThat(payload.path("skill").asString()).isEqualTo("SPEAKING");
+        assertThat(payload.path("objectKey").asString()).isEqualTo("rec/a.wav");
+        assertThat(payload.path("answerText").isNull()).isTrue();
+    }
+
+    @Test
+    void withoutAutomaticMarkingTheRequestGoesStraightToAPersonAndSpendsNoAllowance() {
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(request());
+
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(queue);
+    }
+
+    @Test
+    void theSkillsOwnFlagDecidesWhetherItIsMarkedAutomatically() {
+        markAutomatically(false, true);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(request());
+
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(queue);
+    }
+
+    @Test
+    void switchingTheAiOffSendsEverythingToAPerson() {
+        markAutomatically(true, true);
+        ReflectionTestUtils.setField(service, "aiEnabled", false);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(speakingRequest());
+
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(queue);
+    }
+
+    @Test
+    void aLearnerWhoUsedTheirAllowanceGetsNoGradingAndNoJob() {
+        markAutomatically(true, true);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+        doThrow(new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached")).when(queue)
+                .enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
+
+        assertThatThrownBy(() -> service.request(request())).isInstanceOf(ConflictException.class).satisfies(
+                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("ASSESSMENT_DAILY_LIMIT"));
+
+        verify(answerGradingRepo, never()).save(any());
+    }
+
+    @Test
+    void requestingAnAnswerThatAlreadyHasAGradingChangesNothingAndSpendsNothing() {
+        markAutomatically(true, true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId))
                 .thenReturn(Optional.of(mock(AnswerGrading.class)));
 
         service.request(request());
 
         verify(answerGradingRepo, never()).save(any());
+        verifyNoInteractions(queue);
     }
 
     @Test
@@ -146,6 +244,27 @@ class AnswerGradingServiceTest {
                 .isInstanceOf(BadRequestException.class);
 
         verify(grading, never()).completeByAi(any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void theAiGivingUpIsRecordedOnTheGradingAndNotAnnounced() {
+        AnswerGrading grading = waitingGrading();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+
+        service.fail(grading.getId(), "PROVIDER_DOWN");
+
+        verify(grading).fail("PROVIDER_DOWN");
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aGiveUpForAGradingThatIsGoneIsDropped() {
+        UUID gone = UUID.randomUUID();
+        when(answerGradingRepo.lockById(gone)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> service.fail(gone, "PROVIDER_DOWN")).doesNotThrowAnyException();
+
         verifyNoInteractions(events);
     }
 
