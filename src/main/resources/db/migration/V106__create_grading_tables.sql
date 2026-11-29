@@ -22,7 +22,7 @@ create table answer_gradings (
     constraint ck_answer_gradings_skill check (skill in ('WRITING', 'SPEAKING')),
     constraint ck_answer_gradings_status check (status in ('QUEUED', 'NEEDS_REVIEW', 'COMPLETED', 'FAILED')),
     constraint ck_answer_gradings_answer check (
-        (skill = 'WRITING' and answer_text is not null and audio_object_key is null)
+        (skill = 'WRITING' and answer_text is not null and btrim(answer_text) <> '' and audio_object_key is null)
         or (skill = 'SPEAKING' and audio_object_key is not null and answer_text is null)),
     constraint ck_answer_gradings_revision check (revision >= 1),
     constraint ck_answer_gradings_result check (

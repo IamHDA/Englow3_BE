@@ -73,7 +73,10 @@ public class AnswerGrading extends BasePersistedEntity {
     /** The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. */
     public static AnswerGrading request(UUID answerId, UUID submittedBy, GradingSkill skill, String promptSnapshot,
             String answerText, String audioObjectKey, Instant now) {
-        boolean carriesItsAnswer = skill == GradingSkill.WRITING ? answerText != null && audioObjectKey == null
+        if (skill == GradingSkill.WRITING && (answerText == null || answerText.isBlank())) {
+            throw new BadRequestException("GRADING_ANSWER_EMPTY", "There is no writing to mark");
+        }
+        boolean carriesItsAnswer = skill == GradingSkill.WRITING ? audioObjectKey == null
                 : audioObjectKey != null && !audioObjectKey.isBlank() && answerText == null;
         if (promptSnapshot == null || promptSnapshot.isBlank() || !carriesItsAnswer) {
             throw new BadRequestException("GRADING_REQUEST_INVALID",
