@@ -15,10 +15,10 @@ public record SubmitExamAttemptRequest(@NotNull @Size(max = 500) List<@NotNull @
      * @param selectedOptionIds
      *            the chosen options; empty on a TEXT_ENTRY question
      * @param textAnswer
-     *            what the learner typed on a TEXT_ENTRY question; absent on a choice question
+     *            what the learner typed on a TEXT_ENTRY question or wrote on a WRITTEN_RESPONSE one; absent otherwise
      */
     public record AnswerRequest(@NotNull UUID questionId,
-            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 200) String textAnswer) {
+            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 12000) String textAnswer) {
     }
 
     public SubmitExamAttemptCommand toCommand(UUID attemptId) {

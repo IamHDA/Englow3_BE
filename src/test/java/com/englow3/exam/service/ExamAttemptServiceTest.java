@@ -91,7 +91,7 @@ class ExamAttemptServiceTest {
     private static GradingQuestion graded(UUID id, QuestionType type, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options) {
         return new GradingQuestion(id, type, maxRawScore, explanation, options, SECTION_ID,
-                com.englow3.exam.entity.SectionType.READING, List.of());
+                com.englow3.exam.entity.SectionType.READING, List.of(), null, null, null);
     }
 
     private final UUID userId = UUID.randomUUID();
@@ -499,7 +499,8 @@ class ExamAttemptServiceTest {
     private static GradingQuestion typed(UUID id, String... accepted) {
         return new GradingQuestion(id, QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(), SECTION_ID,
                 com.englow3.exam.entity.SectionType.LISTENING, java.util.Arrays.stream(accepted)
-                        .map(text -> new ExamGradingQuery.GradingAcceptedAnswer(text, false)).toList());
+                        .map(text -> new ExamGradingQuery.GradingAcceptedAnswer(text, false)).toList(),
+                null, null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -625,7 +626,7 @@ class ExamAttemptServiceTest {
 
     private static GradingQuestion inSection(SectionType sectionType) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(),
-                UUID.randomUUID(), sectionType, List.of());
+                UUID.randomUUID(), sectionType, List.of(), null, null, null);
     }
 
     private void noActiveAttemptOn(Exam exam) {
