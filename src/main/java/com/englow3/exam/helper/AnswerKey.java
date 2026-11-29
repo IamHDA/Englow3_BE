@@ -60,6 +60,8 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
                             : Grade.none();
             case MULTIPLE_CHOICE -> gradeChoices(selectedOptionIds);
             case TEXT_ENTRY -> accepts(textAnswer) ? new Grade(true, maxRawScore) : Grade.none();
+            case WRITTEN_RESPONSE, SPOKEN_RESPONSE -> throw new IllegalStateException(
+                    "A %s question is graded by criteria, not by an answer key".formatted(type));
         };
     }
 

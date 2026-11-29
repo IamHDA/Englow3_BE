@@ -1,6 +1,7 @@
 package com.englow3.exam.helper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -159,6 +160,20 @@ class AnswerKeyTest {
         void takesOneNumberAndOneChoice() {
             assertThat(key.numberSpan()).isEqualTo(1);
             assertThat(key.choiceLimit()).isEqualTo(1);
+        }
+    }
+
+    /** An essay or a recording is graded by criteria; the sitting engine has no key to compare it with. */
+    @Nested
+    class Productive {
+
+        @Test
+        void refusesToGradeAWrittenOrSpokenResponseAgainstAKey() {
+            for (QuestionType type : List.of(QuestionType.WRITTEN_RESPONSE, QuestionType.SPOKEN_RESPONSE)) {
+                AnswerKey key = new AnswerKey(type, BigDecimal.ONE, Set.of(), List.of());
+
+                assertThatThrownBy(() -> key.grade(Set.of(), "my answer")).isInstanceOf(IllegalStateException.class);
+            }
         }
     }
 }

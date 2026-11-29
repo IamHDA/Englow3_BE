@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -24,6 +26,7 @@ import com.englow3.exam.dto.projection.AdminExamPaperProjection;
 import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.dto.result.ExamMediaResult;
 import com.englow3.exam.entity.Exam;
+import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
@@ -124,16 +127,71 @@ class ExamContentServiceTest {
         assertThat(result.id()).isEqualTo(exam.getId());
     }
 
+    @SuppressWarnings("unchecked")
     @Test
-    void refusesWritingAndSpeakingSectionsBecauseAMockExamOnlyScoresChoices() {
+    void savesAWrittenResponseInAWritingSectionWithItsRubricSampleAndMinimumWords() {
         Exam exam = AdminExamServiceTest.draft();
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
-        var writing = new UpdateExamContentCommand.SectionCommand(SectionType.WRITING, 1,
-                new java.math.BigDecimal("10"), false, null, List.of());
+        when(examPaperQuery.loadForAdmin(exam.getId()))
+                .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
-        assertThatThrownBy(() -> service.replaceContent(new UpdateExamContentCommand(exam.getId(), List.of(writing))))
-                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
+        service.replaceContent(withOneQuestion(exam.getId(), SectionType.WRITING,
+                response(QuestionType.WRITTEN_RESPONSE, List.of(), List.of(), List.of(), 150)));
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Iterable.class);
+        verify(questionRepo).saveAll(saved.capture());
+        assertThat((Iterable<com.englow3.exam.entity.Question>) saved.getValue()).singleElement()
+                .satisfies(question -> {
+                    assertThat(question.getRubricNotes()).isEqualTo("Check every trend");
+                    assertThat(question.getSampleAnswer()).isEqualTo("The chart shows");
+                    assertThat(question.getMinimumWords()).isEqualTo(150);
+                });
+    }
+
+    @Test
+    void savesASpokenResponseInASpeakingSection() {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examPaperQuery.loadForAdmin(exam.getId()))
+                .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
+
+        service.replaceContent(withOneQuestion(exam.getId(), SectionType.SPEAKING,
+                response(QuestionType.SPOKEN_RESPONSE, List.of(), List.of(), List.of(), null)));
+
+        verify(questionRepo).saveAll(any());
+    }
+
+    /** Writing holds only written responses, Speaking only spoken ones, and Listening and Reading neither. */
+    @ParameterizedTest
+    @CsvSource({ "WRITING,SINGLE_CHOICE", "WRITING,SPOKEN_RESPONSE", "SPEAKING,TEXT_ENTRY", "SPEAKING,WRITTEN_RESPONSE",
+            "LISTENING,SPOKEN_RESPONSE", "READING,WRITTEN_RESPONSE" })
+    void refusesAQuestionTypeThatDoesNotBelongInItsSection(SectionType sectionType, QuestionType questionType) {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+
+        assertThatThrownBy(() -> service.replaceContent(
+                withOneQuestion(exam.getId(), sectionType, question(questionType, List.of(), List.of()))))
+                        .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                        .isEqualTo("QUESTION_TYPE_NOT_IN_SECTION");
+    }
+
+    @Test
+    void refusesOptionsAcceptedAnswersOrMatchingLabelsOnAWrittenResponse() {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        var option = new UpdateExamContentCommand.OptionCommand("A", 1, true, null);
+        var accepted = new UpdateExamContentCommand.AcceptedAnswerCommand("museum", false, 1);
+
+        for (var question : List.of(
+                response(QuestionType.WRITTEN_RESPONSE, List.of(option), List.of(), List.of(), null),
+                response(QuestionType.WRITTEN_RESPONSE, List.of(), List.of(accepted), List.of(), null),
+                response(QuestionType.WRITTEN_RESPONSE, List.of(), List.of(), List.of("i"), null))) {
+            assertThatThrownBy(
+                    () -> service.replaceContent(withOneQuestion(exam.getId(), SectionType.WRITING, question)))
+                            .isInstanceOf(BadRequestException.class)
+                            .extracting(e -> ((BadRequestException) e).getCode())
+                            .isEqualTo("RESPONSE_QUESTION_HAS_ANSWER_KEY");
+        }
     }
 
     @Test
@@ -148,12 +206,29 @@ class ExamContentServiceTest {
 
     private static UpdateExamContentCommand withOneQuestion(UUID examId,
             UpdateExamContentCommand.QuestionCommand question) {
+        return withOneQuestion(examId, SectionType.LISTENING, question);
+    }
+
+    private static UpdateExamContentCommand withOneQuestion(UUID examId, SectionType sectionType,
+            UpdateExamContentCommand.QuestionCommand question) {
         var set = new UpdateExamContentCommand.QuestionSetCommand(null, null, 1, null, null, null, null,
                 List.of(question));
         var part = new UpdateExamContentCommand.PartCommand(1, "Part 1", null, null, null, null, List.of(set));
-        var section = new UpdateExamContentCommand.SectionCommand(SectionType.LISTENING, 1, java.math.BigDecimal.ONE,
-                false, null, List.of(part));
+        var section = new UpdateExamContentCommand.SectionCommand(sectionType, 1, java.math.BigDecimal.ONE, false, null,
+                List.of(part));
         return new UpdateExamContentCommand(examId, List.of(section));
+    }
+
+    private static UpdateExamContentCommand.QuestionCommand response(QuestionType type,
+            List<UpdateExamContentCommand.OptionCommand> options,
+            List<UpdateExamContentCommand.AcceptedAnswerCommand> accepted, List<String> matchingLabels,
+            Integer minimumWords) {
+        return new UpdateExamContentCommand.QuestionCommand(type, "Describe the chart",
+                com.englow3.exam.entity.DifficultyLevel.MEDIUM,
+                type == QuestionType.SPOKEN_RESPONSE ? com.englow3.exam.entity.SkillType.SPEAKING
+                        : com.englow3.exam.entity.SkillType.WRITING,
+                null, 1, java.math.BigDecimal.ONE, null, null, options, accepted, matchingLabels, "Check every trend",
+                "The chart shows", minimumWords);
     }
 
     private static UpdateExamContentCommand.QuestionCommand question(com.englow3.exam.entity.QuestionType type,
@@ -211,7 +286,7 @@ class ExamContentServiceTest {
         var question = new UpdateExamContentCommand.QuestionCommand(com.englow3.exam.entity.QuestionType.MATCHING,
                 "Paragraph A", com.englow3.exam.entity.DifficultyLevel.MEDIUM,
                 com.englow3.exam.entity.SkillType.READING, null, 1, java.math.BigDecimal.ONE, null, null, List.of(),
-                List.of(), labels);
+                List.of(), labels, null, null, null);
         var set = new UpdateExamContentCommand.QuestionSetCommand(null, null, 1, null, null, null, null,
                 List.of(question), List.of(new UpdateExamContentCommand.SetOptionCommand("i", "A new beginning", 1),
                         new UpdateExamContentCommand.SetOptionCommand("ii", "An old problem", 2)));

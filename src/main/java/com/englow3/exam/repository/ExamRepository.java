@@ -101,8 +101,8 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
     long countSections(@Param("examId") UUID examId);
 
     /**
-     * Sections a mock exam cannot score: Writing and Speaking need an essay or a recording and a rubric, which live in
-     * the assessment module. A paper holding one would show them as multiple choice.
+     * Writing and Speaking sections, which the sitting engine cannot score yet: a paper holding one is kept from review
+     * and publication ({@code ExamReviewServiceImpl.requireChoiceOnly}).
      */
     @Query("""
             select count(s) from ExamSection s
