@@ -75,6 +75,10 @@ public interface AiJobQueue {
     void enqueueTranslationAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
 
+    /**
+     * Asks for an exam's Writing or Speaking answer to be marked. Outside the learner's daily allowance - neither
+     * refused when it is spent nor counted against it - because marking is part of taking the exam.
+     */
     void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
 }

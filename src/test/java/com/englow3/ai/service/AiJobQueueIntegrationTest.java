@@ -107,22 +107,44 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
     }
 
+    private void grade(UUID userId) {
+        UUID grading = UUID.randomUUID();
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", userId);
+    }
+
     /**
-     * A grading spends the shared allowance, an answer asked for twice is one job, and a spent day refuses a new one.
+     * Marking an exam answer is part of taking the exam. It is not counted, so a full test leaves the tutor and
+     * practice allowance alone, and it is not refused once that allowance is spent. Everything else still counts.
      */
     @Test
-    void answerGradingSpendsTheSharedAllowanceAndIsRefusedOnceItIsUsedUp() {
-        UUID grading = UUID.randomUUID();
-        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
+    void answerGradingIsOutsideTheLearnersAllowance() {
+        for (int i = 0; i < LIMIT; i++) {
+            grade(learner);
+        }
+        assertThat(queue.hasDailyAllowance(learner)).isTrue();
+        assertThat(queue.usage(learner).used()).isZero();
+
+        UUID attempt = UUID.randomUUID();
+        queue.enqueueProductiveAssessment(attempt, "{}", "productive:" + attempt + ":1", "v1", learner);
         speak(learner);
         ask(learner);
         assertThat(queue.hasDailyAllowance(learner)).isFalse();
 
+        grade(learner);
+
+        assertThat(queue.usage(learner).used()).isEqualTo(LIMIT);
+    }
+
+    @Test
+    void askingTwiceForTheSameGradingIsOneJob() {
+        UUID grading = UUID.randomUUID();
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
         queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
 
-        UUID next = UUID.randomUUID();
-        assertThatThrownBy(() -> queue.enqueueAnswerGrading(next, "{}", "grading:" + next, "v1", learner))
-                .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("code", "ASSESSMENT_DAILY_LIMIT");
+        Long jobs = jdbc.sql("select count(*) from ai_jobs where idempotency_key = :key")
+                .param("key", "grading:" + grading).query(Long.class).single();
+
+        assertThat(jobs).isEqualTo(1);
     }
 
     private void plan(UUID userId) {
