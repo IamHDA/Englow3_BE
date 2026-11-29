@@ -494,10 +494,15 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   Speaking trước khi mở section đó. Giao theo từng section làm sau nếu cần ẩn đề.
 - **File ghi âm Speaking do `exam` cấp vé tải lên** (media riêng của lượt thi). `grading` chỉ
   đọc file bằng khóa gửi kèm yêu cầu chấm; khóa đó không có ý nghĩa gì với nó.
-- **Hạn mức AI giữ nguyên cách tính hiện nay** (gói Pro có thêm lượt); chuyển bộ máy chấm sang
-  `grading` chỉ đổi nơi gọi, không đổi luật. Một khác biệt: nộp section Writing/Speaking không bao giờ lỗi vì
-  hết hạn mức (full test cũ thì lỗi `ASSESSMENT_DAILY_LIMIT` và giữ bản nháp), nên `grading.request` chuyển bài
-  sang giáo viên chấm thay vì từ chối.
+- **AI chấm bài là mặc định; giáo viên chỉ chấm khi cần** (chốt 2026-11-29, thay cho "hạn mức AI giữ
+  nguyên"): bài viết/nói của một lượt thi luôn được AI chấm, **không bị giới hạn và không tính vào
+  hạn mức AI hằng ngày** của người học (hạn mức vẫn áp dụng cho các tính năng khác như trước). Giáo
+  viên chỉ chấm khi AI lỗi (bài tự chuyển sang hàng chờ giáo viên, không đứng ở trạng thái lỗi) hoặc
+  khi người học báo kết quả chấm không hợp lý (tính năng sau, xem "Việc để sau").
+- **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
+  `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
+  dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả
+  biểu đồ khác Task 2 nghị luận).
 - **Luyện tập Writing/Speaking (khoảng trống đã biết):** lượt luyện tập (`startPractice`) không có
   bản ghi section và nộp cả lượt một lần bằng đáp án, nên chưa nộp được câu viết/nói. Cho tới khi có
   slice riêng, chọn luyện một part có câu viết/nói bị từ chối bằng một mã rõ ràng (`PRACTICE_PRODUCTIVE_NOT_AVAILABLE`, không để
@@ -551,6 +556,24 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   (độ lệch so với giáo viên) trước khi bật chấm tự động trên môi trường thật; giữ đủ lịch sử
   chấm để giải thích được mọi thay đổi điểm.
 - Mỗi bước được review kỹ; không gộp nhiều bước vào một PR.
+
+**Việc để sau (đã ghi nhận 2026-11-29, chưa làm):**
+- Người học báo kết quả AI chấm không hợp lý → bài sang giáo viên chấm lại (kết quả mới là một
+  revision mới). Cần thiết kế: ai được báo, bao nhiêu lần, hiển thị gì trong lúc chờ.
+- Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
+  "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
+- Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
+- Khi bỏ chặn xuất bản: vẫn từ chối đề có section viết/nói mà không có khung nộp bài.
+- Lượt có khung nộp bài khi được chấm xong chưa phát `ExamSittingScored`: lộ trình và hồ sơ người học
+  chưa được báo; chưa tính band từng section.
+- Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
+- Hết giờ section: job quét phải tự nộp bản nháp cuối; nộp sau giờ hiện bị từ chối (`SECTION_TIME_UP`).
+- Thiếu hoặc hỏng file ghi âm làm từ chối cả lần nộp section (section vẫn mở).
+- Hai lần nộp đồng thời cùng một section Speaking có thể ra lỗi 500 (S3 404) thay vì từ chối rõ ràng.
+- Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
+- Giới hạn thời lượng ghi âm theo part của full test cũ (Part 2: 120 giây, còn lại 300 giây) chưa
+  chuyển sang; làm được khi đã có loại task.
+- Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
 
 **Còn để ngỏ:**
 - Màn tạo và duyệt đề bốn section thay cho màn ghép full test: làm ở bước 1 và 6.
