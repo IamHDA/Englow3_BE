@@ -124,6 +124,11 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.submittedAt = now;
     }
 
+    void mark(BigDecimal rawScore, int correctAnswerCount) {
+        this.rawScore = rawScore;
+        this.correctAnswerCount = correctAnswerCount;
+    }
+
     /** Closes an open section whose clock has run out; any other call changes nothing, so a sweep can repeat it. */
     void expire(Instant now) {
         if (status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt)) {

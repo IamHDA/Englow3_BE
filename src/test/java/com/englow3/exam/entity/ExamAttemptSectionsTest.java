@@ -167,6 +167,30 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void submitsASectionMarkedOnTheSpotWithItsPoints() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);
+
+        attempt.submitSection(listening, new BigDecimal("7"), 7, NOW.plusSeconds(900));
+        attempt.settle(List.of(listening), NOW.plusSeconds(900));
+
+        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
+        assertThat(listening.getRawScore()).isEqualByComparingTo("7");
+        assertThat(listening.getCorrectAnswerCount()).isEqualTo(7);
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getRawScore()).isEqualByComparingTo("7");
+    }
+
+    @Test
+    void recordsNoPointsForASectionThatCannotBeSubmitted() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
+
+        assertRefused(() -> attempt.submitSection(listening, new BigDecimal("7"), 7, NOW), "SECTION_NOT_OPEN");
+        assertThat(listening.getRawScore()).isNull();
+    }
+
+    @Test
     void locksASectionOnceSubmitted() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult listening = submitted(attempt, SectionType.LISTENING, NOW);
