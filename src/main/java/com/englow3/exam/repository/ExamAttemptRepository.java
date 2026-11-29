@@ -63,6 +63,31 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<ExamAttempt> findAbandoned(@Param("cutoff") java.time.Instant cutoff, Pageable pageable);
 
+    /**
+     * Open attempts over a submission window with something due: past the deadline, or with a section open past its own
+     * clock. The oldest deadline first.
+     */
+    @Query("""
+            select a.id from ExamAttempt a
+             where a.status = com.englow3.exam.entity.ExamAttemptStatus.IN_PROGRESS
+               and a.deadlineAt is not null
+               and (a.deadlineAt <= :now
+                    or exists (select s.id from AttemptSectionResult s
+                                where s.examAttemptId = a.id
+                                  and s.status = com.englow3.exam.entity.AttemptSectionStatus.IN_PROGRESS
+                                  and s.expiresAt <= :now))
+             order by a.deadlineAt
+            """)
+    List<UUID> findIdsDueForSweep(@Param("now") Instant now, Pageable pageable);
+
+    /** Attempts over a submission window waiting on marks, the oldest deadline first. */
+    @Query("""
+            select a.id from ExamAttempt a
+             where a.status = com.englow3.exam.entity.ExamAttemptStatus.AWAITING_GRADES
+             order by a.deadlineAt
+            """)
+    List<UUID> findIdsAwaitingGrades(Pageable pageable);
+
     /** The learner's own attempt history, newest first. */
     Page<ExamAttempt> findByUserIdOrderByStartedAtDesc(UUID userId, Pageable pageable);
 

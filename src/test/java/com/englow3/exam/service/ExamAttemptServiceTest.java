@@ -357,6 +357,28 @@ class ExamAttemptServiceTest {
     }
 
     @Test
+    void savesTheDraftOfAnAttemptWithAWindowWithAnEssayAndAListedRecordingSoTheSweepCanHandItIn() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(3600));
+        GradingQuestion essay = new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN,
+                null, List.of(), UUID.randomUUID(), SectionType.WRITING, List.of(), "Discuss", "Notes", 250,
+                ResponseTaskType.TASK_2);
+        GradingQuestion part = new GradingQuestion(UUID.randomUUID(), QuestionType.SPOKEN_RESPONSE, BigDecimal.TEN,
+                null, List.of(), UUID.randomUUID(), SectionType.SPEAKING, List.of(), "Describe", "Notes", null,
+                ResponseTaskType.PART_2);
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(essay, part));
+        String longEssay = "word ".repeat(2000);
+
+        var saved = service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List
+                .of(new SubmittedAnswer(essay.id(), List.of(), longEssay), new SubmittedAnswer(part.id(), List.of()))));
+
+        assertThat(saved.answers()).extracting(SubmittedAnswer::questionId).containsExactly(essay.id(), part.id());
+        assertThat(saved.version()).isEqualTo(1);
+        verify(draftRepo).saveAndFlush(any());
+    }
+
+    @Test
     void staleAutosaveCannotReplaceTheOtherTabsAcceptedAnswers() {
         Exam exam = publishedExam();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant());

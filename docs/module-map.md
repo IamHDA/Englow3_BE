@@ -84,7 +84,8 @@ answers, and section results.
   answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
   the attempt's row lock, then calls `ExamAttempt.settle`; endpoints are
   `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`. Such an attempt is not submitted whole and is
-  excluded from the deadline worker and abandon queries; a paper without a window is unchanged.
+  excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
+  there (below); a paper without a window is unchanged.
 - **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
   SPOKEN_RESPONSE questions stores one `attempt_answers` row per question and, in the hand-in's transaction, asks
   `grading.api.AnswerGrader` to mark each answered one (answer id = the row's id, submitted by the attempt's learner,
@@ -99,14 +100,14 @@ answers, and section results.
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
   only); the sample answer is not sent. The AI marks it outside the learner's daily AI allowance, so a spent allowance
   never affects the hand-in.
-  The sweeper and the deadline closing are not built yet. Practising a Writing or Speaking part is refused with
-  `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section rows), and `SubmissionGrader.grade` refuses a written or
-  spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade` is never reached with one.
+  Practising a Writing or Speaking part is refused with `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section
+  rows), and `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so
+  `AnswerKey.grade` is never reached with one.
 - **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
   commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
   lock; the event is not durable, so `reconcileMarks(attemptId)` reads `AnswerGrader.current` for the attempt's answers
-  still awaiting marks (the sweeper will call it). Exam keeps only the mark: a COMPLETED grading's `overall` band becomes
-  `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
+  still awaiting marks (the sweeper takes the same step). Exam keeps only the mark: a COMPLETED grading's `overall` band
+  becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
   report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
   (`grading_criteria` and `attempt_answer_criterion_scores` stay unused). `AttemptAnswer.mark` takes a mark only while
   the answer awaits marks or from a grading later than the one held (an administrator's correction); the same or an
@@ -122,6 +123,29 @@ answers, and section results.
     the totals and the overall band and keeps `scored_at`. No provisional band is stored: the lower of Listening and
     Reading is read off the section bands. A mark arriving after the attempt is EXPIRED is recorded on the answer and
     its section; the attempt stays EXPIRED.
+- **Sweeper (D-EXAM-1 step 3, slice d2):** `worker.ExamAttemptSweeper` (every 30 seconds, `app.exam.attempt-sweep.*`, on
+  unless disabled) reads up to 50 open attempts with a deadline that have something due - past the deadline, or with a
+  section open past its own clock (`ExamAttemptRepository.findIdsDueForSweep`) - and up to 50 waiting on marks
+  (`findIdsAwaitingGrades`), oldest deadline first, and calls `ExamAttemptSectionService.sweep` for each: a failure is
+  logged and the next attempt goes on, and an attempt with nothing due is left as it is, so a sweep can repeat.
+  - **A section whose clock ran out** (`AttemptSectionResult.isOverdue`) is handed in from the last draft in
+    `exam_attempt_drafts`, its answers being those the draft holds for that section's questions (no draft: none), dated at
+    the section's `expires_at`. It goes through the code the learner's `submitSection` uses (`handInSection`: grading of
+    Listening and Reading, answers stored and sent to `grading` for Writing and Speaking, an all-empty section scored at
+    once); only the learner's path refuses a hand-in after the clock (`SECTION_TIME_UP`), and the sweep acts as the
+    attempt's learner without a current user.
+  - **Speaking recordings** of the questions the draft lists are sealed before the transaction opens, as in the learner's
+    hand-in; the sweep cannot refuse, so a recording that cannot be sealed (`RECORDING_MISSING`, `RECORDING_INVALID`)
+    leaves its question unanswered (stored GRADED with 0, not sent). A storage failure fails that attempt's sweep and it
+    is tried again. The client must list a spoken question in the draft once its recording is uploaded.
+  - **Then, under the attempt's lock,** the marks `grading` holds for answers still awaiting them are taken in, and
+    `ExamAttempt.settle` runs at the time the sweep began: SCORED or AWAITING_GRADES once every section is in, EXPIRED
+    once the deadline has passed with a section missing (an open one having just been handed in from its draft) or
+    `GRADING_WINDOW` has passed with marks missing. An EXPIRED attempt is not swept again, so a late mark still reaches it
+    only through the announcement.
+  - **Draft saving** (`ExamAttemptServiceImpl.saveDraft`) already takes a windowed attempt's answers - an essay's text, a
+    spoken question listed without text - until the deadline; it does not look at a section's own clock (see D-EXAM-1,
+    "Việc để sau").
 - **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
   (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
   attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the

@@ -143,9 +143,14 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.convertedScore = convertedScore;
     }
 
+    /** Open, with its clock run out: the learner can no longer hand it in, and it is still to be closed. */
+    public boolean isOverdue(Instant now) {
+        return status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt);
+    }
+
     /** Closes an open section whose clock has run out; any other call changes nothing, so a sweep can repeat it. */
     void expire(Instant now) {
-        if (status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt)) {
+        if (isOverdue(now)) {
             status = AttemptSectionStatus.EXPIRED;
         }
     }
