@@ -20,7 +20,6 @@ import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.helper.GradingRubric;
 import com.englow3.grading.repository.AnswerGradingRepository;
-import com.englow3.grading.service.AnswerGradingRequested;
 import com.englow3.grading.service.AnswerGradingService;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
@@ -46,7 +45,6 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
                 GradingSkill.valueOf(request.skill()), request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
         answerGradingRepo.save(grading);
-        events.publishEvent(new AnswerGradingRequested(grading.getId()));
     }
 
     @Override
