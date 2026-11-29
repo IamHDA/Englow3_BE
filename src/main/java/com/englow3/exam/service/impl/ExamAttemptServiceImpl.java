@@ -426,7 +426,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     sectionType, toeic ? BigDecimal.valueOf(correct) : raw,
                     toeic ? BigDecimal.valueOf(sectionQuestions.size()) : max, scoredOn).orElse(null) : null;
             results.add(AttemptSectionResult.of(attempt.getId(), sectionType, raw, max, band, correct,
-                    sectionQuestions.size()));
+                    sectionQuestions.size(), now));
         });
         return results;
     }

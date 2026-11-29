@@ -53,7 +53,7 @@ class ExamAttemptSectionsTest {
     }
 
     private static AttemptSectionResult marked(ExamAttempt attempt, SectionType type) {
-        return AttemptSectionResult.of(attempt.getId(), type, new BigDecimal("8"), BigDecimal.TEN, null, 8, 10);
+        return AttemptSectionResult.of(attempt.getId(), type, new BigDecimal("8"), BigDecimal.TEN, null, 8, 10, NOW);
     }
 
     private static void assertRefused(ThrowingCallable call, String code) {

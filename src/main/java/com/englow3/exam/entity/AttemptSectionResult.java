@@ -72,7 +72,8 @@ public class AttemptSectionResult extends BasePersistedEntity {
     }
 
     public static AttemptSectionResult of(UUID attemptId, SectionType sectionType, BigDecimal rawScore,
-            BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount) {
+            BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount,
+            Instant submittedAt) {
         AttemptSectionResult result = new AttemptSectionResult();
         result.id = UUID.randomUUID();
         result.examAttemptId = attemptId;
@@ -83,8 +84,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
         result.correctAnswerCount = correctAnswerCount;
         result.questionCount = questionCount;
         result.status = AttemptSectionStatus.SUBMITTED;
-        // The scoring path writes a section at the moment it is handed in, and knows no other time to give.
-        result.submittedAt = Instant.now();
+        result.submittedAt = submittedAt;
         return result;
     }
 
