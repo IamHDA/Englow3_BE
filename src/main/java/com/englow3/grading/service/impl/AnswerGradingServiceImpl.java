@@ -42,8 +42,8 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
             return;
         }
         AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
-                GradingSkill.valueOf(request.skill()), request.promptSnapshot(), request.answerText(),
-                request.audioObjectKey(), clock.instant());
+                request.promptAuthorId(), GradingSkill.valueOf(request.skill()), request.promptSnapshot(),
+                request.answerText(), request.audioObjectKey(), clock.instant());
         answerGradingRepo.save(grading);
     }
 

@@ -44,6 +44,7 @@ public class AnswerGrading extends BasePersistedEntity {
     private UUID answerId;
     private int revision;
     private UUID submittedBy;
+    private UUID promptAuthorId;
     @Enumerated(EnumType.STRING)
     private GradingSkill skill;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -70,9 +71,12 @@ public class AnswerGrading extends BasePersistedEntity {
     protected AnswerGrading() {
     }
 
-    /** The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. */
-    public static AnswerGrading request(UUID answerId, UUID submittedBy, GradingSkill skill, String promptSnapshot,
-            String answerText, String audioObjectKey, Instant now) {
+    /**
+     * The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. The
+     * prompt's author, when known, is who marks it if nobody is assigned.
+     */
+    public static AnswerGrading request(UUID answerId, UUID submittedBy, UUID promptAuthorId, GradingSkill skill,
+            String promptSnapshot, String answerText, String audioObjectKey, Instant now) {
         if (skill == GradingSkill.WRITING && (answerText == null || answerText.isBlank())) {
             throw new BadRequestException("GRADING_ANSWER_EMPTY", "There is no writing to mark");
         }
@@ -87,6 +91,7 @@ public class AnswerGrading extends BasePersistedEntity {
         grading.answerId = answerId;
         grading.revision = 1;
         grading.submittedBy = submittedBy;
+        grading.promptAuthorId = promptAuthorId;
         grading.skill = skill;
         grading.promptSnapshot = promptSnapshot;
         grading.answerText = answerText;
@@ -147,6 +152,7 @@ public class AnswerGrading extends BasePersistedEntity {
         correction.answerId = answerId;
         correction.revision = revision + 1;
         correction.submittedBy = submittedBy;
+        correction.promptAuthorId = promptAuthorId;
         correction.skill = skill;
         correction.promptSnapshot = promptSnapshot;
         correction.answerText = answerText;
