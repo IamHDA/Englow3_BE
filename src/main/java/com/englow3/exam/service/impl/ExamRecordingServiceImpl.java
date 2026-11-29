@@ -87,12 +87,16 @@ public class ExamRecordingServiceImpl implements ExamRecordingService {
                 .filter(candidate -> candidate.getSectionType() == question.sectionType()).findFirst()
                 .orElseThrow(() -> new NotFoundException("ATTEMPT_SECTION_NOT_FOUND",
                         "This attempt has no %s section".formatted(question.sectionType())));
-        attempt.requireSectionOpen(section, clock.instant());
+        var now = clock.instant();
+        attempt.requireSectionOpen(section, now);
+        // The URL stops working with the section's clock, so nothing can be uploaded once time is up.
+        Duration remaining = Duration.between(now, section.getExpiresAt());
+        Duration lifetime = remaining.compareTo(uploadUrlTtl) < 0 ? remaining : uploadUrlTtl;
 
         String uploadUrl = storage
-                .presignPut(speakingBucket, uploadKey(attemptId, questionId), contentType, contentLength, uploadUrlTtl)
+                .presignPut(speakingBucket, uploadKey(attemptId, questionId), contentType, contentLength, lifetime)
                 .toString();
-        return new RecordingTicketResult(uploadUrl, uploadUrlTtl.getSeconds());
+        return new RecordingTicketResult(uploadUrl, lifetime.getSeconds());
     }
 
     public String sealRecording(UUID attemptId, UUID questionId) {

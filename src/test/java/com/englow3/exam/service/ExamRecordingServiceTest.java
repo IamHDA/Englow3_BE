@@ -120,6 +120,17 @@ class ExamRecordingServiceTest {
     }
 
     @Test
+    void theTicketStopsWorkingWhenTheSectionsClockDoes() {
+        attempt.openSection(speakingSection(), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS - 120));
+
+        RecordingTicketResult result = ticket("audio/wav", RECORDING_BYTES);
+
+        assertThat(result.expiresInSeconds()).isEqualTo(120);
+        verify(storage).presignPut(eq(BUCKET), eq(uploadKey(spoken)), eq("audio/wav"), eq(RECORDING_BYTES),
+                eq(Duration.ofSeconds(120)));
+    }
+
+    @Test
     void signsAnUploadOfTheDeclaredTypeAndSizeForTheTicketsLifetime() {
         speakingOpened();
 
