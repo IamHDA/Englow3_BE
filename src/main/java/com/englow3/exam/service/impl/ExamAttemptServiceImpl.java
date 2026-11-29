@@ -9,7 +9,6 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +57,7 @@ import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
 import com.englow3.exam.helper.BandConversion;
 import com.englow3.exam.helper.QuestionNumbering;
+import com.englow3.exam.helper.SubmissionGrader;
 import com.englow3.exam.repository.AttemptSectionResultRepository;
 import com.englow3.exam.repository.ScoreConversionRepository;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
@@ -326,36 +326,15 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         List<GradingQuestion> questions = gradingFor(attempt);
         Map<UUID, GradingQuestion> questionById = questions.stream().collect(
                 Collectors.toMap(GradingQuestion::id, Function.identity(), (left, right) -> left, LinkedHashMap::new));
-        validateSubmission(submittedAnswers, questionById);
+        SubmissionGrader.validate(submittedAnswers, questionById);
 
-        BigDecimal rawScore = BigDecimal.ZERO;
-        int correctCount = 0;
-        List<AttemptAnswer> storedAnswers = new ArrayList<>();
-        List<AttemptAnswerOption> storedOptions = new ArrayList<>();
-
-        for (SubmittedAnswer submitted : submittedAnswers) {
-            GradingQuestion question = questionById.get(submitted.questionId());
-            String text = question.questionType() == QuestionType.TEXT_ENTRY ? blankToNull(submitted.textAnswer())
-                    : null;
-            AnswerKey.Grade grade = question.key().grade(new HashSet<>(submitted.selectedOptionIds()), text);
-            rawScore = rawScore.add(grade.awarded());
-            if (grade.correct()) {
-                correctCount++;
-            }
-
-            AttemptAnswer answer = AttemptAnswer.graded(attempt.getId(), question.id(), text, grade.correct(),
-                    grade.awarded(), now);
-            storedAnswers.add(answer);
-            boolean fromSet = question.questionType() == QuestionType.MATCHING;
-            submitted.selectedOptionIds()
-                    .forEach(optionId -> storedOptions
-                            .add(fromSet ? AttemptAnswerOption.selectedFromSet(answer.getId(), optionId)
-                                    : AttemptAnswerOption.selected(answer.getId(), optionId)));
-        }
+        SubmissionGrader.Graded graded = SubmissionGrader.grade(attempt.getId(), submittedAnswers, questionById, now);
+        List<AttemptAnswer> storedAnswers = graded.answers();
+        List<AttemptAnswerOption> storedOptions = graded.options();
 
         answerRepo.saveAll(storedAnswers);
         answerOptionRepo.saveAll(storedOptions);
-        attempt.score(rawScore, correctCount, now);
+        attempt.score(graded.rawScore(), graded.correctCount(), now);
         Exam exam = examRepo.findById(attempt.getExamId()).orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<AttemptSectionResult> sections = sectionResults(exam, attempt, questions, storedAnswers, now);
         sectionResultRepo.saveAll(sections);
@@ -431,10 +410,6 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 exam.getCertificateType() == CertificateType.IELTS);
     }
 
-    private static String blankToNull(String text) {
-        return text == null || text.isBlank() ? null : text;
-    }
-
     @Transactional
     public ExamAttemptResult result(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
@@ -479,7 +454,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         requireNotAbandoned(attempt, now);
         Map<UUID, GradingQuestion> questions = gradingFor(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
-        validateSubmission(c.answers(), questions);
+        SubmissionGrader.validate(c.answers(), questions);
         var draft = draftRepo.findById(c.attemptId()).orElseGet(() -> ExamAttemptDraft.empty(c.attemptId(), now));
         try {
             draft.replace(c.version(), mapper.writeValueAsString(c.answers()), now);
@@ -593,43 +568,6 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 question.options().stream().map(option -> new LearnerExamPaperResult.QuestionOptionResult(option.id(),
                         option.content(), option.orderNo())).toList(),
                 number.from(), number.to(), choiceLimit);
-    }
-
-    private void validateSubmission(List<SubmittedAnswer> submittedAnswers, Map<UUID, GradingQuestion> questionById) {
-        Set<UUID> submittedQuestionIds = new HashSet<>();
-        for (SubmittedAnswer answer : submittedAnswers) {
-            if (!submittedQuestionIds.add(answer.questionId())) {
-                throw new BadRequestException("DUPLICATE_QUESTION_ANSWER",
-                        "Question %s was submitted more than once".formatted(answer.questionId()));
-            }
-            GradingQuestion question = questionById.get(answer.questionId());
-            if (question == null) {
-                throw new BadRequestException("QUESTION_NOT_IN_EXAM",
-                        "Question %s does not belong to this exam".formatted(answer.questionId()));
-            }
-            Set<UUID> selected = new HashSet<>(answer.selectedOptionIds());
-            if (selected.size() != answer.selectedOptionIds().size()) {
-                throw new BadRequestException("DUPLICATE_SELECTED_OPTION",
-                        "An option was selected more than once for question %s".formatted(answer.questionId()));
-            }
-            Set<UUID> allowed = question.options().stream().map(option -> option.id()).collect(Collectors.toSet());
-            if (!allowed.containsAll(selected)) {
-                throw new BadRequestException("OPTION_NOT_IN_QUESTION",
-                        "A selected option does not belong to question %s".formatted(answer.questionId()));
-            }
-            if (question.questionType() == QuestionType.TEXT_ENTRY) {
-                continue;
-            }
-            if (answer.textAnswer() != null && !answer.textAnswer().isBlank()) {
-                throw new BadRequestException("TEXT_ANSWER_NOT_ACCEPTED",
-                        "Question %s is answered by choosing options, not by typing".formatted(answer.questionId()));
-            }
-            int limit = question.key().choiceLimit();
-            if (selected.size() > Math.max(1, limit)) {
-                throw new BadRequestException("TOO_MANY_SELECTED_OPTIONS",
-                        "Question %s accepts at most %d option(s)".formatted(answer.questionId(), Math.max(1, limit)));
-            }
-        }
     }
 
     private List<QuestionReviewResult> buildReview(Exam exam, List<GradingQuestion> questions,
