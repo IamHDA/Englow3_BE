@@ -1,11 +1,10 @@
 -- One row per marking of one answer. A re-marking or an administrator correction is a new
--- row that points at the one it replaces, so what was shown before is never overwritten.
+-- row with the next revision, so what was shown before is never overwritten.
 -- answer_id is the caller's reference to the answer; grading owns no foreign key to it.
 create table answer_gradings (
     id uuid primary key,
     answer_id uuid not null,
     revision integer not null,
-    replaces_id uuid references answer_gradings (id),
     submitted_by uuid not null references users (id) on delete cascade,
     skill varchar(20) not null,
     prompt_snapshot jsonb not null,
@@ -25,7 +24,7 @@ create table answer_gradings (
     constraint ck_answer_gradings_answer check (
         (skill = 'WRITING' and answer_text is not null and audio_object_key is null)
         or (skill = 'SPEAKING' and audio_object_key is not null and answer_text is null)),
-    constraint ck_answer_gradings_lineage check (revision >= 1 and ((revision = 1) = (replaces_id is null))),
+    constraint ck_answer_gradings_revision check (revision >= 1),
     constraint ck_answer_gradings_result check (
         (status = 'COMPLETED' and report is not null and overall is not null and graded_at is not null)
         or (status <> 'COMPLETED' and report is null and overall is null and graded_at is null)),
