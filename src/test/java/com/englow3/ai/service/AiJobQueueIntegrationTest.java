@@ -107,6 +107,24 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
     }
 
+    /**
+     * A grading spends the shared allowance, an answer asked for twice is one job, and a spent day refuses a new one.
+     */
+    @Test
+    void answerGradingSpendsTheSharedAllowanceAndIsRefusedOnceItIsUsedUp() {
+        UUID grading = UUID.randomUUID();
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
+        speak(learner);
+        ask(learner);
+        assertThat(queue.hasDailyAllowance(learner)).isFalse();
+
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
+
+        UUID next = UUID.randomUUID();
+        assertThatThrownBy(() -> queue.enqueueAnswerGrading(next, "{}", "grading:" + next, "v1", learner))
+                .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("code", "ASSESSMENT_DAILY_LIMIT");
+    }
+
     private void plan(UUID userId) {
         UUID roadmap = UUID.randomUUID();
         queue.enqueueRoadmapGeneration(roadmap, "{}", "roadmap:" + roadmap, "v1", userId);

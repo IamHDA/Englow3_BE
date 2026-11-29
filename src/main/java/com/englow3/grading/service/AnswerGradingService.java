@@ -13,6 +13,11 @@ public interface AnswerGradingService {
     void recordResult(UUID gradingId, String report, String transcript);
 
     /**
+     * The AI gave up on a grading. Safe to repeat, and ignored when the grading is no longer waiting for the AI.
+     */
+    void fail(UUID gradingId, String code);
+
+    /**
      * An administrator's correction of the latest, completed grading of an answer. Who may do this is for the caller to
      * decide. Publishes {@code AnswerGraded}.
      */
