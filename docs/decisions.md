@@ -355,6 +355,8 @@ cho AI.
 
 ### D-IELTS-10 — Full test là test đầu vào của người học IELTS, đặt ở module `exam`
 
+> **Sẽ được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** khi làm xong. Đến lúc đó mục này vẫn mô tả code hiện tại.
+
 **Chốt:**
 - Một full test gồm một đề L+R, Writing Task 1, Writing Task 2 và Speaking Part 1, 2,
   3. Mỗi phần vẫn do module của nó chấm. Lượt full test chỉ nối các lượt làm bài lại
@@ -412,6 +414,8 @@ Các lượt làm bài trong `exam` và `assessment` không ảnh hưởng.
 
 ### D-IELTS-11 — Thư viện đề IELTS là thư viện full test
 
+> **Sẽ được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** khi làm xong. Đến lúc đó mục này vẫn mô tả code hiện tại.
+
 **Chốt:**
 - IELTS không có đề L+R lẻ. Đề L+R chỉ là phần Listening + Reading của một full test,
   nên danh mục đề của người học (`GET /api/exams`, cả hai cách sắp xếp) **không trả đề
@@ -433,6 +437,102 @@ band tổng (D-IELTS-6).
 không còn đường dẫn tới đó; chặn ở entity khi cần.
 
 ---
+
+### D-EXAM-1 — Gộp đề và bài làm Writing/Speaking vào `exam`, tách module `grading` chỉ lo chấm
+
+**Trạng thái:** đã chốt ngày 2026-11-29, **chưa làm**. Đến khi làm xong, D-IELTS-10, D-IELTS-11
+và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
+
+**Chốt:**
+- **Một đề thi chứa được cả bốn kỹ năng.** Đề bài Writing và Speaking là câu hỏi trong
+  `exam` (loại câu viết và loại câu ghi âm), không còn là `assessment_tasks`. Bỏ lệnh chặn
+  `EXAM_PRODUCTIVE_SECTION`. Ghi chú chấm, bài mẫu, số từ tối thiểu nằm trên câu hỏi; ảnh
+  biểu đồ Task 1 dùng chỗ ảnh sẵn có của part hoặc question set.
+- **Bài làm Writing/Speaking nằm trong `attempt_answers`** (đã có sẵn `text_answer`,
+  `audio_object_key`, `grading_status`, `feedback`). Điểm từng tiêu chí ghi vào
+  `attempt_answer_criterion_scores` theo `grading_criteria` - hai bảng có từ V016/V022 mà
+  chưa từng được dùng. File ghi âm là media riêng của lượt thi, nên `exam` cấp vé tải lên.
+- **IELTS full test là một đề bốn section**, không còn lớp full test bọc ngoài. Thư viện
+  thi thử chỉ còn một nguồn (`/api/exams`), đề IELTS quay lại danh mục của người học.
+- **Level check là một đề `LEVEL_CHECK` ba section** (Reading, Listening, Speaking).
+  Section Speaking của đề `LEVEL_CHECK` được bỏ qua; mọi section khác và mọi loại đề khác
+  là bắt buộc. Luật này nằm trong entity `ExamAttempt`, **không** thành cờ trên
+  `exam_sections`: hiện chỉ có đúng một trường hợp, và một cờ thì admin có thể bật nhầm
+  cho đề IELTS (D-IELTS-6 cần đủ bốn kỹ năng).
+- **Đề tiếng Anh chung và đề TOEIC Writing/Speaking** cũng là đề trong `exam`. Một đề không
+  bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
+- **Trang luyện Writing/Speaking chọn một part của đề**, giống luyện Listening/Reading
+  hiện nay (lượt `PRACTICE`, không tính tiến độ).
+- **Lượt thi làm nhiều buổi:**
+  - Mỗi section có đồng hồ riêng. `attempt_section_results` thêm `status`
+    (`NOT_STARTED`, `IN_PROGRESS`, `SUBMITTED`, `EXPIRED`, `SKIPPED`), `started_at`,
+    `expires_at`, `submitted_at`.
+  - Cả lượt có hạn nộp chung `exam_attempts.deadline_at`. Đề khai báo khung nộp bài trên
+    `exams` (IELTS: 7 ngày); để trống là đề làm một buổi như hiện nay.
+  - Các section mở **theo thứ tự tùy ý** trong khung nộp bài.
+  - Mỗi section mở một lần; đã nộp thì khóa; hết giờ section thì tự nộp bản nháp cuối.
+  - Đề không có khung nộp bài và không có câu viết/nói (TOEIC L&R) chạy như hiện nay:
+    một buổi, nộp là có điểm.
+- **Lượt thi chờ chấm:** trạng thái
+  `IN_PROGRESS → AWAITING_GRADES → SCORED`, và `EXPIRED` khi quá hạn nộp còn thiếu section
+  hoặc quá hạn chấm (7 ngày sau hạn nộp) còn câu chưa có điểm; hết hạn thì giữ band tạm.
+  Section trắc nghiệm được chấm ngay khi nộp section đó. `exam_attempts` thêm `version`;
+  mọi lần cập nhật kết quả khóa dòng lượt thi.
+- **Module `grading` mới, nhỏ:** chạy chấm AI và hàng đợi giáo viên. Chỉ ghi
+  `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng lịch sử) và
+  `answer_review_assignments`. Không ghi bảng của `exam`.
+- **Chiều phụ thuộc chỉ một chiều `exam → grading`:**
+  - `exam` gọi `grading.api` để yêu cầu chấm, gửi kèm bản chụp đề (nội dung, ghi chú chấm,
+    ảnh, bài mẫu), nên `grading` không đọc bảng của `exam`.
+  - `grading` phát sự kiện "bài đã chấm"; `exam` nghe, ghi điểm tiêu chí, tính lại section
+    và lượt.
+  - Sự kiện không bền: job quét của `exam` hỏi lại `grading.api` để đồng bộ.
+  - Admin sửa điểm sau khi có band: `grading` thêm một lần chấm, `exam` tính lại; lịch sử
+    trước/sau nằm ở `answer_gradings`.
+- **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
+  `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
+
+**Bảng bỏ:** `full_tests`, `full_test_sittings`, `full_test_component_attempts`,
+`full_test_band_revisions`, `assessment_tasks`, `assessment_attempts`,
+`speaking_level_conversions`, `level_check_conversions`, `level_checks`.
+`assessment_reviews` và `assessment_assignments` chuyển sang `grading` thành
+`answer_gradings` và `answer_review_assignments`. `roadmap` giữ `level_check_weights`.
+
+**Lý do:**
+- Schema ban đầu của `exam` đã được thiết kế cho bài viết/nói (V016, V020, V022). Module
+  `assessment` dựng sau đã làm lặp lại đề, bài làm và quy đổi điểm.
+- Ba nơi đang làm cùng một việc "quy đổi điểm ra band/CEFR", hai nơi giữ đề viết/nói, và
+  full test phải bọc một đề với năm task để ra một bài thi.
+- "Chấm" ở `exam` (so đáp án, tức thì) khác "chấm" ở bài viết/nói (theo tiêu chí, AI hoặc
+  giáo viên, sửa được). Phần khác nhau đó là bộ máy chấm, nên chỉ nó tách thành `grading`;
+  đề và bài làm vẫn là của bài thi.
+- Môi trường thật chưa có dữ liệu người học cần giữ, nên migration được viết lại gọn và nạp
+  lại dữ liệu mẫu, không phải chuyển dữ liệu.
+
+**Các bước (mỗi bước một PR, giữ build xanh):**
+1. `exam`: loại câu viết/nói, các cột của câu hỏi, bỏ lệnh chặn; trình soạn đề nhận section
+   Writing/Speaking.
+2. `grading`: chuyển bộ máy chấm AI, hàng đợi giáo viên, phân công từ `assessment`;
+   `grading.api` nhận yêu cầu chấm và trả kết quả; sự kiện "bài đã chấm".
+3. `exam`: section có đồng hồ riêng, hạn nộp chung, `AWAITING_GRADES`, `version`, job quét;
+   nghe sự kiện chấm; tính band IELTS theo section.
+4. Nội dung: đề IELTS bốn section, đề level check có Speaking, đề luyện viết/nói (IELTS,
+   TOEIC, tiếng Anh chung) thành đề trong `exam`; nạp lại dữ liệu mẫu.
+5. `roadmap`: level check và milestone trỏ tới lượt thi; quy đổi điểm dùng
+   `score_conversions`.
+6. BFF, web, mobile: thư viện một nguồn, trang luyện Writing/Speaking theo part, màn lượt thi
+   nhiều buổi chung cho mọi đề; bỏ phần full test riêng.
+7. Bỏ các bảng ở mục "Bảng bỏ" và code cũ của `assessment` và full test.
+
+**Còn để ngỏ:**
+- Phân loại subdomain (core/supporting) của `exam` và `grading` chưa bàn.
+- Màn tạo và duyệt đề bốn section thay cho màn ghép full test: làm ở bước 1 và 6.
+
+**Đổi ý thì:**
+- Thêm cờ section tùy chọn trên `exam_sections` khi có đề thứ hai cần section bỏ qua được,
+  hoặc admin cần tự cấu hình việc này.
+- Xem lại ranh giới `exam`/`grading` nếu `grading` cần đọc dữ liệu của `exam` ngoài bản
+  chụp đề - đó là dấu hiệu hai module đang là một.
 
 ## Còn treo — chưa quyết được vì phụ thuộc môi trường
 
