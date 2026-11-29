@@ -372,7 +372,9 @@ and nothing about what any of those mean.
 
 - **Tables:** `ai_jobs`.
 - **Allowance:** every job counts against the requesting learner's daily allowance
-  except `ROADMAP_GENERATION`, which has its own per-learner daily limit.
+  except `ROADMAP_GENERATION`, which has its own per-learner daily limit, `CONTENT_GENERATION`, which
+  staff ask for, and `ANSWER_GRADING`: marking an exam's Writing and Speaking answers is part of
+  taking the exam, so it is neither counted nor refused when the allowance is spent.
 - **Entry points:** none. Other modules enqueue; nothing outside the worker reads.
 - **Public API:** `ai.api.AiJobQueue` exposes enqueue/quota capabilities and
   `ai.api.AiJobHandler` is the handler contract. `AiJob`, `AiJobType`, and

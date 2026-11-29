@@ -325,13 +325,6 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
     @Transactional
     public void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId) {
-        lockBudget(requestedByUserId);
-        if (jobRepo.findByIdempotencyKey(idempotencyKey).isPresent()) {
-            return;
-        }
-        if (!hasDailyAllowance(requestedByUserId)) {
-            throw new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached");
-        }
         enqueue(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", gradingId, inputPayload, idempotencyKey, promptVersion,
                 requestedByUserId);
     }
