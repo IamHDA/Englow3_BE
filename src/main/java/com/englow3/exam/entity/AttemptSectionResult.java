@@ -124,6 +124,16 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.submittedAt = now;
     }
 
+    /** The section is open and its clock has not run out; changes nothing. */
+    void requireOpen(Instant now) {
+        if (status != AttemptSectionStatus.IN_PROGRESS) {
+            throw new ConflictException("SECTION_NOT_OPEN", "This section is %s, not open".formatted(status));
+        }
+        if (!now.isBefore(expiresAt)) {
+            throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
+        }
+    }
+
     void mark(BigDecimal rawScore, int correctAnswerCount) {
         this.rawScore = rawScore;
         this.correctAnswerCount = correctAnswerCount;
