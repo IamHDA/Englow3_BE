@@ -446,17 +446,27 @@ exercise and retain their existing percentage scores.
 - **Review:** human grading and administrator corrections save an audit row,
   including the previous report and the reviewer note.
 
-## `grading` (đã lên kế hoạch, chưa có trong code)
+## `grading`
+
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật và hợp đồng `grading.api`. Chưa có job chấm AI, hàng đợi giáo viên, phân công hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
 - **Subdomain:** core, cùng `exam` (xem phần "Phân loại" của D-EXAM-1).
 - **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
-  `answer_review_assignments`.
+  `answer_review_assignments` (chưa có bảng: đến cùng bước hàng đợi giáo viên).
 - **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
-- **Talks to:** `exam` gọi `grading.api` để yêu cầu chấm và đọc kết quả; `grading` phát
-  sự kiện "bài đã chấm" cho `exam`. `grading` không phụ thuộc `exam`. Job chấm dùng hàng
-  đợi `ai` sẵn có.
+- **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
+  chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
+  `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
+  `current`. `grading` không phụ thuộc `exam`. Job chấm sẽ dùng hàng đợi `ai` sẵn có.
+- **Lịch sử chấm:** một dòng `answer_gradings` đã có kết quả thì không sửa. Admin sửa điểm là
+  dòng mới có `revision` kế tiếp. Trạng thái `QUEUED`, `NEEDS_REVIEW`, `COMPLETED`, `FAILED`
+  (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
+- **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
+  tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
+- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; điểm
+  trong 0-9 theo nửa band; người chấm không phải người nộp bài.
 - **Why:** "chấm" theo tiêu chí bằng AI hoặc giáo viên có vòng đời riêng (chờ, lỗi, chấm
   lại, sửa điểm, phân công), khác hẳn chấm so đáp án của `exam`; đề và bài làm vẫn là của
   bài thi.
