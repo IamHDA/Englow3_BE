@@ -448,13 +448,14 @@ exercise and retain their existing percentage scores.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật và hợp đồng `grading.api`. Chưa có job chấm AI, hàng đợi giáo viên, phân công hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có job chấm AI, hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
 - **Subdomain:** core, cùng `exam` (xem phần "Phân loại" của D-EXAM-1).
 - **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
-  `answer_review_assignments` (chưa có bảng: đến cùng bước hàng đợi giáo viên).
+  `answer_review_assignments` (mỗi lần giao là một dòng; đổi người thì dòng cũ kết thúc và được
+  giữ lại).
 - **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
 - **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
   chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
@@ -465,8 +466,16 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
 - **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
   tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
-- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; điểm
-  trong 0-9 theo nửa band; người chấm không phải người nộp bài.
+- **Ai được chấm:** lần chấm `NEEDS_REVIEW` do người được giao chấm; chưa ai được giao thì tác
+  giả đề bài (`prompt_author_id`, `grading.api.AnswerGrader.Request.promptAuthorId`, có thể
+  trống) chấm; đã giao người khác thì tác giả mất quyền đó. Admin chấm được mọi bài. Không ai
+  chấm bài của chính mình. Admin giao người (cần `expectedRevision` và lý do), chỉ giao được lần
+  chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
+  người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
+  `AnswerGradingServiceImpl` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
+- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
+  lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
+  phải người nộp bài.
 - **Why:** "chấm" theo tiêu chí bằng AI hoặc giáo viên có vòng đời riêng (chờ, lỗi, chấm
   lại, sửa điểm, phân công), khác hẳn chấm so đáp án của `exam`; đề và bài làm vẫn là của
   bài thi.
