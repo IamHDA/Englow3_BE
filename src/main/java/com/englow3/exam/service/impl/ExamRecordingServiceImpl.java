@@ -120,7 +120,8 @@ public class ExamRecordingServiceImpl implements ExamRecordingService {
     private static void requireAcceptedRecording(String contentType, long contentLength) {
         if (!RECORDING_CONTENT_TYPE.equals(contentType) || contentLength < MIN_RECORDING_BYTES
                 || contentLength > MAX_RECORDING_BYTES) {
-            throw new BadRequestException("RECORDING_INVALID", "Upload WAV audio between 45 bytes and 10 MB");
+            throw new BadRequestException("RECORDING_INVALID", "Upload WAV audio between %d bytes and %d MB"
+                    .formatted(MIN_RECORDING_BYTES, MAX_RECORDING_BYTES / (1024 * 1024)));
         }
     }
 
