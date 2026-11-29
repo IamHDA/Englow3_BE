@@ -93,6 +93,12 @@ answers, and section results.
   (`question_set_options`, keyed by `question_matching_answers`); the learner's paper
   carries the list but never the key, and the choice is stored in
   `attempt_answer_options.question_set_option_id`.
+- **Written and spoken responses (D-EXAM-1 step 1):** `WRITTEN_RESPONSE` and `SPOKEN_RESPONSE`
+  questions live only in a WRITING or SPEAKING section, have no options or answer key, and carry
+  `rubric_notes`, `sample_answer` and (written only) `minimum_words`; `Question.create` and CHECKs on
+  `questions` enforce it. The Task 1 chart is the image of the part or question set. They can be authored,
+  but a paper with a Writing or Speaking section cannot be sent for review or published until the
+  awaiting-grades flow exists (D-EXAM-1 step 3); learner paper DTOs never carry the rubric or sample.
 - **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
   paper and sent with the paper and the review; screens do not count. IELTS restarts
   at 1 in each section, TOEIC counts on.
