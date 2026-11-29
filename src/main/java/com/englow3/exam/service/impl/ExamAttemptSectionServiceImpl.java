@@ -12,9 +12,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -280,6 +282,54 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         attempt.skipSection(section, requireExam(attempt).getExamType());
         attempt.settle(sections, clock.instant());
         return ExamAttemptResult.sectioned(attempt, false, sections);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markAnswer(UUID answerId) {
+        answerRepo.findExamAttemptIdById(answerId)
+                .ifPresent(attemptId -> takeInMarks(attemptId, answer -> answer.getId().equals(answerId)));
+    }
+
+    @Transactional
+    public void reconcileMarks(UUID attemptId) {
+        takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
+    }
+
+    /**
+     * Records the completed gradings of the chosen answers, then scores every Writing and Speaking section whose
+     * answers are all marked and settles the attempt. Everything is read after the attempt's lock is taken, so two
+     * results for one attempt are taken in one after the other.
+     */
+    private void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
+        Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
+        if (locked.isEmpty()) {
+            return;
+        }
+        ExamAttempt attempt = locked.get();
+        List<AttemptAnswer> answers = answerRepo.findByExamAttemptId(attemptId);
+        Map<UUID, AnswerGrader.Grading> completed = answerGrader
+                .current(answers.stream().filter(chosen).map(AttemptAnswer::getId).toList()).stream()
+                .filter(grading -> "COMPLETED".equals(grading.status()))
+                .collect(Collectors.toMap(AnswerGrader.Grading::answerId, Function.identity()));
+        if (completed.isEmpty()) {
+            return;
+        }
+        Exam exam = requireExam(attempt);
+        Map<UUID, GradingQuestion> questions = gradingQuery.load(exam.getId()).stream()
+                .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
+        for (AttemptAnswer answer : answers) {
+            AnswerGrader.Grading grading = completed.get(answer.getId());
+            if (grading != null) {
+                answer.mark(IeltsBand.pointsFor(grading.overall(), questions.get(answer.getQuestionId()).maxRawScore()),
+                        grading.gradedAt());
+            }
+        }
+        List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
+        answers.stream().filter(answer -> questions.get(answer.getQuestionId()).questionType().isProductive())
+                .collect(Collectors.groupingBy(answer -> questions.get(answer.getQuestionId()).sectionType()))
+                .forEach((sectionType, sectionAnswers) -> markResponses(attempt, exam,
+                        requireSection(sections, sectionType), sectionAnswers, questions));
+        attempt.settle(sections, clock.instant());
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {
