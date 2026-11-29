@@ -228,7 +228,7 @@ public class ExamContentServiceImpl implements ExamContentService {
                         Question question = Question.create(questionSet.getId(), q.questionType(), q.content(),
                                 q.difficultyLevel(), q.skillType(), q.questionCategory(), q.orderNo(), q.maxRawScore(),
                                 q.explanation(), q.sourceQuestionId(), q.rubricNotes(), q.sampleAnswer(),
-                                q.minimumWords());
+                                q.minimumWords(), q.taskType());
                         questionRows.add(question);
 
                         for (UpdateExamContentCommand.OptionCommand o : q.options()) {
@@ -408,7 +408,8 @@ public class ExamContentServiceImpl implements ExamContentService {
                         .map(a -> new ExamDetailResult.AcceptedAnswerResult(a.id(), a.text(), a.caseSensitive(),
                                 a.orderNo()))
                         .toList(),
-                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords());
+                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords(),
+                question.taskType());
     }
 
     private Exam requireExam(UUID examId) {

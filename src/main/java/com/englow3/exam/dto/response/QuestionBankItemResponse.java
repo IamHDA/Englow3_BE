@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.englow3.exam.dto.result.QuestionBankItemResult;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SkillType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -18,7 +19,7 @@ public record QuestionBankItemResponse(UUID id, UUID questionSetId, QuestionType
         @Schema(description = "MATCHING: labels of the set's list entries that answer it; empty otherwise") List<String> matchingLabels,
         @Schema(description = "MATCHING: the set's whole list, which a copy needs for its labels; empty otherwise") List<SetOptionResponse> setOptions,
         @Schema(nullable = true) String rubricNotes, @Schema(nullable = true) String sampleAnswer,
-        @Schema(nullable = true) Integer minimumWords) {
+        @Schema(nullable = true) Integer minimumWords, @Schema(nullable = true) ResponseTaskType taskType) {
 
     public record AcceptedAnswerResponse(String text, boolean caseSensitive, int orderNo) {
     }
@@ -33,8 +34,9 @@ public record QuestionBankItemResponse(UUID id, UUID questionSetId, QuestionType
                 result.options().stream().map(QuestionOptionResponse::from).toList(),
                 result.acceptedAnswers().stream()
                         .map(a -> new AcceptedAnswerResponse(a.text(), a.caseSensitive(), a.orderNo())).toList(),
-                result.matchingLabels(), result.setOptions().stream()
-                        .map(o -> new SetOptionResponse(o.label(), o.content(), o.orderNo())).toList(),
-                result.rubricNotes(), result.sampleAnswer(), result.minimumWords());
+                result.matchingLabels(),
+                result.setOptions().stream().map(o -> new SetOptionResponse(o.label(), o.content(), o.orderNo()))
+                        .toList(),
+                result.rubricNotes(), result.sampleAnswer(), result.minimumWords(), result.taskType());
     }
 }

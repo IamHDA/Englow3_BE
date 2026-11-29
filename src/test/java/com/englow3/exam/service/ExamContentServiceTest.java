@@ -27,6 +27,7 @@ import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.dto.result.ExamMediaResult;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
@@ -148,6 +149,23 @@ class ExamContentServiceTest {
                 });
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    void savesTheTaskTypeOfASpokenResponse() {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examPaperQuery.loadForAdmin(exam.getId()))
+                .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
+
+        service.replaceContent(withOneQuestion(exam.getId(), SectionType.SPEAKING,
+                response(QuestionType.SPOKEN_RESPONSE, List.of(), List.of(), List.of(), null)));
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Iterable.class);
+        verify(questionRepo).saveAll(saved.capture());
+        assertThat((Iterable<com.englow3.exam.entity.Question>) saved.getValue()).singleElement()
+                .satisfies(question -> assertThat(question.getTaskType()).isEqualTo(ResponseTaskType.PART_1));
+    }
+
     @Test
     void savesASpokenResponseInASpeakingSection() {
         Exam exam = AdminExamServiceTest.draft();
@@ -228,7 +246,8 @@ class ExamContentServiceTest {
                 type == QuestionType.SPOKEN_RESPONSE ? com.englow3.exam.entity.SkillType.SPEAKING
                         : com.englow3.exam.entity.SkillType.WRITING,
                 null, 1, java.math.BigDecimal.ONE, null, null, options, accepted, matchingLabels, "Check every trend",
-                "The chart shows", minimumWords);
+                "The chart shows", minimumWords,
+                type == QuestionType.SPOKEN_RESPONSE ? ResponseTaskType.PART_1 : ResponseTaskType.TASK_1);
     }
 
     private static UpdateExamContentCommand.QuestionCommand question(com.englow3.exam.entity.QuestionType type,
@@ -286,7 +305,7 @@ class ExamContentServiceTest {
         var question = new UpdateExamContentCommand.QuestionCommand(com.englow3.exam.entity.QuestionType.MATCHING,
                 "Paragraph A", com.englow3.exam.entity.DifficultyLevel.MEDIUM,
                 com.englow3.exam.entity.SkillType.READING, null, 1, java.math.BigDecimal.ONE, null, null, List.of(),
-                List.of(), labels, null, null, null);
+                List.of(), labels, null, null, null, null);
         var set = new UpdateExamContentCommand.QuestionSetCommand(null, null, 1, null, null, null, null,
                 List.of(question), List.of(new UpdateExamContentCommand.SetOptionCommand("i", "A new beginning", 1),
                         new UpdateExamContentCommand.SetOptionCommand("ii", "An old problem", 2)));

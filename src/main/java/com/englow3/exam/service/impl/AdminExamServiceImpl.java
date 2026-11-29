@@ -141,7 +141,8 @@ public class AdminExamServiceImpl implements AdminExamService {
                         .map(a -> new ExamDetailResult.AcceptedAnswerResult(a.id(), a.text(), a.caseSensitive(),
                                 a.orderNo()))
                         .toList(),
-                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords());
+                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords(),
+                question.taskType());
     }
 
     @Transactional(readOnly = true)
@@ -180,8 +181,8 @@ public class AdminExamServiceImpl implements AdminExamService {
                                                 .map(a -> new UpdateExamContentCommand.AcceptedAnswerCommand(a.text(),
                                                         a.caseSensitive(), a.orderNo()))
                                                 .toList(),
-                                        q.matchingLabels(), q.rubricNotes(), q.sampleAnswer(), q.minimumWords()))
-                                        .toList(),
+                                        q.matchingLabels(), q.rubricNotes(), q.sampleAnswer(), q.minimumWords(),
+                                        q.taskType())).toList(),
                                 qs.setOptions().stream()
                                         .map(o -> new UpdateExamContentCommand.SetOptionCommand(o.label(), o.content(),
                                                 o.orderNo()))

@@ -23,7 +23,7 @@ class SubmissionGraderTest {
 
     private static GradingQuestion question(QuestionType type, SectionType sectionType) {
         return new GradingQuestion(UUID.randomUUID(), type, BigDecimal.ONE, null, List.of(), UUID.randomUUID(),
-                sectionType, List.of(), "Prompt", null, null);
+                sectionType, List.of(), "Prompt", null, null, null);
     }
 
     private static Map<UUID, GradingQuestion> only(GradingQuestion question) {

@@ -563,7 +563,9 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
   "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
 - Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
-- Khi bỏ chặn xuất bản: vẫn từ chối đề có section viết/nói mà không có khung nộp bài.
+- Khi bỏ chặn xuất bản: vẫn từ chối đề có section viết/nói mà không có khung nộp bài, và đề còn câu viết/nói chưa có
+  loại task (`questions.task_type` cho phép null ở mức DB vì đề nháp lưu từ V105 có thể đã có câu như vậy; entity chỉ
+  bắt buộc khi lưu mới, và bản chụp gửi `grading` sẽ lỗi nếu gặp câu thiếu loại task).
 - Lượt có khung nộp bài khi được chấm xong chưa phát `ExamSittingScored`: lộ trình và hồ sơ người học
   chưa được báo; chưa tính band từng section.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
@@ -572,7 +574,7 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Hai lần nộp đồng thời cùng một section Speaking có thể ra lỗi 500 (S3 404) thay vì từ chối rõ ràng.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
 - Giới hạn thời lượng ghi âm theo part của full test cũ (Part 2: 120 giây, còn lại 300 giây) chưa
-  chuyển sang; làm được khi đã có loại task.
+  chuyển sang; làm được vì câu viết/nói đã có loại task.
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
 
 **Còn để ngỏ:**

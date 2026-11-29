@@ -40,6 +40,7 @@ import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.ExamGradingQuery;
@@ -118,17 +119,22 @@ class ExamAttemptSectionServiceTest {
     private static GradingQuestion choice(SectionType sectionType, UUID correct, UUID wrong) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, BigDecimal.ONE, null,
                 List.of(new GradingOption(correct, true, null), new GradingOption(wrong, false, null)),
-                UUID.randomUUID(), sectionType, List.of(), null, null, null);
+                UUID.randomUUID(), sectionType, List.of(), null, null, null, null);
     }
 
     private static GradingQuestion essay(String content, String rubricNotes, Integer minimumWords) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN, null, List.of(),
-                UUID.randomUUID(), SectionType.WRITING, List.of(), content, rubricNotes, minimumWords);
+                UUID.randomUUID(), SectionType.WRITING, List.of(), content, rubricNotes, minimumWords,
+                ResponseTaskType.TASK_2);
     }
 
     private static GradingQuestion talk(String content) {
+        return talk(content, ResponseTaskType.PART_1);
+    }
+
+    private static GradingQuestion talk(String content, ResponseTaskType taskType) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.SPOKEN_RESPONSE, BigDecimal.TEN, null, List.of(),
-                UUID.randomUUID(), SectionType.SPEAKING, List.of(), content, "Fluency notes", null);
+                UUID.randomUUID(), SectionType.SPEAKING, List.of(), content, "Fluency notes", null, taskType);
     }
 
     private SubmitExamAttemptCommand handIn(SubmittedAnswer... answers) {
@@ -330,8 +336,10 @@ class ExamAttemptSectionServiceTest {
         assertThat(request.answerText()).isEqualTo("My essay");
         assertThat(request.audioObjectKey()).isNull();
         JsonNode snapshot = JsonMapper.builderWithJackson2Defaults().build().readTree(request.promptSnapshot());
-        assertThat(snapshot.propertyNames()).containsExactlyInAnyOrder("prompt", "rubricNotes", "minimumWords");
+        assertThat(snapshot.propertyNames()).containsExactlyInAnyOrder("prompt", "taskType", "rubricNotes",
+                "minimumWords");
         assertThat(snapshot.path("prompt").asString()).isEqualTo("Discuss both views");
+        assertThat(snapshot.path("taskType").asString()).isEqualTo("TASK_2");
         assertThat(snapshot.path("rubricNotes").asString()).isEqualTo("Band 7 needs a clear position");
         assertThat(snapshot.path("minimumWords").asInt()).isEqualTo(250);
         AttemptSectionResult writing = section(SectionType.WRITING);
@@ -427,6 +435,21 @@ class ExamAttemptSectionServiceTest {
                         org.assertj.core.api.Assertions.tuple("SPEAKING", "sealed/first.wav", null, authorId),
                         org.assertj.core.api.Assertions.tuple("SPEAKING", "sealed/second.wav", null, authorId));
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
+    }
+
+    @Test
+    void tellsGradingWhichPartASpokenAnswerIs() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING);
+        GradingQuestion part = talk("Describe a place", ResponseTaskType.PART_2);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(part));
+        when(recordingService.sealRecording(attempt.getId(), part.id())).thenReturn("sealed/part.wav");
+        attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(part.id(), List.of())), SectionType.SPEAKING);
+
+        JsonNode snapshot = JsonMapper.builderWithJackson2Defaults().build()
+                .readTree(gradingRequests(1).get(0).promptSnapshot());
+        assertThat(snapshot.path("taskType").asString()).isEqualTo("PART_2");
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
@@ -64,7 +65,8 @@ public record UpdateExamContentRequest(@NotNull List<@NotNull @Valid SectionRequ
             @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<@NotBlank @Size(max = 10) String> matchingLabels,
             @Schema(description = "WRITTEN_RESPONSE and SPOKEN_RESPONSE only: what the grader is told about the prompt") String rubricNotes,
             @Schema(description = "WRITTEN_RESPONSE and SPOKEN_RESPONSE only") String sampleAnswer,
-            @Schema(description = "WRITTEN_RESPONSE only, 1 to 1000; omit for no minimum") Integer minimumWords) {
+            @Schema(description = "WRITTEN_RESPONSE only, 1 to 1000; omit for no minimum") Integer minimumWords,
+            @Schema(description = "Required on WRITTEN_RESPONSE (TASK_1 or TASK_2) and SPOKEN_RESPONSE (PART_1, PART_2 or PART_3); omit on any other question") ResponseTaskType taskType) {
 
         public QuestionRequest {
             acceptedAnswers = acceptedAnswers == null ? List.of() : acceptedAnswers;
