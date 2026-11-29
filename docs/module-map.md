@@ -99,9 +99,29 @@ answers, and section results.
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
   only); the sample answer is not sent. The AI marks it outside the learner's daily AI allowance, so a spent allowance
   never affects the hand-in.
-  Marks coming back, the sweeper and bands are not built yet. Practising a Writing or Speaking part is refused with
+  The sweeper and the deadline closing are not built yet. Practising a Writing or Speaking part is refused with
   `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section rows), and `SubmissionGrader.grade` refuses a written or
   spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade` is never reached with one.
+- **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
+  commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
+  lock; the event is not durable, so `reconcileMarks(attemptId)` reads `AnswerGrader.current` for the attempt's answers
+  still awaiting marks (the sweeper will call it). Exam keeps only the mark: a COMPLETED grading's `overall` band becomes
+  `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
+  report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
+  (`grading_criteria` and `attempt_answer_criterion_scores` stay unused). `AttemptAnswer.mark` takes a mark only while
+  the answer awaits marks or from a grading later than the one held (an administrator's correction); the same or an
+  earlier one changes nothing. `is_correct` stays false on a Writing or Speaking answer, so its section's correct count
+  is 0. `ExamAttempt.markSection` scores a section from its answers once every one is marked.
+  - **Bands** exist only for an IELTS paper (`exams.certificate_type`), none for any other windowed paper. Writing is
+    `IeltsBand.writing` of the one TASK_1 and one TASK_2 answer (any other composition has no band), Speaking the mean
+    of its parts, each answer's band being its stored points taken back to the 9-band scale (`IeltsBand.bandFor`); an
+    unanswered answer counts as band 0. A Listening or Reading section gets its band when handed in, by
+    `BandConversion` over `score_conversions` as a single sitting does.
+  - **Overall:** `ExamAttempt.settle` sets `exam_attempts.converted_score` to the IELTS mean of the four section bands
+    when all four sections have one (that is, when it reaches SCORED). A correction after SCORED recomputes the section,
+    the totals and the overall band and keeps `scored_at`. No provisional band is stored: the lower of Listening and
+    Reading is read off the section bands. A mark arriving after the attempt is EXPIRED is recorded on the answer and
+    its section; the attempt stays EXPIRED.
 - **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
   (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
   attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the
@@ -487,7 +507,7 @@ exercise and retain their existing percentage scores.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking nhưng chưa nhận kết quả.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 

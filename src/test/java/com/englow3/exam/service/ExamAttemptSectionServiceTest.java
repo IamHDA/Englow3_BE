@@ -859,6 +859,22 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
+    void aMarkArrivingAfterTheAttemptExpiredIsRecordedButTheAttemptStaysExpired() {
+        ieltsSitting(SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        graded(essays.get(0), "6.0");
+
+        service.markAnswer(essays.get(0).getId());
+
+        assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
+        assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("6.67");
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(attempt.getConvertedScore()).isNull();
+    }
+
+    @Test
     void reconcilingTakesInTheMarksOfAnAnnouncementThatWasLost() {
         ieltsSitting(SectionType.WRITING, SectionType.SPEAKING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
