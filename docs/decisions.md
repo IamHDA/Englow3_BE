@@ -569,8 +569,10 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
   "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
 - Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
-- Section Writing/Speaking không đặt thời gian riêng (`exam_sections.time_limit_seconds` trống) chạy theo thời lượng cả đề, mà
-  với đề bốn section đó là tổng các section: chưa có luật bắt buộc đề IELTS khai thời gian cho section viết/nói khi xuất bản.
+- Thời gian section Writing/Speaking (chốt 2026-11-29, làm ở bước 4): người soạn đề đặt (`exam_sections.time_limit_seconds`),
+  hệ thống không tự đặt. Khi gửi duyệt/xuất bản, đề có section Writing/Speaking mà section đó chưa có thời gian thì bị từ
+  chối; đề `MOCK` IELTS còn phải đúng chuẩn: Writing 60 phút, Speaking 11-14 phút (như Listening/Reading đang được kiểm tra).
+  Hiện section không đặt thời gian vẫn chạy theo thời lượng cả đề.
 - `ExamBlueprint.validate` đòi mọi đề `MOCK` có chứng chỉ TOEIC hoặc IELTS phải có Listening 4 part và Reading 3 part, nên đề
   TOEIC Writing/Speaking (biến thể `SW`) vẫn bị `EXAM_BLUEPRINT_INVALID` khi gửi duyệt. Cần quyết khi làm nội dung (bước 4):
   bỏ qua kiểm tra theo biến thể hay thêm khuôn riêng cho `SW`.
