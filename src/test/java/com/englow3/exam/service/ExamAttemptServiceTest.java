@@ -38,6 +38,7 @@ import com.englow3.exam.entity.ExamAttemptDraft;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
@@ -91,7 +92,7 @@ class ExamAttemptServiceTest {
     private static GradingQuestion graded(UUID id, QuestionType type, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options) {
         return new GradingQuestion(id, type, maxRawScore, explanation, options, SECTION_ID,
-                com.englow3.exam.entity.SectionType.READING, List.of(), null, null, null);
+                com.englow3.exam.entity.SectionType.READING, List.of(), null, null, null, null);
     }
 
     private final UUID userId = UUID.randomUUID();
@@ -525,7 +526,7 @@ class ExamAttemptServiceTest {
         return new GradingQuestion(id, QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(), SECTION_ID,
                 com.englow3.exam.entity.SectionType.LISTENING, java.util.Arrays.stream(accepted)
                         .map(text -> new ExamGradingQuery.GradingAcceptedAnswer(text, false)).toList(),
-                null, null, null);
+                null, null, null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -559,7 +560,8 @@ class ExamAttemptServiceTest {
         Exam exam = publishedExam();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant());
         GradingQuestion essay = new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN,
-                null, List.of(), SECTION_ID, SectionType.WRITING, List.of(), "Discuss", "Notes", 250);
+                null, List.of(), SECTION_ID, SectionType.WRITING, List.of(), "Discuss", "Notes", 250,
+                ResponseTaskType.TASK_2);
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of(essay));
@@ -670,7 +672,7 @@ class ExamAttemptServiceTest {
 
     private static GradingQuestion inSection(SectionType sectionType) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(),
-                UUID.randomUUID(), sectionType, List.of(), null, null, null);
+                UUID.randomUUID(), sectionType, List.of(), null, null, null, null);
     }
 
     private void noActiveAttemptOn(Exam exam) {
