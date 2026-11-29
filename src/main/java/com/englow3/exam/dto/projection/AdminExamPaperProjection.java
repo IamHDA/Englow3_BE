@@ -32,7 +32,7 @@ public record AdminExamPaperProjection(Exam exam, List<Section> sections) {
     public record Question(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<Option> options, List<AcceptedAnswer> acceptedAnswers,
-            List<String> matchingLabels) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
     }
 
     public record AcceptedAnswer(UUID id, String text, boolean caseSensitive, int orderNo) {

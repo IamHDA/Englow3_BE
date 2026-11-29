@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.ArchiveExamCommand;
 import com.englow3.exam.dto.command.PublishExamCommand;
 import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
@@ -68,11 +69,17 @@ class ExamReviewServiceTest {
     }
 
     @Test
-    void refusesToPublishAPaperThatHoldsAWritingOrSpeakingSection() {
+    void refusesEveryStepOfPublicationForAPaperThatHoldsAWritingOrSpeakingSection() {
         Exam exam = AdminExamServiceTest.draft();
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
 
+        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
+        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
         assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("EXAM_PRODUCTIVE_SECTION");

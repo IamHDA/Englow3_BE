@@ -67,7 +67,7 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
     public record QuestionCommand(QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<OptionCommand> options, List<AcceptedAnswerCommand> acceptedAnswers,
-            List<String> matchingLabels) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
 
         public QuestionCommand {
             acceptedAnswers = acceptedAnswers == null ? List.of() : acceptedAnswers;
@@ -78,21 +78,22 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
                 SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
                 UUID sourceQuestionId, List<OptionCommand> options, List<AcceptedAnswerCommand> acceptedAnswers) {
             this(questionType, content, difficultyLevel, skillType, questionCategory, orderNo, maxRawScore, explanation,
-                    sourceQuestionId, options, acceptedAnswers, List.of());
+                    sourceQuestionId, options, acceptedAnswers, List.of(), null, null, null);
         }
 
         public QuestionCommand(QuestionType questionType, String content, DifficultyLevel difficultyLevel,
                 SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
                 UUID sourceQuestionId, List<OptionCommand> options) {
             this(questionType, content, difficultyLevel, skillType, questionCategory, orderNo, maxRawScore, explanation,
-                    sourceQuestionId, options, List.of(), List.of());
+                    sourceQuestionId, options, List.of(), List.of(), null, null, null);
         }
 
         public static QuestionCommand of(UpdateExamContentRequest.QuestionRequest r) {
             return new QuestionCommand(r.questionType(), r.content(), r.difficultyLevel(), r.skillType(),
                     r.questionCategory(), r.orderNo(), r.maxRawScore(), r.explanation(), r.sourceQuestionId(),
                     r.options().stream().map(OptionCommand::of).toList(),
-                    r.acceptedAnswers().stream().map(AcceptedAnswerCommand::of).toList(), r.matchingLabels());
+                    r.acceptedAnswers().stream().map(AcceptedAnswerCommand::of).toList(), r.matchingLabels(),
+                    r.rubricNotes(), r.sampleAnswer(), r.minimumWords());
         }
     }
 

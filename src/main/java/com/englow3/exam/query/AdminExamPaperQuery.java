@@ -96,17 +96,14 @@ public class AdminExamPaperQuery {
                                 option.isCorrect(), option.getExplanation()), toList())));
 
         Map<UUID, List<AdminExamPaperProjection.Question>> questionsBySet = questions.stream()
-                .collect(
-                        groupingBy(
-                                Question::getQuestionSetId, mapping(
-                                        q -> new AdminExamPaperProjection.Question(q.getId(), q.getQuestionType(),
-                                                q.getContent(), q.getDifficultyLevel(), q.getSkillType(),
-                                                q.getQuestionCategory(), q.getOrderNo(), q.getMaxRawScore(),
-                                                q.getExplanation(), q.getSourceQuestionId(),
-                                                optionsByQuestion.getOrDefault(q.getId(), List.of()),
-                                                acceptedByQuestion.getOrDefault(q.getId(), List.of()), labelsByQuestion
-                                                        .getOrDefault(q.getId(), List.of()).stream().sorted().toList()),
-                                        toList())));
+                .collect(groupingBy(Question::getQuestionSetId,
+                        mapping(q -> new AdminExamPaperProjection.Question(q.getId(), q.getQuestionType(),
+                                q.getContent(), q.getDifficultyLevel(), q.getSkillType(), q.getQuestionCategory(),
+                                q.getOrderNo(), q.getMaxRawScore(), q.getExplanation(), q.getSourceQuestionId(),
+                                optionsByQuestion.getOrDefault(q.getId(), List.of()),
+                                acceptedByQuestion.getOrDefault(q.getId(), List.of()),
+                                labelsByQuestion.getOrDefault(q.getId(), List.of()).stream().sorted().toList(),
+                                q.getRubricNotes(), q.getSampleAnswer(), q.getMinimumWords()), toList())));
 
         Map<UUID, List<AdminExamPaperProjection.QuestionSet>> setsByPart = questionSets.stream().collect(groupingBy(
                 QuestionSet::getSectionPartId,

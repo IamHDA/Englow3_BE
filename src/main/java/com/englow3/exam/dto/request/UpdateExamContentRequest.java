@@ -61,7 +61,10 @@ public record UpdateExamContentRequest(@NotNull List<@NotNull @Valid SectionRequ
             @PositiveOrZero int orderNo, @NotNull BigDecimal maxRawScore, String explanation, UUID sourceQuestionId,
             @NotNull List<@NotNull @Valid OptionRequest> options,
             @Schema(description = "Spellings a TEXT_ENTRY question accepts; omit or leave empty on a choice question") List<@NotNull @Valid AcceptedAnswerRequest> acceptedAnswers,
-            @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<@NotBlank @Size(max = 10) String> matchingLabels) {
+            @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<@NotBlank @Size(max = 10) String> matchingLabels,
+            @Schema(description = "WRITTEN_RESPONSE and SPOKEN_RESPONSE only: what the grader is told about the prompt") String rubricNotes,
+            @Schema(description = "WRITTEN_RESPONSE and SPOKEN_RESPONSE only") String sampleAnswer,
+            @Schema(description = "WRITTEN_RESPONSE only, 1 to 1000; omit for no minimum") Integer minimumWords) {
 
         public QuestionRequest {
             acceptedAnswers = acceptedAnswers == null ? List.of() : acceptedAnswers;
