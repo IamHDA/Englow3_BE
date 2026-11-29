@@ -577,6 +577,16 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   chuyển sang; làm được vì câu viết/nói đã có loại task.
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
 
+- Trạng thái `FAILED` của `answer_gradings` không còn đường nào đi vào (AI bỏ cuộc thì sang giáo viên
+  ngay); enum, cột `error_code` và CHECK còn giữ để khôi phục được dòng cũ. Gỡ hẳn cần một migration.
+- Hàng đợi AI đầy (`AI_QUEUE_BUSY`, 200 việc đang chờ) vẫn làm `grading.request` báo lỗi, tức nộp
+  section có thể lỗi; chưa có đường chuyển sang giáo viên khi hàng đợi đầy. Việc chấm bài không bị chặn
+  bởi trần toàn hệ thống (`platformCeilingReached`) nhưng vẫn được tính vào trần đó, như việc sinh lộ
+  trình và sinh nội dung.
+- `AiJobWorkerTest.aGenerationStepQueuedTwentyMinutesAgoStillRunsWhereAGradeWouldExpire` (có từ trước)
+  thỉnh thoảng đỏ khi chạy cả bộ: kiểm tra kết quả ngay sau khi worker đóng trong lúc công việc chạy trên
+  luồng nền. Chạy riêng thì xanh. Có thể làm CI đỏ ngẫu nhiên.
+
 **Còn để ngỏ:**
 - Màn tạo và duyệt đề bốn section thay cho màn ghép full test: làm ở bước 1 và 6.
 
