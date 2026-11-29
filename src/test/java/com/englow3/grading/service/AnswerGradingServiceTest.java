@@ -57,9 +57,11 @@ class AnswerGradingServiceTest {
 
     private final UUID answerId = UUID.randomUUID();
     private final UUID learner = UUID.randomUUID();
+    private final UUID author = UUID.randomUUID();
 
     private AnswerGrader.Request request() {
-        return new AnswerGrader.Request(answerId, learner, "WRITING", "{\"title\":\"Opinion\"}", "My essay", null);
+        return new AnswerGrader.Request(answerId, learner, author, "WRITING", "{\"title\":\"Opinion\"}", "My essay",
+                null);
     }
 
     private AnswerGrading waitingGrading() {
@@ -88,6 +90,7 @@ class AnswerGradingServiceTest {
         verify(answerGradingRepo).save(saved.capture());
         assertThat(saved.getValue().getAnswerId()).isEqualTo(answerId);
         assertThat(saved.getValue().getSubmittedBy()).isEqualTo(learner);
+        assertThat(saved.getValue().getPromptAuthorId()).isEqualTo(author);
         assertThat(saved.getValue().getSkill()).isEqualTo(GradingSkill.WRITING);
         assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
     }
