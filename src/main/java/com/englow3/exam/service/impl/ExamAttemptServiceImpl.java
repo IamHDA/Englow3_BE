@@ -160,7 +160,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                         examId, mode, ExamAttemptStatus.IN_PROGRESS)
                 .filter(attempt -> clock.instant().isBefore(attempt.getExpiresAt()))
                 .filter(attempt -> !attempt.isAbandoned(clock.instant(), fullAttemptGrace))
-                .map(attempt -> named(ExamAttemptResult.started(attempt, true)));
+                .map(attempt -> startedResult(attempt, true));
     }
 
     /**
@@ -189,12 +189,16 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     : open.matches(ExamAttemptMode.PRACTICE, practice.partIds(), practice.timeLimitSeconds());
             if ((asked && command.onOpen() != StartExamAttemptCommand.OpenAttempt.REPLACE)
                     || command.onOpen() == StartExamAttemptCommand.OpenAttempt.RESUME) {
-                return named(ExamAttemptResult.started(open, true));
+                return startedResult(open, true);
             }
             if (command.onOpen() != StartExamAttemptCommand.OpenAttempt.REPLACE) {
                 throw new ConflictException("ATTEMPT_IN_PROGRESS", open.isPractice()
                         ? "A practice of this exam is still open; resume it or finish it before starting another"
                         : "A full attempt at this exam is still open; resume it or finish it before starting another");
+            }
+            if (open.getDeadlineAt() != null) {
+                throw new ConflictException("ATTEMPT_NOT_REPLACEABLE",
+                        "An attempt with a submission window is handed in section by section; it cannot be replaced");
             }
             // Finalized now, from what was saved - the same as submitting it, which is what the learner chose.
             ExamAttempt locked = attemptRepo.findByIdForUpdate(open.getId()).orElseThrow();
@@ -204,7 +208,9 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             attemptRepo.flush();
         } else if (active.isPresent()) {
             ExamAttempt locked = attemptRepo.findByIdForUpdate(active.get().getId()).orElseThrow();
-            if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+            if (locked.getDeadlineAt() != null) {
+                locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
+            } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
                 scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
             }
             attemptRepo.flush();
@@ -226,7 +232,32 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             attempt = ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
                     practice.maxRawScore(), practice.timeLimitSeconds(), now);
         }
-        return named(ExamAttemptResult.started(attemptRepo.save(attempt), false));
+        ExamAttempt saved = attemptRepo.save(attempt);
+        if (saved.getDeadlineAt() != null) {
+            sectionResultRepo.saveAll(notStartedSections(saved));
+        }
+        return startedResult(saved, false);
+    }
+
+    /** One waiting section per section type of the paper, totalled over its questions as the scoring path does. */
+    private List<AttemptSectionResult> notStartedSections(ExamAttempt attempt) {
+        return gradingQuery.load(attempt.getExamId()).stream()
+                .collect(Collectors.groupingBy(GradingQuestion::sectionType, LinkedHashMap::new, Collectors.toList()))
+                .entrySet().stream().map(
+                        section -> AttemptSectionResult.notStarted(
+                                attempt.getId(), section.getKey(), section.getValue().stream()
+                                        .map(GradingQuestion::maxRawScore).reduce(BigDecimal.ZERO, BigDecimal::add),
+                                section.getValue().size()))
+                .toList();
+    }
+
+    /** An attempt with a submission window shows its sections from the start; a single sitting only once scored. */
+    private ExamAttemptResult startedResult(ExamAttempt attempt, boolean resumed) {
+        if (attempt.getDeadlineAt() != null) {
+            return ExamAttemptResult.sectioned(attempt, resumed,
+                    sectionResultRepo.findByExamAttemptId(attempt.getId()));
+        }
+        return named(ExamAttemptResult.started(attempt, resumed));
     }
 
     /** The parts, totals and clock of a practice, checked against the paper before anything is written. */
@@ -304,6 +335,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     public ExamAttemptResult submit(SubmitExamAttemptCommand command) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
+        if (attempt.getDeadlineAt() != null) {
+            throw new ConflictException("ATTEMPT_SUBMITTED_PER_SECTION",
+                    "An attempt with a submission window is handed in section by section, not as a whole");
+        }
         Instant now = clock.instant();
         if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
             return scoredResult(attempt);
@@ -393,11 +428,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     }
 
     private static List<ExamAttemptResult.SectionScore> sectionScores(List<AttemptSectionResult> sections) {
-        return sections.stream()
-                .map(section -> new ExamAttemptResult.SectionScore(section.getSectionType(), section.getRawScore(),
-                        section.getMaxRawScore(), section.getConvertedScore(), section.getCorrectAnswerCount(),
-                        section.getQuestionCount()))
-                .toList();
+        return sections.stream().map(ExamAttemptResult.SectionScore::of).toList();
     }
 
     /** Question numbers over the whole paper, so a practice keeps the numbers its parts have in the full test. */
@@ -413,7 +444,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     @Transactional
     public ExamAttemptResult result(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
-        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !clock.instant().isBefore(attempt.getExpiresAt())) {
+        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
+                && !clock.instant().isBefore(attempt.getExpiresAt())) {
             return scoreAttempt(attempt, storedAnswers(attemptId), attempt.getExpiresAt());
         }
         return scoredResult(attempt);
@@ -508,7 +540,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             return;
         }
         var attempt = candidate.get();
-        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !clock.instant().isBefore(attempt.getExpiresAt())) {
+        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
+                && !clock.instant().isBefore(attempt.getExpiresAt())) {
             scoreAttempt(attempt, storedAnswers(id), attempt.getExpiresAt());
         }
     }
