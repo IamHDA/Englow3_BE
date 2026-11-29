@@ -569,11 +569,14 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
   "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
 - Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
-- Khi bỏ chặn xuất bản: vẫn từ chối đề có section viết/nói mà không có khung nộp bài, và đề còn câu viết/nói chưa có
-  loại task (`questions.task_type` cho phép null ở mức DB vì đề nháp lưu từ V105 có thể đã có câu như vậy; entity chỉ
-  bắt buộc khi lưu mới, và bản chụp gửi `grading` sẽ lỗi nếu gặp câu thiếu loại task).
-- Lượt có khung nộp bài khi được chấm xong chưa phát `ExamSittingScored`: lộ trình và hồ sơ người học
-  chưa được báo.
+- Section Writing/Speaking không đặt thời gian riêng (`exam_sections.time_limit_seconds` trống) chạy theo thời lượng cả đề, mà
+  với đề bốn section đó là tổng các section: chưa có luật bắt buộc đề IELTS khai thời gian cho section viết/nói khi xuất bản.
+- `ExamBlueprint.validate` đòi mọi đề `MOCK` có chứng chỉ TOEIC hoặc IELTS phải có Listening 4 part và Reading 3 part, nên đề
+  TOEIC Writing/Speaking (biến thể `SW`) vẫn bị `EXAM_BLUEPRINT_INVALID` khi gửi duyệt. Cần quyết khi làm nội dung (bước 4):
+  bỏ qua kiểm tra theo biến thể hay thêm khuôn riêng cho `SW`.
+- Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
+  tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
+  Cột mốc IELTS trỏ tới `full_tests` nên cũng chưa nhận lượt có khung nộp bài: bước 5.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
 - Lưu nháp của lượt có khung nộp bài (`saveDraft`) chưa xét đồng hồ từng section, và bản nháp là một danh sách thay nguyên
   cả lượt: người học vẫn sửa được đáp án section đã hết giờ cho tới khi job quét tới (chu kỳ 30 giây), và một lần lưu chỉ

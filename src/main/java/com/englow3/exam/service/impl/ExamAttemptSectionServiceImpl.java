@@ -19,11 +19,13 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.result.ExamAttemptResult;
@@ -35,6 +37,7 @@ import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptDraft;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.ExamSection;
+import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.ScoreConversion;
@@ -58,6 +61,7 @@ import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.api.UserDirectory;
 
 import tools.jackson.core.JacksonException;
@@ -92,6 +96,8 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     private final UserDirectory userDirectory;
     private final ExamRecordingService recordingService;
     private final AnswerGrader answerGrader;
+    private final ApplicationEventPublisher events;
+    private final PlacementRecorder placementRecorder;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -102,7 +108,8 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             ExamGradingQuery gradingQuery, AttemptAnswerRepository answerRepo,
             AttemptAnswerOptionRepository answerOptionRepo, ExamAttemptDraftRepository draftRepo,
             UserDirectory userDirectory, ExamRecordingService recordingService, AnswerGrader answerGrader,
-            TransactionTemplate transactions, ObjectMapper mapper, Clock clock) {
+            ApplicationEventPublisher events, PlacementRecorder placementRecorder, TransactionTemplate transactions,
+            ObjectMapper mapper, Clock clock) {
         this.attemptRepo = attemptRepo;
         this.sectionResultRepo = sectionResultRepo;
         this.examRepo = examRepo;
@@ -115,6 +122,8 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         this.userDirectory = userDirectory;
         this.recordingService = recordingService;
         this.answerGrader = answerGrader;
+        this.events = events;
+        this.placementRecorder = placementRecorder;
         this.transactions = transactions;
         this.mapper = mapper;
         this.clock = clock;
@@ -177,7 +186,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
         }
         handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
-        attempt.settle(sections, now);
+        settleAndAnnounce(attempt, sections, now);
         return ExamAttemptResult.sectioned(attempt, false, sections);
     }
 
@@ -312,7 +321,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
         attempt.skipSection(section, requireExam(attempt).getExamType());
-        attempt.settle(sections, clock.instant());
+        settleAndAnnounce(attempt, sections, clock.instant());
         return ExamAttemptResult.sectioned(attempt, false, sections);
     }
 
@@ -409,7 +418,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             }
         }
         takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
-        attempt.settle(sections, now);
+        settleAndAnnounce(attempt, sections, now);
     }
 
     private List<SubmittedAnswer> draftAnswers(UUID attemptId) {
@@ -456,7 +465,28 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
                 .collect(Collectors.groupingBy(answer -> questions.get(answer.getQuestionId()).sectionType()))
                 .forEach((sectionType, sectionAnswers) -> markResponses(attempt, exam,
                         requireSection(sections, sectionType), sectionAnswers, questions));
-        attempt.settle(sections, clock.instant());
+        settleAndAnnounce(attempt, sections, clock.instant());
+    }
+
+    /**
+     * The one way this service settles an attempt, so that every path - hand-in, skip, marks taken in, sweep -
+     * announces a result the same way. Scoring is announced as a single sitting's is, in this transaction:
+     * {@link ExamSittingScored} for the listeners, and for a placement paper the level for the learner's profile. Only
+     * the move to SCORED is announced: an administrator's correction of a scored attempt and an EXPIRED attempt are
+     * not, and settling again after the move changes nothing.
+     */
+    private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now) {
+        boolean wasScored = attempt.getStatus() == ExamAttemptStatus.SCORED;
+        attempt.settle(sections, now);
+        if (wasScored || attempt.getStatus() != ExamAttemptStatus.SCORED) {
+            return;
+        }
+        // An attempt with a submission window is always a full sitting.
+        events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(), true));
+        if (requireExam(attempt).getExamType() == ExamType.PLACEMENT) {
+            placementRecorder.record(attempt.getUserId(), attempt.getId(), attempt.getScorePercentage(),
+                    attempt.getStartedAt());
+        }
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {

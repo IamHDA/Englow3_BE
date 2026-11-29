@@ -50,8 +50,10 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
      * SINGLE_CHOICE, where MULTIPLE_CHOICE is allowed more than one - more than one correct option. A MULTIPLE_CHOICE
      * question whose every option is correct is refused too: with "choose N" grading, ticking N boxes could not miss. A
      * MATCHING question needs exactly one entry of its set's list as its answer. A TEXT_ENTRY question needs at least
-     * one accepted answer instead (options on one are refused when saving). Correlated subqueries per row rather than
-     * one join, because joining brings the option rows in as a multiplier, which is exactly the fan-out bug
+     * one accepted answer instead (options on one are refused when saving). A WRITTEN_RESPONSE or SPOKEN_RESPONSE
+     * question has no options or answers to look at; it is incomplete only without its task type, which the column
+     * still allows for drafts saved before the type was required. Correlated subqueries per row rather than one join,
+     * because joining brings the option rows in as a multiplier, which is exactly the fan-out bug
      * {@code ExamRepository.sumSectionScores} already exists to avoid one level up. Publishing is a rare admin action,
      * so the extra subqueries are the cheap side of that trade.
      */
@@ -63,7 +65,7 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
                   and sp.examSectionId = s.id and s.examId = :examId
             )
             and (
-                (q.questionType <> QuestionType.TEXT_ENTRY and q.questionType <> QuestionType.MATCHING and (
+                (q.questionType in (QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE) and (
                     (select count(o) from QuestionOption o where o.questionId = q.id) < 2
                     or (select count(o) from QuestionOption o where o.questionId = q.id and o.correct = true) = 0
                     or (q.questionType = QuestionType.SINGLE_CHOICE
@@ -75,6 +77,8 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
                     and (select count(a) from QuestionAcceptedAnswer a where a.questionId = q.id) = 0)
                 or (q.questionType = QuestionType.MATCHING
                     and (select count(m) from QuestionMatchingAnswer m where m.key.questionId = q.id) <> 1)
+                or (q.questionType in (QuestionType.WRITTEN_RESPONSE, QuestionType.SPOKEN_RESPONSE)
+                    and q.taskType is null)
             )
             order by q.orderNo
             """)
