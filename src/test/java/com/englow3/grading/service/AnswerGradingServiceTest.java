@@ -295,13 +295,13 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void theAiGivingUpIsRecordedOnTheGradingAndNotAnnounced() {
+    void theAiGivingUpIsHandedToTheGradingAndNotAnnounced() {
         AnswerGrading grading = waitingGrading();
         when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
 
-        service.fail(grading.getId(), "PROVIDER_DOWN");
+        service.fail(grading.getId());
 
-        verify(grading).fail("PROVIDER_DOWN");
+        verify(grading).fail();
         verifyNoInteractions(events);
     }
 
@@ -310,7 +310,7 @@ class AnswerGradingServiceTest {
         UUID gone = UUID.randomUUID();
         when(answerGradingRepo.lockById(gone)).thenReturn(Optional.empty());
 
-        assertThatCode(() -> service.fail(gone, "PROVIDER_DOWN")).doesNotThrowAnyException();
+        assertThatCode(() -> service.fail(gone)).doesNotThrowAnyException();
 
         verifyNoInteractions(events);
     }

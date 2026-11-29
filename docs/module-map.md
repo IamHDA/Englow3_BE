@@ -503,10 +503,12 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   hạn mức.
   `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
-  Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` (an toàn khi gọi lặp).
+  Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` chuyển dòng chấm sang `NEEDS_REVIEW` để
+  giáo viên chấm (an toàn khi gọi lặp); mã lỗi chỉ còn ở `ai_jobs`.
 - **Lịch sử chấm:** một dòng `answer_gradings` đã có kết quả thì không sửa. Admin sửa điểm là
   dòng mới có `revision` kế tiếp. Trạng thái `QUEUED`, `NEEDS_REVIEW`, `COMPLETED`, `FAILED`
-  (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
+  (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`); `FAILED` không còn được vào vì AI bỏ cuộc thì sang
+  `NEEDS_REVIEW`, chỉ còn lại cho dòng đã lưu từ trước.
 - **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
   tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
 - **Ai được chấm:** lần chấm `NEEDS_REVIEW` do người được giao chấm; chưa ai được giao thì tác

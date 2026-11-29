@@ -117,6 +117,6 @@ public class AnswerGradingHandler implements AiJobHandler {
 
     @Override
     public void onGaveUp(UUID targetId, String errorCode) {
-        gradingService.fail(targetId, errorCode);
+        gradingService.fail(targetId);
     }
 }
