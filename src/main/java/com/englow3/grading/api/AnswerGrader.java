@@ -15,7 +15,8 @@ public interface AnswerGrader {
     /**
      * Asks for the answer to be marked. Asking again for an answer that already has a grading changes nothing, so a
      * caller can repeat the request after a failure without marking twice. Grading publishes {@link AnswerGraded} when
-     * the result is in. A learner whose daily AI allowance is spent is not refused: a person marks the answer instead.
+     * the result is in. The AI marks it whenever automatic marking is on for the skill, outside the learner's daily AI
+     * allowance; otherwise a person does.
      */
     void request(Request request);
 

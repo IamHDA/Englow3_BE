@@ -145,33 +145,31 @@ class AnswerGradingTest {
     }
 
     @Test
-    void anAiResultIsIgnoredAfterTheAiGaveUp() {
+    void theAiGivingUpSendsAWaitingGradingToAPerson() {
         AnswerGrading grading = queued();
-        grading.fail("PROVIDER_DOWN");
 
-        assertThat(grading.completeByAi("{}", SIX_AND_A_HALF, null, NOW)).isFalse();
+        grading.fail();
 
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.FAILED);
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
     }
 
     @Test
-    void theAiGivingUpIsRecordedWhileItIsStillWaiting() {
+    void aRepeatedGiveUpChangesNothing() {
         AnswerGrading grading = queued();
+        grading.fail();
 
-        grading.fail("PROVIDER_DOWN");
+        grading.fail();
 
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.FAILED);
-        assertThat(grading.getErrorCode()).isEqualTo("PROVIDER_DOWN");
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
     }
 
     @Test
-    void aCompletedGradingIsNotFailedByALateGiveUp() {
+    void aCompletedGradingIsNotChangedByALateGiveUp() {
         AnswerGrading grading = completed();
 
-        grading.fail("PROVIDER_DOWN");
+        grading.fail();
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
-        assertThat(grading.getErrorCode()).isNull();
     }
 
     @Test
@@ -181,17 +179,6 @@ class AnswerGradingTest {
         grading.sendToReview();
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
-    }
-
-    @Test
-    void aFailedGradingCanGoToAPersonAndForgetsTheFailure() {
-        AnswerGrading grading = queued();
-        grading.fail("PROVIDER_DOWN");
-
-        grading.sendToReview();
-
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
-        assertThat(grading.getErrorCode()).isNull();
     }
 
     @Test
