@@ -20,9 +20,13 @@ import com.englow3.shared.error.BadRequestException;
 /**
  * Checks a learner's submitted answers against the questions they were given and grades them with each question's
  * {@link AnswerKey}. Shared by the submit of a whole single sitting and the submit of one section, so both agree on
- * what an answer is worth.
+ * what an answer is worth. A written or spoken answer is checked here but never graded here: it is marked by
+ * {@code grading}.
  */
 public final class SubmissionGrader {
+
+    /** What a gap-fill or short answer may hold; an essay is far longer. */
+    private static final int MAX_TEXT_ENTRY_LENGTH = 200;
 
     private SubmissionGrader() {
     }
@@ -54,7 +58,14 @@ public final class SubmissionGrader {
                 throw new BadRequestException("OPTION_NOT_IN_QUESTION",
                         "A selected option does not belong to question %s".formatted(answer.questionId()));
             }
-            if (question.questionType() == QuestionType.TEXT_ENTRY) {
+            QuestionType type = question.questionType();
+            if (type == QuestionType.TEXT_ENTRY && answer.textAnswer() != null
+                    && answer.textAnswer().length() > MAX_TEXT_ENTRY_LENGTH) {
+                throw new BadRequestException("TEXT_ANSWER_TOO_LONG",
+                        "The answer to question %s is at most %d characters".formatted(answer.questionId(),
+                                MAX_TEXT_ENTRY_LENGTH));
+            }
+            if (type == QuestionType.TEXT_ENTRY || type == QuestionType.WRITTEN_RESPONSE) {
                 continue;
             }
             if (answer.textAnswer() != null && !answer.textAnswer().isBlank()) {
