@@ -298,7 +298,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     /**
      * Records the completed gradings of the chosen answers, then scores every Writing and Speaking section whose
      * answers are all marked and settles the attempt. Everything is read after the attempt's lock is taken, so two
-     * results for one attempt are taken in one after the other.
+     * results for one attempt are taken in turn.
      */
     private void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
