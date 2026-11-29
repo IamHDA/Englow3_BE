@@ -245,6 +245,21 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void aSectionIsOverdueOnlyWhileItIsOpenAndItsClockHasRunOut() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult open = opened(attempt, SectionType.LISTENING, NOW);
+        AttemptSectionResult waiting = section(attempt, SectionType.READING);
+        AttemptSectionResult handedIn = submitted(attempt, SectionType.WRITING, NOW);
+
+        assertThat(open.isOverdue(NOW.plusSeconds(SECTION_SECONDS - 1))).isFalse();
+        assertThat(open.isOverdue(NOW.plusSeconds(SECTION_SECONDS))).isTrue();
+        assertThat(waiting.isOverdue(NOW.plusSeconds(SECTION_SECONDS))).isFalse();
+        assertThat(handedIn.isOverdue(NOW.plusSeconds(SECTION_SECONDS))).isFalse();
+        attempt.expireSection(open, NOW.plusSeconds(SECTION_SECONDS));
+        assertThat(open.isOverdue(NOW.plusSeconds(SECTION_SECONDS))).isFalse();
+    }
+
+    @Test
     void anOpenSectionOnItsClockTakesAnswers() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);

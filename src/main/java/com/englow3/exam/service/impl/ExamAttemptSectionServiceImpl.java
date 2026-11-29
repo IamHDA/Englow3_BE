@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +17,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +29,11 @@ import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.result.ExamAttemptResult;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
-import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
+import com.englow3.exam.entity.ExamAttemptDraft;
+import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
@@ -42,6 +47,7 @@ import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 import com.englow3.exam.repository.AttemptAnswerOptionRepository;
 import com.englow3.exam.repository.AttemptAnswerRepository;
 import com.englow3.exam.repository.AttemptSectionResultRepository;
+import com.englow3.exam.repository.ExamAttemptDraftRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.ExamSectionRepository;
@@ -50,9 +56,12 @@ import com.englow3.exam.service.ExamAttemptSectionService;
 import com.englow3.exam.service.ExamRecordingService;
 import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.ConflictException;
+import com.englow3.shared.error.DomainException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.UserDirectory;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -62,9 +71,14 @@ import tools.jackson.databind.ObjectMapper;
  * A section of Writing or Speaking questions is handed in with its answers stored awaiting marks and one request to
  * {@code grading} for each. Recordings are sealed first, outside the hand-in's transaction, because sealing is object
  * storage I/O; that is why {@link #submitSection} runs its transaction through a {@link TransactionTemplate}.
+ * <p>
+ * {@link #sweep} hands in a section whose clock ran out through the same code, from the last saved draft; it is the one
+ * place that does not refuse a hand-in after the clock, which the learner's {@link #submitSection} still does.
  */
 @Service
 public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService {
+
+    private static final Logger log = LoggerFactory.getLogger(ExamAttemptSectionServiceImpl.class);
 
     private final ExamAttemptRepository attemptRepo;
     private final AttemptSectionResultRepository sectionResultRepo;
@@ -74,6 +88,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     private final ExamGradingQuery gradingQuery;
     private final AttemptAnswerRepository answerRepo;
     private final AttemptAnswerOptionRepository answerOptionRepo;
+    private final ExamAttemptDraftRepository draftRepo;
     private final UserDirectory userDirectory;
     private final ExamRecordingService recordingService;
     private final AnswerGrader answerGrader;
@@ -85,9 +100,9 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             AttemptSectionResultRepository sectionResultRepo, ExamRepository examRepo,
             ExamSectionRepository examSectionRepo, ScoreConversionRepository conversionRepo,
             ExamGradingQuery gradingQuery, AttemptAnswerRepository answerRepo,
-            AttemptAnswerOptionRepository answerOptionRepo, UserDirectory userDirectory,
-            ExamRecordingService recordingService, AnswerGrader answerGrader, TransactionTemplate transactions,
-            ObjectMapper mapper, Clock clock) {
+            AttemptAnswerOptionRepository answerOptionRepo, ExamAttemptDraftRepository draftRepo,
+            UserDirectory userDirectory, ExamRecordingService recordingService, AnswerGrader answerGrader,
+            TransactionTemplate transactions, ObjectMapper mapper, Clock clock) {
         this.attemptRepo = attemptRepo;
         this.sectionResultRepo = sectionResultRepo;
         this.examRepo = examRepo;
@@ -96,6 +111,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         this.gradingQuery = gradingQuery;
         this.answerRepo = answerRepo;
         this.answerOptionRepo = answerOptionRepo;
+        this.draftRepo = draftRepo;
         this.userDirectory = userDirectory;
         this.recordingService = recordingService;
         this.answerGrader = answerGrader;
@@ -131,10 +147,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
      */
     private Map<UUID, String> sealRecordings(ExamAttempt attempt, SectionType sectionType,
             List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
-        Set<UUID> listed = answers.stream().map(SubmittedAnswer::questionId).collect(Collectors.toSet());
-        List<UUID> spoken = questions.stream().filter(
-                question -> question.questionType() == QuestionType.SPOKEN_RESPONSE && listed.contains(question.id()))
-                .map(GradingQuestion::id).toList();
+        List<UUID> spoken = listedSpoken(questions, answers);
         if (spoken.isEmpty()) {
             return Map.of();
         }
@@ -145,6 +158,14 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
                 Collectors.toMap(Function.identity(), id -> recordingService.sealRecording(attempt.getId(), id)));
     }
 
+    /** The spoken questions the answers list: a recording is only looked for where the learner said they gave one. */
+    private static List<UUID> listedSpoken(List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
+        Set<UUID> listed = answers.stream().map(SubmittedAnswer::questionId).collect(Collectors.toSet());
+        return questions.stream().filter(
+                question -> question.questionType() == QuestionType.SPOKEN_RESPONSE && listed.contains(question.id()))
+                .map(GradingQuestion::id).toList();
+    }
+
     private ExamAttemptResult handIn(SubmitExamAttemptCommand command, SectionType sectionType,
             List<GradingQuestion> sectionQuestions, Map<UUID, String> sealedKeys) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
@@ -152,24 +173,35 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
         AttemptSectionResult section = requireSection(sections, sectionType);
         Instant now = clock.instant();
-        if (section.getStatus() == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(section.getExpiresAt())) {
+        if (section.isOverdue(now)) {
             throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
         }
+        handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
+        attempt.settle(sections, now);
+        return ExamAttemptResult.sectioned(attempt, false, sections);
+    }
+
+    /**
+     * Hands in one section under the attempt's lock and stores what it earned, dated {@code handedInAt}. It does not
+     * look at the section's clock: the learner's hand-in refuses a late one before calling this, the sweep hands in
+     * exactly the ones that are late.
+     */
+    private void handInSection(ExamAttempt attempt, AttemptSectionResult section,
+            List<GradingQuestion> sectionQuestions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
+            Instant handedInAt) {
         Map<UUID, GradingQuestion> questions = sectionQuestions.stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
-        SubmissionGrader.validate(command.answers(), questions);
+        SubmissionGrader.validate(submitted, questions);
         Exam exam = requireExam(attempt);
         if (sectionQuestions.stream().anyMatch(question -> question.questionType().isProductive())) {
-            handInResponses(attempt, exam, section, sectionQuestions, command.answers(), sealedKeys, now);
+            handInResponses(attempt, exam, section, sectionQuestions, submitted, sealedKeys, handedInAt);
         } else {
-            SubmissionGrader.Graded graded = SubmissionGrader.grade(attempt.getId(), command.answers(), questions, now);
+            SubmissionGrader.Graded graded = SubmissionGrader.grade(attempt.getId(), submitted, questions, handedInAt);
             attempt.submitSection(section, graded.rawScore(), graded.correctCount(),
-                    listeningOrReadingBand(exam, section, graded.rawScore(), now), now);
+                    listeningOrReadingBand(exam, section, graded.rawScore(), handedInAt), handedInAt);
             answerRepo.saveAll(graded.answers());
             answerOptionRepo.saveAll(graded.options());
         }
-        attempt.settle(sections, now);
-        return ExamAttemptResult.sectioned(attempt, false, sections);
     }
 
     /**
@@ -293,6 +325,101 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     @Transactional
     public void reconcileMarks(UUID attemptId) {
         takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
+    }
+
+    /**
+     * What the server hands in for a section past its clock: its questions, the draft's answers, the recordings sealed.
+     */
+    private record OverdueSection(List<GradingQuestion> questions, List<SubmittedAnswer> answers,
+            Map<UUID, String> sealedKeys) {
+    }
+
+    public void sweep(UUID attemptId) {
+        Instant now = clock.instant();
+        Map<SectionType, OverdueSection> overdue = prepareOverdueSections(attemptId, now);
+        transactions.executeWithoutResult(status -> catchUp(attemptId, overdue, now));
+    }
+
+    /**
+     * Reads the draft and seals the recordings for every section of an open attempt that is past its clock. Storage
+     * I/O, so it runs before the transaction, like the learner's hand-in.
+     */
+    private Map<SectionType, OverdueSection> prepareOverdueSections(UUID attemptId, Instant now) {
+        Optional<ExamAttempt> open = attemptRepo.findById(attemptId)
+                .filter(attempt -> attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS);
+        if (open.isEmpty()) {
+            return Map.of();
+        }
+        List<AttemptSectionResult> overdue = sectionResultRepo.findByExamAttemptId(attemptId).stream()
+                .filter(section -> section.isOverdue(now)).toList();
+        if (overdue.isEmpty()) {
+            return Map.of();
+        }
+        List<GradingQuestion> paper = gradingQuery.load(open.get().getExamId());
+        List<SubmittedAnswer> draft = draftAnswers(attemptId);
+        Map<SectionType, OverdueSection> prepared = new EnumMap<>(SectionType.class);
+        for (AttemptSectionResult section : overdue) {
+            List<GradingQuestion> questions = paper.stream()
+                    .filter(question -> question.sectionType() == section.getSectionType()).toList();
+            Set<UUID> questionIds = questions.stream().map(GradingQuestion::id).collect(Collectors.toSet());
+            List<SubmittedAnswer> answers = draft.stream().filter(answer -> questionIds.contains(answer.questionId()))
+                    .toList();
+            prepared.put(section.getSectionType(),
+                    new OverdueSection(questions, answers, sealWhatCan(attemptId, questions, answers)));
+        }
+        return prepared;
+    }
+
+    /**
+     * The learner's hand-in is refused when a recording cannot be sealed; the server's cannot refuse, so that question
+     * is left unanswered. Only a rule broken by the recording itself counts: a storage failure propagates and the sweep
+     * tries again.
+     */
+    private Map<UUID, String> sealWhatCan(UUID attemptId, List<GradingQuestion> questions,
+            List<SubmittedAnswer> answers) {
+        Map<UUID, String> sealed = new HashMap<>();
+        for (UUID questionId : listedSpoken(questions, answers)) {
+            try {
+                sealed.put(questionId, recordingService.sealRecording(attemptId, questionId));
+            } catch (DomainException unsealable) {
+                log.info("Recording of question {} of attempt {} left unanswered at the section's end ({})", questionId,
+                        attemptId, unsealable.getCode());
+            }
+        }
+        return sealed;
+    }
+
+    /**
+     * Under the attempt's lock: hands in each prepared section still open past its clock, takes in the marks grading
+     * holds, and settles. The same {@code now} as the preparation, so a section that was not past its clock then is not
+     * closed here without its draft.
+     */
+    private void catchUp(UUID attemptId, Map<SectionType, OverdueSection> overdue, Instant now) {
+        Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
+        if (locked.isEmpty()) {
+            return;
+        }
+        ExamAttempt attempt = locked.get();
+        List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
+        for (AttemptSectionResult section : sections) {
+            OverdueSection handIn = overdue.get(section.getSectionType());
+            if (handIn != null && attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && section.isOverdue(now)) {
+                handInSection(attempt, section, handIn.questions(), handIn.answers(), handIn.sealedKeys(),
+                        section.getExpiresAt());
+            }
+        }
+        takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
+        attempt.settle(sections, now);
+    }
+
+    private List<SubmittedAnswer> draftAnswers(UUID attemptId) {
+        String json = draftRepo.findById(attemptId).map(ExamAttemptDraft::getAnswers).orElse("[]");
+        try {
+            return mapper.readValue(json, new TypeReference<List<SubmittedAnswer>>() {
+            });
+        } catch (JacksonException failure) {
+            throw new IllegalStateException("Stored exam draft is invalid");
+        }
     }
 
     /**
