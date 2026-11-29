@@ -9,10 +9,12 @@ import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.ai.api.AiJobQueue;
 import com.englow3.grading.api.AnswerGraded;
 import com.englow3.grading.api.AnswerGrader;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
@@ -31,9 +33,17 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingService {
     private final AnswerGradingRepository answerGradingRepo;
+    private final AiJobQueue queue;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+
+    @Value("${app.ai.enabled:false}")
+    private boolean aiEnabled;
+    @Value("${app.assessment.automatic-writing:false}")
+    private boolean automaticWriting;
+    @Value("${app.assessment.automatic-speaking:false}")
+    private boolean automaticSpeaking;
 
     @Override
     @Transactional
@@ -41,9 +51,15 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
         if (answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(request.answerId()).isPresent()) {
             return;
         }
-        AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
-                GradingSkill.valueOf(request.skill()), request.promptSnapshot(), request.answerText(),
-                request.audioObjectKey(), clock.instant());
+        GradingSkill skill = GradingSkill.valueOf(request.skill());
+        AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(), skill,
+                request.promptSnapshot(), request.answerText(), request.audioObjectKey(), clock.instant());
+        if (automatic(skill)) {
+            queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
+                    request.submittedBy());
+        } else {
+            grading.sendToReview();
+        }
         answerGradingRepo.save(grading);
     }
 
@@ -72,6 +88,12 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
 
     @Override
     @Transactional
+    public void fail(UUID gradingId, String code) {
+        answerGradingRepo.lockById(gradingId).ifPresent(grading -> grading.fail(code));
+    }
+
+    @Override
+    @Transactional
     public void correct(CorrectGradingCommand command) {
         AnswerGrading latest = answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(command.answerId())
                 .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "The answer has no grading"));
@@ -83,6 +105,20 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
                 command.note(), clock.instant());
         answerGradingRepo.save(correction);
         events.publishEvent(new AnswerGraded(correction.getAnswerId()));
+    }
+
+    private boolean automatic(GradingSkill skill) {
+        return aiEnabled && (skill == GradingSkill.WRITING ? automaticWriting : automaticSpeaking);
+    }
+
+    private String payload(AnswerGrading grading) {
+        var payload = mapper.createObjectNode();
+        payload.put("gradingId", grading.getId().toString());
+        payload.put("skill", grading.getSkill().name());
+        payload.put("promptSnapshot", grading.getPromptSnapshot());
+        payload.put("answerText", grading.getAnswerText());
+        payload.put("objectKey", grading.getAudioObjectKey());
+        return payload.toString();
     }
 
     private Grading grading(AnswerGrading grading) {
