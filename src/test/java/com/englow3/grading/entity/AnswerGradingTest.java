@@ -69,12 +69,19 @@ class AnswerGradingTest {
     }
 
     @Test
-    void writingCarriesTextAndNoRecording() {
-        assertThatThrownBy(
-                () -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{}", null, null, NOW))
-                        .isInstanceOf(BadRequestException.class);
+    void writingCarriesNoRecording() {
         assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{}", "text",
-                "a.wav", NOW)).isInstanceOf(BadRequestException.class);
+                "a.wav", NOW)).isInstanceOf(BadRequestException.class)
+                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_REQUEST_INVALID"));
+    }
+
+    @Test
+    void aWritingAnswerMustHaveSomethingToMark() {
+        for (String empty : new String[] { null, "", "  \n " }) {
+            assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{}",
+                    empty, null, NOW)).isInstanceOf(BadRequestException.class)
+                            .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_ANSWER_EMPTY"));
+        }
     }
 
     @Test
