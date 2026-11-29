@@ -44,7 +44,10 @@ public class AttemptSectionResult extends BasePersistedEntity {
     @Column(name = "max_raw_score", nullable = false)
     private BigDecimal maxRawScore;
 
-    /** The configured section score, or null when no complete conversion applies (including every practice). */
+    /**
+     * The section's band: from the certificate's conversion for Listening and Reading, from the marks of its answers
+     * for Writing and Speaking. Null where neither applies (including every practice).
+     */
     @Column(name = "converted_score")
     private BigDecimal convertedScore;
 
@@ -134,9 +137,10 @@ public class AttemptSectionResult extends BasePersistedEntity {
         }
     }
 
-    void mark(BigDecimal rawScore, int correctAnswerCount) {
+    void mark(BigDecimal rawScore, int correctAnswerCount, BigDecimal convertedScore) {
         this.rawScore = rawScore;
         this.correctAnswerCount = correctAnswerCount;
+        this.convertedScore = convertedScore;
     }
 
     /** Closes an open section whose clock has run out; any other call changes nothing, so a sweep can repeat it. */

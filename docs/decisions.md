@@ -573,7 +573,7 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   loại task (`questions.task_type` cho phép null ở mức DB vì đề nháp lưu từ V105 có thể đã có câu như vậy; entity chỉ
   bắt buộc khi lưu mới, và bản chụp gửi `grading` sẽ lỗi nếu gặp câu thiếu loại task).
 - Lượt có khung nộp bài khi được chấm xong chưa phát `ExamSittingScored`: lộ trình và hồ sơ người học
-  chưa được báo; chưa tính band từng section.
+  chưa được báo.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
 - Hết giờ section: job quét phải tự nộp bản nháp cuối; nộp sau giờ hiện bị từ chối (`SECTION_TIME_UP`).
 - Thiếu hoặc hỏng file ghi âm làm từ chối cả lần nộp section (section vẫn mở).

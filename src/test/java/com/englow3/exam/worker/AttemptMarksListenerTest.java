@@ -1,0 +1,36 @@
+package com.englow3.exam.worker;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.grading.api.AnswerGraded;
+
+class AttemptMarksListenerTest {
+
+    private final ExamAttemptSectionService sections = mock(ExamAttemptSectionService.class);
+    private final AttemptMarksListener listener = new AttemptMarksListener(sections);
+
+    @Test
+    void takesInTheMarksOfTheAnswerThatWasGraded() {
+        UUID answerId = UUID.randomUUID();
+
+        listener.onAnswerGraded(new AnswerGraded(answerId));
+
+        verify(sections).markAnswer(answerId);
+    }
+
+    @Test
+    void aFailureIsNotRaisedToTheGradingThatAnnouncedTheResult() {
+        UUID answerId = UUID.randomUUID();
+        doThrow(new IllegalStateException("attempt busy")).when(sections).markAnswer(answerId);
+
+        assertThatCode(() -> listener.onAnswerGraded(new AnswerGraded(answerId))).doesNotThrowAnyException();
+    }
+}

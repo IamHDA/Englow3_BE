@@ -21,7 +21,7 @@ public record ExamAttemptResponse(UUID id, UUID examId, ExamAttemptStatus status
         @Schema(nullable = true, description = "Null only for an untimed practice") Integer timeLimitSeconds,
         @Schema(description = "Parts a practice covers; empty for a full attempt") List<AttemptPartResponse> parts,
         @Schema(description = "Each section's status, clock, points and band. A single sitting lists them once scored; an attempt with a submission window, from the start") List<SectionScoreResponse> sections,
-        @Schema(nullable = true, description = "Configured TOEIC Listening + Reading total; absent when no valid conversion applies") BigDecimal convertedScore) {
+        @Schema(nullable = true, description = "Configured TOEIC Listening + Reading total, or the IELTS overall band of an attempt over several sittings; absent when no valid conversion applies") BigDecimal convertedScore) {
 
     public static ExamAttemptResponse from(ExamAttemptResult result) {
         return new ExamAttemptResponse(result.id(), result.examId(), result.status(), result.startedAt(),
