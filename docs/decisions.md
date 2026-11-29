@@ -575,7 +575,17 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Lượt có khung nộp bài khi được chấm xong chưa phát `ExamSittingScored`: lộ trình và hồ sơ người học
   chưa được báo.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
-- Hết giờ section: job quét phải tự nộp bản nháp cuối; nộp sau giờ hiện bị từ chối (`SECTION_TIME_UP`).
+- Lưu nháp của lượt có khung nộp bài (`saveDraft`) chưa xét đồng hồ từng section, và bản nháp là một danh sách thay nguyên
+  cả lượt: người học vẫn sửa được đáp án section đã hết giờ cho tới khi job quét tới (chu kỳ 30 giây), và một lần lưu chỉ
+  gồm section khác trong khoảng đó làm mất bản nháp của section vừa hết giờ. Khi làm màn thi nhiều buổi: giữ nguyên đáp
+  án của section đã khóa và từ chối hoặc bỏ qua đáp án mới của nó trong `saveDraft`; client cũng phải đưa câu Speaking
+  vào bản nháp sau khi tải bản ghi lên, vì job quét chỉ niêm phong bản ghi của câu có trong bản nháp.
+- Các đường khác gọi `ExamAttempt.settle` sau hạn nộp trước khi job quét tới (bắt đầu lượt mới, bỏ qua section, nhận điểm
+  chấm) vẫn đóng section còn mở mà không nộp bản nháp; cửa sổ bằng chu kỳ của job quét. Muốn khép hẳn thì các đường đó
+  để section quá giờ lại cho job quét.
+- Job quét lấy 50 lượt mỗi loại theo hạn nộp cũ nhất và thử lại lượt lỗi ở mỗi chu kỳ: một lượt lỗi vĩnh viễn (ví dụ câu
+  viết thiếu loại task) chiếm một chỗ trong 50, và từ 50 lượt chờ chấm trở lên thì lượt mới hơn chỉ được đối chiếu điểm lỡ
+  khi lượt cũ xong hoặc hết hạn chấm (đường chính vẫn là sự kiện). Cần cột "lần quét gần nhất" (migration) nếu thành vấn đề.
 - Thiếu hoặc hỏng file ghi âm làm từ chối cả lần nộp section (section vẫn mở).
 - Hai lần nộp đồng thời cùng một section Speaking có thể ra lỗi 500 (S3 404) thay vì từ chối rõ ràng.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).

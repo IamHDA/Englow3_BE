@@ -40,4 +40,13 @@ public interface ExamAttemptSectionService {
      * was lost: those are not durable. Safe to repeat.
      */
     void reconcileMarks(UUID attemptId);
+
+    /**
+     * Brings an attempt over a submission window up to date with the clock, with no learner acting. A section open past
+     * its own clock is handed in from the last saved draft, with its recordings sealed first, as the learner's hand-in
+     * would, and dated at the moment the clock ran out. The marks {@code grading} already holds are then taken in and
+     * the attempt is settled, which expires it once the deadline or the grading window has passed. A listed recording
+     * that cannot be sealed leaves its question unanswered. Safe to repeat: an attempt with nothing due is unchanged.
+     */
+    void sweep(UUID attemptId);
 }
