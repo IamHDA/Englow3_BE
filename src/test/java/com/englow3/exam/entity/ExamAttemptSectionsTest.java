@@ -171,7 +171,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);
 
-        attempt.submitSection(listening, new BigDecimal("7"), 7, NOW.plusSeconds(900));
+        attempt.submitSection(listening, new BigDecimal("7"), 7, null, NOW.plusSeconds(900));
         attempt.settle(List.of(listening), NOW.plusSeconds(900));
 
         assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
@@ -186,7 +186,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
 
-        assertRefused(() -> attempt.submitSection(listening, new BigDecimal("7"), 7, NOW), "SECTION_NOT_OPEN");
+        assertRefused(() -> attempt.submitSection(listening, new BigDecimal("7"), 7, null, NOW), "SECTION_NOT_OPEN");
         assertThat(listening.getRawScore()).isNull();
     }
 
@@ -454,5 +454,111 @@ class ExamAttemptSectionsTest {
         attempt.settle(List.of(marked(attempt, SectionType.WRITING)), GRADES_DUE.plusSeconds(60));
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+    }
+
+    private static AttemptSectionResult banded(ExamAttempt attempt, SectionType type, String band) {
+        return AttemptSectionResult.of(attempt.getId(), type, new BigDecimal("8"), BigDecimal.TEN, new BigDecimal(band),
+                8, 10, NOW);
+    }
+
+    private static AttemptAnswer answerMarked(ExamAttempt attempt, String points) {
+        AttemptAnswer answer = AttemptAnswer.written(attempt.getId(), UUID.randomUUID(), "My essay", NOW);
+        answer.mark(new BigDecimal(points), NOW.plusSeconds(60));
+        return answer;
+    }
+
+    @Test
+    void scoresASectionFromTheMarksOfItsAnswers() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
+
+        attempt.markSection(writing, List.of(answerMarked(attempt, "6"), answerMarked(attempt, "4")),
+                new BigDecimal("6.5"));
+
+        assertThat(writing.getRawScore()).isEqualByComparingTo("10");
+        assertThat(writing.getCorrectAnswerCount()).isZero();
+        assertThat(writing.getConvertedScore()).isEqualByComparingTo("6.5");
+        assertThat(writing.isAwaitingMarks()).isFalse();
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
+    }
+
+    @Test
+    void refusesToScoreASectionWhileAnAnswerAwaitsMarks() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
+        AttemptAnswer waiting = AttemptAnswer.written(attempt.getId(), UUID.randomUUID(), "My essay", NOW);
+
+        assertRefused(() -> attempt.markSection(writing, List.of(answerMarked(attempt, "6"), waiting), null),
+                "SECTION_MARKS_PENDING");
+        assertThat(writing.getRawScore()).isNull();
+        assertThat(writing.isAwaitingMarks()).isTrue();
+    }
+
+    @Test
+    void aCorrectionReplacesThePointsAndBandOfAScoredSection() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
+        attempt.markSection(writing, List.of(answerMarked(attempt, "6")), new BigDecimal("6.0"));
+
+        attempt.markSection(writing, List.of(answerMarked(attempt, "8")), new BigDecimal("8.0"));
+
+        assertThat(writing.getRawScore()).isEqualByComparingTo("8");
+        assertThat(writing.getConvertedScore()).isEqualByComparingTo("8.0");
+    }
+
+    @Test
+    void theOverallBandIsTheIeltsMeanOfTheFourSectionBands() {
+        ExamAttempt attempt = attemptWithWindow();
+        List<AttemptSectionResult> sections = List.of(banded(attempt, SectionType.LISTENING, "7.0"),
+                banded(attempt, SectionType.READING, "6.5"), banded(attempt, SectionType.WRITING, "6.0"),
+                banded(attempt, SectionType.SPEAKING, "6.0"));
+
+        attempt.settle(sections, NOW.plusSeconds(600));
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getConvertedScore()).isEqualByComparingTo("6.5");
+    }
+
+    @Test
+    void thereIsNoOverallBandUnlessEveryOfTheFourSkillsHasABand() {
+        ExamAttempt attempt = attemptWithWindow();
+        List<AttemptSectionResult> sections = List.of(banded(attempt, SectionType.LISTENING, "7.0"),
+                banded(attempt, SectionType.READING, "6.5"), banded(attempt, SectionType.WRITING, "6.0"),
+                marked(attempt, SectionType.SPEAKING));
+
+        attempt.settle(sections, NOW.plusSeconds(600));
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getConvertedScore()).isNull();
+    }
+
+    @Test
+    void thereIsNoOverallBandForAPaperWithoutAllFourSkills() {
+        ExamAttempt attempt = attemptWithWindow();
+        List<AttemptSectionResult> sections = List.of(banded(attempt, SectionType.LISTENING, "7.0"),
+                banded(attempt, SectionType.READING, "6.5"));
+
+        attempt.settle(sections, NOW.plusSeconds(600));
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getConvertedScore()).isNull();
+    }
+
+    @Test
+    void aCorrectionAfterScoringFollowsTheSectionsAndKeepsTheScoredTime() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = banded(attempt, SectionType.WRITING, "6.0");
+        List<AttemptSectionResult> sections = List.of(banded(attempt, SectionType.LISTENING, "7.0"),
+                banded(attempt, SectionType.READING, "6.5"), writing, banded(attempt, SectionType.SPEAKING, "6.0"));
+        attempt.settle(sections, NOW.plusSeconds(600));
+        assertThat(attempt.getConvertedScore()).isEqualByComparingTo("6.5");
+
+        attempt.markSection(writing, List.of(answerMarked(attempt, "9")), new BigDecimal("9.0"));
+        attempt.settle(sections, NOW.plusSeconds(86_400));
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getScoredAt()).isEqualTo(NOW.plusSeconds(600));
+        assertThat(attempt.getConvertedScore()).isEqualByComparingTo("7.0");
+        assertThat(attempt.getRawScore()).isEqualByComparingTo("33");
     }
 }

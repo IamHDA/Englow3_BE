@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import com.englow3.exam.helper.IeltsBand;
 import com.englow3.shared.error.ConflictException;
 
 import jakarta.persistence.CollectionTable;
@@ -216,6 +217,15 @@ public class ExamAttempt {
         if (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES) {
             throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
         }
+        total(rawScore, correctAnswerCount);
+        if (submittedAt == null) {
+            this.submittedAt = now;
+        }
+        this.scoredAt = now;
+        this.status = ExamAttemptStatus.SCORED;
+    }
+
+    private void total(BigDecimal rawScore, int correctAnswerCount) {
         this.rawScore = rawScore;
         // Never above a hundred: a paper whose declared maximum is below what its questions award would otherwise
         // show a score beyond full marks.
@@ -223,11 +233,6 @@ public class ExamAttempt {
                 : rawScore.multiply(BigDecimal.valueOf(100)).divide(maxRawScore, 2, java.math.RoundingMode.HALF_UP)
                         .min(BigDecimal.valueOf(100));
         this.correctAnswerCount = correctAnswerCount;
-        if (submittedAt == null) {
-            this.submittedAt = now;
-        }
-        this.scoredAt = now;
-        this.status = ExamAttemptStatus.SCORED;
     }
 
     public void recordConvertedScore(BigDecimal score) {
@@ -264,10 +269,31 @@ public class ExamAttempt {
         section.submit(now);
     }
 
-    /** Hands in a section marked on the spot, as Listening and Reading are, with the points it earned. */
-    public void submitSection(AttemptSectionResult section, BigDecimal rawScore, int correctAnswerCount, Instant now) {
+    /**
+     * Hands in a section marked on the spot, as Listening and Reading are, with the points it earned and its band, if
+     * it has one.
+     */
+    public void submitSection(AttemptSectionResult section, BigDecimal rawScore, int correctAnswerCount,
+            BigDecimal band, Instant now) {
         submitSection(section, now);
-        section.mark(rawScore, correctAnswerCount);
+        section.mark(rawScore, correctAnswerCount, band);
+    }
+
+    /**
+     * Takes in the marks of a handed-in Writing or Speaking section: the points its answers earned and its band, if it
+     * has one. Called again after an administrator's correction, it replaces them.
+     *
+     * @param answers
+     *            every answer of the section, all marked
+     */
+    public void markSection(AttemptSectionResult section, Collection<AttemptAnswer> answers, BigDecimal band) {
+        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
+            throw new ConflictException("SECTION_MARKS_PENDING", "A section is scored once every answer has its marks");
+        }
+        BigDecimal rawScore = answers.stream().map(AttemptAnswer::getAwardedRawScore).reduce(BigDecimal.ZERO,
+                BigDecimal::add);
+        int correctAnswerCount = (int) answers.stream().filter(AttemptAnswer::isCorrect).count();
+        section.mark(rawScore, correctAnswerCount, band);
     }
 
     /** Whether the learner can still give answers in this section: the attempt is open, and so is the section. */
@@ -311,15 +337,25 @@ public class ExamAttempt {
      * sections change nothing more. A single-sitting attempt is left alone: {@link #score} and {@link #expire} still
      * decide it.
      * <ul>
-     * <li>every required section in and none awaiting marks: SCORED, the points being those of the sections;</li>
+     * <li>every required section in and none awaiting marks: SCORED, the points being those of the sections and the
+     * converted score the IELTS overall band where the sections have one;</li>
      * <li>every required section in, some awaiting marks: AWAITING_GRADES, or EXPIRED once {@link #GRADING_WINDOW}
      * after the deadline has passed - what is marked stays, so the provisional result is kept;</li>
-     * <li>a required section missing once the deadline has passed: EXPIRED, closing any section still open.</li>
+     * <li>a required section missing once the deadline has passed: EXPIRED, closing any section still open;</li>
+     * <li>already SCORED: the totals and the overall band follow the sections again, as after an administrator's
+     * correction of a mark; the scored time stays.</li>
      * </ul>
      */
     public void settle(Collection<AttemptSectionResult> sections, Instant now) {
-        if (deadlineAt == null
-                || (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES)) {
+        if (deadlineAt == null) {
+            return;
+        }
+        if (status == ExamAttemptStatus.SCORED) {
+            total(rawScoreOf(sections), correctAnswerCountOf(sections));
+            convertedScore = overallBand(sections);
+            return;
+        }
+        if (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES) {
             return;
         }
         if (!allRequiredSectionsIn(sections)) {
@@ -338,11 +374,30 @@ public class ExamAttempt {
                     : ExamAttemptStatus.EXPIRED;
             return;
         }
-        BigDecimal rawScore = sections.stream().map(AttemptSectionResult::getRawScore).filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        int correctAnswerCount = sections.stream().map(AttemptSectionResult::getCorrectAnswerCount)
-                .filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
-        score(rawScore, correctAnswerCount, now);
+        score(rawScoreOf(sections), correctAnswerCountOf(sections), now);
+        convertedScore = overallBand(sections);
+    }
+
+    private static BigDecimal rawScoreOf(Collection<AttemptSectionResult> sections) {
+        return sections.stream().map(AttemptSectionResult::getRawScore).filter(Objects::nonNull).reduce(BigDecimal.ZERO,
+                BigDecimal::add);
+    }
+
+    private static int correctAnswerCountOf(Collection<AttemptSectionResult> sections) {
+        return sections.stream().map(AttemptSectionResult::getCorrectAnswerCount).filter(Objects::nonNull)
+                .mapToInt(Integer::intValue).sum();
+    }
+
+    /**
+     * The IELTS overall band: the mean of the four skills' bands, once each has one. Only an IELTS paper's sections get
+     * bands, so any other paper has none.
+     */
+    private static BigDecimal overallBand(Collection<AttemptSectionResult> sections) {
+        if (sections.size() < SectionType.values().length
+                || sections.stream().anyMatch(section -> section.getConvertedScore() == null)) {
+            return null;
+        }
+        return IeltsBand.mean(sections.stream().map(AttemptSectionResult::getConvertedScore).toList());
     }
 
     private void requireInProgress() {

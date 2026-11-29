@@ -40,6 +40,29 @@ class IeltsBandTest {
     }
 
     @Test
+    void aBandEarnsTheSameShareOfAQuestionsPointsAsItIsOfTheNineBandScale() {
+        assertThat(IeltsBand.pointsFor(b("4.5"), b("10"))).isEqualByComparingTo("5");
+        assertThat(IeltsBand.pointsFor(b("9"), b("2.5"))).isEqualByComparingTo("2.5");
+        assertThat(IeltsBand.pointsFor(b("7.5"), b("1"))).isEqualByComparingTo("0.83");
+    }
+
+    @Test
+    void pointsStandForTheBandTheyCameFromEvenAfterRoundingToHundredths() {
+        for (String band : List.of("0", "0.5", "5.5", "7.5", "8.5", "9")) {
+            for (String max : List.of("1", "3", "7", "10", "40")) {
+                BigDecimal points = IeltsBand.pointsFor(b(band), b(max));
+
+                assertThat(IeltsBand.bandFor(points, b(max))).isEqualByComparingTo(band);
+            }
+        }
+    }
+
+    @Test
+    void aQuestionWorthNothingCannotCarryABand() {
+        assertThat(IeltsBand.bandFor(BigDecimal.ZERO, BigDecimal.ZERO)).isEqualByComparingTo("0");
+    }
+
+    @Test
     void bandsAlignWithCefrLevels() {
         assertThat(IeltsBand.cefr(b("3.5"))).isEqualTo("A2");
         assertThat(IeltsBand.cefr(b("5.0"))).isEqualTo("B1");
