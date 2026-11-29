@@ -44,20 +44,3 @@ create table answer_gradings (
 -- At most one marking per answer is waiting for a result.
 create unique index uq_answer_gradings_open on answer_gradings (answer_id)
     where status in ('QUEUED', 'NEEDS_REVIEW');
-
--- Who is asked to mark a grading waiting for a person. Reassigning ends the row and adds a
--- new one, so the history of who held it stays.
-create table answer_review_assignments (
-    id uuid primary key,
-    grading_id uuid not null references answer_gradings (id) on delete cascade,
-    reviewer_id uuid not null references users (id) on delete cascade,
-    assigned_by uuid references users (id) on delete set null,
-    note varchar(2000) not null check (btrim(note) <> ''),
-    created_at timestamptz not null,
-    ended_at timestamptz,
-    constraint ck_answer_review_assignments_ended check (ended_at is null or ended_at >= created_at)
-);
-
--- At most one active assignment per grading.
-create unique index uq_answer_review_assignments_active on answer_review_assignments (grading_id)
-    where ended_at is null;
