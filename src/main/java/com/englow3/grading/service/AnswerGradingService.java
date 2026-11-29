@@ -2,7 +2,9 @@ package com.englow3.grading.service;
 
 import java.util.UUID;
 
+import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
+import com.englow3.grading.dto.command.MarkGradingCommand;
 
 public interface AnswerGradingService {
 
@@ -22,4 +24,23 @@ public interface AnswerGradingService {
      * decide. Publishes {@code AnswerGraded}.
      */
     void correct(CorrectGradingCommand command);
+
+    /**
+     * Hands the latest grading of an answer to a person when the AI has not answered it or gave up on it. Who may ask
+     * is for the caller to decide.
+     */
+    void sendToReview(UUID answerId);
+
+    /**
+     * An administrator hands a grading waiting for a person, or failed, to a staff member or administrator. An earlier
+     * assignment ends and stays as history; assigning it to who already holds it changes nothing.
+     */
+    void assignReviewer(AssignReviewerCommand command);
+
+    /**
+     * A person's marking of a grading waiting for one. The assigned reviewer may mark it; when nobody is assigned, the
+     * prompt's author may; an administrator may mark any. Nobody marks their own answer. Ends the assignment and
+     * publishes {@code AnswerGraded}.
+     */
+    void markByReviewer(MarkGradingCommand command);
 }
