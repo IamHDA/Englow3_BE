@@ -101,8 +101,8 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
     long countSections(@Param("examId") UUID examId);
 
     /**
-     * Writing and Speaking sections, which the sitting engine cannot score yet: a paper holding one is kept from review
-     * and publication ({@code ExamReviewServiceImpl.requireChoiceOnly}).
+     * Writing and Speaking sections, which are marked after the sitting: a paper holding one needs a submission window
+     * to be sent for review or published ({@code Exam.publish(...)}).
      */
     @Query("""
             select count(s) from ExamSection s

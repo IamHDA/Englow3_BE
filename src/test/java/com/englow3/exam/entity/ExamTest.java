@@ -70,10 +70,33 @@ class ExamTest {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
             Instant now = Instant.parse("2026-09-01T10:00:00Z");
 
-            exam.publish(2, 200, DECLARED_SCORE, List.of(), now);
+            exam.publish(2, 200, DECLARED_SCORE, List.of(), 0, now);
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
             assertThat(exam.getPublishedAt()).isEqualTo(now);
+        }
+
+        /** A Writing or Speaking section is marked after the sitting, which a submission window makes room for. */
+        @Test
+        void publishesAPaperWithAProductiveSectionOnceItHasASubmissionWindow() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            exam.allowSittingsOver(7 * 24 * 3600);
+            Instant now = Instant.parse("2026-09-01T10:00:00Z");
+
+            exam.publish(2, 200, DECLARED_SCORE, List.of(), 2, now);
+
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
+            assertThat(exam.getPublishedAt()).isEqualTo(now);
+        }
+
+        @Test
+        void aPaperWithoutAProductiveSectionNeedsNoSubmissionWindow() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
+
+            assertThat(exam.getSubmissionWindowSeconds()).isNull();
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
         }
 
         /** numeric(8,2) summed is not guaranteed to keep the scale the paper declared, and BigDecimal.equals cares. */
@@ -81,7 +104,7 @@ class ExamTest {
         void acceptsTheSameTotalWrittenWithADifferentScale() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
 
-            exam.publish(2, 200, new BigDecimal("200.0"), List.of(), Instant.now());
+            exam.publish(2, 200, new BigDecimal("200.0"), List.of(), 0, Instant.now());
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
         }
@@ -210,14 +233,14 @@ class ExamTest {
 
         @Test
         void refusesToPublishAPaperWithNoSection() {
-            assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(0, 0, BigDecimal.ZERO, List.of(),
+            assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(0, 0, BigDecimal.ZERO, List.of(), 0,
                     Instant.now())).isInstanceOf(ConflictException.class)
                             .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_HAS_NO_SECTION");
         }
 
         @Test
         void refusesToPublishAPaperWithNoQuestion() {
-            assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(2, 0, DECLARED_SCORE, List.of(),
+            assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(2, 0, DECLARED_SCORE, List.of(), 0,
                     Instant.now())).isInstanceOf(ConflictException.class)
                             .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_HAS_NO_QUESTION");
         }
@@ -225,23 +248,55 @@ class ExamTest {
         @Test
         void refusesToPublishWhenTheSectionsDoNotAddUpToTheDeclaredScore() {
             assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(2, 200, new BigDecimal("195.00"),
-                    List.of(), Instant.now())).isInstanceOf(ConflictException.class)
+                    List.of(), 0, Instant.now())).isInstanceOf(ConflictException.class)
                             .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_SCORE_MISMATCH");
         }
 
         @Test
         void refusesToPublishAPaperWithAnIncompleteQuestion() {
             assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).publish(2, 200, DECLARED_SCORE,
-                    List.of(17, 42), Instant.now())).isInstanceOf(ConflictException.class)
+                    List.of(17, 42), 0, Instant.now())).isInstanceOf(ConflictException.class)
                             .extracting(e -> ((ConflictException) e).getCode())
                             .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
+        }
+
+        @Test
+        void refusesToPublishAPaperWithAProductiveSectionAndNoSubmissionWindow() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
+                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                    .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+        }
+
+        @Test
+        void refusesToSendAPaperWithAProductiveSectionAndNoSubmissionWindowForReview() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            assertThatThrownBy(() -> exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
+                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                    .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+        }
+
+        @Test
+        void aWindowDoesNotExcuseAnIncompleteQuestionAndTheMessageNamesTheTaskType() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            exam.allowSittingsOver(7 * 24 * 3600);
+
+            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(3), 1, Instant.now()))
+                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                    .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
+            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(3), 1, Instant.now()))
+                    .hasMessageContaining("task type");
         }
 
         @Test
         void refusesToPublishAPaperTwice() {
             Exam exam = buildPublishedExam();
 
-            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), Instant.now()))
+            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                     .isEqualTo("EXAM_NOT_DRAFT");
         }
@@ -251,7 +306,7 @@ class ExamTest {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
             exam.archive();
 
-            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), Instant.now()))
+            assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                     .isEqualTo("EXAM_NOT_DRAFT");
         }
@@ -299,7 +354,7 @@ class ExamTest {
         @Test
         void letsTheAuthorFixAPaperThatCameBack() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
             exam.reject(REVIEWER_ID, "Section 2 has no audio.", Instant.now());
 
             assertThatCode(exam::requireEditable).doesNotThrowAnyException();
@@ -309,7 +364,7 @@ class ExamTest {
         @Test
         void refusesAnEditWhileAPaperIsWaitingOnReview() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
             assertThatThrownBy(exam::requireEditable).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_NOT_EDITABLE");
@@ -320,7 +375,7 @@ class ExamTest {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
             Instant submittedAt = Instant.now();
 
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), submittedAt);
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, submittedAt);
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
             assertThat(exam.getSubmittedForReviewAt()).isEqualTo(submittedAt);
@@ -334,7 +389,7 @@ class ExamTest {
         @Test
         void refusesToSubmitAPaperThatCouldNotBePublished() {
             assertThatThrownBy(() -> buildToeicDraft(CertificateVariant.LR).submitForReview(2, 0, DECLARED_SCORE,
-                    List.of(), Instant.now())).isInstanceOf(ConflictException.class)
+                    List.of(), 0, Instant.now())).isInstanceOf(ConflictException.class)
                             .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_HAS_NO_QUESTION");
         }
 
@@ -342,7 +397,7 @@ class ExamTest {
         void refusesToSubmitAPaperAlreadyWaiting() {
             Exam exam = buildPendingExam();
 
-            assertThatThrownBy(() -> exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now()))
+            assertThatThrownBy(() -> exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                     .isEqualTo("EXAM_NOT_SUBMITTABLE");
         }
@@ -352,12 +407,34 @@ class ExamTest {
             Exam exam = buildPendingExam();
             Instant approvedAt = Instant.now();
 
-            exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), approvedAt);
+            exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 0, approvedAt);
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
             assertThat(exam.getPublishedAt()).isEqualTo(approvedAt);
             assertThat(exam.getReviewedByUserId()).isEqualTo(REVIEWER_ID);
             assertThat(exam.getReviewedAt()).isEqualTo(approvedAt);
+        }
+
+        @Test
+        void sendsAndApprovesAPaperWithAProductiveSectionAndASubmissionWindow() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            exam.allowSittingsOver(7 * 24 * 3600);
+
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now());
+            exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 1, Instant.now());
+
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
+        }
+
+        /** Sections live in other tables: approval looks again rather than trusting what submission saw. */
+        @Test
+        void refusesToApproveAPaperThatHasSinceGainedAProductiveSectionWithoutAWindow() {
+            Exam exam = buildPendingExam();
+
+            assertThatThrownBy(() -> exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
+                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                    .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
         }
 
         /** The paper's sections live in other tables, so approval re-checks rather than trusting submission time. */
@@ -366,7 +443,7 @@ class ExamTest {
             Exam exam = buildPendingExam();
 
             assertThatThrownBy(
-                    () -> exam.approve(REVIEWER_ID, 2, 200, new BigDecimal("195.00"), List.of(), Instant.now()))
+                    () -> exam.approve(REVIEWER_ID, 2, 200, new BigDecimal("195.00"), List.of(), 0, Instant.now()))
                             .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                             .isEqualTo("EXAM_SCORE_MISMATCH");
         }
@@ -375,7 +452,7 @@ class ExamTest {
         void refusesToApproveAPaperNobodySubmitted() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
 
-            assertThatThrownBy(() -> exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), Instant.now()))
+            assertThatThrownBy(() -> exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 0, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                     .isEqualTo("EXAM_NOT_PENDING_REVIEW");
         }
@@ -412,7 +489,7 @@ class ExamTest {
 
             exam.updateDraft("TOEIC Practice Test 1b", "Fixed", ExamType.MOCK, CertificateType.TOEIC,
                     CertificateVariant.LR, TargetLevel.B1, 7200, DECLARED_SCORE, null);
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
             assertThat(exam.getTitle()).isEqualTo("TOEIC Practice Test 1b");
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
@@ -423,9 +500,9 @@ class ExamTest {
         void dropsAStaleNoteOnApproval() {
             Exam exam = buildPendingExam();
             exam.reject(REVIEWER_ID, "Part 3 has no audio.", Instant.now());
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
-            exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
             assertThat(exam.getReviewNote()).isNull();
         }
@@ -441,14 +518,14 @@ class ExamTest {
 
         private static Exam buildPendingExam() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
-            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
             return exam;
         }
     }
 
     private static Exam buildPublishedExam() {
         Exam exam = buildToeicDraft(CertificateVariant.LR);
-        exam.publish(2, 200, DECLARED_SCORE, List.of(), Instant.now());
+        exam.publish(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
         return exam;
     }
 

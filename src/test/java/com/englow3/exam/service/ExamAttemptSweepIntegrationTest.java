@@ -144,6 +144,33 @@ class ExamAttemptSweepIntegrationTest extends PostgresIntegrationTest {
         assertThat(one("select status from exam_attempts where id = :id", attempt)).isEqualTo("SCORED");
     }
 
+    /** Scoring is announced inside the sweep's transaction: a placement paper sets the learner's level with it. */
+    @Test
+    void recordsThePlacementLevelWhenTheSweepScoresAPlacementPaper() {
+        essayQuestion();
+        jdbc.sql("update exams set exam_type = 'PLACEMENT' where id = :id").param("id", exam).update();
+        UUID attempt = attempt("2 days", "5 days");
+        openWritingSection(attempt, "3 hours", "-2 hours");
+
+        sections.sweep(attempt);
+
+        assertThat(one("select status from exam_attempts where id = :id", attempt)).isEqualTo("SCORED");
+        assertThat(jdbc.sql("select placement_attempt_id from learner_profiles where user_id = :id")
+                .param("id", learner).query(UUID.class).single()).isEqualTo(attempt);
+    }
+
+    @Test
+    void recordsNoPlacementLevelWhenTheSweepScoresAnotherKindOfPaper() {
+        essayQuestion();
+        UUID attempt = attempt("2 days", "5 days");
+        openWritingSection(attempt, "3 hours", "-2 hours");
+
+        sections.sweep(attempt);
+
+        assertThat(one("select status from exam_attempts where id = :id", attempt)).isEqualTo("SCORED");
+        assertThat(count("select count(*) from learner_profiles where user_id = :id", learner)).isZero();
+    }
+
     @Test
     void expiresAnAttemptPastItsDeadlineWithASectionNeverOpened() {
         essayQuestion();
