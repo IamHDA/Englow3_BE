@@ -169,7 +169,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
                 .filter(answer -> answer.textAnswer() != null && !answer.textAnswer().isBlank())
                 .collect(Collectors.toMap(SubmittedAnswer::questionId, SubmittedAnswer::textAnswer));
         List<AttemptAnswer> answers = new ArrayList<>();
-        boolean awaitingMarks = false;
+        List<AnswerGrader.Request> requests = new ArrayList<>();
         for (GradingQuestion question : questions) {
             String text = texts.get(question.id());
             String recording = sealedKeys.get(question.id());
@@ -181,17 +181,16 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             AttemptAnswer answer = written ? AttemptAnswer.written(attempt.getId(), question.id(), text, now)
                     : AttemptAnswer.spoken(attempt.getId(), question.id(), recording, now);
             answers.add(answer);
-            awaitingMarks = true;
-            answerGrader
-                    .request(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
-                            written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
+            requests.add(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
+                    written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
         }
-        if (awaitingMarks) {
-            attempt.submitSection(section, now);
-        } else {
+        if (requests.isEmpty()) {
             attempt.submitSection(section, BigDecimal.ZERO, 0, now);
+        } else {
+            attempt.submitSection(section, now);
         }
         answerRepo.saveAll(answers);
+        requests.forEach(answerGrader::request);
     }
 
     /** What the grader is told about the prompt. The sample answer is not sent: the grading prompt does not use it. */

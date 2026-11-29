@@ -496,7 +496,7 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void aFailedGradingRequestRollsTheWholeHandInBack() {
+    void aGradingRequestThatFailsFailsTheHandIn() {
         sitting(ExamType.MOCK, SectionType.WRITING);
         GradingQuestion task = essay("Discuss", "Notes", 250);
         when(gradingQuery.load(exam.getId())).thenReturn(List.of(task));
@@ -505,7 +505,18 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "Essay")),
                 SectionType.WRITING)).isInstanceOf(BadRequestException.class);
+    }
 
+    @Test
+    void sendsNothingToGradingForASectionThatIsNotOpen() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        GradingQuestion task = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(task));
+
+        assertThatThrownBy(() -> service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "Essay")),
+                SectionType.WRITING)).isInstanceOf(ConflictException.class);
+
+        verifyNoInteractions(answerGrader);
         verify(answerRepo, never()).saveAll(any());
     }
 
