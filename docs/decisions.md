@@ -524,8 +524,19 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
    nhiều buổi chung cho mọi đề; bỏ phần full test riêng.
 7. Bỏ các bảng ở mục "Bảng bỏ" và code cũ của `assessment` và full test.
 
+**Phân loại:** `exam` và `grading` đều là **lõi** (core), phần làm Englow3 tốt hơn lựa
+chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ quả cho các bước:
+- Luật của lượt thi nằm trong entity `ExamAttempt` và có test cho từng trường hợp biên: hết
+  giờ section giữa chừng, quá hạn nộp còn thiếu section, quá hạn chấm, bỏ qua Speaking của
+  level check, chấm lại sau khi đã có band, hai yêu cầu đến cùng lúc trên một lượt.
+- Đồng thời: khóa dòng lượt thi và `version` ở mọi lần cập nhật kết quả; ràng buộc trong DB
+  cho "mỗi section mở một lần" và "một lượt đang mở cho mỗi người học, đề và chế độ".
+- `grading`: đo chất lượng chấm AI theo [AI_EVALUATION_PROTOCOL.md](AI_EVALUATION_PROTOCOL.md)
+  (độ lệch so với giáo viên) trước khi bật chấm tự động trên môi trường thật; giữ đủ lịch sử
+  chấm để giải thích được mọi thay đổi điểm.
+- Mỗi bước được review kỹ; không gộp nhiều bước vào một PR.
+
 **Còn để ngỏ:**
-- Phân loại subdomain (core/supporting) của `exam` và `grading` chưa bàn.
 - Màn tạo và duyệt đề bốn section thay cho màn ghép full test: làm ở bước 1 và 6.
 
 **Đổi ý thì:**

@@ -62,7 +62,7 @@ skills, and onboarding.
 
 ## `exam`
 
-> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking chuyển vào đây; lượt thi làm nhiều buổi và chờ chấm; bỏ các bảng full test.
+> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking chuyển vào đây; lượt thi làm nhiều buổi và chờ chấm; bỏ các bảng full test. Subdomain: core.
 
 Owns exam authoring, paper structure, questions, scoring configuration, attempts,
 answers, and section results.
@@ -444,6 +444,7 @@ exercise and retain their existing percentage scores.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
+- **Subdomain:** core, cùng `exam` (xem phần "Phân loại" của D-EXAM-1).
 - **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
   `answer_review_assignments`.
 - **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
