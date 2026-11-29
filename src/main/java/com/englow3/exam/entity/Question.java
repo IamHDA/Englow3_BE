@@ -3,6 +3,7 @@ package com.englow3.exam.entity;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.persistence.BasePersistedEntity;
 
 import jakarta.persistence.Column;
@@ -18,6 +19,11 @@ import lombok.Getter;
  * {@link SectionPart}. {@code questionCategory} stays a plain String: {@code varchar(40)}, nullable, and no vocabulary
  * has been decided for it - an enum would be inventing one. {@code sourceQuestionId} is set only when this row is a
  * copy made from the question bank (Phase 5); it names the original, never a new table.
+ * <p>
+ * A {@link QuestionType#isProductive() productive} question is graded by criteria, so it carries the rubric notes and
+ * sample answer and a choice question never does; only a written response has a minimum word count. The factory refuses
+ * the other combinations, and the table's CHECK constraints back it up. That such a question has no options, accepted
+ * answers or matching answers spans other tables and is checked where the tree is saved.
  */
 @Entity
 @Table(name = "questions")
@@ -57,12 +63,36 @@ public class Question extends BasePersistedEntity {
     @Column(name = "source_question_id")
     private UUID sourceQuestionId;
 
+    /** Productive types only: what the grader is told about this prompt. */
+    @Column(name = "rubric_notes")
+    private String rubricNotes;
+
+    @Column(name = "sample_answer")
+    private String sampleAnswer;
+
+    /** WRITTEN_RESPONSE only; null means no minimum. */
+    @Column(name = "minimum_words")
+    private Integer minimumWords;
+
     protected Question() {
     }
 
     public static Question create(UUID questionSetId, QuestionType questionType, String content,
             DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, int orderNo,
-            BigDecimal maxRawScore, String explanation, UUID sourceQuestionId) {
+            BigDecimal maxRawScore, String explanation, UUID sourceQuestionId, String rubricNotes, String sampleAnswer,
+            Integer minimumWords) {
+        if (!questionType.isProductive() && (rubricNotes != null || sampleAnswer != null || minimumWords != null)) {
+            throw new BadRequestException("QUESTION_PRODUCTIVE_FIELDS_NOT_ALLOWED",
+                    "Rubric notes, a sample answer and a minimum word count belong only to a written or spoken response question");
+        }
+        if (minimumWords != null && questionType != QuestionType.WRITTEN_RESPONSE) {
+            throw new BadRequestException("QUESTION_MINIMUM_WORDS_NOT_ALLOWED",
+                    "Only a written response question has a minimum word count");
+        }
+        if (minimumWords != null && (minimumWords < 1 || minimumWords > 1000)) {
+            throw new BadRequestException("QUESTION_MINIMUM_WORDS_INVALID",
+                    "The minimum word count must be between 1 and 1000");
+        }
         Question question = new Question();
         question.id = UUID.randomUUID();
         question.questionSetId = questionSetId;
@@ -75,6 +105,9 @@ public class Question extends BasePersistedEntity {
         question.maxRawScore = maxRawScore;
         question.explanation = explanation;
         question.sourceQuestionId = sourceQuestionId;
+        question.rubricNotes = rubricNotes;
+        question.sampleAnswer = sampleAnswer;
+        question.minimumWords = minimumWords;
         return question;
     }
 }
