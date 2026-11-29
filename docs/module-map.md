@@ -448,7 +448,7 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 
 - **Subdomain:** core, cùng `exam` (xem phần "Phân loại" của D-EXAM-1).
 - **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
-  `answer_review_assignments`.
+  `answer_review_assignments` (chưa có bảng: đến cùng bước hàng đợi giáo viên).
 - **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
 - **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
   chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
@@ -459,9 +459,8 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `NEEDS_REVIEW`, `COMPLETED`, `FAILED` (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
 - **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
   tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
-- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
-  lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
-  phải người nộp bài.
+- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; điểm
+  trong 0-9 theo nửa band; người chấm không phải người nộp bài.
 - **Why:** "chấm" theo tiêu chí bằng AI hoặc giáo viên có vòng đời riêng (chờ, lỗi, chấm
   lại, sửa điểm, phân công), khác hẳn chấm so đáp án của `exam`; đề và bài làm vẫn là của
   bài thi.
