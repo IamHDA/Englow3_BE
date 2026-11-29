@@ -270,6 +270,12 @@ public class ExamAttempt {
         section.mark(rawScore, correctAnswerCount);
     }
 
+    /** Whether the learner can still give answers in this section: the attempt is open, and so is the section. */
+    public void requireSectionOpen(AttemptSectionResult section, Instant now) {
+        requireInProgress();
+        section.requireOpen(now);
+    }
+
     public void expireSection(AttemptSectionResult section, Instant now) {
         requireInProgress();
         section.expire(now);
