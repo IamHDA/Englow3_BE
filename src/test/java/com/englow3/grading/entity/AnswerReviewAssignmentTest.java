@@ -59,7 +59,7 @@ class AnswerReviewAssignmentTest {
     @Test
     void aGradingTheAiGaveUpOnCanBeAssigned() {
         AnswerGrading grading = queued();
-        grading.fail("PROVIDER_DOWN");
+        grading.fail();
 
         AnswerReviewAssignment assignment = AnswerReviewAssignment.assign(grading, reviewer, administrator, "note",
                 NOW);

@@ -102,8 +102,8 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
 
     @Override
     @Transactional
-    public void fail(UUID gradingId, String code) {
-        answerGradingRepo.lockById(gradingId).ifPresent(grading -> grading.fail(code));
+    public void fail(UUID gradingId) {
+        answerGradingRepo.lockById(gradingId).ifPresent(AnswerGrading::fail);
     }
 
     @Override
