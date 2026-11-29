@@ -86,6 +86,15 @@ answers, and section results.
   holding a Writing or Speaking question is refused with `SECTION_NEEDS_GRADING` until marking exists. Such an attempt is
   not submitted whole and is excluded from the deadline worker and abandon queries; a paper without a window is
   unchanged.
+- **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
+  (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
+  attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the
+  section hand-in. No table: both keys follow from the attempt and question in `app.storage.speaking-bucket`
+  (`exam-recordings/{attemptId}/{questionId}/upload.wav` is the only key a ticket signs, `.../answer.wav` is the sealed
+  one), so a second ticket replaces the earlier upload. WAV only, 45 bytes to 10 MB, the limits assessment applies.
+  `sealRecording` checks and copies the upload to the sealed key, removes the upload, and returns the same key when
+  called again after that; it does storage I/O and must run outside the hand-in's transaction. The hand-in and the call
+  to `grading` are not built yet.
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
