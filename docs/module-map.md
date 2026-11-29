@@ -448,7 +448,7 @@ exercise and retain their existing percentage scores.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật và hợp đồng `grading.api`. Chưa có job chấm AI, hàng đợi giáo viên, phân công hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api` và job chấm AI. Chưa có hàng đợi giáo viên, phân công hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
@@ -459,7 +459,13 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 - **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
   chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
   `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
-  `current`. `grading` không phụ thuộc `exam`. Job chấm sẽ dùng hàng đợi `ai` sẵn có.
+  `current`. `grading` không phụ thuộc `exam`.
+- **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
+  kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ); tắt thì dòng chấm
+  vào thẳng `NEEDS_REVIEW`, không gọi AI và không tốn hạn mức. Hạn mức AI tính như cũ (`ASSESSMENT_DAILY_LIMIT`).
+  `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
+  tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
+  Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` (an toàn khi gọi lặp).
 - **Lịch sử chấm:** một dòng `answer_gradings` đã có kết quả thì không sửa. Admin sửa điểm là
   dòng mới có `revision` kế tiếp. Trạng thái `QUEUED`, `NEEDS_REVIEW`, `COMPLETED`, `FAILED`
   (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
