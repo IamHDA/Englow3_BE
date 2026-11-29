@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -123,6 +122,7 @@ class AnswerGradingServiceTest {
         ReflectionTestUtils.setField(service, "aiEnabled", true);
         ReflectionTestUtils.setField(service, "automaticWriting", writing);
         ReflectionTestUtils.setField(service, "automaticSpeaking", speaking);
+        when(queue.hasDailyAllowance(learner)).thenReturn(true);
     }
 
     private AnswerGrading savedGrading() {
@@ -225,16 +225,28 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void aLearnerWhoUsedTheirAllowanceGetsNoGradingAndNoJob() {
+    void aLearnerWhoUsedTheirAllowanceIsNotRefusedTheirAnswerGoesToAPerson() {
+        markAutomatically(true, true);
+        when(queue.hasDailyAllowance(learner)).thenReturn(false);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(request());
+
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void theAllowanceIsCheckedUnderTheBudgetLockBeforeAJobIsQueued() {
         markAutomatically(true, true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
-        doThrow(new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached")).when(queue)
-                .enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
 
-        assertThatThrownBy(() -> service.request(request())).isInstanceOf(ConflictException.class).satisfies(
-                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("ASSESSMENT_DAILY_LIMIT"));
+        service.request(request());
 
-        verify(answerGradingRepo, never()).save(any());
+        InOrder order = inOrder(queue);
+        order.verify(queue).lockBudget(learner);
+        order.verify(queue).hasDailyAllowance(learner);
+        order.verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
     }
 
     @Test

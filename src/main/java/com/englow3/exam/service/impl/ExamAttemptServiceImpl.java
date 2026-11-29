@@ -288,6 +288,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 throw new BadRequestException("PART_NOT_IN_EXAM",
                         "Part %s does not belong to this exam".formatted(partId));
             }
+            if (part.sectionType() == SectionType.WRITING || part.sectionType() == SectionType.SPEAKING) {
+                throw new BadRequestException("PRACTICE_PRODUCTIVE_NOT_AVAILABLE",
+                        "Writing and Speaking parts cannot be practised yet");
+            }
             questions += part.questionCount();
             maxRawScore = maxRawScore.add(part.maxRawScore());
         }

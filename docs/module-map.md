@@ -80,12 +80,27 @@ answers, and section results.
 - **Sections of a windowed attempt (D-EXAM-1 step 3, in progress):** a paper whose draft carries
   `submission_window_seconds` (1 hour to 30 days, `Exam.allowSittingsOver`) gives its FULL attempts a `deadline_at`
   and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
-  (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (that section's answers,
-  graded by `helper.SubmissionGrader` over `AnswerKey`) or skips a section under the attempt's row lock, then calls
-  `ExamAttempt.settle`; endpoints are `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`. A section
-  holding a Writing or Speaking question is refused with `SECTION_NEEDS_GRADING` until marking exists. Such an attempt is
-  not submitted whole and is excluded from the deadline worker and abandon queries; a paper without a window is
-  unchanged.
+  (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (a Listening or Reading section's
+  answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
+  the attempt's row lock, then calls `ExamAttempt.settle`; endpoints are
+  `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`. Such an attempt is not submitted whole and is
+  excluded from the deadline worker and abandon queries; a paper without a window is unchanged.
+- **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
+  SPOKEN_RESPONSE questions stores one `attempt_answers` row per question and, in the hand-in's transaction, asks
+  `grading.api.AnswerGrader` to mark each answered one (answer id = the row's id, submitted by the attempt's learner,
+  prompt author = the paper's `created_by_user_id`). A written answer is the submitted text (`textAnswer` up to 12000
+  characters on the request; TEXT_ENTRY stays at 200 in `SubmissionGrader.validate`); a text under `minimum_words` is
+  still marked, the grader being told the minimum. A spoken answer is a question listed in the submitted answers, whose
+  recording `ExamRecordingService.sealRecording` seals before the transaction opens: `submitSection` runs its
+  transaction through a `TransactionTemplate`, and a section no longer open is refused before anything is sealed. The
+  sealed key is stored as `audio_object_key` and sent to grading. A blank text or an unlisted question is unanswered:
+  stored GRADED with 0 and not sent. An answered row is `AWAITING_MARKS` with no score; the section is SUBMITTED with no
+  raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
+  every section is in. The prompt snapshot is `{prompt, rubricNotes, minimumWords}` (`minimumWords` for Writing only);
+  the sample answer is not sent. A spent AI allowance never fails the hand-in: `grading` sends the answer to a person.
+  Marks coming back, the sweeper and bands are not built yet. Practising a Writing or Speaking part is refused with
+  `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section rows), and `SubmissionGrader.grade` refuses a written or
+  spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade` is never reached with one.
 - **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
   (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
   attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the
@@ -93,8 +108,8 @@ answers, and section results.
   (`exam-recordings/{attemptId}/{questionId}/upload.wav` is the only key a ticket signs, `.../answer.wav` is the sealed
   one), so a second ticket replaces the earlier upload. WAV only, 45 bytes to 10 MB, the limits assessment applies.
   `sealRecording` checks and copies the upload to the sealed key, removes the upload, and returns the same key when
-  called again after that; it does storage I/O and must run outside the hand-in's transaction. The hand-in and the call
-  to `grading` are not built yet.
+  called again after that; it does storage I/O and must run outside the hand-in's transaction, which the section
+  hand-in does.
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
@@ -466,7 +481,7 @@ exercise and retain their existing percentage scores.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking nhưng chưa nhận kết quả.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
@@ -481,7 +496,9 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `current`. `grading` không phụ thuộc `exam`.
 - **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
   kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ); tắt thì dòng chấm
-  vào thẳng `NEEDS_REVIEW`, không gọi AI và không tốn hạn mức. Hạn mức AI tính như cũ (`ASSESSMENT_DAILY_LIMIT`).
+  vào thẳng `NEEDS_REVIEW`, không gọi AI và không tốn hạn mức. Hạn mức AI tính như cũ, nhưng `request` không từ chối khi
+  hết hạn mức: dòng chấm cũng vào thẳng `NEEDS_REVIEW` (kiểm tra dưới khóa ngân sách trước khi xếp job), để nộp section
+  Writing/Speaking của `exam` không bao giờ lỗi vì hạn mức.
   `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
   Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` (an toàn khi gọi lặp).

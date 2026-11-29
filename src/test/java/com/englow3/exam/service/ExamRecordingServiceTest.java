@@ -98,7 +98,7 @@ class ExamRecordingServiceTest {
 
     private static GradingQuestion question(SectionType sectionType, QuestionType type) {
         return new GradingQuestion(UUID.randomUUID(), type, BigDecimal.ONE, null, List.of(), UUID.randomUUID(),
-                sectionType, List.of());
+                sectionType, List.of(), null, null, null);
     }
 
     private void speakingOpened() {

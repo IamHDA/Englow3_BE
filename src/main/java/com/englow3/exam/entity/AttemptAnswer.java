@@ -23,14 +23,19 @@ public class AttemptAnswer extends BasePersistedEntity {
     @Column(name = "question_id", nullable = false, updatable = false)
     private UUID questionId;
 
-    /** What the learner typed on a TEXT_ENTRY question, as submitted; null on a choice question. */
+    /** What the learner typed on a TEXT_ENTRY question or wrote on a WRITTEN_RESPONSE one, as submitted; else null. */
     @Column(name = "text_answer", updatable = false)
     private String textAnswer;
+
+    /** The sealed recording of a SPOKEN_RESPONSE answer in the speaking bucket; null on any other question. */
+    @Column(name = "audio_object_key", updatable = false)
+    private String audioObjectKey;
 
     @Column(name = "is_correct", nullable = false)
     private boolean correct;
 
-    @Column(name = "awarded_raw_score", nullable = false)
+    /** Null while the answer awaits its marks. */
+    @Column(name = "awarded_raw_score")
     private BigDecimal awardedRawScore;
 
     @Enumerated(EnumType.STRING)
@@ -40,7 +45,7 @@ public class AttemptAnswer extends BasePersistedEntity {
     @Column(name = "answered_at", nullable = false)
     private Instant answeredAt;
 
-    @Column(name = "graded_at", nullable = false)
+    @Column(name = "graded_at")
     private Instant gradedAt;
 
     protected AttemptAnswer() {
@@ -63,6 +68,35 @@ public class AttemptAnswer extends BasePersistedEntity {
         answer.gradingStatus = AnswerGradingStatus.GRADED;
         answer.answeredAt = now;
         answer.gradedAt = now;
+        return answer;
+    }
+
+    /** A written answer handed in, with nothing awarded until {@code grading} marks it. */
+    public static AttemptAnswer written(UUID attemptId, UUID questionId, String textAnswer, Instant now) {
+        if (textAnswer == null || textAnswer.isBlank()) {
+            throw new IllegalArgumentException("A written answer carries its text");
+        }
+        return awaitingMarks(attemptId, questionId, textAnswer, null, now);
+    }
+
+    /** A spoken answer handed in, with nothing awarded until {@code grading} marks it. */
+    public static AttemptAnswer spoken(UUID attemptId, UUID questionId, String audioObjectKey, Instant now) {
+        if (audioObjectKey == null || audioObjectKey.isBlank()) {
+            throw new IllegalArgumentException("A spoken answer carries its recording");
+        }
+        return awaitingMarks(attemptId, questionId, null, audioObjectKey, now);
+    }
+
+    private static AttemptAnswer awaitingMarks(UUID attemptId, UUID questionId, String textAnswer,
+            String audioObjectKey, Instant now) {
+        AttemptAnswer answer = new AttemptAnswer();
+        answer.id = UUID.randomUUID();
+        answer.examAttemptId = attemptId;
+        answer.questionId = questionId;
+        answer.textAnswer = textAnswer;
+        answer.audioObjectKey = audioObjectKey;
+        answer.gradingStatus = AnswerGradingStatus.AWAITING_MARKS;
+        answer.answeredAt = now;
         return answer;
     }
 }
