@@ -249,9 +249,9 @@ class AnswerGradingHandlerTest {
     }
 
     @Test
-    void givingUpMarksTheGradingFailed() {
+    void givingUpHandsTheGradingToAPerson() {
         handler.onGaveUp(id, "PROVIDER_UNAVAILABLE");
 
-        verify(gradingService).fail(id, "PROVIDER_UNAVAILABLE");
+        verify(gradingService).fail(id);
     }
 }
