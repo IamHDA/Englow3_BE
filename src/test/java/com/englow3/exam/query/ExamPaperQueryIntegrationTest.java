@@ -182,5 +182,40 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
 
             assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2, 3);
         }
+
+        private void productiveQuestion(UUID writingSet, int orderNo, String type, String taskType) {
+            jdbc.sql("""
+                    insert into questions (id, question_set_id, question_type, content, difficulty_level, skill_type,
+                                           order_no, max_raw_score, explanation, rubric_notes, task_type)
+                    values (:id, :set, :type, 'Describe the chart', 'MEDIUM', 'WRITING', :orderNo, 9, 'None',
+                            'Band 7 needs a position', :taskType)
+                    """).param("id", UUID.randomUUID()).param("set", writingSet).param("type", type)
+                    .param("orderNo", orderNo).param("taskType", taskType).update();
+        }
+
+        private UUID productiveSet() {
+            return exams.questionSet(exams.part(exams.section(examId, 3, "WRITING"), 1, "Task 1"), 1);
+        }
+
+        /** An essay has no options and no accepted answers: it is complete once it says which task it is. */
+        @Test
+        void doesNotFlagAWrittenOrSpokenResponseThatHasItsTaskType() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", "TASK_1");
+            productiveQuestion(writing, 11, "SPOKEN_RESPONSE", "PART_2");
+
+            assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2);
+        }
+
+        /** The column allows null for drafts saved before the task type was required, so the paper must refuse them. */
+        @Test
+        void flagsAWrittenOrSpokenResponseThatHasNoTaskType() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", null);
+            productiveQuestion(writing, 11, "SPOKEN_RESPONSE", null);
+            productiveQuestion(writing, 12, "WRITTEN_RESPONSE", "TASK_2");
+
+            assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2, 10, 11);
+        }
     }
 }

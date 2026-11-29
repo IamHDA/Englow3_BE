@@ -69,20 +69,70 @@ class ExamReviewServiceTest {
     }
 
     @Test
-    void refusesEveryStepOfPublicationForAPaperThatHoldsAWritingOrSpeakingSection() {
+    void refusesToSendForReviewOrPublishAPaperWithAWritingOrSpeakingSectionAndNoSubmissionWindow() {
         Exam exam = AdminExamServiceTest.draft();
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
         when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
 
         assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
-        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
         assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+    }
+
+    /** The sections are read again at approval; one added since the paper was sent without a window is refused. */
+    @Test
+    void refusesToApproveAPaperThatHasSinceGainedAWritingOrSpeakingSectionWithoutASubmissionWindow() {
+        Exam exam = AdminExamServiceTest.draft();
+        exam.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
+    }
+
+    @Test
+    void takesAPaperWithAWritingOrSpeakingSectionAndASubmissionWindowThroughReviewAndPublication() {
+        Exam exam = AdminExamServiceTest.draft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
+
+        assertThat(service.submitForReview(new SubmitExamForReviewCommand(exam.getId())).status())
+                .isEqualTo(ExamStatus.PENDING_REVIEW);
+        assertThat(service.approve(new ApproveExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.PUBLISHED);
+    }
+
+    /** A written or spoken question with no task type is reported by the repository as incomplete, like any other. */
+    @Test
+    void refusesAPaperWhoseProductiveQuestionHasNoTaskTypeEvenWithAWindow() {
+        Exam exam = AdminExamServiceTest.draft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+        when(questionRepo.findIncompleteQuestionOrderNos(exam.getId())).thenReturn(List.of(41));
+
+        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
         assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
     }
 

@@ -2,6 +2,7 @@ package com.englow3.exam.helper;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.stream.Collectors;
 import com.englow3.exam.query.ExamBlueprintQuery.Part;
 import com.englow3.exam.entity.*;
 import com.englow3.shared.error.ConflictException;
@@ -10,12 +11,19 @@ public final class ExamBlueprint {
     private ExamBlueprint() {
     }
 
+    /**
+     * Listening and Reading are checked part by part. Writing and Speaking sections may follow (an IELTS paper with all
+     * four skills): they add no part to the Listening and Reading count, and their section clocks are part of the
+     * paper's duration, which is then the sum of its sections' clocks - for a paper of two sections the same as before.
+     */
     public static void validate(CertificateType certificate, int duration, List<Part> parts) {
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
         var listening = parts.stream().filter(p -> "LISTENING".equals(p.skill())).toList();
         var reading = parts.stream().filter(p -> "READING".equals(p.skill())).toList();
-        if (listening.size() != 4 || reading.size() != 3 || parts.size() != 7
+        long productive = parts.stream().filter(p -> "WRITING".equals(p.skill()) || "SPEAKING".equals(p.skill()))
+                .count();
+        if (listening.size() != 4 || reading.size() != 3 || parts.size() - productive != 7
                 || listening.stream().map(Part::sectionId).distinct().count() != 1
                 || reading.stream().map(Part::sectionId).distinct().count() != 1
                 || listening.stream().anyMatch(p -> !p.audio() || p.questions() == 0)
@@ -46,8 +54,10 @@ public final class ExamBlueprint {
                 invalid();
         }
         int l = listening.get(0).seconds(), r = reading.get(0).seconds();
+        int timed = parts.stream().collect(Collectors.toMap(Part::sectionId, Part::seconds, (first, again) -> first))
+                .values().stream().mapToInt(Integer::intValue).sum();
         if (r != (certificate == CertificateType.IELTS ? 3600 : 4500)
-                || (certificate == CertificateType.IELTS ? (l < 1800 || l > 2400) : l != 2700) || duration != l + r)
+                || (certificate == CertificateType.IELTS ? (l < 1800 || l > 2400) : l != 2700) || duration != timed)
             invalid();
     }
 
