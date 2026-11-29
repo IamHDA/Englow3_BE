@@ -50,10 +50,13 @@ public class ExamGradingQuery {
      * One question's key. On a MATCHING question {@code options} is the list its question set shares, each entry marked
      * correct when it answers this question - so choosing, validating and reviewing work the same as for a choice
      * question, and only storing the choice needs to know it came from the set.
+     * <p>
+     * {@code content}, {@code rubricNotes} and {@code minimumWords} are what the grader is told about a written or
+     * spoken prompt; the last two are null on any other question, and {@code minimumWords} on a spoken one.
      */
     public record GradingQuestion(UUID id, QuestionType questionType, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options, UUID sectionId, SectionType sectionType,
-            List<GradingAcceptedAnswer> acceptedAnswers) {
+            List<GradingAcceptedAnswer> acceptedAnswers, String content, String rubricNotes, Integer minimumWords) {
 
         public AnswerKey key() {
             return new AnswerKey(questionType, maxRawScore,
@@ -132,7 +135,8 @@ public class ExamGradingQuery {
                     .toList() : optionsByQuestion.getOrDefault(question.getId(), List.of());
             return new GradingQuestion(question.getId(), question.getQuestionType(), question.getMaxRawScore(),
                     question.getExplanation(), choices, (UUID) row[1], (SectionType) row[2],
-                    acceptedByQuestion.getOrDefault(question.getId(), List.of()));
+                    acceptedByQuestion.getOrDefault(question.getId(), List.of()), question.getContent(),
+                    question.getRubricNotes(), question.getMinimumWords());
         }).toList();
     }
 }

@@ -91,7 +91,7 @@ class ExamAttemptServiceTest {
     private static GradingQuestion graded(UUID id, QuestionType type, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options) {
         return new GradingQuestion(id, type, maxRawScore, explanation, options, SECTION_ID,
-                com.englow3.exam.entity.SectionType.READING, List.of());
+                com.englow3.exam.entity.SectionType.READING, List.of(), null, null, null);
     }
 
     private final UUID userId = UUID.randomUUID();
@@ -137,6 +137,31 @@ class ExamAttemptServiceTest {
         assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
         verify(attemptRepo).findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void refusesToPracticeAWritingOrSpeakingPartBeforeAnythingIsWritten() {
+        Exam exam = publishedExam();
+        UUID listening = UUID.randomUUID(), writing = UUID.randomUUID(), speaking = UUID.randomUUID();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(outlineQuery.load(exam.getId())).thenReturn(List.of(outlinePart(listening, SectionType.LISTENING),
+                outlinePart(writing, SectionType.WRITING), outlinePart(speaking, SectionType.SPEAKING)));
+
+        for (UUID part : List.of(writing, speaking)) {
+            assertThatThrownBy(() -> service.start(practiceOf(exam, listening, part)))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("PRACTICE_PRODUCTIVE_NOT_AVAILABLE");
+        }
+        verify(attemptRepo, never()).save(any());
+    }
+
+    private static ExamOutlineQuery.OutlinePart outlinePart(UUID id, SectionType sectionType) {
+        return new ExamOutlineQuery.OutlinePart(id, UUID.randomUUID(), sectionType, 1, 1, "Part", 2L, BigDecimal.TEN);
+    }
+
+    private static com.englow3.exam.dto.command.StartExamAttemptCommand practiceOf(Exam exam, UUID... partIds) {
+        return new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.PRACTICE, Set.of(partIds), null, null);
     }
 
     @Test
@@ -499,7 +524,8 @@ class ExamAttemptServiceTest {
     private static GradingQuestion typed(UUID id, String... accepted) {
         return new GradingQuestion(id, QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(), SECTION_ID,
                 com.englow3.exam.entity.SectionType.LISTENING, java.util.Arrays.stream(accepted)
-                        .map(text -> new ExamGradingQuery.GradingAcceptedAnswer(text, false)).toList());
+                        .map(text -> new ExamGradingQuery.GradingAcceptedAnswer(text, false)).toList(),
+                null, null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -526,6 +552,25 @@ class ExamAttemptServiceTest {
             assertThat(review.textAnswer()).isEqualTo("Museum");
             assertThat(review.acceptedAnswers()).containsExactly("museum");
         });
+    }
+
+    @Test
+    void aWholeAttemptSubmitRefusesAWrittenAnswerInsteadOfFailingInTheAnswerKey() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant());
+        GradingQuestion essay = new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN,
+                null, List.of(), SECTION_ID, SectionType.WRITING, List.of(), "Discuss", "Notes", 250);
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(essay));
+
+        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+                List.of(new SubmittedAnswer(essay.id(), List.of(), "My essay")))))
+                        .isInstanceOf(BadRequestException.class)
+                        .extracting(error -> ((BadRequestException) error).getCode())
+                        .isEqualTo("RESPONSE_NOT_ACCEPTED_HERE");
+        verify(answerRepo, never()).saveAll(any());
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
     }
 
     @Test
@@ -625,7 +670,7 @@ class ExamAttemptServiceTest {
 
     private static GradingQuestion inSection(SectionType sectionType) {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(),
-                UUID.randomUUID(), sectionType, List.of());
+                UUID.randomUUID(), sectionType, List.of(), null, null, null);
     }
 
     private void noActiveAttemptOn(Exam exam) {
