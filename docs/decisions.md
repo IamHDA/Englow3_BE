@@ -496,6 +496,13 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   đọc file bằng khóa gửi kèm yêu cầu chấm; khóa đó không có ý nghĩa gì với nó.
 - **Hạn mức AI giữ nguyên cách tính hiện nay** (gói Pro có thêm lượt); chuyển bộ máy chấm sang
   `grading` chỉ đổi nơi gọi, không đổi luật.
+- **Luyện tập Writing/Speaking (khoảng trống đã biết):** lượt luyện tập (`startPractice`) không có
+  bản ghi section và nộp cả lượt một lần bằng đáp án, nên chưa nộp được câu viết/nói. Cho tới khi có
+  slice riêng, chọn luyện một part có câu viết/nói bị từ chối bằng một mã rõ ràng (không để lỗi 500
+  từ `AnswerKey`); trang luyện cũ của `assessment` vẫn chạy tới bước 7. Slice riêng, trước bước 7:
+  lượt luyện tập tạo bản ghi section cho các part đã chọn và dùng lại vé ghi âm và nộp theo section.
+  Thứ tự: nộp câu viết/nói (kèm lệnh từ chối trên) → nối kết quả và bỏ chặn xuất bản → luyện tập
+  viết/nói → web/BFF → bước 7.
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 
