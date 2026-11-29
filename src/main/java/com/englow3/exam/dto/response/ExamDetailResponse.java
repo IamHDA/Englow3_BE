@@ -12,6 +12,7 @@ import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
@@ -86,7 +87,7 @@ public record ExamDetailResponse(UUID id, String title, String description, Exam
             List<QuestionOptionResponse> options, List<AcceptedAnswerResponse> acceptedAnswers,
             @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<String> matchingLabels,
             @Schema(nullable = true) String rubricNotes, @Schema(nullable = true) String sampleAnswer,
-            @Schema(nullable = true) Integer minimumWords) {
+            @Schema(nullable = true) Integer minimumWords, @Schema(nullable = true) ResponseTaskType taskType) {
 
         static QuestionResponse from(ExamDetailResult.QuestionResult result) {
             return new QuestionResponse(result.id(), result.questionType(), result.content(), result.difficultyLevel(),
@@ -94,7 +95,8 @@ public record ExamDetailResponse(UUID id, String title, String description, Exam
                     result.explanation(), result.sourceQuestionId(),
                     result.options().stream().map(QuestionOptionResponse::from).toList(),
                     result.acceptedAnswers().stream().map(AcceptedAnswerResponse::from).toList(),
-                    result.matchingLabels(), result.rubricNotes(), result.sampleAnswer(), result.minimumWords());
+                    result.matchingLabels(), result.rubricNotes(), result.sampleAnswer(), result.minimumWords(),
+                    result.taskType());
         }
     }
 

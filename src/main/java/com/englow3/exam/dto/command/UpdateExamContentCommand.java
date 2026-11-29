@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.englow3.exam.dto.request.UpdateExamContentRequest;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
@@ -67,7 +68,8 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
     public record QuestionCommand(QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<OptionCommand> options, List<AcceptedAnswerCommand> acceptedAnswers,
-            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords,
+            ResponseTaskType taskType) {
 
         public QuestionCommand {
             acceptedAnswers = acceptedAnswers == null ? List.of() : acceptedAnswers;
@@ -78,14 +80,14 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
                 SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
                 UUID sourceQuestionId, List<OptionCommand> options, List<AcceptedAnswerCommand> acceptedAnswers) {
             this(questionType, content, difficultyLevel, skillType, questionCategory, orderNo, maxRawScore, explanation,
-                    sourceQuestionId, options, acceptedAnswers, List.of(), null, null, null);
+                    sourceQuestionId, options, acceptedAnswers, List.of(), null, null, null, null);
         }
 
         public QuestionCommand(QuestionType questionType, String content, DifficultyLevel difficultyLevel,
                 SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
                 UUID sourceQuestionId, List<OptionCommand> options) {
             this(questionType, content, difficultyLevel, skillType, questionCategory, orderNo, maxRawScore, explanation,
-                    sourceQuestionId, options, List.of(), List.of(), null, null, null);
+                    sourceQuestionId, options, List.of(), List.of(), null, null, null, null);
         }
 
         public static QuestionCommand of(UpdateExamContentRequest.QuestionRequest r) {
@@ -93,7 +95,7 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
                     r.questionCategory(), r.orderNo(), r.maxRawScore(), r.explanation(), r.sourceQuestionId(),
                     r.options().stream().map(OptionCommand::of).toList(),
                     r.acceptedAnswers().stream().map(AcceptedAnswerCommand::of).toList(), r.matchingLabels(),
-                    r.rubricNotes(), r.sampleAnswer(), r.minimumWords());
+                    r.rubricNotes(), r.sampleAnswer(), r.minimumWords(), r.taskType());
         }
     }
 

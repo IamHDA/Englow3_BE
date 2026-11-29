@@ -23,6 +23,7 @@ import com.englow3.exam.entity.QuestionAcceptedAnswer;
 import com.englow3.exam.entity.QuestionMatchingAnswer;
 import com.englow3.exam.entity.QuestionSetOption;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.repository.QuestionAcceptedAnswerRepository;
 import com.englow3.exam.repository.QuestionMatchingAnswerRepository;
@@ -43,7 +44,7 @@ class QuestionBankServiceTest {
 
     private static Question question(UUID setId, QuestionType type) {
         return Question.create(setId, type, "Question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1,
-                BigDecimal.ONE, null, null, null, null, null);
+                BigDecimal.ONE, null, null, null, null, null, null);
     }
 
     private List<QuestionBankItemResult> search(Question... questions) {
@@ -101,12 +102,13 @@ class QuestionBankServiceTest {
     void aWrittenResponseComesWithItsRubricSampleAndMinimumWords() {
         Question essay = Question.create(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, "Describe the chart",
                 DifficultyLevel.MEDIUM, SkillType.WRITING, null, 1, BigDecimal.ONE, null, null, "Check every trend",
-                "The chart shows", 150);
+                "The chart shows", 150, ResponseTaskType.TASK_1);
 
         QuestionBankItemResult item = search(essay).get(0);
 
         assertThat(item.rubricNotes()).isEqualTo("Check every trend");
         assertThat(item.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(item.minimumWords()).isEqualTo(150);
+        assertThat(item.taskType()).isEqualTo(ResponseTaskType.TASK_1);
     }
 }
