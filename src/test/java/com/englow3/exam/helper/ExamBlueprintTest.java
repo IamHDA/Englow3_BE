@@ -41,6 +41,40 @@ class ExamBlueprintTest {
                 .isInstanceOf(RuntimeException.class);
     }
 
+    /** An IELTS paper with all four skills: Writing's two tasks and Speaking's three parts follow the seven parts. */
+    private List<Part> fourSkills(int writingSeconds, int speakingSeconds) {
+        var parts = ielts();
+        UUID w = UUID.randomUUID(), s = UUID.randomUUID();
+        for (int i = 1; i <= 2; i++)
+            parts.add(new Part(w, "WRITING", writingSeconds, i, 1, BigDecimal.valueOf(9), false, false, false));
+        for (int i = 1; i <= 3; i++)
+            parts.add(new Part(s, "SPEAKING", speakingSeconds, i, 1, BigDecimal.valueOf(9), false, false, false));
+        return parts;
+    }
+
+    @Test
+    void acceptsAnIeltsPaperWithWritingAndSpeakingSectionsWhoseClocksAddUpToItsDuration() {
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520 + 3600 + 840, fourSkills(3600, 840)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void acceptsAnIeltsPaperWhoseWritingAndSpeakingSectionsHaveNoClockOfTheirOwn() {
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, fourSkills(0, 0)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void stillChecksListeningAndReadingOfAFourSkillPaper() {
+        var parts = fourSkills(3600, 840);
+        parts.remove(6);
+
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520 + 3600 + 840, parts))
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, fourSkills(3600, 840)))
+                .isInstanceOf(RuntimeException.class);
+    }
+
     @Test
     void toeicAllowsWeightedRawPointsButRequiresTheCompleteQuestionCounts() {
         UUID l = UUID.randomUUID(), r = UUID.randomUUID();

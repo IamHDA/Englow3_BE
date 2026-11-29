@@ -209,6 +209,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         } else if (active.isPresent()) {
             ExamAttempt locked = attemptRepo.findByIdForUpdate(active.get().getId()).orElseThrow();
             if (locked.getDeadlineAt() != null) {
+                // Past its deadline and still IN_PROGRESS, so a section is missing and this can only expire it. A
+                // scoring is announced by ExamAttemptSectionServiceImpl, where the last section comes in.
                 locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
             } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
                 scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());

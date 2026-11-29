@@ -146,6 +146,21 @@ answers, and section results.
   - **Draft saving** (`ExamAttemptServiceImpl.saveDraft`) already takes a windowed attempt's answers - an essay's text, a
     spoken question listed without text - until the deadline; it does not look at a section's own clock (see D-EXAM-1,
     "Việc để sau").
+- **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
+  `ExamAttempt.settle`, which `ExamAttemptSectionServiceImpl` calls through one private step, `settleAndAnnounce`, from
+  every path: a section's hand-in or skip, `markAnswer`, `reconcileMarks` and `sweep`. When that step moves the attempt
+  to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, true)` in the same transaction - as
+  `ExamAttemptServiceImpl.scoreAttempt` does for a single sitting, listeners running after commit - and for a PLACEMENT
+  paper calls `user.api.PlacementRecorder.record` with the attempt's percentage and start time. Only that move is
+  announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
+  after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
+  in `ExamAttemptServiceImpl.start` for an open attempt past its deadline, can only expire it.
+  - **Listeners:** `RoadmapResultListener` and `FullTestSittingListener` take it as they take a single sitting's. A
+    windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
+    and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which
+    needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name full tests and so
+    ignore it too (D-EXAM-1 step 5 points them at attempts). A level check reads its Reading and Listening bands
+    from the attempt's sections and still takes its spoken part from `assessment`.
 - **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
   (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
   attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the
@@ -177,9 +192,11 @@ answers, and section results.
   for a written response, PART_1, PART_2 or PART_3 for a spoken one, the values `assessment_tasks` uses);
   `Question.create` requires the task type on a productive question and refuses it on any other, and CHECKs on
   `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
-  image of the part or question set. They can be authored, but a paper with a Writing or Speaking section cannot be sent
-  for review or published until the awaiting-grades flow exists (D-EXAM-1 step 3); learner paper DTOs never carry the
-  rubric, sample or task type.
+  image of the part or question set. A paper with a Writing or Speaking section is sent for review, approved and published
+  like any other, once it has a submission window (`Exam.requireSittable` refuses it without one: `EXAM_PRODUCTIVE_NEEDS_WINDOW`,
+  fed by `ExamRepository.countProductiveSections`) and every written or spoken question has its task type
+  (`QuestionRepository.findIncompleteQuestionOrderNos` reports one without as `EXAM_HAS_INCOMPLETE_QUESTION`; such a
+  question has no options or answers to be incomplete in). Learner paper DTOs never carry the rubric, sample or task type.
 - **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
   paper and sent with the paper and the review; screens do not count. IELTS restarts
   at 1 in each section, TOEIC counts on.
@@ -258,7 +275,9 @@ Account export's declared reads include component bindings and band revisions sc
 through the owner's `full_test_sittings` rows.
 
 Publication uses `ExamBlueprintQuery`/`ExamBlueprint` for complete IELTS/TOEIC mock
-structure, required audio/passage references and section times. Uploaded asset bytes
+structure, required audio/passage references and section times. Writing and Speaking parts are not counted among the
+seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks (a section with none adds
+0), which for a Listening + Reading paper is what it was. Uploaded asset bytes
 remain validated by their upload owner. IELTS full-test availability rechecks the gate.
 Academic is the supported full-test variant; General Training remains unavailable until
 its content and conversion references are supplied. Flexible seven-day completion is
@@ -404,7 +423,8 @@ of how the plan changed.
   `quiz_attempts`, `speaking_attempts` and `assessment_attempts`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
-  and `assessment` publishes `assessment.api.AssessmentAnswerGraded` inside the
+  (for an attempt with a submission window, when it reaches SCORED) and `assessment` publishes
+  `assessment.api.AssessmentAnswerGraded` inside the
   grading transaction. `RoadmapResultListener` hears them after commit and moves
   level checks and mock milestones on at once. `RoadmapResultSweeper` (every 10
   minutes, `app.roadmap.sweep.*`) re-checks unfinished level checks and active

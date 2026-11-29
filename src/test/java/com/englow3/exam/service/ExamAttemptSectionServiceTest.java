@@ -3,6 +3,7 @@ package com.englow3.exam.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -28,10 +29,12 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.result.ExamAttemptResult;
@@ -68,6 +71,7 @@ import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.api.UserDirectory;
 
 import tools.jackson.databind.JsonNode;
@@ -92,11 +96,13 @@ class ExamAttemptSectionServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final ExamRecordingService recordingService = mock(ExamRecordingService.class);
     private final AnswerGrader answerGrader = mock(AnswerGrader.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PlacementRecorder placementRecorder = mock(PlacementRecorder.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
     private final ExamAttemptSectionService service = new ExamAttemptSectionServiceImpl(attemptRepo, sectionResultRepo,
             examRepo, examSectionRepo, conversionRepo, gradingQuery, answerRepo, answerOptionRepo, draftRepo,
-            userDirectory, recordingService, answerGrader, transactions, mapper, CLOCK);
+            userDirectory, recordingService, answerGrader, events, placementRecorder, transactions, mapper, CLOCK);
 
     private final UUID userId = UUID.randomUUID();
     private final UUID authorId = UUID.randomUUID();
@@ -1402,6 +1408,209 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getSubmittedAt()).isEqualTo(submittedAt);
         assertThat(section(SectionType.READING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
         verify(answerRepo, never()).saveAll(any());
+    }
+
+    // ---- announcing a scoring: once, on the move to SCORED, as a single sitting's scoring is ----
+
+    private void assertAnnouncedOnce() {
+        verify(events).publishEvent((Object) new ExamSittingScored(attempt.getId(), userId, exam.getId(), true));
+    }
+
+    @Test
+    void announcesTheScoringWhenTheLastSectionIsHandedInAndNotTheHandInsBeforeIt() {
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion listening = choice(SectionType.LISTENING, right, wrong);
+        GradingQuestion reading = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(listening, reading));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(600));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(600));
+
+        service.submitSection(handIn(new SubmittedAnswer(listening.id(), List.of(right))), SectionType.LISTENING);
+        verifyNoInteractions(events, placementRecorder);
+        service.submitSection(handIn(new SubmittedAnswer(reading.id(), List.of(right))), SectionType.READING);
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertAnnouncedOnce();
+        verifyNoInteractions(placementRecorder);
+    }
+
+    @Test
+    void announcesTheScoringOfALevelCheckWhoseSpeakingSectionIsSkipped() {
+        sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(300));
+        attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, null, NOW.minusSeconds(60));
+
+        service.skipSection(attempt.getId(), SectionType.SPEAKING);
+
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void announcesTheScoringWhenTheLastAnswerIsMarkedAndNotTheMarksBeforeIt() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
+                task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "6.0");
+        service.markAnswer(essays.get(0).getId());
+        verifyNoInteractions(events, placementRecorder);
+        graded(essays.get(1), "9.0");
+
+        service.markAnswer(essays.get(1).getId());
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void anEventHeardTwiceAnnouncesTheScoringOnce() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "7.0");
+
+        service.markAnswer(essays.get(0).getId());
+        service.markAnswer(essays.get(0).getId());
+
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void announcesTheScoringOfMarksTakenInByReconciling() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "7.0");
+
+        service.reconcileMarks(attempt.getId());
+
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void sweepAnnouncesTheScoringOfAnAttemptWhoseLastSectionWasStillOpenAtTheDeadline() {
+        startedAt = NOW.minus(java.time.Duration.ofDays(8));
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion reading = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(reading));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
+        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
+        draftOf(new SubmittedAnswer(reading.id(), List.of(right)));
+
+        service.sweep(attempt.getId());
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertAnnouncedOnce();
+    }
+
+    /** The sweep takes in marks and settles, then settles again: the second settling must not announce again. */
+    @Test
+    void sweepAnnouncesTheScoringOnceWhenMarksTakenInAreTheLastThingMissing() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "7.0");
+
+        service.sweep(attempt.getId());
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void sweepingAScoredAttemptAgainAnnouncesNothingMore() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "7.0");
+        service.sweep(attempt.getId());
+
+        service.sweep(attempt.getId());
+
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void aCorrectionAfterTheAttemptIsScoredIsNotAnnouncedAgain() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
+                task(ResponseTaskType.TASK_2, "Essay"));
+        essays.forEach(essay -> graded(essay, "6.0"));
+        essays.forEach(essay -> service.markAnswer(essay.getId()));
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+
+        corrected(essays.get(1), "9.0");
+        service.markAnswer(essays.get(1).getId());
+
+        assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
+        assertThat(attempt.getRawScore()).isEqualByComparingTo("16.67");
+        assertAnnouncedOnce();
+    }
+
+    @Test
+    void anExpiredAttemptIsNotAnnounced() {
+        startedAt = NOW.minus(java.time.Duration.ofDays(8));
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
+        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
+
+        service.sweep(attempt.getId());
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        verifyNoInteractions(events, placementRecorder);
+    }
+
+    @Test
+    void aMarkArrivingAfterTheAttemptExpiredIsNotAnnounced() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
+        graded(essays.get(0), "6.0");
+
+        service.markAnswer(essays.get(0).getId());
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        verifyNoInteractions(events, placementRecorder);
+    }
+
+    @Test
+    void recordsThePlacementLevelWhenAPlacementPaperIsScored() {
+        sitting(ExamType.PLACEMENT, SectionType.READING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))), SectionType.READING);
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getScorePercentage()).isEqualByComparingTo("10");
+        assertAnnouncedOnce();
+        verify(placementRecorder).record(eq(userId), eq(attempt.getId()), eq(attempt.getScorePercentage()),
+                eq(attempt.getStartedAt()));
+    }
+
+    @Test
+    void recordsThePlacementLevelOnlyOnceWhenAPlacementPaperIsScoredByItsLastMark() {
+        sitting(ExamType.PLACEMENT, SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "7.0");
+        service.markAnswer(essays.get(0).getId());
+        corrected(essays.get(0), "9.0");
+
+        service.markAnswer(essays.get(0).getId());
+
+        verify(placementRecorder).record(eq(userId), eq(attempt.getId()), any(), eq(attempt.getStartedAt()));
+    }
+
+    @Test
+    void recordsNoPlacementLevelForAPaperThatIsNotAPlacementPaper() {
+        sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(300));
+        attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, null, NOW.minusSeconds(60));
+
+        service.skipSection(attempt.getId(), SectionType.SPEAKING);
+
+        assertAnnouncedOnce();
+        verifyNoInteractions(placementRecorder);
     }
 
     private static Throwable catchThrowable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
