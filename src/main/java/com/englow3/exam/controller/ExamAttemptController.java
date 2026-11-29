@@ -12,14 +12,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.englow3.exam.dto.request.RecordingTicketRequest;
 import com.englow3.exam.dto.request.SaveExamDraftRequest;
 import com.englow3.exam.dto.request.SubmitExamAttemptRequest;
 import com.englow3.exam.dto.response.ExamAttemptResponse;
 import com.englow3.exam.dto.response.ExamDraftResponse;
 import com.englow3.exam.dto.response.LearnerExamPaperResponse;
+import com.englow3.exam.dto.response.RecordingTicketResponse;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.service.ExamAttemptSectionService;
 import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.exam.service.ExamRecordingService;
 import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
@@ -30,10 +33,13 @@ public class ExamAttemptController {
 
     private final ExamAttemptService examAttemptService;
     private final ExamAttemptSectionService sectionService;
+    private final ExamRecordingService recordingService;
 
-    public ExamAttemptController(ExamAttemptService examAttemptService, ExamAttemptSectionService sectionService) {
+    public ExamAttemptController(ExamAttemptService examAttemptService, ExamAttemptSectionService sectionService,
+            ExamRecordingService recordingService) {
         this.examAttemptService = examAttemptService;
         this.sectionService = sectionService;
+        this.recordingService = recordingService;
     }
 
     /** The learner's own history, newest first. No review data - that is the result endpoint's job. */
@@ -94,6 +100,16 @@ public class ExamAttemptController {
     public ResponseEntity<ExamAttemptResponse> skipSection(@PathVariable UUID id,
             @PathVariable SectionType sectionType) {
         return ResponseEntity.ok(ExamAttemptResponse.from(sectionService.skipSection(id, sectionType)));
+    }
+
+    /**
+     * PUT the recording to the returned URL with the same content type and length; it is handed in with its section.
+     */
+    @PostMapping("/{id}/questions/{questionId}/recording")
+    public ResponseEntity<RecordingTicketResponse> recordingTicket(@PathVariable UUID id, @PathVariable UUID questionId,
+            @Valid @RequestBody RecordingTicketRequest request) {
+        return ResponseEntity.ok(RecordingTicketResponse
+                .from(recordingService.issueTicket(id, questionId, request.contentType(), request.contentLength())));
     }
 
     @GetMapping("/{id}/result")
