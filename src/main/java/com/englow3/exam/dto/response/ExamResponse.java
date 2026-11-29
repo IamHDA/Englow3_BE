@@ -19,13 +19,14 @@ public record ExamResponse(UUID id, String title, String description, ExamType e
         @Schema(nullable = true) BigDecimal passScore, ExamStatus status, int versionNumber, UUID createdByUserId,
         @Schema(nullable = true) Instant publishedAt, @Schema(nullable = true) Instant submittedForReviewAt,
         @Schema(nullable = true) UUID reviewedByUserId, @Schema(nullable = true) Instant reviewedAt,
-        @Schema(nullable = true) String reviewNote) {
+        @Schema(nullable = true) String reviewNote,
+        @Schema(nullable = true, description = "Seconds a learner has, from starting, to hand in every section; null is a single sitting") Integer submissionWindowSeconds) {
 
     public static ExamResponse from(ExamResult result) {
         return new ExamResponse(result.id(), result.title(), result.description(), result.examType(),
                 result.certificateType(), result.certificateVariant(), result.targetLevel(), result.durationSeconds(),
                 result.maxRawScore(), result.passScore(), result.status(), result.versionNumber(),
                 result.createdByUserId(), result.publishedAt(), result.submittedForReviewAt(),
-                result.reviewedByUserId(), result.reviewedAt(), result.reviewNote());
+                result.reviewedByUserId(), result.reviewedAt(), result.reviewNote(), result.submissionWindowSeconds());
     }
 }

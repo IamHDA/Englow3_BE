@@ -148,6 +148,47 @@ class ExamTest {
         }
 
         @Test
+        void refusesASubmissionWindowOutsideTheBounds() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            for (int seconds : new int[] { Exam.MIN_SUBMISSION_WINDOW_SECONDS - 1,
+                    Exam.MAX_SUBMISSION_WINDOW_SECONDS + 1 }) {
+                assertThatThrownBy(() -> exam.allowSittingsOver(seconds)).isInstanceOf(BadRequestException.class)
+                        .extracting(e -> ((BadRequestException) e).getCode())
+                        .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+            }
+            assertThat(exam.getSubmissionWindowSeconds()).isNull();
+        }
+
+        @Test
+        void acceptsASubmissionWindowAtEitherBound() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            exam.allowSittingsOver(Exam.MIN_SUBMISSION_WINDOW_SECONDS);
+            assertThat(exam.getSubmissionWindowSeconds()).isEqualTo(Exam.MIN_SUBMISSION_WINDOW_SECONDS);
+            exam.allowSittingsOver(Exam.MAX_SUBMISSION_WINDOW_SECONDS);
+            assertThat(exam.getSubmissionWindowSeconds()).isEqualTo(Exam.MAX_SUBMISSION_WINDOW_SECONDS);
+        }
+
+        @Test
+        void clearsASubmissionWindowOnADraft() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            exam.allowSittingsOver(7 * 24 * 3600);
+
+            exam.clearSubmissionWindow();
+
+            assertThat(exam.getSubmissionWindowSeconds()).isNull();
+        }
+
+        @Test
+        void refusesToClearASubmissionWindowOnAPublishedPaper() {
+            Exam exam = buildPublishedExam();
+
+            assertThatThrownBy(exam::clearSubmissionWindow).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_NOT_EDITABLE");
+        }
+
+        @Test
         void refusesASubmissionWindowOnAPublishedPaper() {
             Exam exam = buildPublishedExam();
 
