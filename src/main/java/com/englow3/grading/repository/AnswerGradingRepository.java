@@ -23,4 +23,9 @@ public interface AnswerGradingRepository extends JpaRepository<AnswerGrading, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from AnswerGrading g where g.id=:id")
     Optional<AnswerGrading> lockById(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from AnswerGrading g where g.answerId=:answerId and g.revision="
+            + "(select max(l.revision) from AnswerGrading l where l.answerId=:answerId)")
+    Optional<AnswerGrading> lockLatestByAnswerId(@Param("answerId") UUID answerId);
 }

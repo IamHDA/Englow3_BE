@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,23 +26,31 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.englow3.ai.api.AiJobQueue;
 import com.englow3.grading.api.AnswerGraded;
 import com.englow3.grading.api.AnswerGrader;
+import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
+import com.englow3.grading.dto.command.MarkGradingCommand;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.AnswerReviewAssignment;
 import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.repository.AnswerGradingRepository;
+import com.englow3.grading.repository.AnswerReviewAssignmentRepository;
 import com.englow3.grading.service.impl.AnswerGradingServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
+import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
 import tools.jackson.databind.JsonNode;
+import com.englow3.shared.security.CurrentUser;
+import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.json.JsonMapper;
 
 class AnswerGradingServiceTest {
@@ -57,18 +66,57 @@ class AnswerGradingServiceTest {
     private final AnswerGradingRepository answerGradingRepo = mock(AnswerGradingRepository.class);
     private final AiJobQueue queue = mock(AiJobQueue.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final AnswerReviewAssignmentRepository answerReviewAssignmentRepo = mock(
+            AnswerReviewAssignmentRepository.class);
+    private final UserDirectory users = mock(UserDirectory.class);
+    private final CurrentUser currentUser = mock(CurrentUser.class);
     private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo, queue,
-            JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events);
+            JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events,
+            answerReviewAssignmentRepo, users, currentUser);
 
     private final UUID answerId = UUID.randomUUID();
     private final UUID learner = UUID.randomUUID();
+    private final UUID author = UUID.randomUUID();
+    private final UUID reviewer = UUID.randomUUID();
+    private final UUID administrator = UUID.randomUUID();
 
     private AnswerGrader.Request request() {
-        return new AnswerGrader.Request(answerId, learner, "WRITING", "{\"title\":\"Opinion\"}", "My essay", null);
+        return new AnswerGrader.Request(answerId, learner, author, "WRITING", "{\"title\":\"Opinion\"}", "My essay",
+                null);
+    }
+
+    private AnswerGrading queuedGrading(UUID promptAuthor) {
+        AnswerGrading grading = AnswerGrading.request(answerId, learner, promptAuthor, GradingSkill.WRITING,
+                "{\"title\":\"Opinion\"}", "My essay", null, NOW);
+        when(answerGradingRepo.lockLatestByAnswerId(answerId)).thenReturn(Optional.of(grading));
+        return grading;
+    }
+
+    private AnswerGrading gradingWaitingForAPerson(UUID promptAuthor) {
+        AnswerGrading grading = queuedGrading(promptAuthor);
+        grading.sendToReview();
+        return grading;
+    }
+
+    private AnswerReviewAssignment assignedTo(AnswerGrading grading, UUID assignee) {
+        AnswerReviewAssignment assignment = AnswerReviewAssignment.assign(grading, assignee, administrator, "Trained",
+                NOW.minusSeconds(60));
+        when(answerReviewAssignmentRepo.findByGradingIdAndEndedAtIsNull(grading.getId()))
+                .thenReturn(Optional.of(assignment));
+        return assignment;
+    }
+
+    private void signedInAs(String role) {
+        when(currentUser.hasRole(role)).thenReturn(true);
+    }
+
+    private MarkGradingCommand mark(UUID by) {
+        return new MarkGradingCommand(answerId, 1, by, REPORT, null, "Reasoned");
     }
 
     private AnswerGrader.Request speakingRequest() {
-        return new AnswerGrader.Request(answerId, learner, "SPEAKING", "{\"title\":\"Talk\"}", null, "rec/a.wav");
+        return new AnswerGrader.Request(answerId, learner, author, "SPEAKING", "{\"title\":\"Talk\"}", null,
+                "rec/a.wav");
     }
 
     private void markAutomatically(boolean writing, boolean speaking) {
@@ -116,6 +164,7 @@ class AnswerGradingServiceTest {
         AnswerGrading grading = savedGrading();
         assertThat(grading.getAnswerId()).isEqualTo(answerId);
         assertThat(grading.getSubmittedBy()).isEqualTo(learner);
+        assertThat(grading.getPromptAuthorId()).isEqualTo(author);
         assertThat(grading.getSkill()).isEqualTo(GradingSkill.WRITING);
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
         assertThat(grading.getCreatedAt()).isEqualTo(NOW);
@@ -333,5 +382,283 @@ class AnswerGradingServiceTest {
         assertThat(service.current(Set.of())).isEmpty();
 
         verifyNoInteractions(answerGradingRepo);
+    }
+
+    @Test
+    void aGradingTheAiDidNotAnswerIsSentToAPerson() {
+        AnswerGrading grading = queuedGrading(author);
+
+        service.sendToReview(answerId);
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+    }
+
+    @Test
+    void anAnswerWithoutAGradingCannotBeSentToAPerson() {
+        when(answerGradingRepo.lockLatestByAnswerId(answerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.sendToReview(answerId)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void anAdministratorAssignsAReviewer() {
+        signedInAs("ADMIN");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(true);
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+
+        service.assignReviewer(new AssignReviewerCommand(answerId, 1, reviewer, administrator, "  Trained  "));
+
+        ArgumentCaptor<AnswerReviewAssignment> saved = ArgumentCaptor.forClass(AnswerReviewAssignment.class);
+        verify(answerReviewAssignmentRepo).save(saved.capture());
+        assertThat(saved.getValue().getGradingId()).isEqualTo(grading.getId());
+        assertThat(saved.getValue().getReviewerId()).isEqualTo(reviewer);
+        assertThat(saved.getValue().getAssignedBy()).isEqualTo(administrator);
+        assertThat(saved.getValue().getNote()).isEqualTo("Trained");
+        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
+        verify(answerReviewAssignmentRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void movingAnAssignmentEndsTheOldOneBeforeTheNewOneIsSaved() {
+        signedInAs("ADMIN");
+        UUID newReviewer = UUID.randomUUID();
+        when(users.isBackOfficeUser(newReviewer)).thenReturn(true);
+        AnswerReviewAssignment previous = assignedTo(gradingWaitingForAPerson(author), reviewer);
+
+        service.assignReviewer(new AssignReviewerCommand(answerId, 1, newReviewer, administrator, "Reviewer is away"));
+
+        assertThat(previous.getEndedAt()).isEqualTo(NOW);
+        InOrder order = inOrder(answerReviewAssignmentRepo);
+        order.verify(answerReviewAssignmentRepo).saveAndFlush(previous);
+        ArgumentCaptor<AnswerReviewAssignment> saved = ArgumentCaptor.forClass(AnswerReviewAssignment.class);
+        order.verify(answerReviewAssignmentRepo).save(saved.capture());
+        assertThat(saved.getValue().getReviewerId()).isEqualTo(newReviewer);
+    }
+
+    @Test
+    void assigningToTheReviewerWhoAlreadyHoldsItChangesNothing() {
+        signedInAs("ADMIN");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(true);
+        AnswerReviewAssignment held = assignedTo(gradingWaitingForAPerson(author), reviewer);
+
+        service.assignReviewer(new AssignReviewerCommand(answerId, 1, reviewer, administrator, "Again"));
+
+        assertThat(held.getEndedAt()).isNull();
+        verify(answerReviewAssignmentRepo, never()).save(any());
+        verify(answerReviewAssignmentRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void anAssignmentThatIsRefusedLeavesTheHeldOneActive() {
+        signedInAs("ADMIN");
+        UUID newReviewer = UUID.randomUUID();
+        when(users.isBackOfficeUser(newReviewer)).thenReturn(true);
+        AnswerReviewAssignment held = assignedTo(gradingWaitingForAPerson(author), reviewer);
+
+        assertThatThrownBy(
+                () -> service.assignReviewer(new AssignReviewerCommand(answerId, 1, newReviewer, administrator, " ")))
+                        .isInstanceOf(BadRequestException.class);
+
+        assertThat(held.getEndedAt()).isNull();
+        verify(answerReviewAssignmentRepo, never()).save(any());
+        verify(answerReviewAssignmentRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void onlyAnAdministratorAssigns() {
+        signedInAs("STAFF");
+
+        assertThatThrownBy(
+                () -> service.assignReviewer(new AssignReviewerCommand(answerId, 1, reviewer, administrator, "note")))
+                        .isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(answerGradingRepo, answerReviewAssignmentRepo);
+    }
+
+    @Test
+    void aReviewerMustBeStaffOrAnAdministrator() {
+        signedInAs("ADMIN");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(false);
+
+        assertThatThrownBy(
+                () -> service.assignReviewer(new AssignReviewerCommand(answerId, 1, reviewer, administrator, "note")))
+                        .isInstanceOf(BadRequestException.class);
+
+        verifyNoInteractions(answerGradingRepo, answerReviewAssignmentRepo);
+    }
+
+    @Test
+    void anAssignmentOfAnOutdatedRevisionIsRefused() {
+        signedInAs("ADMIN");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(true);
+        gradingWaitingForAPerson(author);
+
+        assertThatThrownBy(
+                () -> service.assignReviewer(new AssignReviewerCommand(answerId, 2, reviewer, administrator, "note")))
+                        .isInstanceOf(ConflictException.class).satisfies(
+                                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADE_CHANGED"));
+
+        verifyNoInteractions(answerReviewAssignmentRepo);
+    }
+
+    @Test
+    void anAnswerWithoutAGradingCannotBeAssigned() {
+        signedInAs("ADMIN");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(true);
+        when(answerGradingRepo.lockLatestByAnswerId(answerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                () -> service.assignReviewer(new AssignReviewerCommand(answerId, 1, reviewer, administrator, "note")))
+                        .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void theAssignedReviewerMarksTheGradingAndTheAssignmentEnds() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        AnswerReviewAssignment held = assignedTo(grading, reviewer);
+
+        service.markByReviewer(mark(reviewer));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
+        assertThat(grading.getReviewerId()).isEqualTo(reviewer);
+        assertThat(grading.getOverall()).isEqualByComparingTo("6.5");
+        assertThat(grading.getGradedAt()).isEqualTo(NOW);
+        assertThat(held.getEndedAt()).isEqualTo(NOW);
+        verify(events).publishEvent(new AnswerGraded(answerId));
+    }
+
+    @Test
+    void anUnassignedGradingIsMarkedByThePromptAuthor() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        when(answerReviewAssignmentRepo.findByGradingIdAndEndedAtIsNull(grading.getId())).thenReturn(Optional.empty());
+
+        service.markByReviewer(mark(author));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
+        assertThat(grading.getReviewerId()).isEqualTo(author);
+        verify(events).publishEvent(new AnswerGraded(answerId));
+    }
+
+    @Test
+    void theAuthorLosesTheirClaimOnceSomeoneElseIsAssigned() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        assignedTo(grading, reviewer);
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(ForbiddenException.class).satisfies(
+                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("SUBMISSION_NOT_ASSIGNED"));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void staffWhoAreNotTheAuthorCannotMarkAnUnassignedGrading() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(reviewer))).isInstanceOf(ForbiddenException.class);
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aGradingWithoutAKnownAuthorIsLeftToTheAssignedReviewerOrAnAdministrator() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(null);
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(reviewer))).isInstanceOf(ForbiddenException.class);
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+    }
+
+    @Test
+    void anAdministratorMarksAGradingAssignedToSomeoneElse() {
+        signedInAs("ADMIN");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        AnswerReviewAssignment held = assignedTo(grading, reviewer);
+
+        service.markByReviewer(mark(administrator));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
+        assertThat(grading.getReviewerId()).isEqualTo(administrator);
+        assertThat(held.getEndedAt()).isEqualTo(NOW);
+        verify(events).publishEvent(new AnswerGraded(answerId));
+    }
+
+    @Test
+    void theAuthorFallbackDoesNotLetALearnerMarkTheirOwnAnswer() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(learner);
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(learner))).isInstanceOf(ForbiddenException.class)
+                .satisfies(
+                        thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("REVIEW_OWN_SUBMISSION"));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anAdministratorCannotMarkTheirOwnAnswerEither() {
+        signedInAs("ADMIN");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        AnswerReviewAssignment held = assignedTo(grading, reviewer);
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(learner))).isInstanceOf(ForbiddenException.class)
+                .satisfies(
+                        thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("REVIEW_OWN_SUBMISSION"));
+
+        assertThat(held.getEndedAt()).isNull();
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void someoneWhoIsNotStaffCannotMark() {
+        assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(answerGradingRepo, answerReviewAssignmentRepo, events);
+    }
+
+    @Test
+    void aMarkingOfAnOutdatedRevisionIsRefused() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+
+        assertThatThrownBy(
+                () -> service.markByReviewer(new MarkGradingCommand(answerId, 2, author, REPORT, null, "Reasoned")))
+                        .isInstanceOf(ConflictException.class).satisfies(
+                                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADE_CHANGED"));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anInvalidReportLeavesTheGradingAndItsAssignmentAsTheyWere() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        AnswerReviewAssignment held = assignedTo(grading, reviewer);
+
+        assertThatThrownBy(
+                () -> service.markByReviewer(new MarkGradingCommand(answerId, 1, reviewer, "{}", null, "Reasoned")))
+                        .isInstanceOf(BadRequestException.class);
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        assertThat(held.getEndedAt()).isNull();
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anAnswerWithoutAGradingCannotBeMarked() {
+        signedInAs("STAFF");
+        when(answerGradingRepo.lockLatestByAnswerId(answerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(NotFoundException.class);
+
+        verifyNoInteractions(events);
     }
 }

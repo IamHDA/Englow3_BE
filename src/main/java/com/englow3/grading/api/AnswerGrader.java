@@ -30,6 +30,8 @@ public interface AnswerGrader {
      *            the caller's own reference to the answer
      * @param submittedBy
      *            the learner who wrote or recorded it; nobody may grade their own answer
+     * @param promptAuthorId
+     *            who wrote the prompt, the default reviewer while nobody is assigned; null when unknown
      * @param skill
      *            WRITING or SPEAKING
      * @param promptSnapshot
@@ -39,8 +41,8 @@ public interface AnswerGrader {
      * @param audioObjectKey
      *            the recording for SPEAKING, null for WRITING
      */
-    record Request(UUID answerId, UUID submittedBy, String skill, String promptSnapshot, String answerText,
-            String audioObjectKey) {
+    record Request(UUID answerId, UUID submittedBy, UUID promptAuthorId, String skill, String promptSnapshot,
+            String answerText, String audioObjectKey) {
     }
 
     /**
