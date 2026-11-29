@@ -68,7 +68,7 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
         AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
                 request.promptAuthorId(), skill, request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
-        if (automatic(skill) && hasAllowance(request.submittedBy())) {
+        if (automatic(skill)) {
             queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
                     request.submittedBy());
         } else {
@@ -123,15 +123,6 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
 
     private boolean automatic(GradingSkill skill) {
         return aiEnabled && (skill == GradingSkill.WRITING ? automaticWriting : automaticSpeaking);
-    }
-
-    /**
-     * A learner whose allowance is spent is not refused: the answer goes to a person, so handing in never fails for it.
-     * Checked under the budget lock so the allowance seen here is still there when the job is queued.
-     */
-    private boolean hasAllowance(UUID learnerId) {
-        queue.lockBudget(learnerId);
-        return queue.hasDailyAllowance(learnerId);
     }
 
     private String payload(AnswerGrading grading) {

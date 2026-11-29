@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -122,7 +123,6 @@ class AnswerGradingServiceTest {
         ReflectionTestUtils.setField(service, "aiEnabled", true);
         ReflectionTestUtils.setField(service, "automaticWriting", writing);
         ReflectionTestUtils.setField(service, "automaticSpeaking", speaking);
-        when(queue.hasDailyAllowance(learner)).thenReturn(true);
     }
 
     private AnswerGrading savedGrading() {
@@ -225,28 +225,14 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void aLearnerWhoUsedTheirAllowanceIsNotRefusedTheirAnswerGoesToAPerson() {
-        markAutomatically(true, true);
-        when(queue.hasDailyAllowance(learner)).thenReturn(false);
-        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
-
-        service.request(request());
-
-        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
-        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
-    }
-
-    @Test
-    void theAllowanceIsCheckedUnderTheBudgetLockBeforeAJobIsQueued() {
+    void aRequestIsQueuedWithoutTouchingTheLearnersAllowance() {
         markAutomatically(true, true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(request());
 
-        InOrder order = inOrder(queue);
-        order.verify(queue).lockBudget(learner);
-        order.verify(queue).hasDailyAllowance(learner);
-        order.verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
+        verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
+        verifyNoMoreInteractions(queue);
     }
 
     @Test
