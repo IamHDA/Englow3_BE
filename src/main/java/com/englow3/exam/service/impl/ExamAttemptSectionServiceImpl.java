@@ -3,6 +3,8 @@ package com.englow3.exam.service.impl;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,9 +12,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -22,11 +26,16 @@ import com.englow3.exam.dto.result.ExamAttemptResult;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
 import com.englow3.exam.entity.AttemptSectionStatus;
+import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
+import com.englow3.exam.entity.ScoreConversion;
 import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.helper.BandConversion;
+import com.englow3.exam.helper.IeltsBand;
 import com.englow3.exam.helper.SubmissionGrader;
 import com.englow3.exam.query.ExamGradingQuery;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
@@ -36,6 +45,7 @@ import com.englow3.exam.repository.AttemptSectionResultRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.ExamSectionRepository;
+import com.englow3.exam.repository.ScoreConversionRepository;
 import com.englow3.exam.service.ExamAttemptSectionService;
 import com.englow3.exam.service.ExamRecordingService;
 import com.englow3.grading.api.AnswerGrader;
@@ -60,6 +70,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     private final AttemptSectionResultRepository sectionResultRepo;
     private final ExamRepository examRepo;
     private final ExamSectionRepository examSectionRepo;
+    private final ScoreConversionRepository conversionRepo;
     private final ExamGradingQuery gradingQuery;
     private final AttemptAnswerRepository answerRepo;
     private final AttemptAnswerOptionRepository answerOptionRepo;
@@ -72,7 +83,8 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
 
     public ExamAttemptSectionServiceImpl(ExamAttemptRepository attemptRepo,
             AttemptSectionResultRepository sectionResultRepo, ExamRepository examRepo,
-            ExamSectionRepository examSectionRepo, ExamGradingQuery gradingQuery, AttemptAnswerRepository answerRepo,
+            ExamSectionRepository examSectionRepo, ScoreConversionRepository conversionRepo,
+            ExamGradingQuery gradingQuery, AttemptAnswerRepository answerRepo,
             AttemptAnswerOptionRepository answerOptionRepo, UserDirectory userDirectory,
             ExamRecordingService recordingService, AnswerGrader answerGrader, TransactionTemplate transactions,
             ObjectMapper mapper, Clock clock) {
@@ -80,6 +92,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         this.sectionResultRepo = sectionResultRepo;
         this.examRepo = examRepo;
         this.examSectionRepo = examSectionRepo;
+        this.conversionRepo = conversionRepo;
         this.gradingQuery = gradingQuery;
         this.answerRepo = answerRepo;
         this.answerOptionRepo = answerOptionRepo;
@@ -145,11 +158,13 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         Map<UUID, GradingQuestion> questions = sectionQuestions.stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(command.answers(), questions);
+        Exam exam = requireExam(attempt);
         if (sectionQuestions.stream().anyMatch(question -> question.questionType().isProductive())) {
-            handInResponses(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
+            handInResponses(attempt, exam, section, sectionQuestions, command.answers(), sealedKeys, now);
         } else {
             SubmissionGrader.Graded graded = SubmissionGrader.grade(attempt.getId(), command.answers(), questions, now);
-            attempt.submitSection(section, graded.rawScore(), graded.correctCount(), now);
+            attempt.submitSection(section, graded.rawScore(), graded.correctCount(),
+                    listeningOrReadingBand(exam, section, graded.rawScore(), now), now);
             answerRepo.saveAll(graded.answers());
             answerOptionRepo.saveAll(graded.options());
         }
@@ -158,13 +173,27 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     }
 
     /**
+     * The band of a Listening or Reading section handed in, which only an IELTS paper has: the conversion a single
+     * sitting's section gets. No other windowed paper gets one.
+     */
+    private BigDecimal listeningOrReadingBand(Exam exam, AttemptSectionResult section, BigDecimal rawScore,
+            Instant now) {
+        if (exam.getCertificateType() != CertificateType.IELTS) {
+            return null;
+        }
+        List<ScoreConversion> conversions = conversionRepo.findByCertificateType(CertificateType.IELTS);
+        return BandConversion.convert(conversions, exam.getCertificateVariant(), section.getSectionType(), rawScore,
+                section.getMaxRawScore(), LocalDate.ofInstant(now, ZoneOffset.UTC)).orElse(null);
+    }
+
+    /**
      * Stores every question of a Writing or Speaking section and asks {@code grading} to mark the answered ones. A
      * question without text or a recording is unanswered: worth nothing and not sent. The section awaits marks while
-     * any answer does, and is scored 0 at once when none was given.
+     * any answer does, and is scored at once when none was given.
      */
-    private void handInResponses(ExamAttempt attempt, AttemptSectionResult section, List<GradingQuestion> questions,
-            List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys, Instant now) {
-        Exam exam = requireExam(attempt);
+    private void handInResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
+            List<GradingQuestion> questions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
+            Instant now) {
         Map<UUID, String> texts = submitted.stream()
                 .filter(answer -> answer.textAnswer() != null && !answer.textAnswer().isBlank())
                 .collect(Collectors.toMap(SubmittedAnswer::questionId, SubmittedAnswer::textAnswer));
@@ -184,13 +213,53 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             requests.add(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
                     written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
         }
+        attempt.submitSection(section, now);
         if (requests.isEmpty()) {
-            attempt.submitSection(section, BigDecimal.ZERO, 0, now);
-        } else {
-            attempt.submitSection(section, now);
+            markResponses(attempt, exam, section, answers,
+                    questions.stream().collect(Collectors.toMap(GradingQuestion::id, Function.identity())));
         }
         answerRepo.saveAll(answers);
         requests.forEach(answerGrader::request);
+    }
+
+    /**
+     * Scores a handed-in Writing or Speaking section from its answers, once all of them are marked, and gives it its
+     * band if the paper is an IELTS one.
+     */
+    private void markResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
+            List<AttemptAnswer> answers, Map<UUID, GradingQuestion> questions) {
+        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
+            return;
+        }
+        BigDecimal band = exam.getCertificateType() == CertificateType.IELTS
+                ? responseBand(section.getSectionType(), answers, questions)
+                : null;
+        attempt.markSection(section, answers, band);
+    }
+
+    /**
+     * Writing: Task 2 counts twice Task 1. Speaking: the mean of its parts. An answer's band is the share of its
+     * question's points it earned on the 9-band scale; one left unanswered earned none. A Writing section that is not
+     * one Task 1 and one Task 2 has no band rather than a made-up one.
+     */
+    private static BigDecimal responseBand(SectionType sectionType, List<AttemptAnswer> answers,
+            Map<UUID, GradingQuestion> questions) {
+        if (sectionType == SectionType.SPEAKING) {
+            return IeltsBand.mean(answers.stream().map(answer -> bandOf(answer, questions)).toList());
+        }
+        List<BigDecimal> task1 = bandsOf(ResponseTaskType.TASK_1, answers, questions);
+        List<BigDecimal> task2 = bandsOf(ResponseTaskType.TASK_2, answers, questions);
+        return task1.size() == 1 && task2.size() == 1 ? IeltsBand.writing(task1.get(0), task2.get(0)) : null;
+    }
+
+    private static List<BigDecimal> bandsOf(ResponseTaskType taskType, List<AttemptAnswer> answers,
+            Map<UUID, GradingQuestion> questions) {
+        return answers.stream().filter(answer -> questions.get(answer.getQuestionId()).taskType() == taskType)
+                .map(answer -> bandOf(answer, questions)).toList();
+    }
+
+    private static BigDecimal bandOf(AttemptAnswer answer, Map<UUID, GradingQuestion> questions) {
+        return IeltsBand.bandFor(answer.getAwardedRawScore(), questions.get(answer.getQuestionId()).maxRawScore());
     }
 
     /** What the grader is told about the prompt. The sample answer is not sent: the grading prompt does not use it. */
@@ -213,6 +282,54 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         attempt.skipSection(section, requireExam(attempt).getExamType());
         attempt.settle(sections, clock.instant());
         return ExamAttemptResult.sectioned(attempt, false, sections);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markAnswer(UUID answerId) {
+        answerRepo.findExamAttemptIdById(answerId)
+                .ifPresent(attemptId -> takeInMarks(attemptId, answer -> answer.getId().equals(answerId)));
+    }
+
+    @Transactional
+    public void reconcileMarks(UUID attemptId) {
+        takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
+    }
+
+    /**
+     * Records the completed gradings of the chosen answers, then scores every Writing and Speaking section whose
+     * answers are all marked and settles the attempt. Everything is read after the attempt's lock is taken, so two
+     * results for one attempt are taken in turn.
+     */
+    private void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
+        Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
+        if (locked.isEmpty()) {
+            return;
+        }
+        ExamAttempt attempt = locked.get();
+        List<AttemptAnswer> answers = answerRepo.findByExamAttemptId(attemptId);
+        Map<UUID, AnswerGrader.Grading> completed = answerGrader
+                .current(answers.stream().filter(chosen).map(AttemptAnswer::getId).toList()).stream()
+                .filter(grading -> "COMPLETED".equals(grading.status()))
+                .collect(Collectors.toMap(AnswerGrader.Grading::answerId, Function.identity()));
+        if (completed.isEmpty()) {
+            return;
+        }
+        Exam exam = requireExam(attempt);
+        Map<UUID, GradingQuestion> questions = gradingQuery.load(exam.getId()).stream()
+                .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
+        for (AttemptAnswer answer : answers) {
+            AnswerGrader.Grading grading = completed.get(answer.getId());
+            if (grading != null) {
+                answer.mark(IeltsBand.pointsFor(grading.overall(), questions.get(answer.getQuestionId()).maxRawScore()),
+                        grading.gradedAt());
+            }
+        }
+        List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
+        answers.stream().filter(answer -> questions.get(answer.getQuestionId()).questionType().isProductive())
+                .collect(Collectors.groupingBy(answer -> questions.get(answer.getQuestionId()).sectionType()))
+                .forEach((sectionType, sectionAnswers) -> markResponses(attempt, exam,
+                        requireSection(sections, sectionType), sectionAnswers, questions));
+        attempt.settle(sections, clock.instant());
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {

@@ -89,4 +89,58 @@ class AttemptAnswerTest {
         assertThatThrownBy(() -> AttemptAnswer.spoken(UUID.randomUUID(), UUID.randomUUID(), null, Instant.now()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    private static AttemptAnswer essay() {
+        return AttemptAnswer.written(UUID.randomUUID(), UUID.randomUUID(), "My essay",
+                Instant.parse("2026-11-29T10:00:00Z"));
+    }
+
+    @Test
+    void anAnswerAwaitingMarksTakesTheMarksOfAGrading() {
+        AttemptAnswer answer = essay();
+        Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
+
+        answer.mark(new BigDecimal("7.00"), gradedAt);
+
+        assertThat(answer.isAwaitingMarks()).isFalse();
+        assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.GRADED);
+        assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
+        assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
+    }
+
+    @Test
+    void theSameGradingAgainChangesNothing() {
+        AttemptAnswer answer = essay();
+        Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
+        answer.mark(new BigDecimal("7.00"), gradedAt);
+
+        answer.mark(new BigDecimal("5.00"), gradedAt);
+
+        assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
+        assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
+    }
+
+    @Test
+    void aLaterGradingReplacesTheMarks() {
+        AttemptAnswer answer = essay();
+        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"));
+        Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
+
+        answer.mark(new BigDecimal("5.00"), correctedAt);
+
+        assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
+        assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
+    }
+
+    @Test
+    void anEarlierGradingChangesNothing() {
+        AttemptAnswer answer = essay();
+        Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
+        answer.mark(new BigDecimal("5.00"), correctedAt);
+
+        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"));
+
+        assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
+        assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
+    }
 }

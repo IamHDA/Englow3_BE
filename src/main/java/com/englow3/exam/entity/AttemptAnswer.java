@@ -87,6 +87,23 @@ public class AttemptAnswer extends BasePersistedEntity {
         return awaitingMarks(attemptId, questionId, null, audioObjectKey, now);
     }
 
+    /**
+     * Takes the marks of a grading. An answer awaiting marks takes any; a marked one takes only a later grading than
+     * the one it holds - an administrator's correction. The same grading again, or an earlier one, changes nothing.
+     */
+    public void mark(BigDecimal awardedRawScore, Instant gradedAt) {
+        if (gradingStatus == AnswerGradingStatus.GRADED && !gradedAt.isAfter(this.gradedAt)) {
+            return;
+        }
+        this.awardedRawScore = awardedRawScore;
+        this.gradedAt = gradedAt;
+        this.gradingStatus = AnswerGradingStatus.GRADED;
+    }
+
+    public boolean isAwaitingMarks() {
+        return gradingStatus == AnswerGradingStatus.AWAITING_MARKS;
+    }
+
     private static AttemptAnswer awaitingMarks(UUID attemptId, UUID questionId, String textAnswer,
             String audioObjectKey, Instant now) {
         AttemptAnswer answer = new AttemptAnswer();
