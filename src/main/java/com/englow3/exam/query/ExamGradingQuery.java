@@ -20,6 +20,7 @@ import com.englow3.exam.entity.QuestionMatchingAnswer;
 import com.englow3.exam.entity.QuestionOption;
 import com.englow3.exam.entity.QuestionSetOption;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
 
@@ -51,12 +52,14 @@ public class ExamGradingQuery {
      * correct when it answers this question - so choosing, validating and reviewing work the same as for a choice
      * question, and only storing the choice needs to know it came from the set.
      * <p>
-     * {@code content}, {@code rubricNotes} and {@code minimumWords} are what the grader is told about a written or
-     * spoken prompt; the last two are null on any other question, and {@code minimumWords} on a spoken one.
+     * {@code content}, {@code rubricNotes}, {@code minimumWords} and {@code taskType} are what the grader is told about
+     * a written or spoken prompt; the last three are null on any other question, and {@code minimumWords} on a spoken
+     * one.
      */
     public record GradingQuestion(UUID id, QuestionType questionType, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options, UUID sectionId, SectionType sectionType,
-            List<GradingAcceptedAnswer> acceptedAnswers, String content, String rubricNotes, Integer minimumWords) {
+            List<GradingAcceptedAnswer> acceptedAnswers, String content, String rubricNotes, Integer minimumWords,
+            ResponseTaskType taskType) {
 
         public AnswerKey key() {
             return new AnswerKey(questionType, maxRawScore,
@@ -136,7 +139,7 @@ public class ExamGradingQuery {
             return new GradingQuestion(question.getId(), question.getQuestionType(), question.getMaxRawScore(),
                     question.getExplanation(), choices, (UUID) row[1], (SectionType) row[2],
                     acceptedByQuestion.getOrDefault(question.getId(), List.of()), question.getContent(),
-                    question.getRubricNotes(), question.getMinimumWords());
+                    question.getRubricNotes(), question.getMinimumWords(), question.getTaskType());
         }).toList();
     }
 }

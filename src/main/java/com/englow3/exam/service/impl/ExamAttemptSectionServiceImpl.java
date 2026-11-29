@@ -197,6 +197,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     private String promptSnapshot(GradingQuestion question) {
         var snapshot = mapper.createObjectNode();
         snapshot.put("prompt", question.content());
+        snapshot.put("taskType", question.taskType().name());
         snapshot.put("rubricNotes", question.rubricNotes());
         if (question.minimumWords() != null) {
             snapshot.put("minimumWords", question.minimumWords());
