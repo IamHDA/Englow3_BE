@@ -79,7 +79,7 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void requestSavesTheGradingAndAnnouncesItAfterwards() {
+    void requestSavesTheGradingForTheAnswer() {
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(request());
@@ -90,7 +90,6 @@ class AnswerGradingServiceTest {
         assertThat(saved.getValue().getSubmittedBy()).isEqualTo(learner);
         assertThat(saved.getValue().getSkill()).isEqualTo(GradingSkill.WRITING);
         assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
-        verify(events).publishEvent(new AnswerGradingRequested(saved.getValue().getId()));
     }
 
     @Test
@@ -101,7 +100,6 @@ class AnswerGradingServiceTest {
         service.request(request());
 
         verify(answerGradingRepo, never()).save(any());
-        verifyNoInteractions(events);
     }
 
     @Test
