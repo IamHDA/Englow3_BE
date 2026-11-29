@@ -153,9 +153,9 @@ class FullTestSittingServiceTest {
         bindPaper(sitting, paper);
         when(sectionResultRepo.findByExamAttemptId(paper.getId())).thenReturn(List.of(
                 AttemptSectionResult.of(paper.getId(), SectionType.LISTENING, BigDecimal.TEN, BigDecimal.TEN,
-                        new BigDecimal("7.0"), 30, 40),
+                        new BigDecimal("7.0"), 30, 40, Instant.EPOCH),
                 AttemptSectionResult.of(paper.getId(), SectionType.READING, BigDecimal.TEN, BigDecimal.TEN,
-                        new BigDecimal("7.0"), 30, 40)));
+                        new BigDecimal("7.0"), 30, 40, Instant.EPOCH)));
         for (UUID taskId : test.taskIds()) {
             UUID answer = UUID.randomUUID();
             bind(sitting, FullTest.Slot.values()[test.taskIds().indexOf(taskId)].name(), answer);
@@ -183,9 +183,9 @@ class FullTestSittingServiceTest {
         bindPaper(sitting, paper);
         when(sectionResultRepo.findByExamAttemptId(paper.getId())).thenReturn(List.of(
                 AttemptSectionResult.of(paper.getId(), SectionType.LISTENING, BigDecimal.TEN, BigDecimal.TEN,
-                        new BigDecimal("7.5"), 33, 40),
+                        new BigDecimal("7.5"), 33, 40, Instant.EPOCH),
                 AttemptSectionResult.of(paper.getId(), SectionType.READING, BigDecimal.TEN, BigDecimal.TEN,
-                        new BigDecimal("6.0"), 25, 40)));
+                        new BigDecimal("6.0"), 25, 40, Instant.EPOCH)));
 
         service.refresh(sitting.getId());
 

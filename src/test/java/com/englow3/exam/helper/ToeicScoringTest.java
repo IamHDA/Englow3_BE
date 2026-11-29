@@ -1,6 +1,7 @@
 package com.englow3.exam.helper;
 
 import static org.assertj.core.api.Assertions.*;
+import java.time.Instant;
 import java.math.BigDecimal;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -43,13 +44,13 @@ class ToeicScoringTest {
     void anIncompleteOrUnconvertedSittingHasNoTotal() {
         UUID id = UUID.randomUUID();
         var listening = AttemptSectionResult.of(id, SectionType.LISTENING, new BigDecimal("40"), new BigDecimal("100"),
-                new BigDecimal("250"), 40, 100);
+                new BigDecimal("250"), 40, 100, Instant.EPOCH);
         var reading = AttemptSectionResult.of(id, SectionType.READING, new BigDecimal("40"), new BigDecimal("100"),
-                new BigDecimal("300"), 40, 100);
+                new BigDecimal("300"), 40, 100, Instant.EPOCH);
         assertThat(ToeicScoring.total(List.of(listening, reading))).contains(new BigDecimal("550"));
         assertThat(ToeicScoring.total(List.of(listening))).isEmpty();
         var partial = AttemptSectionResult.of(id, SectionType.READING, BigDecimal.ONE, BigDecimal.TEN,
-                new BigDecimal("300"), 1, 10);
+                new BigDecimal("300"), 1, 10, Instant.EPOCH);
         assertThat(ToeicScoring.total(List.of(listening, partial))).isEmpty();
     }
 }
