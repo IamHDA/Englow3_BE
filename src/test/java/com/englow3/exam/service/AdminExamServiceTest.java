@@ -36,6 +36,7 @@ import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.service.impl.AdminExamServiceImpl;
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
@@ -147,11 +148,50 @@ class AdminExamServiceTest {
 
         ExamResult result = service.update(new UpdateExamCommand(exam.getId(), "TOEIC Practice Test 2", "Revised",
                 ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B2, 7200,
-                new BigDecimal("200.00"), new BigDecimal("650.0")));
+                new BigDecimal("200.00"), new BigDecimal("650.0"), null));
 
         assertThat(result.title()).isEqualTo("TOEIC Practice Test 2");
         assertThat(result.targetLevel()).isEqualTo(TargetLevel.B2);
         assertThat(result.status()).isEqualTo(ExamStatus.DRAFT);
+    }
+
+    @Test
+    void setsAndThenClearsTheSubmissionWindowWhenEditingADraft() {
+        Exam exam = draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+
+        ExamResult withWindow = service.update(updateCommand(exam, 7 * 24 * 3600));
+        ExamResult cleared = service.update(updateCommand(exam, null));
+
+        assertThat(withWindow.submissionWindowSeconds()).isEqualTo(604_800);
+        assertThat(cleared.submissionWindowSeconds()).isNull();
+    }
+
+    @Test
+    void createsADraftWithItsSubmissionWindow() {
+        when(examRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateExamCommand base = command();
+
+        ExamResult result = service.create(new CreateExamCommand(base.title(), base.description(), base.examType(),
+                base.certificateType(), base.certificateVariant(), base.targetLevel(), base.durationSeconds(),
+                base.maxRawScore(), base.passScore(), 7 * 24 * 3600));
+
+        assertThat(result.submissionWindowSeconds()).isEqualTo(604_800);
+    }
+
+    @Test
+    void refusesASubmissionWindowThePaperCannotTake() {
+        Exam exam = draft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+
+        assertThatThrownBy(() -> service.update(updateCommand(exam, 60))).isInstanceOf(BadRequestException.class)
+                .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+    }
+
+    private static UpdateExamCommand updateCommand(Exam exam, Integer windowSeconds) {
+        return new UpdateExamCommand(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
+                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
+                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), windowSeconds);
     }
 
     @Test
@@ -168,10 +208,9 @@ class AdminExamServiceTest {
         UUID missing = UUID.randomUUID();
         when(examRepo.findById(missing)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.update(
-                new UpdateExamCommand(missing, "x", "y", ExamType.MOCK, null, null, null, 60, BigDecimal.ONE, null)))
-                        .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                        .isEqualTo("EXAM_NOT_FOUND");
+        assertThatThrownBy(() -> service.update(new UpdateExamCommand(missing, "x", "y", ExamType.MOCK, null, null,
+                null, 60, BigDecimal.ONE, null, null))).isInstanceOf(NotFoundException.class)
+                        .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");
     }
 
     static Exam draft() {
@@ -184,6 +223,6 @@ class AdminExamServiceTest {
     private static CreateExamCommand command() {
         return new CreateExamCommand("TOEIC Practice Test 1", "Two skills, seven parts", ExamType.MOCK,
                 CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("200.00"),
-                new BigDecimal("600.0"));
+                new BigDecimal("600.0"), null);
     }
 }

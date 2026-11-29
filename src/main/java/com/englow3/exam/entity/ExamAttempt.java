@@ -264,6 +264,12 @@ public class ExamAttempt {
         section.submit(now);
     }
 
+    /** Hands in a section marked on the spot, as Listening and Reading are, with the points it earned. */
+    public void submitSection(AttemptSectionResult section, BigDecimal rawScore, int correctAnswerCount, Instant now) {
+        submitSection(section, now);
+        section.mark(rawScore, correctAnswerCount);
+    }
+
     public void expireSection(AttemptSectionResult section, Instant now) {
         requireInProgress();
         section.expire(now);

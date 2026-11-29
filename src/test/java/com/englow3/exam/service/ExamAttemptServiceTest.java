@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -26,6 +27,8 @@ import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.projection.LearnerExamPaperProjection;
 import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.entity.AttemptSectionResult;
+import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.DifficultyLevel;
@@ -610,5 +613,154 @@ class ExamAttemptServiceTest {
 
         verify(conversionRepo, never()).findByCertificateType(any());
         assertThat(result.sections()).singleElement().satisfies(section -> assertThat(section.band()).isNull());
+    }
+
+    private static Exam publishedWithWindow() {
+        Exam exam = Exam.draft("IELTS Academic Mock", "Four skills", ExamType.MOCK, CertificateType.IELTS,
+                CertificateVariant.ACADEMIC, TargetLevel.B2, 10_800, new BigDecimal("3"), null, UUID.randomUUID());
+        exam.allowSittingsOver(7 * 24 * 3600);
+        exam.publish(2, 3, new BigDecimal("3"), List.of(), Instant.now());
+        return exam;
+    }
+
+    private static GradingQuestion inSection(SectionType sectionType) {
+        return new GradingQuestion(UUID.randomUUID(), QuestionType.TEXT_ENTRY, BigDecimal.ONE, null, List.of(),
+                UUID.randomUUID(), sectionType, List.of());
+    }
+
+    private void noActiveAttemptOn(Exam exam) {
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.empty());
+        when(examRepo.countQuestions(exam.getId())).thenReturn(3L);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void startingAPaperWithAWindowCreatesOneWaitingSectionPerSectionOfThePaper() {
+        Exam exam = publishedWithWindow();
+        noActiveAttemptOn(exam);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(inSection(SectionType.LISTENING),
+                inSection(SectionType.LISTENING), inSection(SectionType.READING)));
+
+        ExamAttemptResult result = service.start(exam.getId());
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Iterable.class);
+        verify(sectionResultRepo).saveAll(saved.capture());
+        List<AttemptSectionResult> sections = (List<AttemptSectionResult>) saved.getValue();
+        assertThat(sections).extracting(AttemptSectionResult::getSectionType).containsExactly(SectionType.LISTENING,
+                SectionType.READING);
+        assertThat(sections).extracting(AttemptSectionResult::getStatus).containsOnly(AttemptSectionStatus.NOT_STARTED);
+        assertThat(sections).extracting(AttemptSectionResult::getQuestionCount).containsExactly(2, 1);
+        assertThat(sections.get(0).getMaxRawScore()).isEqualByComparingTo("2");
+        assertThat(sections.get(1).getMaxRawScore()).isEqualByComparingTo("1");
+        assertThat(sections).extracting(AttemptSectionResult::getExamAttemptId).containsOnly(result.id());
+        assertThat(result.expiresAt()).isEqualTo(result.startedAt().plusSeconds(7 * 24 * 3600));
+    }
+
+    @Test
+    void startingAPaperWithoutAWindowCreatesNoSections() {
+        Exam exam = publishedExam();
+        noActiveAttemptOn(exam);
+
+        service.start(exam.getId());
+
+        verifyNoInteractions(sectionResultRepo, gradingQuery);
+    }
+
+    @Test
+    void resumingAnAttemptWithAWindowShowsEachSectionWithItsStatusAndClock() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt active = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        AttemptSectionResult listening = AttemptSectionResult.notStarted(active.getId(), SectionType.LISTENING,
+                BigDecimal.ONE, 1);
+        AttemptSectionResult reading = AttemptSectionResult.notStarted(active.getId(), SectionType.READING,
+                BigDecimal.ONE, 1);
+        active.openSection(listening, 1800, CLOCK.instant());
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.of(active));
+        when(sectionResultRepo.findByExamAttemptId(active.getId())).thenReturn(List.of(reading, listening));
+
+        var result = service.activeAttempt(exam.getId(), com.englow3.exam.entity.ExamAttemptMode.FULL).orElseThrow();
+
+        assertThat(result.sections())
+                .extracting(ExamAttemptResult.SectionScore::sectionType, ExamAttemptResult.SectionScore::status,
+                        ExamAttemptResult.SectionScore::startedAt, ExamAttemptResult.SectionScore::expiresAt)
+                .containsExactly(
+                        org.assertj.core.api.Assertions.tuple(SectionType.LISTENING, AttemptSectionStatus.IN_PROGRESS,
+                                CLOCK.instant(), CLOCK.instant().plusSeconds(1800)),
+                        org.assertj.core.api.Assertions.tuple(SectionType.READING, AttemptSectionStatus.NOT_STARTED,
+                                null, null));
+    }
+
+    @Test
+    void anAttemptWithAWindowIsNotSubmittedAsAWhole() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+
+        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("ATTEMPT_SUBMITTED_PER_SECTION");
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(answerRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void anAttemptWithAWindowPastItsDeadlineIsNotScoredAsASingleSitting() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(8 * 24 * 3600));
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+
+        service.finalizeExpired(attempt.getId());
+        assertThatThrownBy(() -> service.result(attempt.getId())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_RESULT_NOT_READY");
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(answerRepo, never()).saveAll(any());
+        verify(sectionResultRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void startingAgainSettlesAnExpiredAttemptWithAWindowFromItsSectionsInsteadOfScoringIt() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt old = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(8 * 24 * 3600));
+        AttemptSectionResult waiting = AttemptSectionResult.notStarted(old.getId(), SectionType.LISTENING,
+                BigDecimal.ONE, 1);
+        noActiveAttemptOn(exam);
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.of(old));
+        when(attemptRepo.findByIdForUpdate(old.getId())).thenReturn(Optional.of(old));
+        when(sectionResultRepo.findByExamAttemptId(old.getId())).thenReturn(List.of(waiting));
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(inSection(SectionType.LISTENING)));
+
+        var result = service.start(exam.getId());
+
+        assertThat(old.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(result.id()).isNotEqualTo(old.getId());
+        assertThat(result.resumed()).isFalse();
+        verify(answerRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void anOpenAttemptWithAWindowCannotBeReplaced() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt active = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.of(active));
+
+        assertThatThrownBy(() -> service.start(new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, null, null,
+                com.englow3.exam.dto.command.StartExamAttemptCommand.OpenAttempt.REPLACE)))
+                        .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                        .isEqualTo("ATTEMPT_NOT_REPLACEABLE");
+        assertThat(active.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(attemptRepo, never()).save(any());
     }
 }
