@@ -71,6 +71,7 @@ public class AdminExamServiceImpl implements AdminExamService {
         Exam exam = Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
                 command.passScore(), authorId);
+        setSubmissionWindow(exam, command.submissionWindowSeconds());
         return ExamResult.of(examRepo.save(exam));
     }
 
@@ -96,6 +97,7 @@ public class AdminExamServiceImpl implements AdminExamService {
         exam.updateDraft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
                 command.passScore());
+        setSubmissionWindow(exam, command.submissionWindowSeconds());
         return ExamResult.of(exam);
     }
 
@@ -158,7 +160,7 @@ public class AdminExamServiceImpl implements AdminExamService {
             checkAccess(e);
         var metadata = new CreateExamCommand(e.getTitle(), e.getDescription(), e.getExamType(), e.getCertificateType(),
                 e.getCertificateVariant(), e.getTargetLevel(), e.getDurationSeconds(), e.getMaxRawScore(),
-                e.getPassScore());
+                e.getPassScore(), e.getSubmissionWindowSeconds());
         var sections = paper.sections().stream().map(s -> new UpdateExamContentCommand.SectionCommand(s.sectionType(),
                 s.orderNo(), s.maxRawScore(), s.scoredByCriteria(), s.timeLimitSeconds(),
                 s.parts().stream().map(p -> new UpdateExamContentCommand.PartCommand(p.orderNo(), p.title(),
@@ -244,6 +246,7 @@ public class AdminExamServiceImpl implements AdminExamService {
             var m = command.metadata();
             e.updateDraft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
                     m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore());
+            setSubmissionWindow(e, m.submissionWindowSeconds());
         }
         if (authorId == null)
             contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
@@ -252,6 +255,14 @@ public class AdminExamServiceImpl implements AdminExamService {
                     authorId);
         examRepo.flush();
         return authoringDetail(id, authorId);
+    }
+
+    private static void setSubmissionWindow(Exam exam, Integer windowSeconds) {
+        if (windowSeconds == null) {
+            exam.clearSubmissionWindow();
+        } else {
+            exam.allowSittingsOver(windowSeconds);
+        }
     }
 
     private Exam requireExam(UUID examId) {

@@ -17,6 +17,8 @@ import com.englow3.exam.dto.request.SubmitExamAttemptRequest;
 import com.englow3.exam.dto.response.ExamAttemptResponse;
 import com.englow3.exam.dto.response.ExamDraftResponse;
 import com.englow3.exam.dto.response.LearnerExamPaperResponse;
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.service.ExamAttemptSectionService;
 import com.englow3.exam.service.ExamAttemptService;
 import com.englow3.shared.page.PageResponse;
 
@@ -27,9 +29,11 @@ import jakarta.validation.Valid;
 public class ExamAttemptController {
 
     private final ExamAttemptService examAttemptService;
+    private final ExamAttemptSectionService sectionService;
 
-    public ExamAttemptController(ExamAttemptService examAttemptService) {
+    public ExamAttemptController(ExamAttemptService examAttemptService, ExamAttemptSectionService sectionService) {
         this.examAttemptService = examAttemptService;
+        this.sectionService = sectionService;
     }
 
     /** The learner's own history, newest first. No review data - that is the result endpoint's job. */
@@ -69,6 +73,27 @@ public class ExamAttemptController {
     public ResponseEntity<ExamAttemptResponse> submit(@PathVariable UUID id,
             @Valid @RequestBody SubmitExamAttemptRequest request) {
         return ResponseEntity.ok(ExamAttemptResponse.from(examAttemptService.submit(request.toCommand(id))));
+    }
+
+    /** Starts the clock of one section of an attempt over a paper with a submission window. */
+    @PostMapping("/{id}/sections/{sectionType}/open")
+    public ResponseEntity<ExamAttemptResponse> openSection(@PathVariable UUID id,
+            @PathVariable SectionType sectionType) {
+        return ResponseEntity.ok(ExamAttemptResponse.from(sectionService.openSection(id, sectionType)));
+    }
+
+    /** The answers of this section only; the attempt is scored once every required section is in. */
+    @PostMapping("/{id}/sections/{sectionType}/submit")
+    public ResponseEntity<ExamAttemptResponse> submitSection(@PathVariable UUID id,
+            @PathVariable SectionType sectionType, @Valid @RequestBody SubmitExamAttemptRequest request) {
+        return ResponseEntity
+                .ok(ExamAttemptResponse.from(sectionService.submitSection(request.toCommand(id), sectionType)));
+    }
+
+    @PostMapping("/{id}/sections/{sectionType}/skip")
+    public ResponseEntity<ExamAttemptResponse> skipSection(@PathVariable UUID id,
+            @PathVariable SectionType sectionType) {
+        return ResponseEntity.ok(ExamAttemptResponse.from(sectionService.skipSection(id, sectionType)));
     }
 
     @GetMapping("/{id}/result")

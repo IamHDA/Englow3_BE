@@ -20,7 +20,9 @@ import com.englow3.exam.entity.ExamAttemptStatus;
 import jakarta.persistence.LockModeType;
 
 public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> {
-    List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(ExamAttemptStatus status, Instant now);
+    /** A single sitting past its clock. An attempt with a deadline is settled from its sections, never from this. */
+    List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
+            ExamAttemptStatus status, Instant now);
 
     Optional<ExamAttempt> findFirstByUserIdAndExamIdAndModeAndStatusAndStartedAtGreaterThanEqualOrderByStartedAtDesc(
             UUID userId, UUID examId, ExamAttemptMode mode, ExamAttemptStatus status, Instant since);
@@ -55,6 +57,7 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             select a from ExamAttempt a
              where a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
                and a.status = com.englow3.exam.entity.ExamAttemptStatus.IN_PROGRESS
+               and a.deadlineAt is null
                and coalesce(a.lastSeenAt, a.startedAt) < :cutoff
              order by coalesce(a.lastSeenAt, a.startedAt)
             """)

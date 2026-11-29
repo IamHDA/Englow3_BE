@@ -77,6 +77,15 @@ answers, and section results.
   deadline plus draft revision. A scheduled, idempotent finalizer grades only
   the last accepted snapshot when a browser is absent. Result reads also finalize
   expired live attempts; late client answers never enter the graded snapshot.
+- **Sections of a windowed attempt (D-EXAM-1 step 3, in progress):** a paper whose draft carries
+  `submission_window_seconds` (1 hour to 30 days, `Exam.allowSittingsOver`) gives its FULL attempts a `deadline_at`
+  and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
+  (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (that section's answers,
+  graded by `helper.SubmissionGrader` over `AnswerKey`) or skips a section under the attempt's row lock, then calls
+  `ExamAttempt.settle`; endpoints are `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`. A section
+  holding a Writing or Speaking question is refused with `SECTION_NEEDS_GRADING` until marking exists. Such an attempt is
+  not submitted whole and is excluded from the deadline worker and abandon queries; a paper without a window is
+  unchanged.
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE

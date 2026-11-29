@@ -183,13 +183,25 @@ public class Exam extends BasePersistedEntity {
         this.passScore = passScore;
     }
 
+    /** A window shorter than this is no time to sit a paper in; one longer leaves an attempt open for good. */
+    public static final int MIN_SUBMISSION_WINDOW_SECONDS = 3600;
+    public static final int MAX_SUBMISSION_WINDOW_SECONDS = 30 * 24 * 3600;
+
     /** Lets a learner sit this paper over several sittings; see {@link #submissionWindowSeconds}. */
     public void allowSittingsOver(int windowSeconds) {
         requireEditable();
-        if (windowSeconds <= 0) {
-            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID", "A submission window must be positive");
+        if (windowSeconds < MIN_SUBMISSION_WINDOW_SECONDS || windowSeconds > MAX_SUBMISSION_WINDOW_SECONDS) {
+            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID",
+                    "A submission window is between %d seconds (1 hour) and %d seconds (30 days)"
+                            .formatted(MIN_SUBMISSION_WINDOW_SECONDS, MAX_SUBMISSION_WINDOW_SECONDS));
         }
         this.submissionWindowSeconds = windowSeconds;
+    }
+
+    /** Back to a single sitting. */
+    public void clearSubmissionWindow() {
+        requireEditable();
+        this.submissionWindowSeconds = null;
     }
 
     /**
