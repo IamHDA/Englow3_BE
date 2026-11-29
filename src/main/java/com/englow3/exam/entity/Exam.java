@@ -76,6 +76,13 @@ public class Exam extends BasePersistedEntity {
     @Column(name = "pass_score")
     private BigDecimal passScore;
 
+    /**
+     * How long a learner has, from starting, to hand in every section. Null is a single sitting: one clock, scored on
+     * submit.
+     */
+    @Column(name = "submission_window_seconds")
+    private Integer submissionWindowSeconds;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ExamStatus status;
@@ -174,6 +181,15 @@ public class Exam extends BasePersistedEntity {
         this.durationSeconds = durationSeconds;
         this.maxRawScore = maxRawScore;
         this.passScore = passScore;
+    }
+
+    /** Lets a learner sit this paper over several sittings; see {@link #submissionWindowSeconds}. */
+    public void allowSittingsOver(int windowSeconds) {
+        requireEditable();
+        if (windowSeconds <= 0) {
+            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID", "A submission window must be positive");
+        }
+        this.submissionWindowSeconds = windowSeconds;
     }
 
     /**

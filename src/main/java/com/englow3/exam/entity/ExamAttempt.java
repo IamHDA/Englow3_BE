@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -21,6 +22,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 
 @Entity
@@ -47,8 +49,19 @@ public class ExamAttempt {
     @Column(name = "started_at", nullable = false, updatable = false)
     private Instant startedAt;
 
+    /** The one clock of a single sitting; for an attempt with a submission window it is the deadline. */
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
+
+    /**
+     * When every section must be handed in, for a paper with a submission window; null for a single sitting, which runs
+     * on {@link #expiresAt} alone. Each section also has a clock of its own, capped by this.
+     */
+    @Column(name = "deadline_at", updatable = false)
+    private Instant deadlineAt;
+
+    @Version
+    private long version;
 
     @Column(name = "submitted_at")
     private Instant submittedAt;
@@ -98,6 +111,12 @@ public class ExamAttempt {
      */
     public static final Duration UNTIMED_PRACTICE_WINDOW = Duration.ofHours(24);
 
+    /**
+     * How long grading may take once the submission deadline has passed. Marks that never come - an answer the grader
+     * gave up on, a review nobody picked up - would otherwise hold the attempt in AWAITING_GRADES for good.
+     */
+    public static final Duration GRADING_WINDOW = Duration.ofDays(7);
+
     protected ExamAttempt() {
     }
 
@@ -124,6 +143,10 @@ public class ExamAttempt {
         attempt.mode = ExamAttemptMode.FULL;
         attempt.timeLimitSeconds = exam.getDurationSeconds();
         attempt.lastSeenAt = now;
+        if (exam.getSubmissionWindowSeconds() != null) {
+            attempt.deadlineAt = now.plusSeconds(exam.getSubmissionWindowSeconds());
+            attempt.expiresAt = attempt.deadlineAt;
+        }
         return attempt;
     }
 
@@ -166,10 +189,11 @@ public class ExamAttempt {
 
     /**
      * A full sitting nobody has been at for {@code grace}. A practice is never abandoned in this sense: it can be left
-     * and resumed, that being the difference between practising and sitting the test.
+     * and resumed, that being the difference between practising and sitting the test. Nor is an attempt with a
+     * submission window: leaving between sections is what it is for.
      */
     public boolean isAbandoned(Instant now, Duration grace) {
-        return mode == ExamAttemptMode.FULL && status == ExamAttemptStatus.IN_PROGRESS
+        return mode == ExamAttemptMode.FULL && deadlineAt == null && status == ExamAttemptStatus.IN_PROGRESS
                 && !now.isBefore(lastSeen().plus(grace));
     }
 
@@ -189,7 +213,7 @@ public class ExamAttempt {
     }
 
     public void score(BigDecimal rawScore, int correctAnswerCount, Instant now) {
-        if (status != ExamAttemptStatus.IN_PROGRESS) {
+        if (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES) {
             throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
         }
         this.rawScore = rawScore;
@@ -199,7 +223,9 @@ public class ExamAttempt {
                 : rawScore.multiply(BigDecimal.valueOf(100)).divide(maxRawScore, 2, java.math.RoundingMode.HALF_UP)
                         .min(BigDecimal.valueOf(100));
         this.correctAnswerCount = correctAnswerCount;
-        this.submittedAt = now;
+        if (submittedAt == null) {
+            this.submittedAt = now;
+        }
         this.scoredAt = now;
         this.status = ExamAttemptStatus.SCORED;
     }
@@ -216,6 +242,101 @@ public class ExamAttempt {
     public void expire(Instant now) {
         if (status == ExamAttemptStatus.IN_PROGRESS && !now.isBefore(expiresAt)) {
             status = ExamAttemptStatus.EXPIRED;
+        }
+    }
+
+    /**
+     * Opens a section, in any order, once. The section's own clock runs {@code limitSeconds} from now but never past
+     * the attempt's deadline.
+     */
+    public void openSection(AttemptSectionResult section, int limitSeconds, Instant now) {
+        requireInProgress();
+        if (deadlineAt != null && !now.isBefore(deadlineAt)) {
+            throw new ConflictException("ATTEMPT_DEADLINE_PASSED", "The deadline to open a section has passed");
+        }
+        Instant clockEnd = now.plusSeconds(limitSeconds);
+        section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
+    }
+
+    /** Hands a section in and locks it. */
+    public void submitSection(AttemptSectionResult section, Instant now) {
+        requireInProgress();
+        section.submit(now);
+    }
+
+    public void expireSection(AttemptSectionResult section, Instant now) {
+        requireInProgress();
+        section.expire(now);
+    }
+
+    /**
+     * Leaves a section out. The only one a paper allows is Speaking on a LEVEL_CHECK: the roadmap combines the level
+     * check with a spoken answer of its own, whereas IELTS needs all four skills (D-IELTS-6). The rule is here rather
+     * than a flag on {@code exam_sections} because an administrator could then switch it on for an IELTS paper.
+     *
+     * @param examType
+     *            the type of the paper this attempt sits, which the attempt does not hold
+     */
+    public void skipSection(AttemptSectionResult section, ExamType examType) {
+        requireInProgress();
+        if (examType != ExamType.LEVEL_CHECK || section.getSectionType() != SectionType.SPEAKING) {
+            throw new ConflictException("SECTION_NOT_SKIPPABLE",
+                    "Only the Speaking section of a level check can be skipped");
+        }
+        section.skip();
+    }
+
+    /**
+     * Whether every section is submitted or skipped. The attempt's sections are the paper's, so all of them are
+     * required except a skipped one. No sections at all is not complete: that would score an attempt nobody sat.
+     */
+    public boolean allRequiredSectionsIn(Collection<AttemptSectionResult> sections) {
+        return !sections.isEmpty() && sections.stream().allMatch(AttemptSectionResult::isComplete);
+    }
+
+    /**
+     * Moves an attempt with a submission window on from what its sections show; any number of calls with the same
+     * sections change nothing more. A single-sitting attempt is left alone: {@link #score} and {@link #expire} still
+     * decide it.
+     * <ul>
+     * <li>every required section in and none awaiting marks: SCORED, the points being those of the sections;</li>
+     * <li>every required section in, some awaiting marks: AWAITING_GRADES, or EXPIRED once {@link #GRADING_WINDOW}
+     * after the deadline has passed - what is marked stays, so the provisional result is kept;</li>
+     * <li>a required section missing once the deadline has passed: EXPIRED, closing any section still open.</li>
+     * </ul>
+     */
+    public void settle(Collection<AttemptSectionResult> sections, Instant now) {
+        if (deadlineAt == null
+                || (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES)) {
+            return;
+        }
+        if (!allRequiredSectionsIn(sections)) {
+            if (!now.isBefore(deadlineAt)) {
+                sections.forEach(section -> section.expire(now));
+                status = ExamAttemptStatus.EXPIRED;
+            }
+            return;
+        }
+        if (submittedAt == null) {
+            submittedAt = sections.stream().map(AttemptSectionResult::getSubmittedAt).filter(Objects::nonNull)
+                    .max(Comparator.naturalOrder()).orElse(now);
+        }
+        if (sections.stream().anyMatch(AttemptSectionResult::isAwaitingMarks)) {
+            status = now.isBefore(deadlineAt.plus(GRADING_WINDOW)) ? ExamAttemptStatus.AWAITING_GRADES
+                    : ExamAttemptStatus.EXPIRED;
+            return;
+        }
+        BigDecimal rawScore = sections.stream().map(AttemptSectionResult::getRawScore).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int correctAnswerCount = sections.stream().map(AttemptSectionResult::getCorrectAnswerCount)
+                .filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
+        score(rawScore, correctAnswerCount, now);
+    }
+
+    private void requireInProgress() {
+        if (status != ExamAttemptStatus.IN_PROGRESS) {
+            throw new ConflictException("ATTEMPT_NOT_OPEN",
+                    "This exam attempt is %s; its sections can no longer change".formatted(status));
         }
     }
 }
