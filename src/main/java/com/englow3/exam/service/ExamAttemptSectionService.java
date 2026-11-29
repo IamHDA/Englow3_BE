@@ -25,4 +25,19 @@ public interface ExamAttemptSectionService {
 
     /** Leaves out a section the paper allows leaving out. */
     ExamAttemptResult skipSection(UUID attemptId, SectionType sectionType);
+
+    /**
+     * Takes in the marks {@code grading} has for an answer after announcing them: records them on the answer, scores
+     * its section once every answer of it is marked, and settles the attempt. A correction after the attempt is scored
+     * recomputes the section and the overall band. Hearing the same result again, or one that is not in yet, changes
+     * nothing; an answer that is no attempt's is ignored. Runs in a transaction of its own, for a listener that runs
+     * after the announcing one has committed.
+     */
+    void markAnswer(UUID answerId);
+
+    /**
+     * Takes in the marks {@code grading} has for the attempt's answers that still await them, for when an announcement
+     * was lost: those are not durable. Safe to repeat.
+     */
+    void reconcileMarks(UUID attemptId);
 }
