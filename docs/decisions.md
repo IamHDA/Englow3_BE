@@ -489,6 +489,13 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   - Sự kiện không bền: job quét của `exam` hỏi lại `grading.api` để đồng bộ.
   - Admin sửa điểm sau khi có band: `grading` thêm một lần chấm, `exam` tính lại; lịch sử
     trước/sau nằm ở `answer_gradings`.
+- **Nội dung đề giao trọn lúc bắt đầu lượt thi**, như mọi đề hiện nay; mở section chỉ đặt đồng
+  hồ và khóa lượt, không giao thêm nội dung. Người học vì thế có thể xem trước đề Writing và
+  Speaking trước khi mở section đó. Giao theo từng section làm sau nếu cần ẩn đề.
+- **File ghi âm Speaking do `exam` cấp vé tải lên** (media riêng của lượt thi). `grading` chỉ
+  đọc file bằng khóa gửi kèm yêu cầu chấm; khóa đó không có ý nghĩa gì với nó.
+- **Hạn mức AI giữ nguyên cách tính hiện nay** (gói Pro có thêm lượt); chuyển bộ máy chấm sang
+  `grading` chỉ đổi nơi gọi, không đổi luật.
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 
@@ -542,6 +549,7 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 **Đổi ý thì:**
 - Thêm cờ section tùy chọn trên `exam_sections` khi có đề thứ hai cần section bỏ qua được,
   hoặc admin cần tự cấu hình việc này.
+- Giao nội dung đề theo section nếu cần ẩn đề Writing/Speaking trước khi tới lượt.
 - Xem lại ranh giới `exam`/`grading` nếu `grading` cần đọc dữ liệu của `exam` ngoài bản
   chụp đề - đó là dấu hiệu hai module đang là một.
 
