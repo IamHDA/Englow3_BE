@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,8 @@ import com.englow3.exam.entity.AnswerGradingStatus;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
 import com.englow3.exam.entity.AttemptSectionStatus;
+import com.englow3.exam.entity.CertificateType;
+import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptStatus;
@@ -41,6 +44,7 @@ import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
+import com.englow3.exam.entity.ScoreConversion;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.ExamGradingQuery;
@@ -52,6 +56,7 @@ import com.englow3.exam.repository.AttemptSectionResultRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.ExamSectionRepository;
+import com.englow3.exam.repository.ScoreConversionRepository;
 import com.englow3.exam.service.impl.ExamAttemptSectionServiceImpl;
 import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.BadRequestException;
@@ -73,6 +78,7 @@ class ExamAttemptSectionServiceTest {
     private final AttemptSectionResultRepository sectionResultRepo = mock(AttemptSectionResultRepository.class);
     private final ExamRepository examRepo = mock(ExamRepository.class);
     private final ExamSectionRepository examSectionRepo = mock(ExamSectionRepository.class);
+    private final ScoreConversionRepository conversionRepo = mock(ScoreConversionRepository.class);
     private final ExamGradingQuery gradingQuery = mock(ExamGradingQuery.class);
     private final AttemptAnswerRepository answerRepo = mock(AttemptAnswerRepository.class);
     private final AttemptAnswerOptionRepository answerOptionRepo = mock(AttemptAnswerOptionRepository.class);
@@ -81,8 +87,8 @@ class ExamAttemptSectionServiceTest {
     private final AnswerGrader answerGrader = mock(AnswerGrader.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ExamAttemptSectionService service = new ExamAttemptSectionServiceImpl(attemptRepo, sectionResultRepo,
-            examRepo, examSectionRepo, gradingQuery, answerRepo, answerOptionRepo, userDirectory, recordingService,
-            answerGrader, transactions, JsonMapper.builderWithJackson2Defaults().build(), CLOCK);
+            examRepo, examSectionRepo, conversionRepo, gradingQuery, answerRepo, answerOptionRepo, userDirectory,
+            recordingService, answerGrader, transactions, JsonMapper.builderWithJackson2Defaults().build(), CLOCK);
 
     private final UUID userId = UUID.randomUUID();
     private final UUID authorId = UUID.randomUUID();
@@ -99,7 +105,12 @@ class ExamAttemptSectionServiceTest {
 
     /** The learner has started a paper with a one-week window and these sections are waiting. */
     private void sitting(ExamType examType, SectionType... sectionTypes) {
-        exam = Exam.draft("Paper", "Sections", examType, null, null, TargetLevel.B2, PAPER_SECONDS,
+        sitting(examType, null, null, sectionTypes);
+    }
+
+    private void sitting(ExamType examType, CertificateType certificate, CertificateVariant variant,
+            SectionType... sectionTypes) {
+        exam = Exam.draft("Paper", "Sections", examType, certificate, variant, TargetLevel.B2, PAPER_SECONDS,
                 new BigDecimal("10"), null, authorId);
         exam.allowSittingsOver(7 * 24 * 3600);
         attempt = ExamAttempt.start(exam, userId, 4, NOW);
@@ -126,6 +137,11 @@ class ExamAttemptSectionServiceTest {
         return new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN, null, List.of(),
                 UUID.randomUUID(), SectionType.WRITING, List.of(), content, rubricNotes, minimumWords,
                 ResponseTaskType.TASK_2);
+    }
+
+    private static GradingQuestion task(ResponseTaskType taskType, String content) {
+        return new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN, null, List.of(),
+                UUID.randomUUID(), SectionType.WRITING, List.of(), content, "Notes", 150, taskType);
     }
 
     private static GradingQuestion talk(String content) {
@@ -263,7 +279,7 @@ class ExamAttemptSectionServiceTest {
         GradingQuestion question = choice(SectionType.READING, right, wrong);
         when(gradingQuery.load(exam.getId())).thenReturn(List.of(question));
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(600));
-        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, NOW.minusSeconds(300));
+        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, null, NOW.minusSeconds(300));
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(200));
 
         ExamAttemptResult result = service.submitSection(new SubmitExamAttemptCommand(attempt.getId(),
@@ -318,7 +334,7 @@ class ExamAttemptSectionServiceTest {
         GradingQuestion task = essay("Discuss both views", "Band 7 needs a clear position", 250);
         when(gradingQuery.load(exam.getId())).thenReturn(List.of(task));
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(600));
-        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, NOW.minusSeconds(300));
+        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, null, NOW.minusSeconds(300));
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
         ExamAttemptResult result = service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "My essay")),
@@ -561,7 +577,7 @@ class ExamAttemptSectionServiceTest {
     void skipsTheSpeakingSectionOfALevelCheckAndScoresTheAttemptOnTheRest() {
         sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(300));
-        attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, NOW.minusSeconds(60));
+        attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, null, NOW.minusSeconds(60));
 
         ExamAttemptResult result = service.skipSection(attempt.getId(), SectionType.SPEAKING);
 
@@ -587,6 +603,77 @@ class ExamAttemptSectionServiceTest {
         assertThatThrownBy(() -> service.skipSection(attempt.getId(), SectionType.SPEAKING))
                 .isInstanceOf(ConflictException.class);
         assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
+    }
+
+    /** The conversion of a two-point section: nothing right 2.0, one right 5.0, both 9.0. */
+    private void ieltsConversions(SectionType sectionType) {
+        LocalDate effective = LocalDate.of(2020, 1, 1);
+        when(conversionRepo.findByCertificateType(CertificateType.IELTS)).thenReturn(List.of(
+                ScoreConversion.of(CertificateType.IELTS, null, sectionType, 0, 0, new BigDecimal("2.0"), effective),
+                ScoreConversion.of(CertificateType.IELTS, null, sectionType, 1, 1, new BigDecimal("5.0"), effective),
+                ScoreConversion.of(CertificateType.IELTS, null, sectionType, 2, 2, new BigDecimal("9.0"), effective)));
+    }
+
+    @Test
+    void aListeningSectionOfAnIeltsPaperGetsItsBandWhenHandedIn() {
+        sitting(ExamType.MOCK, CertificateType.IELTS, CertificateVariant.ACADEMIC, SectionType.LISTENING,
+                SectionType.READING);
+        ieltsConversions(SectionType.LISTENING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion first = choice(SectionType.LISTENING, right, wrong);
+        GradingQuestion second = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(first, second));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(first.id(), List.of(right)),
+                new SubmittedAnswer(second.id(), List.of(wrong))), SectionType.LISTENING);
+
+        assertThat(section(SectionType.LISTENING).getRawScore()).isEqualByComparingTo("1");
+        assertThat(section(SectionType.LISTENING).getConvertedScore()).isEqualByComparingTo("5.0");
+    }
+
+    @Test
+    void aSectionWithNoConversionForItsScoreIsHandedInWithoutABand() {
+        sitting(ExamType.MOCK, CertificateType.IELTS, CertificateVariant.ACADEMIC, SectionType.READING);
+        when(conversionRepo.findByCertificateType(CertificateType.IELTS)).thenReturn(List.of());
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))), SectionType.READING);
+
+        assertThat(section(SectionType.READING).getRawScore()).isEqualByComparingTo("1");
+        assertThat(section(SectionType.READING).getConvertedScore()).isNull();
+    }
+
+    @Test
+    void aWindowedPaperThatIsNotIeltsGetsNoBandsAndNeedsNoConversion() {
+        sitting(ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.LR, SectionType.LISTENING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))), SectionType.LISTENING);
+
+        assertThat(section(SectionType.LISTENING).getConvertedScore()).isNull();
+        assertThat(attempt.getConvertedScore()).isNull();
+        verifyNoInteractions(conversionRepo);
+    }
+
+    @Test
+    void aWritingSectionOfAnIeltsPaperHandedInBlankIsBandZero() {
+        sitting(ExamType.MOCK, CertificateType.IELTS, CertificateVariant.ACADEMIC, SectionType.WRITING);
+        when(gradingQuery.load(exam.getId()))
+                .thenReturn(List.of(task(ResponseTaskType.TASK_1, "Chart"), task(ResponseTaskType.TASK_2, "Essay")));
+        attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(), SectionType.WRITING);
+
+        assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("0");
+        assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("0");
+        verifyNoInteractions(answerGrader);
     }
 
     private static Throwable catchThrowable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
