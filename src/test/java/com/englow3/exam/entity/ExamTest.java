@@ -57,6 +57,15 @@ class ExamTest {
         }
 
         @Test
+        void givesADraftASubmissionWindow() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            exam.allowSittingsOver(7 * 24 * 3600);
+
+            assertThat(exam.getSubmissionWindowSeconds()).isEqualTo(604_800);
+        }
+
+        @Test
         void publishesAPaperWhoseSectionsAddUpToItsDeclaredScore() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
             Instant now = Instant.parse("2026-09-01T10:00:00Z");
@@ -128,6 +137,22 @@ class ExamTest {
                     CertificateVariant.LR, TargetLevel.B1, 7200, DECLARED_SCORE, null))
                             .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                             .isEqualTo("EXAM_NOT_EDITABLE");
+        }
+
+        @Test
+        void refusesASubmissionWindowThatIsNotPositive() {
+            Exam exam = buildToeicDraft(CertificateVariant.LR);
+
+            assertThatThrownBy(() -> exam.allowSittingsOver(0)).isInstanceOf(BadRequestException.class)
+                    .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+        }
+
+        @Test
+        void refusesASubmissionWindowOnAPublishedPaper() {
+            Exam exam = buildPublishedExam();
+
+            assertThatThrownBy(() -> exam.allowSittingsOver(3600)).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_NOT_EDITABLE");
         }
 
         /** The same coherence rule as draft(), through the other door - an edit must not smuggle IELTS + LR in. */
