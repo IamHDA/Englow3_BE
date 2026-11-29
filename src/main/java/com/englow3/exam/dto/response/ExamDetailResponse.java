@@ -84,7 +84,9 @@ public record ExamDetailResponse(UUID id, String title, String description, Exam
             SkillType skillType, @Schema(nullable = true) String questionCategory, int orderNo, BigDecimal maxRawScore,
             @Schema(nullable = true) String explanation, @Schema(nullable = true) UUID sourceQuestionId,
             List<QuestionOptionResponse> options, List<AcceptedAnswerResponse> acceptedAnswers,
-            @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<String> matchingLabels) {
+            @Schema(description = "On a MATCHING question, the label of the set's list entry that answers it") List<String> matchingLabels,
+            @Schema(nullable = true) String rubricNotes, @Schema(nullable = true) String sampleAnswer,
+            @Schema(nullable = true) Integer minimumWords) {
 
         static QuestionResponse from(ExamDetailResult.QuestionResult result) {
             return new QuestionResponse(result.id(), result.questionType(), result.content(), result.difficultyLevel(),
@@ -92,7 +94,7 @@ public record ExamDetailResponse(UUID id, String title, String description, Exam
                     result.explanation(), result.sourceQuestionId(),
                     result.options().stream().map(QuestionOptionResponse::from).toList(),
                     result.acceptedAnswers().stream().map(AcceptedAnswerResponse::from).toList(),
-                    result.matchingLabels());
+                    result.matchingLabels(), result.rubricNotes(), result.sampleAnswer(), result.minimumWords());
         }
     }
 

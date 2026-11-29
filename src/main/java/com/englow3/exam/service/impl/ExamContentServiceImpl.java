@@ -227,7 +227,8 @@ public class ExamContentServiceImpl implements ExamContentService {
                     for (UpdateExamContentCommand.QuestionCommand q : qs.questions()) {
                         Question question = Question.create(questionSet.getId(), q.questionType(), q.content(),
                                 q.difficultyLevel(), q.skillType(), q.questionCategory(), q.orderNo(), q.maxRawScore(),
-                                q.explanation(), q.sourceQuestionId(), null, null, null);
+                                q.explanation(), q.sourceQuestionId(), q.rubricNotes(), q.sampleAnswer(),
+                                q.minimumWords());
                         questionRows.add(question);
 
                         for (UpdateExamContentCommand.OptionCommand o : q.options()) {
@@ -261,12 +262,6 @@ public class ExamContentServiceImpl implements ExamContentService {
         String prefix = examId + "/";
         requireUniqueOrderNo("section", sections, UpdateExamContentCommand.SectionCommand::orderNo);
         for (UpdateExamContentCommand.SectionCommand section : sections) {
-            // The sitting engine scores chosen options only. An essay or a recording needs a rubric and a grader,
-            // which the Writing & Speaking module has; authored here it would reach learners as multiple choice.
-            if (section.sectionType() == SectionType.WRITING || section.sectionType() == SectionType.SPEAKING) {
-                throw new BadRequestException("EXAM_PRODUCTIVE_SECTION",
-                        "Writing and Speaking are authored as Writing & Speaking tasks, not as mock exam sections");
-            }
             requireUniqueOrderNo("part", section.parts(), UpdateExamContentCommand.PartCommand::orderNo);
             for (UpdateExamContentCommand.PartCommand part : section.parts()) {
                 requireOwnedKey(prefix, part.audioObjectKey());
@@ -289,6 +284,7 @@ public class ExamContentServiceImpl implements ExamContentService {
                         }
                     }
                     for (UpdateExamContentCommand.QuestionCommand question : questionSet.questions()) {
+                        requireQuestionTypeFitsSection(section.sectionType(), question.questionType());
                         requireUniqueOrderNo("option", question.options(),
                                 UpdateExamContentCommand.OptionCommand::orderNo);
                         requireUniqueOrderNo("accepted answer", question.acceptedAnswers(),
@@ -320,12 +316,31 @@ public class ExamContentServiceImpl implements ExamContentService {
         }
     }
 
+    /** Writing holds only written responses, Speaking only spoken ones, and Listening and Reading neither. */
+    private static void requireQuestionTypeFitsSection(SectionType sectionType, QuestionType questionType) {
+        boolean fits = switch (sectionType) {
+            case WRITING -> questionType == QuestionType.WRITTEN_RESPONSE;
+            case SPEAKING -> questionType == QuestionType.SPOKEN_RESPONSE;
+            case LISTENING, READING -> !questionType.isProductive();
+        };
+        if (!fits) {
+            throw new BadRequestException("QUESTION_TYPE_NOT_IN_SECTION",
+                    "A %s question cannot be placed in a %s section".formatted(questionType, sectionType));
+        }
+    }
+
     /**
      * A question is answered either by choosing or by typing, never both: options on a TEXT_ENTRY question would be
      * shown to nobody, and accepted spellings on a choice question would grade nothing. Refused on save rather than
-     * kept, so the stored paper never disagrees with what the editor shows.
+     * kept, so the stored paper never disagrees with what the editor shows. A written or spoken response is graded
+     * against a rubric and has no answer key at all.
      */
     private static void requireAnswerShape(UpdateExamContentCommand.QuestionCommand question) {
+        if (question.questionType().isProductive() && (!question.options().isEmpty()
+                || !question.acceptedAnswers().isEmpty() || !question.matchingLabels().isEmpty())) {
+            throw new BadRequestException("RESPONSE_QUESTION_HAS_ANSWER_KEY",
+                    "A written or spoken response is graded against a rubric; remove its options, accepted answers and matching labels");
+        }
         boolean typed = question.questionType() == QuestionType.TEXT_ENTRY;
         boolean matched = question.questionType() == QuestionType.MATCHING;
         if (typed && !question.options().isEmpty()) {
@@ -389,9 +404,11 @@ public class ExamContentServiceImpl implements ExamContentService {
                         .map(option -> new QuestionOptionResult(option.id(), option.content(), option.orderNo(),
                                 option.correct(), option.explanation()))
                         .toList(),
-                question.acceptedAnswers().stream().map(a -> new ExamDetailResult.AcceptedAnswerResult(a.id(), a.text(),
-                        a.caseSensitive(), a.orderNo())).toList(),
-                question.matchingLabels());
+                question.acceptedAnswers().stream()
+                        .map(a -> new ExamDetailResult.AcceptedAnswerResult(a.id(), a.text(), a.caseSensitive(),
+                                a.orderNo()))
+                        .toList(),
+                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords());
     }
 
     private Exam requireExam(UUID examId) {

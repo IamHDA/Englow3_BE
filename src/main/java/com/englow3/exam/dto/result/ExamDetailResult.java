@@ -79,7 +79,7 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
     public record QuestionResult(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<QuestionOptionResult> options, List<AcceptedAnswerResult> acceptedAnswers,
-            List<String> matchingLabels) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
     }
 
     /** A spelling a TEXT_ENTRY question accepts. Answer-key data, for the admin tree only. */

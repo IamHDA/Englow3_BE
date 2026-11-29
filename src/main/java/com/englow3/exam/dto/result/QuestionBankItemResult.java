@@ -25,7 +25,8 @@ import com.englow3.exam.entity.SkillType;
 public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType questionType, String content,
         DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, BigDecimal maxRawScore,
         String explanation, List<QuestionOptionResult> options, List<AcceptedAnswer> acceptedAnswers,
-        List<String> matchingLabels, List<SetOption> setOptions) {
+        List<String> matchingLabels, List<SetOption> setOptions, String rubricNotes, String sampleAnswer,
+        Integer minimumWords) {
 
     public record AcceptedAnswer(String text, boolean caseSensitive, int orderNo) {
     }
@@ -47,9 +48,9 @@ public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType q
                 options.stream().map(QuestionOptionResult::of).toList(),
                 acceptedAnswers.stream()
                         .map(a -> new AcceptedAnswer(a.getAnswerText(), a.isCaseSensitive(), a.getOrderNo())).toList(),
-                matching ? matchingLabels : List.of(), matching
-                        ? setOptions.stream().map(o -> new SetOption(o.getLabel(), o.getContent(), o.getOrderNo()))
-                                .toList()
-                        : List.of());
+                matching ? matchingLabels : List.of(),
+                matching ? setOptions.stream().map(o -> new SetOption(o.getLabel(), o.getContent(), o.getOrderNo()))
+                        .toList() : List.of(),
+                question.getRubricNotes(), question.getSampleAnswer(), question.getMinimumWords());
     }
 }
