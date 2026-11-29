@@ -30,6 +30,7 @@ import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
@@ -84,7 +85,7 @@ class AdminExamServiceTest {
         var option = new AdminExamPaperProjection.Option(UUID.randomUUID(), "option", 1, true, "because");
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, "question",
                 DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, "explanation", null,
-                List.of(option), List.of(), List.of(), null, null, null);
+                List.of(option), List.of(), List.of(), null, null, null, null);
         var questionSet = new AdminExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null,
                 "sets/audio.mp3", "sets/image.png", null, List.of(question), List.of());
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, "parts/audio.mp3",
@@ -114,11 +115,11 @@ class AdminExamServiceTest {
 
     /** The authoring tree is what the editor saves back, so a field missing from it would be dropped on autosave. */
     @Test
-    void showsAWrittenResponsesRubricSampleAndMinimumWordsInTheDetailAndTheAuthoringTree() {
+    void showsAWrittenResponsesRubricSampleMinimumWordsAndTaskTypeInTheDetailAndTheAuthoringTree() {
         Exam exam = draft();
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE,
                 "Describe the chart", DifficultyLevel.MEDIUM, SkillType.WRITING, null, 1, BigDecimal.ONE, null, null,
-                List.of(), List.of(), List.of(), "Check every trend", "The chart shows", 150);
+                List.of(), List.of(), List.of(), "Check every trend", "The chart shows", 150, ResponseTaskType.TASK_1);
         var questionSet = new AdminExamPaperProjection.QuestionSet(UUID.randomUUID(), null, null, 1, null, null, null,
                 null, List.of(question), List.of());
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "Task 1", null, null, null, null,
@@ -136,9 +137,11 @@ class AdminExamServiceTest {
         assertThat(detail.rubricNotes()).isEqualTo("Check every trend");
         assertThat(detail.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(detail.minimumWords()).isEqualTo(150);
+        assertThat(detail.taskType()).isEqualTo(ResponseTaskType.TASK_1);
         assertThat(authored.rubricNotes()).isEqualTo("Check every trend");
         assertThat(authored.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(authored.minimumWords()).isEqualTo(150);
+        assertThat(authored.taskType()).isEqualTo(ResponseTaskType.TASK_1);
     }
 
     @Test

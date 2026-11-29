@@ -10,6 +10,7 @@ import com.englow3.exam.entity.QuestionAcceptedAnswer;
 import com.englow3.exam.entity.QuestionOption;
 import com.englow3.exam.entity.QuestionSetOption;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SkillType;
 
 /**
@@ -26,7 +27,7 @@ public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType q
         DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, BigDecimal maxRawScore,
         String explanation, List<QuestionOptionResult> options, List<AcceptedAnswer> acceptedAnswers,
         List<String> matchingLabels, List<SetOption> setOptions, String rubricNotes, String sampleAnswer,
-        Integer minimumWords) {
+        Integer minimumWords, ResponseTaskType taskType) {
 
     public record AcceptedAnswer(String text, boolean caseSensitive, int orderNo) {
     }
@@ -51,6 +52,7 @@ public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType q
                 matching ? matchingLabels : List.of(),
                 matching ? setOptions.stream().map(o -> new SetOption(o.getLabel(), o.getContent(), o.getOrderNo()))
                         .toList() : List.of(),
-                question.getRubricNotes(), question.getSampleAnswer(), question.getMinimumWords());
+                question.getRubricNotes(), question.getSampleAnswer(), question.getMinimumWords(),
+                question.getTaskType());
     }
 }
