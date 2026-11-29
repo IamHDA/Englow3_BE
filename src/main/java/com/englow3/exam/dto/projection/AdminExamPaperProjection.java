@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
@@ -32,7 +33,8 @@ public record AdminExamPaperProjection(Exam exam, List<Section> sections) {
     public record Question(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<Option> options, List<AcceptedAnswer> acceptedAnswers,
-            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords,
+            ResponseTaskType taskType) {
     }
 
     public record AcceptedAnswer(UUID id, String text, boolean caseSensitive, int orderNo) {

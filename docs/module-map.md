@@ -96,8 +96,9 @@ answers, and section results.
   sealed key is stored as `audio_object_key` and sent to grading. A blank text or an unlisted question is unanswered:
   stored GRADED with 0 and not sent. An answered row is `AWAITING_MARKS` with no score; the section is SUBMITTED with no
   raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
-  every section is in. The prompt snapshot is `{prompt, rubricNotes, minimumWords}` (`minimumWords` for Writing only);
-  the sample answer is not sent. A spent AI allowance never fails the hand-in: `grading` sends the answer to a person.
+  every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
+  only); the sample answer is not sent. A spent AI allowance never fails the hand-in: `grading` sends the answer to a
+  person.
   Marks coming back, the sweeper and bands are not built yet. Practising a Writing or Speaking part is refused with
   `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section rows), and `SubmissionGrader.grade` refuses a written or
   spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade` is never reached with one.
@@ -128,10 +129,13 @@ answers, and section results.
   `attempt_answer_options.question_set_option_id`.
 - **Written and spoken responses (D-EXAM-1 step 1):** `WRITTEN_RESPONSE` and `SPOKEN_RESPONSE`
   questions live only in a WRITING or SPEAKING section, have no options or answer key, and carry
-  `rubric_notes`, `sample_answer` and (written only) `minimum_words`; `Question.create` and CHECKs on
-  `questions` enforce it. The Task 1 chart is the image of the part or question set. They can be authored,
-  but a paper with a Writing or Speaking section cannot be sent for review or published until the
-  awaiting-grades flow exists (D-EXAM-1 step 3); learner paper DTOs never carry the rubric or sample.
+  `rubric_notes`, `sample_answer`, (written only) `minimum_words` and a `task_type` (`ResponseTaskType`: TASK_1 or TASK_2
+  for a written response, PART_1, PART_2 or PART_3 for a spoken one, the values `assessment_tasks` uses);
+  `Question.create` requires the task type on a productive question and refuses it on any other, and CHECKs on
+  `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
+  image of the part or question set. They can be authored, but a paper with a Writing or Speaking section cannot be sent
+  for review or published until the awaiting-grades flow exists (D-EXAM-1 step 3); learner paper DTOs never carry the
+  rubric, sample or task type.
 - **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
   paper and sent with the paper and the review; screens do not count. IELTS restarts
   at 1 in each section, TOEIC counts on.
