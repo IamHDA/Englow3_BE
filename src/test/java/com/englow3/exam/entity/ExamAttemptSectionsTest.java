@@ -245,6 +245,49 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void anOpenSectionOnItsClockTakesAnswers() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);
+
+        attempt.requireSectionOpen(speaking, NOW.plusSeconds(SECTION_SECONDS - 1));
+
+        assertThat(speaking.getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void aSectionNobodyOpenedTakesNoAnswers() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
+
+        assertRefused(() -> attempt.requireSectionOpen(speaking, NOW), "SECTION_NOT_OPEN");
+    }
+
+    @Test
+    void aSubmittedSectionTakesNoAnswers() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = submitted(attempt, SectionType.SPEAKING, NOW);
+
+        assertRefused(() -> attempt.requireSectionOpen(speaking, NOW.plusSeconds(60)), "SECTION_NOT_OPEN");
+    }
+
+    @Test
+    void aSectionTakesNoAnswersOnceItsClockHasRunOutEvenBeforeItIsClosed() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);
+
+        assertRefused(() -> attempt.requireSectionOpen(speaking, NOW.plusSeconds(SECTION_SECONDS)), "SECTION_TIME_UP");
+    }
+
+    @Test
+    void anAttemptThatIsOverTakesNoAnswersInAnyOfItsSections() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);
+        attempt.score(new BigDecimal("8"), 8, NOW.plusSeconds(60));
+
+        assertRefused(() -> attempt.requireSectionOpen(speaking, NOW.plusSeconds(120)), "ATTEMPT_NOT_OPEN");
+    }
+
+    @Test
     void skipsTheSpeakingSectionOfALevelCheck() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
