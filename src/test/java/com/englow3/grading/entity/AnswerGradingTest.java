@@ -54,7 +54,6 @@ class AnswerGradingTest {
         assertThat(grading.getSubmittedBy()).isEqualTo(learner);
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
         assertThat(grading.getRevision()).isEqualTo(1);
-        assertThat(grading.getReplacesId()).isNull();
         assertThat(grading.getAnswerText()).isEqualTo("My essay");
         assertThat(grading.getPromptSnapshot()).isEqualTo("{\"title\":\"Opinion\"}");
         assertThat(grading.getCreatedAt()).isEqualTo(NOW);
@@ -232,7 +231,7 @@ class AnswerGradingTest {
     }
 
     @Test
-    void aCorrectionIsANewRowThatReplacesTheCompletedOne() {
+    void aCorrectionIsANewRowWithTheNextRevision() {
         AnswerGrading original = AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.SPEAKING,
                 "{\"title\":\"Talk\"}", null, "a.wav", NOW);
         original.completeByAi("{\"overall\":6.5}", SIX_AND_A_HALF, "heard", NOW);
@@ -243,7 +242,6 @@ class AnswerGradingTest {
         assertThat(correction.getId()).isNotEqualTo(original.getId());
         assertThat(correction.getAnswerId()).isEqualTo(original.getAnswerId());
         assertThat(correction.getRevision()).isEqualTo(2);
-        assertThat(correction.getReplacesId()).isEqualTo(original.getId());
         assertThat(correction.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
         assertThat(correction.getOverall()).isEqualByComparingTo("7");
         assertThat(correction.getReport()).isEqualTo("{\"overall\":7}");

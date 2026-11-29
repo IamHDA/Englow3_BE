@@ -20,8 +20,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 
 /**
- * One marking of one answer. Once it has a result it is never changed: a correction is a new row with the next revision
- * that points at the row it replaces, so what the learner was shown before stays on record.
+ * One marking of one answer. Once it has a result it is never changed: a correction is a new row with the next
+ * revision, so what the learner was shown before stays on record.
  * <p>
  * States, carried over from the assessment attempt minus DRAFT (the answer is complete before grading starts):
  * <ul>
@@ -32,8 +32,8 @@ import lombok.Getter;
  * </ul>
  * Transitions: {@code QUEUED -> COMPLETED} ({@link #completeByAi}), {@code QUEUED -> FAILED} ({@link #fail}),
  * {@code QUEUED | FAILED -> NEEDS_REVIEW} ({@link #sendToReview}), {@code NEEDS_REVIEW -> COMPLETED}
- * ({@link #completeByReviewer}). {@link #correct} leaves this row as it is and returns the {@code COMPLETED} row that
- * replaces it.
+ * ({@link #completeByReviewer}). {@link #correct} leaves this row as it is and returns the {@code COMPLETED} row of the
+ * next revision.
  * <p>
  * The report's shape and the mean of its four criteria are checked by {@code GradingRubric} before they get here.
  */
@@ -43,7 +43,6 @@ import lombok.Getter;
 public class AnswerGrading extends BasePersistedEntity {
     private UUID answerId;
     private int revision;
-    private UUID replacesId;
     private UUID submittedBy;
     @Enumerated(EnumType.STRING)
     private GradingSkill skill;
@@ -134,7 +133,7 @@ public class AnswerGrading extends BasePersistedEntity {
         this.note = note.strip();
     }
 
-    /** An administrator's correction of a completed marking: the row that replaces this one. */
+    /** An administrator's correction of a completed marking: a new row, the next revision of the answer's marking. */
     public AnswerGrading correct(UUID administratorId, String report, BigDecimal overall, String note, Instant now) {
         if (status != AnswerGradingStatus.COMPLETED) {
             throw new ConflictException("GRADING_NOT_CORRECTABLE", "Only a completed grading can be corrected");
@@ -144,7 +143,6 @@ public class AnswerGrading extends BasePersistedEntity {
         correction.id = UUID.randomUUID();
         correction.answerId = answerId;
         correction.revision = revision + 1;
-        correction.replacesId = id;
         correction.submittedBy = submittedBy;
         correction.skill = skill;
         correction.promptSnapshot = promptSnapshot;

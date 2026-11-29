@@ -455,8 +455,8 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
   `current`. `grading` không phụ thuộc `exam`. Job chấm sẽ dùng hàng đợi `ai` sẵn có.
 - **Lịch sử chấm:** một dòng `answer_gradings` đã có kết quả thì không sửa. Admin sửa điểm là
-  dòng mới có `revision` kế tiếp và `replaces_id` trỏ tới dòng bị thay. Trạng thái `QUEUED`,
-  `NEEDS_REVIEW`, `COMPLETED`, `FAILED` (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
+  dòng mới có `revision` kế tiếp. Trạng thái `QUEUED`, `NEEDS_REVIEW`, `COMPLETED`, `FAILED`
+  (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`).
 - **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
   tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
 - **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; điểm
