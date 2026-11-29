@@ -1,0 +1,218 @@
+package com.englow3.grading.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+
+import com.englow3.grading.api.AnswerGraded;
+import com.englow3.grading.api.AnswerGrader;
+import com.englow3.grading.dto.command.CorrectGradingCommand;
+import com.englow3.grading.entity.AnswerGrading;
+import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.GradingSkill;
+import com.englow3.grading.repository.AnswerGradingRepository;
+import com.englow3.grading.service.impl.AnswerGradingServiceImpl;
+import com.englow3.shared.error.BadRequestException;
+import com.englow3.shared.error.ConflictException;
+import com.englow3.shared.error.DomainException;
+import com.englow3.shared.error.NotFoundException;
+import tools.jackson.databind.json.JsonMapper;
+
+class AnswerGradingServiceTest {
+    private static final Instant NOW = Instant.parse("2026-11-29T10:00:00Z");
+    private static final String REPORT = """
+            {"criteria":[{"key":"TASK_RESPONSE","score":7,"feedback":"a"},
+            {"key":"COHERENCE_COHESION","score":6,"feedback":"b"},
+            {"key":"LEXICAL_RESOURCE","score":6,"feedback":"c"},
+            {"key":"GRAMMATICAL_RANGE","score":6,"feedback":"d"}],
+            "summary":"s","strengths":[],"improvements":[]}
+            """;
+
+    private final AnswerGradingRepository answerGradingRepo = mock(AnswerGradingRepository.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo,
+            JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events);
+
+    private final UUID answerId = UUID.randomUUID();
+    private final UUID learner = UUID.randomUUID();
+
+    private AnswerGrader.Request request() {
+        return new AnswerGrader.Request(answerId, learner, "WRITING", "{\"title\":\"Opinion\"}", "My essay", null);
+    }
+
+    private AnswerGrading waitingGrading() {
+        AnswerGrading grading = mock(AnswerGrading.class);
+        when(grading.getId()).thenReturn(UUID.randomUUID());
+        when(grading.getAnswerId()).thenReturn(answerId);
+        when(grading.getSkill()).thenReturn(GradingSkill.WRITING);
+        return grading;
+    }
+
+    private AnswerGrading gradingAtRevision(UUID answer, int revision) {
+        AnswerGrading grading = mock(AnswerGrading.class);
+        when(grading.getAnswerId()).thenReturn(answer);
+        when(grading.getRevision()).thenReturn(revision);
+        when(grading.getStatus()).thenReturn(AnswerGradingStatus.COMPLETED);
+        return grading;
+    }
+
+    @Test
+    void requestSavesTheGradingForTheAnswer() {
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(request());
+
+        ArgumentCaptor<AnswerGrading> saved = ArgumentCaptor.forClass(AnswerGrading.class);
+        verify(answerGradingRepo).save(saved.capture());
+        assertThat(saved.getValue().getAnswerId()).isEqualTo(answerId);
+        assertThat(saved.getValue().getSubmittedBy()).isEqualTo(learner);
+        assertThat(saved.getValue().getSkill()).isEqualTo(GradingSkill.WRITING);
+        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void requestingAnAnswerThatAlreadyHasAGradingChangesNothing() {
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId))
+                .thenReturn(Optional.of(mock(AnswerGrading.class)));
+
+        service.request(request());
+
+        verify(answerGradingRepo, never()).save(any());
+    }
+
+    @Test
+    void anAiResultIsRecordedAndAnnounced() {
+        AnswerGrading grading = waitingGrading();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+        when(grading.completeByAi(anyString(), any(), any(), any())).thenReturn(true);
+
+        service.recordResult(grading.getId(), REPORT, "heard");
+
+        ArgumentCaptor<BigDecimal> overall = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(grading).completeByAi(anyString(), overall.capture(), eq("heard"), eq(NOW));
+        assertThat(overall.getValue()).isEqualByComparingTo("6.5");
+        verify(events).publishEvent(new AnswerGraded(answerId));
+    }
+
+    @Test
+    void aResultTheGradingIgnoredIsNotAnnouncedAgain() {
+        AnswerGrading grading = waitingGrading();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+        when(grading.completeByAi(anyString(), any(), any(), any())).thenReturn(false);
+
+        service.recordResult(grading.getId(), REPORT, null);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aResultForAGradingThatIsGoneIsDropped() {
+        UUID gone = UUID.randomUUID();
+        when(answerGradingRepo.lockById(gone)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> service.recordResult(gone, REPORT, null)).doesNotThrowAnyException();
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anInvalidReportNeverReachesTheGrading() {
+        AnswerGrading grading = waitingGrading();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+
+        assertThatThrownBy(() -> service.recordResult(grading.getId(), "{}", null))
+                .isInstanceOf(BadRequestException.class);
+
+        verify(grading, never()).completeByAi(any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aCorrectionIsSavedAsTheNewLatestGradingAndAnnounced() {
+        UUID administrator = UUID.randomUUID();
+        AnswerGrading latest = waitingGrading();
+        when(latest.getRevision()).thenReturn(2);
+        AnswerGrading correction = waitingGrading();
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.of(latest));
+        when(latest.correct(any(), anyString(), any(), anyString(), any())).thenReturn(correction);
+
+        service.correct(new CorrectGradingCommand(answerId, 2, administrator, REPORT, "Too harsh"));
+
+        ArgumentCaptor<BigDecimal> overall = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(latest).correct(eq(administrator), anyString(), overall.capture(), eq("Too harsh"), eq(NOW));
+        assertThat(overall.getValue()).isEqualByComparingTo("6.5");
+        verify(answerGradingRepo).save(correction);
+        verify(events).publishEvent(new AnswerGraded(answerId));
+    }
+
+    @Test
+    void aCorrectionOfAnOutdatedRevisionIsRefused() {
+        AnswerGrading latest = waitingGrading();
+        when(latest.getRevision()).thenReturn(3);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.of(latest));
+
+        assertThatThrownBy(
+                () -> service.correct(new CorrectGradingCommand(answerId, 2, UUID.randomUUID(), REPORT, "note")))
+                        .isInstanceOf(ConflictException.class).satisfies(
+                                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADE_CHANGED"));
+
+        verify(latest, never()).correct(any(), any(), any(), any(), any());
+        verify(answerGradingRepo, never()).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anAnswerWithoutAGradingCannotBeCorrected() {
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                () -> service.correct(new CorrectGradingCommand(answerId, 1, UUID.randomUUID(), REPORT, "note")))
+                        .isInstanceOf(NotFoundException.class);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void currentGivesTheLatestRevisionOfEachAnswer() {
+        UUID other = UUID.randomUUID();
+        AnswerGrading firstMarking = gradingAtRevision(answerId, 1);
+        AnswerGrading correction = gradingAtRevision(answerId, 2);
+        AnswerGrading otherAnswer = gradingAtRevision(other, 1);
+        when(answerGradingRepo.findByAnswerIdIn(Set.of(answerId, other)))
+                .thenReturn(List.of(firstMarking, correction, otherAnswer));
+
+        List<AnswerGrader.Grading> current = service.current(Set.of(answerId, other));
+
+        assertThat(current).extracting(AnswerGrader.Grading::answerId, AnswerGrader.Grading::revision)
+                .containsExactlyInAnyOrder(tuple(answerId, 2), tuple(other, 1));
+    }
+
+    @Test
+    void currentOfNoAnswersAsksNothing() {
+        assertThat(service.current(Set.of())).isEmpty();
+
+        verifyNoInteractions(answerGradingRepo);
+    }
+}
