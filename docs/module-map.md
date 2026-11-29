@@ -97,7 +97,7 @@ answers, and section results.
   stored GRADED with 0 and not sent. An answered row is `AWAITING_MARKS` with no score; the section is SUBMITTED with no
   raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
   every section is in. The prompt snapshot is `{prompt, rubricNotes, minimumWords}` (`minimumWords` for Writing only);
-  the sample answer is not sent. A spent AI allowance never fails the hand-in: `grading` sends the answer to a person.
+  the sample answer is not sent. The AI marks it outside the learner's daily AI allowance, so a spent allowance never affects the hand-in.
   Marks coming back, the sweeper and bands are not built yet. Practising a Writing or Speaking part is refused with
   `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section rows), and `SubmissionGrader.grade` refuses a written or
   spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade` is never reached with one.
@@ -498,9 +498,9 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `current`. `grading` không phụ thuộc `exam`.
 - **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
   kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ); tắt thì dòng chấm
-  vào thẳng `NEEDS_REVIEW`, không gọi AI và không tốn hạn mức. Hạn mức AI tính như cũ, nhưng `request` không từ chối khi
-  hết hạn mức: dòng chấm cũng vào thẳng `NEEDS_REVIEW` (kiểm tra dưới khóa ngân sách trước khi xếp job), để nộp section
-  Writing/Speaking của `exam` không bao giờ lỗi vì hạn mức.
+  vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING` nằm ngoài hạn mức AI hằng ngày của người học: `ai` không
+  kiểm tra và không tính nó vào hạn mức, nên nộp section Writing/Speaking của `exam` không bao giờ lỗi hay đổi đường vì
+  hạn mức.
   `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
   Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` (an toàn khi gọi lặp).
