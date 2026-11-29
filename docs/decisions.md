@@ -464,8 +464,9 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   là bắt buộc. Luật này nằm trong entity `ExamAttempt`, **không** thành cờ trên
   `exam_sections`: hiện chỉ có đúng một trường hợp, và một cờ thì admin có thể bật nhầm
   cho đề IELTS (D-IELTS-6 cần đủ bốn kỹ năng).
-- **Đề tiếng Anh chung và đề TOEIC Writing/Speaking** cũng là đề trong `exam`. Một đề không
+- **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
+- **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
 - **Trang luyện Writing/Speaking chọn một part của đề**, giống luyện Listening/Reading
   hiện nay (lượt `PRACTICE`, không tính tiến độ).
 - **Lượt thi làm nhiều buổi:**
@@ -544,7 +545,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
 3. `exam`: section có đồng hồ riêng, hạn nộp chung, `AWAITING_GRADES`, `version`, job quét;
    nghe sự kiện chấm; tính band IELTS theo section.
 4. Nội dung: đề IELTS bốn section, đề level check có Speaking, đề luyện viết/nói (IELTS,
-   TOEIC, tiếng Anh chung) thành đề trong `exam`; nạp lại dữ liệu mẫu.
+   tiếng Anh chung) thành đề trong `exam`; nạp lại dữ liệu mẫu.
 5. `roadmap`: level check và milestone trỏ tới lượt thi; quy đổi điểm dùng
    `score_conversions`.
 6. BFF, web, mobile: thư viện một nguồn, trang luyện Writing/Speaking theo part, màn lượt thi
@@ -571,9 +572,6 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
 - Section Writing/Speaking không đặt thời gian riêng (`exam_sections.time_limit_seconds` trống) chạy theo thời lượng cả đề, mà
   với đề bốn section đó là tổng các section: chưa có luật bắt buộc đề IELTS khai thời gian cho section viết/nói khi xuất bản.
-- `ExamBlueprint.validate` đòi mọi đề `MOCK` có chứng chỉ TOEIC hoặc IELTS phải có Listening 4 part và Reading 3 part, nên đề
-  TOEIC Writing/Speaking (biến thể `SW`) vẫn bị `EXAM_BLUEPRINT_INVALID` khi gửi duyệt. Cần quyết khi làm nội dung (bước 4):
-  bỏ qua kiểm tra theo biến thể hay thêm khuôn riêng cho `SW`.
 - Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
   Cột mốc IELTS trỏ tới `full_tests` nên cũng chưa nhận lượt có khung nộp bài: bước 5.
