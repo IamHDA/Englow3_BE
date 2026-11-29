@@ -321,6 +321,21 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
                 promptVersion, requestedByUserId);
     }
 
+    @Override
+    @Transactional
+    public void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
+            UUID requestedByUserId) {
+        lockBudget(requestedByUserId);
+        if (jobRepo.findByIdempotencyKey(idempotencyKey).isPresent()) {
+            return;
+        }
+        if (!hasDailyAllowance(requestedByUserId)) {
+            throw new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached");
+        }
+        enqueue(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", gradingId, inputPayload, idempotencyKey, promptVersion,
+                requestedByUserId);
+    }
+
     /**
      * Takes up to {@code limit} jobs and marks them RUNNING, in one short transaction. The provider is called after
      * this commits, never inside it: a database connection held for the length of a network round trip is how a pool

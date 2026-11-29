@@ -74,4 +74,7 @@ public interface AiJobQueue {
 
     void enqueueTranslationAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
+
+    void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
+            UUID requestedByUserId);
 }

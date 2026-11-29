@@ -24,5 +24,7 @@ public enum AiJobType {
      * One step of an AI content generation request (write a component, assemble, record). Target is the generation
      * request. Asked by staff, not learners: outside the learners' daily allowance, bounded by the generation module.
      */
-    CONTENT_GENERATION
+    CONTENT_GENERATION,
+    /** Mark a learner's Writing or Speaking answer against the four-criterion rubric. Target is an answer grading. */
+    ANSWER_GRADING
 }

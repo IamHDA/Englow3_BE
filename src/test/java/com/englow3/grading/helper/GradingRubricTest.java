@@ -105,4 +105,18 @@ class GradingRubricTest {
     void rejectsAReportWithoutASummary() {
         assertInvalid(GradingSkill.WRITING, report("TASK_RESPONSE", 7).replace("Practice feedback", " "));
     }
+
+    @Test
+    void theWritingPromptAsksForTheCriteriaTheReportMustHaveInOrder() {
+        assertThat(GradingRubric.systemPrompt(GradingSkill.WRITING))
+                .contains("TASK_RESPONSE,COHERENCE_COHESION,LEXICAL_RESOURCE,GRAMMATICAL_RANGE")
+                .doesNotContain("PRONUNCIATION");
+    }
+
+    @Test
+    void theSpeakingPromptAsksForTheSpeakingCriteriaAndPointsAtTheAcousticEvidence() {
+        assertThat(GradingRubric.systemPrompt(GradingSkill.SPEAKING))
+                .contains("FLUENCY_COHERENCE,LEXICAL_RESOURCE,GRAMMATICAL_RANGE,PRONUNCIATION")
+                .contains("acoustic speech evidence").doesNotContain("TASK_RESPONSE");
+    }
 }
