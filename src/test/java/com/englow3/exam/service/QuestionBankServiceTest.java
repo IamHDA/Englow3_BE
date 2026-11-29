@@ -43,7 +43,7 @@ class QuestionBankServiceTest {
 
     private static Question question(UUID setId, QuestionType type) {
         return Question.create(setId, type, "Question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1,
-                BigDecimal.ONE, null, null);
+                BigDecimal.ONE, null, null, null, null, null);
     }
 
     private List<QuestionBankItemResult> search(Question... questions) {

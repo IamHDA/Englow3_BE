@@ -227,7 +227,7 @@ public class ExamContentServiceImpl implements ExamContentService {
                     for (UpdateExamContentCommand.QuestionCommand q : qs.questions()) {
                         Question question = Question.create(questionSet.getId(), q.questionType(), q.content(),
                                 q.difficultyLevel(), q.skillType(), q.questionCategory(), q.orderNo(), q.maxRawScore(),
-                                q.explanation(), q.sourceQuestionId());
+                                q.explanation(), q.sourceQuestionId(), null, null, null);
                         questionRows.add(question);
 
                         for (UpdateExamContentCommand.OptionCommand o : q.options()) {
