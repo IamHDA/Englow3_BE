@@ -449,9 +449,14 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   `EXAM_PRODUCTIVE_SECTION`. Ghi chú chấm, bài mẫu, số từ tối thiểu nằm trên câu hỏi; ảnh
   biểu đồ Task 1 dùng chỗ ảnh sẵn có của part hoặc question set.
 - **Bài làm Writing/Speaking nằm trong `attempt_answers`** (đã có sẵn `text_answer`,
-  `audio_object_key`, `grading_status`, `feedback`). Điểm từng tiêu chí ghi vào
-  `attempt_answer_criterion_scores` theo `grading_criteria` - hai bảng có từ V016/V022 mà
-  chưa từng được dùng. File ghi âm là media riêng của lượt thi, nên `exam` cấp vé tải lên.
+  `audio_object_key`, `grading_status`, `feedback`); `exam` chỉ lưu band của mỗi bài để tính band
+  section và band tổng. File ghi âm là media riêng của lượt thi, nên `exam` cấp vé tải lên.
+- **Tiêu chí chấm nằm ở `grading`** (chốt 2026-11-29, thay cho việc dùng lại `grading_criteria` và
+  `attempt_answer_criterion_scores`): định nghĩa bốn tiêu chí của mỗi kỹ năng nằm trong code
+  (`grading.helper.GradingRubric` và prompt gửi AI) vì tiêu chí IELTS gần như không đổi; điểm và nhận
+  xét từng tiêu chí của mỗi lần chấm nằm trong `answer_gradings.report`, có đủ lịch sử. Màn kết quả đọc
+  chi tiết từ `grading`. Chỉ cần một bảng tiêu chí (đặt trong `grading`) khi admin phải tự đổi bộ tiêu
+  chí mà không sửa code.
 - **IELTS full test là một đề bốn section**, không còn lớp full test bọc ngoài. Thư viện
   thi thử chỉ còn một nguồn (`/api/exams`), đề IELTS quay lại danh mục của người học.
 - **Level check là một đề `LEVEL_CHECK` ba section** (Reading, Listening, Speaking).
@@ -515,7 +520,8 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
 
 **Bảng bỏ:** `full_tests`, `full_test_sittings`, `full_test_component_attempts`,
 `full_test_band_revisions`, `assessment_tasks`, `assessment_attempts`,
-`speaking_level_conversions`, `level_check_conversions`, `level_checks`.
+`speaking_level_conversions`, `level_check_conversions`, `level_checks`, `grading_criteria`,
+`attempt_answer_criterion_scores` (tạo từ V016/V022 nhưng chưa từng có dữ liệu).
 `assessment_reviews` và `assessment_assignments` chuyển sang `grading` thành
 `answer_gradings` và `answer_review_assignments`. `roadmap` giữ `level_check_weights`.
 
@@ -586,6 +592,9 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - `AiJobWorkerTest` (có từ trước; đã thấy đỏ ở `aGenerationStepQueuedTwentyMinutesAgoStillRunsWhereAGradeWouldExpire`
   và `sleepingAdapterDefersWithoutCallingProviderOrSpendingARetry`, cả ở máy lẫn trên CI) thỉnh thoảng đỏ khi chạy cả bộ: kiểm tra kết quả ngay sau khi worker đóng trong lúc công việc chạy trên
   luồng nền. Chạy riêng thì xanh. Có thể làm CI đỏ ngẫu nhiên.
+
+- Khóa tiêu chí đầu của Writing là `TASK_RESPONSE` cho cả Task 1, trong khi IELTS gọi tiêu chí đó ở Task
+  1 là Task Achievement. Điểm không sai (prompt xét theo loại task); sửa tên hiển thị khi làm màn kết quả.
 
 **Còn để ngỏ:**
 - Màn tạo và duyệt đề bốn section thay cho màn ghép full test: làm ở bước 1 và 6.
