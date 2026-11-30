@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.englow3.shared.page.PageResponse;
 import com.englow3.speaking.dto.command.CreateSpeakingPromptCommand;
 import com.englow3.speaking.dto.command.SaveAuthoringCommand;
-import com.englow3.speaking.dto.request.CreateSpeakingPromptRequest;
 import com.englow3.speaking.dto.request.RejectSpeakingPromptRequest;
 import com.englow3.speaking.dto.request.SaveAuthoringRequest;
 import com.englow3.speaking.dto.response.AuthoringResponse;
@@ -28,7 +27,6 @@ import com.englow3.speaking.entity.SpeakingPromptCategory;
 import com.englow3.speaking.entity.SpeakingPromptStatus;
 import com.englow3.speaking.service.AdminSpeakingService;
 
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
@@ -43,17 +41,6 @@ import com.englow3.shared.page.StablePage;
 class AdminSpeakingController {
 
     private final AdminSpeakingService adminSpeakingService;
-
-    @PostMapping("/prompts")
-    @ApiResponse(responseCode = "201", description = "Speaking prompt created")
-    ResponseEntity<SpeakingPromptReviewResponse> create(@Valid @RequestBody CreateSpeakingPromptRequest request) {
-        CreateSpeakingPromptCommand command = new CreateSpeakingPromptCommand(request.slug(), request.title(),
-                SpeakingPromptCategory.valueOf(request.category()), request.targetLevel(), request.referenceText(),
-                request.ipaTranscript(), request.translationVi(), request.phonemeTarget(), request.tips());
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(SpeakingPromptReviewResponse.from(adminSpeakingService.create(command)));
-    }
 
     /** Every status, so the review queue has something to show. A null status means all of them. */
     @GetMapping("/prompts")

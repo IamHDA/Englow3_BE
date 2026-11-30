@@ -435,14 +435,6 @@ public class TutorServiceImpl implements TutorService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<TutorConversationSummaryResult> conversations() {
-        return conversationRepo
-                .findByUserIdAndArchivedAtIsNullOrderByLastMessageAtDesc(userDirectory.requireCurrentUserId()).stream()
-                .map(TutorConversationSummaryResult::of).toList();
-    }
-
-    @Override
     @Transactional
     public TutorConversationSummaryResult archive(UUID id) {
         TutorConversation conversation = lockOwned(id, userDirectory.requireCurrentUserId());

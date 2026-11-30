@@ -16,26 +16,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.englow3.quiz.dto.command.AddQuizQuestionsCommand.NewOption;
-import com.englow3.quiz.dto.command.AddQuizQuestionsCommand.NewPair;
-import com.englow3.quiz.dto.command.AddQuizQuestionsCommand.NewQuestion;
 import com.englow3.quiz.dto.command.AddQuizQuestionsCommand;
 import com.englow3.quiz.dto.command.CreateQuizCommand;
 import com.englow3.quiz.dto.command.SaveAuthoringCommand;
-import com.englow3.quiz.dto.request.AddQuizQuestionsRequest;
-import com.englow3.quiz.dto.request.CreateQuizRequest;
 import com.englow3.quiz.dto.request.RejectContentRequest;
 import com.englow3.quiz.dto.request.SaveAuthoringRequest;
 import com.englow3.quiz.dto.response.AuthoringResponse;
 import com.englow3.quiz.dto.response.ContentReviewResponse;
-import com.englow3.quiz.dto.response.QuizSummaryResponse;
 import com.englow3.quiz.entity.QuizCategory;
 import com.englow3.quiz.entity.QuizStatus;
 import com.englow3.quiz.service.AdminQuizService;
-import com.englow3.quiz.service.QuizQuestionAuthoringService;
 import com.englow3.shared.page.PageResponse;
 
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
@@ -47,7 +39,6 @@ import com.englow3.shared.page.StablePage;
 class AdminQuizController {
 
     private final AdminQuizService adminQuizService;
-    private final QuizQuestionAuthoringService quizQuestionAuthoringService;
 
     /**
      * The authoring list. Separate from the learner catalogue because that one shows published quizzes only - an
@@ -61,38 +52,6 @@ class AdminQuizController {
         return ResponseEntity.ok(PageResponse
                 .from(adminQuizService.searchForAuthoring(status, title, StablePage.of(pageable, Sort.by("title")))
                         .map(ContentReviewResponse::from)));
-    }
-
-    @PostMapping
-    @ApiResponse(responseCode = "201", description = "Quiz created")
-    ResponseEntity<QuizSummaryResponse> create(@Valid @RequestBody CreateQuizRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(QuizSummaryResponse.from(adminQuizService.create(new CreateQuizCommand(request.slug(),
-                        request.title(), request.description(), QuizCategory.valueOf(request.category()),
-                        request.targetLevel(), request.timeLimitSeconds(), request.passingScorePercent(),
-                        request.certificateType()))));
-    }
-
-    @PostMapping("/{id}/questions")
-    @ApiResponse(responseCode = "201", description = "Quiz questions added")
-    ResponseEntity<QuizSummaryResponse> addQuestions(@PathVariable UUID id,
-            @Valid @RequestBody AddQuizQuestionsRequest request) {
-        var questions = request.questions().stream().map(question -> new NewQuestion(question.questionType(),
-                question.title(), question.prompt(), question.points(), question.explanation(), question.beforeText(),
-                question.afterText(), question.originalSentence(), question.rewriteKeyword(),
-                question.options() == null ? null
-                        : question.options().stream()
-                                .map(option -> new NewOption(option.label(), option.content(), option.correct()))
-                                .toList(),
-                question.acceptedAnswers(), question.wordBank(), question.correctWords(), question.scrambledWords(),
-                question.correctOrder(),
-                question.pairs() == null ? null
-                        : question.pairs().stream().map(pair -> new NewPair(pair.leftText(), pair.rightText()))
-                                .toList()))
-                .toList();
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(QuizSummaryResponse
-                .from(quizQuestionAuthoringService.addQuestions(new AddQuizQuestionsCommand(id, questions))));
     }
 
     /** Staff hand a quiz over for review. Available from a draft or from one that came back. */
