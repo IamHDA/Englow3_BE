@@ -14,19 +14,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.englow3.exam.dto.command.CreateExamCommand;
-import com.englow3.exam.dto.command.ExamDetailCommand;
 import com.englow3.exam.dto.command.SaveAuthoringCommand;
 import com.englow3.exam.dto.command.SearchExamCommand;
-import com.englow3.exam.dto.command.UpdateExamCommand;
 import com.englow3.exam.dto.command.UpdateExamContentCommand;
-import com.englow3.exam.dto.projection.AdminExamPaperProjection.Part;
-import com.englow3.exam.dto.projection.AdminExamPaperProjection.Section;
 import com.englow3.exam.dto.projection.AdminExamPaperProjection;
 import com.englow3.exam.dto.result.AuthoringResult;
-import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.dto.result.ExamListItemResult;
 import com.englow3.exam.dto.result.ExamResult;
-import com.englow3.exam.dto.result.QuestionOptionResult;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
@@ -81,65 +75,6 @@ public class AdminExamServiceImpl implements AdminExamService {
                 : examRepo.searchVisibleForAuthoring(command.status(), command.examType(), command.title(), scope,
                         pageable);
         return page.map(ExamListItemResult::of);
-    }
-
-    @Transactional(readOnly = true)
-    public ExamDetailResult detail(ExamDetailCommand command) {
-        var paper = examPaperQuery.loadForAdmin(command.examId()).orElseThrow(() -> examNotFound(command.examId()));
-        checkAccess(paper.exam());
-        return toResult(paper);
-    }
-
-    @Transactional
-    public ExamResult update(UpdateExamCommand command) {
-        Exam exam = requireExam(command.examId());
-        exam.updateDraft(command.title(), command.description(), command.examType(), command.certificateType(),
-                command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore());
-        return ExamResult.of(exam);
-    }
-
-    private ExamDetailResult toResult(AdminExamPaperProjection paper) {
-        return ExamDetailResult.of(paper.exam(), paper.sections().stream().map(this::toSection).toList());
-    }
-
-    private ExamDetailResult.AdminSection toSection(Section section) {
-        return new ExamDetailResult.AdminSection(section.id(), section.sectionType(), section.orderNo(),
-                section.maxRawScore(), section.scoredByCriteria(), section.timeLimitSeconds(),
-                section.parts().stream().map(this::toPart).toList());
-    }
-
-    private ExamDetailResult.AdminPart toPart(Part part) {
-        return new ExamDetailResult.AdminPart(part.id(), part.orderNo(), part.title(), part.instruction(),
-                part.content(), presignedUrls.resolve(examBucket, part.audioObjectKey(), mediaUrlTtl),
-                presignedUrls.resolve(examBucket, part.imageObjectKey(), mediaUrlTtl),
-                part.questionSets().stream().map(this::toQuestionSet).toList());
-    }
-
-    private ExamDetailResult.QuestionSetResult toQuestionSet(AdminExamPaperProjection.QuestionSet questionSet) {
-        return new ExamDetailResult.QuestionSetResult(questionSet.id(), questionSet.title(), questionSet.instruction(),
-                questionSet.orderNo(), questionSet.content(),
-                presignedUrls.resolve(examBucket, questionSet.audioObjectKey(), mediaUrlTtl),
-                presignedUrls.resolve(examBucket, questionSet.imageObjectKey(), mediaUrlTtl),
-                questionSet.sourceQuestionSetId(), questionSet.questions().stream().map(this::toQuestion).toList(),
-                questionSet.setOptions().stream()
-                        .map(o -> new ExamDetailResult.SetOptionResult(o.id(), o.label(), o.content(), o.orderNo()))
-                        .toList());
-    }
-
-    private ExamDetailResult.QuestionResult toQuestion(AdminExamPaperProjection.Question question) {
-        return new ExamDetailResult.QuestionResult(question.id(), question.questionType(), question.content(),
-                question.difficultyLevel(), question.skillType(), question.questionCategory(), question.orderNo(),
-                question.maxRawScore(), question.explanation(), question.sourceQuestionId(),
-                question.options().stream()
-                        .map(option -> new QuestionOptionResult(option.id(), option.content(), option.orderNo(),
-                                option.correct(), option.explanation()))
-                        .toList(),
-                question.acceptedAnswers().stream()
-                        .map(a -> new ExamDetailResult.AcceptedAnswerResult(a.id(), a.text(), a.caseSensitive(),
-                                a.orderNo()))
-                        .toList(),
-                question.matchingLabels(), question.rubricNotes(), question.sampleAnswer(), question.minimumWords());
     }
 
     @Transactional(readOnly = true)

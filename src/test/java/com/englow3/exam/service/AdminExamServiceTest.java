@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -19,15 +18,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.englow3.exam.dto.command.CreateExamCommand;
-import com.englow3.exam.dto.command.ExamDetailCommand;
-import com.englow3.exam.dto.command.UpdateExamCommand;
 import com.englow3.exam.dto.projection.AdminExamPaperProjection;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Exam;
-import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.SectionType;
@@ -74,7 +70,7 @@ class AdminExamServiceTest {
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
-        assertThat(service.detail(new ExamDetailCommand(exam.getId())).id()).isEqualTo(exam.getId());
+        assertThat(service.authoringDetail(exam.getId()).id()).isEqualTo(exam.getId());
     }
 
     @Test
@@ -101,19 +97,21 @@ class AdminExamServiceTest {
         when(presignedUrls.resolve(EXAM_BUCKET, "sets/image.png", Duration.ofHours(1)))
                 .thenReturn("https://storage.example/sets-image");
 
-        var result = service.detail(new ExamDetailCommand(exam.getId()));
-        var resultPart = result.sections().get(0).parts().get(0);
+        var result = service.authoringDetail(exam.getId());
+        var resultPart = result.content().sections().get(0).parts().get(0);
         var resultSet = resultPart.questionSets().get(0);
 
-        assertThat(resultPart.audioUrl()).isEqualTo("https://storage.example/parts-audio");
-        assertThat(resultPart.imageUrl()).isEqualTo("https://storage.example/parts-image");
-        assertThat(resultSet.audioUrl()).isEqualTo("https://storage.example/sets-audio");
-        assertThat(resultSet.imageUrl()).isEqualTo("https://storage.example/sets-image");
+        assertThat(resultPart.audioObjectKey()).isEqualTo("parts/audio.mp3");
+        assertThat(resultSet.imageObjectKey()).isEqualTo("sets/image.png");
+        assertThat(result.media()).containsEntry("parts/audio.mp3", "https://storage.example/parts-audio")
+                .containsEntry("parts/image.png", "https://storage.example/parts-image")
+                .containsEntry("sets/audio.mp3", "https://storage.example/sets-audio")
+                .containsEntry("sets/image.png", "https://storage.example/sets-image");
     }
 
     /** The authoring tree is what the editor saves back, so a field missing from it would be dropped on autosave. */
     @Test
-    void showsAWrittenResponsesRubricSampleAndMinimumWordsInTheDetailAndTheAuthoringTree() {
+    void showsAWrittenResponsesRubricSampleAndMinimumWordsInTheAuthoringTree() {
         Exam exam = draft();
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE,
                 "Describe the chart", DifficultyLevel.MEDIUM, SkillType.WRITING, null, 1, BigDecimal.ONE, null, null,
@@ -127,31 +125,12 @@ class AdminExamServiceTest {
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of(section))));
 
-        var detail = service.detail(new ExamDetailCommand(exam.getId())).sections().get(0).parts().get(0).questionSets()
-                .get(0).questions().get(0);
         var authored = service.authoringDetail(exam.getId()).content().sections().get(0).parts().get(0).questionSets()
                 .get(0).questions().get(0);
 
-        assertThat(detail.rubricNotes()).isEqualTo("Check every trend");
-        assertThat(detail.sampleAnswer()).isEqualTo("The chart shows");
-        assertThat(detail.minimumWords()).isEqualTo(150);
         assertThat(authored.rubricNotes()).isEqualTo("Check every trend");
         assertThat(authored.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(authored.minimumWords()).isEqualTo(150);
-    }
-
-    @Test
-    void editsThePaperItWasGiven() {
-        Exam exam = draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
-
-        ExamResult result = service.update(new UpdateExamCommand(exam.getId(), "TOEIC Practice Test 2", "Revised",
-                ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B2, 7200,
-                new BigDecimal("200.00"), new BigDecimal("650.0")));
-
-        assertThat(result.title()).isEqualTo("TOEIC Practice Test 2");
-        assertThat(result.targetLevel()).isEqualTo(TargetLevel.B2);
-        assertThat(result.status()).isEqualTo(ExamStatus.DRAFT);
     }
 
     @Test
@@ -159,19 +138,8 @@ class AdminExamServiceTest {
         UUID missing = UUID.randomUUID();
         when(examPaperQuery.loadForAdmin(missing)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.detail(new ExamDetailCommand(missing))).isInstanceOf(NotFoundException.class)
+        assertThatThrownBy(() -> service.authoringDetail(missing)).isInstanceOf(NotFoundException.class)
                 .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");
-    }
-
-    @Test
-    void failsToEditAPaperThatDoesNotExist() {
-        UUID missing = UUID.randomUUID();
-        when(examRepo.findById(missing)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.update(
-                new UpdateExamCommand(missing, "x", "y", ExamType.MOCK, null, null, null, 60, BigDecimal.ONE, null)))
-                        .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                        .isEqualTo("EXAM_NOT_FOUND");
     }
 
     static Exam draft() {

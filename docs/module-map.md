@@ -79,6 +79,10 @@ answers, and section results.
   expired live attempts; late client answers never enter the graded snapshot.
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
+- **Authoring contract:** admin editors create/read/update through `/api/admin/exams/authoring`
+  and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
+  metadata create/update, signed detail and content-only HTTP endpoints have been removed.
+  Media upload, catalogues and review actions remain separate operations.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
   Active-attempt previews are read-only and do not start or reset a clock.
@@ -194,6 +198,9 @@ history, learner statistics, and flashcard batch import.
   `flashcard_review_logs`. Only this module writes them.
 - **Entry points:** administrator authoring/review/import APIs, learner catalogue,
   study/rating lifecycle, and flashcard statistics.
+- **Authoring contract:** staff content is saved through `/sets/authoring` and
+  `/sets/{id}/authoring`; the old create-set/add-cards HTTP endpoints have been removed.
+  The service methods remain shared by authoring, import and pipeline tooling.
 - **Import:** `flashcard.helper.FlashcardImport` validates generated batches and
   `AdminFlashcardService` writes accepted cards into a draft set.
 - **Learner-authored (personal) sets:** `flashcard_sets.kind` is `CATALOGUE` (staff
@@ -231,6 +238,8 @@ shuffle, and grading.
   `quiz_attempt_answers`. Only this module writes them.
 - **Entry points:** administrator authoring/review APIs plus learner catalogue,
   start/resume, submission, and result APIs.
+- **Authoring contract:** `/api/admin/quizzes/authoring` and `/{id}/authoring`
+  replace the old create-quiz/add-questions HTTP endpoints.
 - **Answer keys:** a paper delivered mid-attempt carries no correct answer. Each
   audience gets its own projection rather than a shared record with fields blanked
   out.
@@ -244,6 +253,8 @@ queue, learner statistics, and shadowing batch import.
   `dictation_attempts`. Only this module writes them.
 - **Entry points:** administrator authoring/review/import APIs plus learner
   catalogue, practice/submission, mistake queue, and statistics APIs.
+- **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
+  replace the old create-lesson/add-sentences HTTP endpoints.
 - **Public API:** `dictation.api.DictationCompletionPolicy` exposes the completion
   rule needed by `progress` without exporting the scorer or its internal types.
 - **Import:** `dictation.helper.DictationImport` validates generated batches and
@@ -390,6 +401,8 @@ it, and what the assessment made of it.
 - **Tables:** `speaking_prompts`, `speaking_attempts`, `speaking_attempt_words`.
 - **Entry points:** the learner catalogue and attempt lifecycle, plus the admin
   authoring API.
+- **Authoring contract:** `/prompts/authoring` and `/prompts/{id}/authoring`
+  replace the old create-prompt HTTP endpoint.
 - **Review workflow:** the same shape used by flashcard, quiz, and dictation,
   through its own status enum. Persistence types do not cross module boundaries,
   so the review columns are repeated here rather than borrowed.
@@ -482,6 +495,9 @@ Owns the AI tutor conversation.
 - **Entry points:** `/api/tutor`, every route scoped to the caller; `/api/admin/tutor`
   for assigned report review and approved learning materials. Staff never receive
   an unfiltered learner conversation list.
+- **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
+  active and archived threads. The old unpaged `GET /api/tutor/conversations` has been removed;
+  detail and message routes under `/conversations/{id}` remain.
 - **Asking is synchronous, answering is not:** the question is stored and queued,
   and the screen polls the turn it created. A question is written before anything
   is asked of a provider, so a provider outage never loses what the learner typed.
