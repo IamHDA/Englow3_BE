@@ -273,6 +273,12 @@ queue, learner statistics, and shadowing batch import.
   replace the old create-lesson/add-sentences HTTP endpoints.
 - **Public API:** `dictation.api.DictationCompletionPolicy` exposes the completion
   rule needed by `progress` without exporting the scorer or its internal types.
+- **Submission retries:** an optional client `submissionId` identifies one submission per learner
+  (`dictation_attempts.client_submission_id`, V110). Replaying the same sentence and answer returns
+  its stored score; reusing the id for different content is refused. Older clients without an id
+  retain one row per submission. Practice queues omit unpublished lessons while history is retained.
+- **Statistics:** sentence totals count distinct sentences; daily activity and history count submissions.
+  Audio seconds are estimated from clip durations per submission, not measured playback time.
 - **Import:** `dictation.helper.DictationImport` validates generated batches and
   `AdminDictationService` writes accepted lessons as drafts.
 

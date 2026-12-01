@@ -84,8 +84,8 @@ class DictationController {
     @PostMapping("/sentences/{id}/attempts")
     ResponseEntity<DictationSubmissionResponse> submit(@PathVariable UUID id,
             @Valid @RequestBody SubmitDictationRequest request) {
-        return ResponseEntity.ok(DictationSubmissionResponse
-                .from(dictationService.submit(new SubmitDictationCommand(id, request.response()))));
+        return ResponseEntity.ok(DictationSubmissionResponse.from(
+                dictationService.submit(new SubmitDictationCommand(id, request.response(), request.submissionId()))));
     }
 
     record DictationLessonDetailResponse(DictationLessonResponse lesson, List<DictationSentenceResponse> sentences) {

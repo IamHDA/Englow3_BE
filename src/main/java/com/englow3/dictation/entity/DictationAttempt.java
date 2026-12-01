@@ -28,6 +28,9 @@ public class DictationAttempt {
     @Column(name = "dictation_sentence_id", nullable = false, updatable = false)
     private UUID dictationSentenceId;
 
+    @Column(name = "client_submission_id", updatable = false)
+    private UUID clientSubmissionId;
+
     @Column(nullable = false)
     private String response;
 
@@ -48,11 +51,19 @@ public class DictationAttempt {
 
     public static DictationAttempt of(UUID userId, UUID lessonId, UUID sentenceId, String response,
             BigDecimal accuracyPercent, int correctWordCount, int totalWordCount, Instant attemptedAt) {
+        return of(userId, lessonId, sentenceId, response, accuracyPercent, correctWordCount, totalWordCount,
+                attemptedAt, null);
+    }
+
+    public static DictationAttempt of(UUID userId, UUID lessonId, UUID sentenceId, String response,
+            BigDecimal accuracyPercent, int correctWordCount, int totalWordCount, Instant attemptedAt,
+            UUID clientSubmissionId) {
         DictationAttempt attempt = new DictationAttempt();
         attempt.id = UUID.randomUUID();
         attempt.userId = userId;
         attempt.dictationLessonId = lessonId;
         attempt.dictationSentenceId = sentenceId;
+        attempt.clientSubmissionId = clientSubmissionId;
         attempt.response = response == null ? "" : response;
         attempt.accuracyPercent = accuracyPercent;
         attempt.correctWordCount = correctWordCount;
