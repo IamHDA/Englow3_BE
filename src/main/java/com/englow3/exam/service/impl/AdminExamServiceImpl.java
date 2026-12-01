@@ -206,6 +206,23 @@ public class AdminExamServiceImpl implements AdminExamService {
         requireExam(id);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void requireMediaAccess(UUID id) {
+        var exam = requireExam(id);
+        userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
+        exam.requireEditable();
+    }
+
+    @Override
+    public void validateAuthoring(SaveAuthoringCommand command) {
+        var m = command.metadata();
+        Exam.draft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
+                m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore(),
+                userDirectory.requireCurrentUserId());
+        contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));
+    }
+
     private static NotFoundException examNotFound(UUID examId) {
         return new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(examId));
     }

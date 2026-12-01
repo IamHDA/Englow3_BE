@@ -15,6 +15,10 @@ import com.englow3.exam.dto.result.ExamResult;
 public interface AdminExamService {
     void requireAuthoringAccess(UUID id);
 
+    void requireMediaAccess(UUID id);
+
+    void validateAuthoring(SaveAuthoringCommand command);
+
     AuthoringResult authoringDetail(UUID id);
 
     AuthoringResult generatedAuthoringDetail(UUID id, UUID authorId);
