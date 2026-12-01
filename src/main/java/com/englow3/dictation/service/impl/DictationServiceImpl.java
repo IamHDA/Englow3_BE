@@ -31,6 +31,7 @@ import com.englow3.dictation.repository.DictationLessonRepository;
 import com.englow3.dictation.repository.DictationSentenceRepository;
 import com.englow3.dictation.service.DictationService;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
@@ -126,8 +127,22 @@ public class DictationServiceImpl implements DictationService {
         String response = command.response() == null ? "" : command.response();
         DictationScorer.Score score = DictationScorer.score(sentence.getText(), response);
 
-        attemptRepo.save(DictationAttempt.of(userId, sentence.getDictationLessonId(), sentence.getId(), response,
-                score.accuracyPercent(), score.correctWordCount(), score.totalWordCount(), clock.instant()));
+        DictationAttempt attempt = DictationAttempt.of(userId, sentence.getDictationLessonId(), sentence.getId(),
+                response, score.accuracyPercent(), score.correctWordCount(), score.totalWordCount(), clock.instant(),
+                command.submissionId());
+        if (command.submissionId() == null) {
+            attemptRepo.save(attempt);
+        } else if (attemptRepo.insertIfAbsent(attempt) == 0) {
+            DictationAttempt existing = attemptRepo.findByUserIdAndClientSubmissionId(userId, command.submissionId())
+                    .orElseThrow(() -> new IllegalStateException("Idempotent dictation attempt disappeared"));
+            if (!existing.getDictationSentenceId().equals(sentence.getId())
+                    || !existing.getResponse().equals(response)) {
+                throw new ConflictException("DICTATION_SUBMISSION_ID_REUSED",
+                        "A submission id can only be used for the same sentence and answer");
+            }
+            score = new DictationScorer.Score(existing.getAccuracyPercent(), existing.getCorrectWordCount(),
+                    existing.getTotalWordCount());
+        }
 
         return new DictationSubmissionResult(sentence.getId(), sentence.getText(), sentence.getTranslationVi(),
                 response, score.accuracyPercent(), score.correctWordCount(), score.totalWordCount(),
