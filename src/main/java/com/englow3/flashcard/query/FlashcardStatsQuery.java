@@ -29,9 +29,8 @@ public class FlashcardStatsQuery {
     /**
      * The three headline figures for a period, in one pass over the log rather than three round trips.
      * <p>
-     * Retention is the share of answers that were not failures - "retention" in the interface sense: how often a card
-     * the learner met came back to them, counted over answers rather than over cards, so a word they keep failing
-     * weighs as often as they meet it. Zero when there were no answers at all.
+     * Self-assessed recall is the share of answers the learner did not rate "Again", counted over answers rather than
+     * distinct cards. Zero when there were no answers at all.
      */
     public PeriodSummary periodSummary(UUID userId, Instant from) {
         return jdbcClient.sql("""
