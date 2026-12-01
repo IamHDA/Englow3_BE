@@ -50,6 +50,18 @@ class ApiSurfaceIntegrationTest extends PostgresIntegrationTest {
         }
         assertThat(paths.has("/api/admin/exams/{id}")).isFalse();
 
+        for (String endpoint : new String[] { "/api/flashcards/my-sets",
+                "/api/flashcards/my-sets/{id}/cards/import" }) {
+            var responses = paths.path(endpoint).path("post").path("responses");
+            assertThat(responses.has("201")).as("201 response for %s", endpoint).isTrue();
+            assertThat(responses.has("200")).as("no misleading 200 response for %s", endpoint).isFalse();
+        }
+
+        assertThat(paths.path("/api/admin/flashcards/sets/{id}/import").path("post").path("operationId").asText())
+                .isEqualTo("importCards");
+        assertThat(paths.path("/api/flashcards/my-sets/{id}/cards/import").path("post").path("operationId").asText())
+                .isEqualTo("importPersonalCards");
+
         for (String base : new String[] { "/api/admin/flashcards/sets", "/api/admin/quizzes",
                 "/api/admin/dictation/lessons", "/api/admin/speaking/prompts", "/api/admin/exams" }) {
             assertThat(paths.path(base).has("get")).as("catalogue %s", base).isTrue();

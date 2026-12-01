@@ -13,13 +13,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.englow3.flashcard.dto.command.PersonalCardCommand;
+import com.englow3.flashcard.dto.command.ImportPersonalCardsCommand;
+import com.englow3.flashcard.dto.command.PersonalCardDuplicatePolicy;
 import com.englow3.flashcard.dto.command.SavePersonalSetCommand;
 import com.englow3.flashcard.dto.result.PersonalCardResult;
+import com.englow3.flashcard.dto.result.PersonalCardImportResult;
 import com.englow3.flashcard.dto.result.PersonalSetResult;
 import com.englow3.flashcard.entity.Flashcard;
 import com.englow3.flashcard.entity.FlashcardSet;
 import com.englow3.flashcard.entity.FlashcardSetShare;
 import com.englow3.flashcard.entity.FlashcardSetVisibility;
+import com.englow3.flashcard.helper.PersonalCardImport;
 import com.englow3.flashcard.repository.FlashcardRepository;
 import com.englow3.flashcard.repository.FlashcardSetRepository;
 import com.englow3.flashcard.repository.FlashcardSetShareRepository;
@@ -119,10 +123,34 @@ public class PersonalFlashcardServiceImpl implements PersonalFlashcardService {
     @Override
     @Transactional
     public PersonalCardResult addCard(UUID setId, PersonalCardCommand command) {
-        FlashcardSet set = requireOwnSet(setId, userDirectory.requireCurrentUserId());
+        FlashcardSet set = requireOwnSetForUpdate(setId, userDirectory.requireCurrentUserId());
         int orderNo = flashcardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
         Flashcard card = flashcardRepo.save(Flashcard.personal(set.getId(), orderNo, command));
         return PersonalCardResult.of(card);
+    }
+
+    /**
+     * Appends all accepted cards in one transaction. The set-row lock is shared with add-one so both paths allocate
+     * unique consecutive order numbers without changing the metadata version that current editors hold.
+     */
+    @Override
+    @Transactional
+    public PersonalCardImportResult importCards(UUID setId, ImportPersonalCardsCommand command) {
+        UUID ownerId = userDirectory.requireCurrentUserId();
+        FlashcardSet set = requireOwnSetForUpdate(setId, ownerId);
+        List<Flashcard> existing = command.duplicatePolicy() == PersonalCardDuplicatePolicy.SKIP_EXACT
+                ? flashcardRepo.findByFlashcardSetIdOrderByOrderNo(set.getId())
+                : List.of();
+        List<PersonalCardCommand> accepted = PersonalCardImport.accepted(command.cards(), command.duplicatePolicy(),
+                existing);
+        int skippedCount = command.cards().size() - accepted.size();
+        int orderNo = flashcardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
+        List<Flashcard> cards = new ArrayList<>(accepted.size());
+        for (PersonalCardCommand card : accepted) {
+            cards.add(Flashcard.personal(set.getId(), orderNo++, card));
+        }
+        flashcardRepo.saveAll(cards);
+        return new PersonalCardImportResult(set.getId(), accepted.size(), skippedCount);
     }
 
     @Override
@@ -184,6 +212,12 @@ public class PersonalFlashcardServiceImpl implements PersonalFlashcardService {
 
     private FlashcardSet requireOwnSet(UUID setId, UUID ownerId) {
         return flashcardSetRepo.findById(setId).filter(set -> set.isOwnedBy(ownerId))
+                .orElseThrow(() -> new NotFoundException("FLASHCARD_SET_NOT_FOUND",
+                        "No flashcard set of yours with id %s".formatted(setId)));
+    }
+
+    private FlashcardSet requireOwnSetForUpdate(UUID setId, UUID ownerId) {
+        return flashcardSetRepo.findOwnedPersonalByIdForUpdate(setId, ownerId)
                 .orElseThrow(() -> new NotFoundException("FLASHCARD_SET_NOT_FOUND",
                         "No flashcard set of yours with id %s".formatted(setId)));
     }

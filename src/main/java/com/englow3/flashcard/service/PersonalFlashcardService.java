@@ -3,8 +3,10 @@ package com.englow3.flashcard.service;
 import java.util.UUID;
 
 import com.englow3.flashcard.dto.command.PersonalCardCommand;
+import com.englow3.flashcard.dto.command.ImportPersonalCardsCommand;
 import com.englow3.flashcard.dto.command.SavePersonalSetCommand;
 import com.englow3.flashcard.dto.result.PersonalCardResult;
+import com.englow3.flashcard.dto.result.PersonalCardImportResult;
 import com.englow3.flashcard.dto.result.PersonalSetResult;
 
 /**
@@ -23,6 +25,8 @@ public interface PersonalFlashcardService {
     void deleteSet(UUID setId);
 
     PersonalCardResult addCard(UUID setId, PersonalCardCommand command);
+
+    PersonalCardImportResult importCards(UUID setId, ImportPersonalCardsCommand command);
 
     PersonalCardResult updateCard(UUID setId, UUID cardId, PersonalCardCommand command);
 
