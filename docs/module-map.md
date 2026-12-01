@@ -216,8 +216,11 @@ history, learner statistics, and flashcard batch import.
   tables so study, rating, SRS and statistics work on it unchanged; it is created
   `PUBLISHED`, never enters review (`FlashcardSet` refuses every lifecycle method), and
   authoring, the admin overview and the roadmap catalogue read `kind = 'CATALOGUE'` only.
-  Editor: `/api/flashcards/my-sets` (create with cards in one batch, then cards one at a
-  time - edited in place, because review rows hang off the card id). Shelves:
+  Editor: `/api/flashcards/my-sets` (create with cards in one batch, then add one card or
+  append a validated batch through `/my-sets/{id}/cards/import`; edits stay in place,
+  because review rows hang off the card id). Personal imports keep duplicates by default;
+  `SKIP_EXACT` skips matching term/meaning pairs after NFC, outer-trim and line-ending
+  normalization. Shelves:
   `GET /api/flashcards/sets?scope=CATALOGUE|MINE|COMMUNITY`.
 - **Visibility of a personal set:** `PRIVATE`, `PUBLIC`, or `SELECTED_FRIENDS` with the
   chosen readers in `flashcard_set_shares` (written only by this module). The rule is

@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.englow3.flashcard.dto.command.PersonalCardCommand;
+import com.englow3.flashcard.dto.command.ImportPersonalCardsCommand;
+import com.englow3.flashcard.dto.command.PersonalCardDuplicatePolicy;
 import com.englow3.flashcard.dto.command.SavePersonalSetCommand;
 import com.englow3.flashcard.dto.result.PersonalSetResult;
 import com.englow3.flashcard.entity.Flashcard;
@@ -136,6 +138,9 @@ class PersonalFlashcardServiceTest {
                 .extracting(e -> ((DomainException) e).getCode()).isEqualTo("FLASHCARD_SET_NOT_FOUND");
         assertThatThrownBy(() -> service.deleteSet(setId)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.addCard(setId, ticket)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.importCards(setId,
+                new ImportPersonalCardsCommand(List.of(ticket), PersonalCardDuplicatePolicy.KEEP)))
+                        .isInstanceOf(NotFoundException.class);
         verify(flashcardSetRepo, never()).delete(any());
         verify(flashcardRepo, never()).save(any());
     }
@@ -192,6 +197,48 @@ class PersonalFlashcardServiceTest {
 
         assertThat(card.orderNo()).isEqualTo(8);
         assertThat(card.lemma()).isEqualTo("ticket");
+        verify(flashcardSetRepo).findOwnedPersonalByIdForUpdate(set.getId(), ownerId);
+    }
+
+    @Test
+    void importSkipsOnlyCanonicalExactPairsAndAppendsTheRestInInputOrder() {
+        FlashcardSet set = ownSet();
+        Flashcard existing = Flashcard.personal(set.getId(), 4,
+                new PersonalCardCommand("café", "a\nline", null, null, null, null, null, null));
+        when(flashcardRepo.findByFlashcardSetIdOrderByOrderNo(set.getId())).thenReturn(List.of(existing));
+        when(flashcardRepo.findMaxOrderNo(set.getId())).thenReturn(Optional.of(4));
+        PersonalCardCommand normalizedDuplicate = new PersonalCardCommand("cafe\u0301", "a\r\nline", null, null, null,
+                null, null, null);
+        PersonalCardCommand sameTermDifferentMeaning = new PersonalCardCommand("café", "another meaning", null, null,
+                null, null, null, null);
+        PersonalCardCommand repeated = new PersonalCardCommand("next", "meaning", null, null, null, null, null, null);
+
+        var result = service.importCards(set.getId(),
+                new ImportPersonalCardsCommand(
+                        List.of(normalizedDuplicate, sameTermDifferentMeaning, repeated, repeated),
+                        PersonalCardDuplicatePolicy.SKIP_EXACT));
+
+        assertThat(result.setId()).isEqualTo(set.getId());
+        assertThat(result.importedCount()).isEqualTo(2);
+        assertThat(result.skippedCount()).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Flashcard>> cards = ArgumentCaptor.forClass(List.class);
+        verify(flashcardRepo).saveAll(cards.capture());
+        assertThat(cards.getValue()).extracting(Flashcard::getLemma).containsExactly("café", "next");
+        assertThat(cards.getValue()).extracting(Flashcard::getOrderNo).containsExactly(5, 6);
+        verify(flashcardSetRepo).findOwnedPersonalByIdForUpdate(set.getId(), ownerId);
+    }
+
+    @Test
+    void keepPolicyAppendsDuplicatesWithoutReadingExistingPairs() {
+        FlashcardSet set = ownSet();
+        when(flashcardRepo.findMaxOrderNo(set.getId())).thenReturn(Optional.empty());
+        var result = service.importCards(set.getId(), new ImportPersonalCardsCommand(List.of(ticket, ticket), null));
+
+        assertThat(result.importedCount()).isEqualTo(2);
+        assertThat(result.skippedCount()).isZero();
+        verify(flashcardRepo, never()).findByFlashcardSetIdOrderByOrderNo(set.getId());
+        verify(flashcardRepo).saveAll(anyList());
     }
 
     @Test
@@ -225,6 +272,7 @@ class PersonalFlashcardServiceTest {
         when(set.isOwnedBy(ownerId)).thenReturn(true);
         when(set.getVisibility()).thenReturn(FlashcardSetVisibility.PRIVATE);
         when(flashcardSetRepo.findById(setId)).thenReturn(Optional.of(set));
+        when(flashcardSetRepo.findOwnedPersonalByIdForUpdate(setId, ownerId)).thenReturn(Optional.of(set));
         return set;
     }
 }

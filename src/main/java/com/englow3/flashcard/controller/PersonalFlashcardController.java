@@ -14,11 +14,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.englow3.flashcard.dto.request.PersonalCardRequest;
+import com.englow3.flashcard.dto.request.ImportPersonalCardsRequest;
 import com.englow3.flashcard.dto.request.SavePersonalSetRequest;
 import com.englow3.flashcard.dto.response.PersonalCardResponse;
+import com.englow3.flashcard.dto.response.PersonalCardImportResponse;
 import com.englow3.flashcard.dto.response.PersonalSetResponse;
 import com.englow3.flashcard.service.PersonalFlashcardService;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -34,6 +37,7 @@ public class PersonalFlashcardController {
     private final PersonalFlashcardService personalFlashcardService;
 
     @PostMapping
+    @ApiResponse(responseCode = "201", description = "Personal set created")
     public ResponseEntity<PersonalSetResponse> create(@Valid @RequestBody SavePersonalSetRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(PersonalSetResponse.from(personalFlashcardService.createSet(request.toCommand())));
@@ -61,6 +65,14 @@ public class PersonalFlashcardController {
             @Valid @RequestBody PersonalCardRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(PersonalCardResponse.from(personalFlashcardService.addCard(id, request.toCommand())));
+    }
+
+    @PostMapping("/{id}/cards/import")
+    @ApiResponse(responseCode = "201", description = "Cards imported")
+    public ResponseEntity<PersonalCardImportResponse> importPersonalCards(@PathVariable UUID id,
+            @Valid @RequestBody ImportPersonalCardsRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(PersonalCardImportResponse.from(personalFlashcardService.importCards(id, request.toCommand())));
     }
 
     @PutMapping("/{id}/cards/{cardId}")
