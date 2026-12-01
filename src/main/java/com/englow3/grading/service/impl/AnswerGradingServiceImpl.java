@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.englow3.grading.api.AnswerGraded;
@@ -34,10 +35,14 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
     private final ObjectMapper mapper;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final com.englow3.ai.api.AiJobQueue aiQueue;
+    @Value("${app.grading.automatic-enabled:false}")
+    private boolean automaticEnabled;
 
     @Override
     @Transactional
     public void request(Request request) {
+        answerGradingRepo.lockAnswer(request.answerId().toString());
         if (answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(request.answerId()).isPresent()) {
             return;
         }
@@ -45,6 +50,36 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
                 GradingSkill.valueOf(request.skill()), request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
         answerGradingRepo.save(grading);
+        if (!automaticEnabled) {
+            grading.sendToReview();
+        } else {
+            var payload = mapper.createObjectNode();
+            payload.put("gradingId", grading.getId().toString());
+            payload.put("skill", request.skill());
+            payload.put("taskSnapshot", request.promptSnapshot());
+            payload.put("answerText", request.answerText());
+            payload.put("objectKey", request.audioObjectKey());
+            payload.put("contentType", "audio/wav");
+            try {
+                aiQueue.enqueueAnswerGrading(grading.getId(), payload.toString(), request.submittedBy());
+            } catch (ConflictException failure) {
+                if (!"ASSESSMENT_DAILY_LIMIT".equals(failure.getCode()))
+                    throw failure;
+                grading.sendToReview();
+            }
+        }
+    }
+
+    @Override
+    @Transactional
+    public void fail(UUID gradingId, String errorCode) {
+        answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
+            if (grading.getStatus() == com.englow3.grading.entity.AnswerGradingStatus.QUEUED) {
+                grading.fail(errorCode);
+                grading.sendToReview();
+                events.publishEvent(new AnswerGraded(grading.getAnswerId()));
+            }
+        });
     }
 
     @Override
@@ -73,6 +108,7 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
     @Override
     @Transactional
     public void correct(CorrectGradingCommand command) {
+        answerGradingRepo.lockAnswer(command.answerId().toString());
         AnswerGrading latest = answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(command.answerId())
                 .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "The answer has no grading"));
         if (latest.getRevision() != command.expectedRevision()) {

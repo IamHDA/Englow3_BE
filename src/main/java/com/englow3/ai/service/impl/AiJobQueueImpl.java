@@ -156,6 +156,19 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
     @Value("${app.ai.provider:ai-service}")
     private String providerName;
 
+    @Override
+    @Transactional
+    public void enqueueAnswerGrading(UUID gradingId, String payload, UUID requestedByUserId) {
+        jobRepo.lockProductiveBudget(requestedByUserId.toString());
+        String key = "answer-grading:" + gradingId;
+        if (jobRepo.findByIdempotencyKey(key).isPresent())
+            return;
+        if (!hasDailyAllowance(requestedByUserId))
+            throw new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached");
+        enqueue(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", gradingId, payload, key, "productive-v1",
+                requestedByUserId);
+    }
+
     @Value("${app.ai.default-model:}")
     private String defaultModel;
 

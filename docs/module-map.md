@@ -253,6 +253,11 @@ queue, learner statistics, and shadowing batch import.
   `dictation_attempts`. Only this module writes them.
 - **Entry points:** administrator authoring/review/import APIs plus learner
   catalogue, practice/submission, mistake queue, and statistics APIs.
+- **Paged catalogue:** `/api/dictation/catalogue` filters topic, title, CEFR level and
+  owner progress before pagination; sort values are allowlisted. A single metadata
+  query returns the page, filtered total and the caller's latest published lesson.
+  It does not hydrate sentence transcripts or sign audio URLs. The older `/lessons`
+  contract remains available to existing mobile clients.
 - **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
   replace the old create-lesson/add-sentences HTTP endpoints.
 - **Public API:** `dictation.api.DictationCompletionPolicy` exposes the completion
@@ -265,6 +270,10 @@ queue, learner statistics, and shadowing batch import.
 Owns the read-only composition behind Daily Path, XP/level, streaks, daily quests,
 and the administrator overview. It owns no business write table and maps no other
 module's table as a JPA entity.
+
+The lifetime XP and today's quest counters share one owner-scoped aggregate query;
+results are not globally cached. Other independent dashboard reads remain bounded
+by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,

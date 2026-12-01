@@ -934,8 +934,9 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         UUID bystandersPost = insertPost(bystander, marker + " by bystander");
         block(blocker, blocked);
 
-        assertThat(titles(list(blocker))).containsExactly(marker + " by bystander", marker + " by blocker");
-        assertThat(titles(list(blocked))).containsExactly(marker + " by bystander", marker + " by blocked");
+        // Visibility is the contract here. Inserts can share a timestamp; their UUID tie-breaker is not creation order.
+        assertThat(titles(list(blocker))).containsExactlyInAnyOrder(marker + " by bystander", marker + " by blocker");
+        assertThat(titles(list(blocked))).containsExactlyInAnyOrder(marker + " by bystander", marker + " by blocked");
         assertThat(titles(list(bystander))).hasSize(3);
 
         for (UUID[] pair : new UUID[][] { { blocker, blockedsPost }, { blocked, blockersPost } }) {

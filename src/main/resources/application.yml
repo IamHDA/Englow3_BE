@@ -85,6 +85,16 @@ springdoc:
   default-flat-param-object: true
 
 app:
+  payments:
+    enabled: ${PAYMENTS_ENABLED:false}
+    return-base-url: ${PAYMENTS_RETURN_BASE_URL:}
+    payos:
+      client-id: ${PAYOS_CLIENT_ID:}
+      api-key: ${PAYOS_API_KEY:}
+      checksum-key: ${PAYOS_CHECKSUM_KEY:}
+      base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
+  grading:
+    automatic-enabled: ${GRADING_AUTOMATIC_ENABLED:false}
   assessment:
     automatic-writing: ${ASSESSMENT_AUTOMATIC_WRITING:false}
     automatic-speaking: ${ASSESSMENT_AUTOMATIC_SPEAKING:false}

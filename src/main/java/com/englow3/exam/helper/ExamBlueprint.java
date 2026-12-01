@@ -13,6 +13,44 @@ public final class ExamBlueprint {
     public static void validate(CertificateType certificate, int duration, List<Part> parts) {
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
+        var productive = parts.stream().filter(p -> "WRITING".equals(p.skill()) || "SPEAKING".equals(p.skill()))
+                .toList();
+        if (!productive.isEmpty()) {
+            var objective = parts.stream().filter(p -> !"WRITING".equals(p.skill()) && !"SPEAKING".equals(p.skill()))
+                    .toList();
+            if (certificate == CertificateType.IELTS) {
+                var writing = productive.stream().filter(p -> "WRITING".equals(p.skill())).toList();
+                var speaking = productive.stream().filter(p -> "SPEAKING".equals(p.skill())).toList();
+                if (writing.size() != 2 || speaking.size() != 3
+                        || writing.stream().map(Part::sectionId).distinct().count() != 1
+                        || speaking.stream().map(Part::sectionId).distinct().count() != 1)
+                    invalid();
+                for (int i = 0; i < writing.size(); i++)
+                    if (writing.get(i).orderNo() != i + 1 || writing.get(i).questions() != 1
+                            || writing.get(i).seconds() != 3600)
+                        invalid();
+                for (int i = 0; i < speaking.size(); i++)
+                    if (speaking.get(i).orderNo() != i + 1 || speaking.get(i).questions() != 1
+                            || speaking.get(i).seconds() < 660 || speaking.get(i).seconds() > 1200)
+                        invalid();
+                int lr = objective.stream()
+                        .collect(java.util.stream.Collectors.toMap(Part::sectionId, Part::seconds, (a, b) -> a))
+                        .values().stream().mapToInt(Integer::intValue).sum();
+                validate(certificate, lr, objective);
+            } else if (!objective.isEmpty()) {
+                int lr = objective.stream()
+                        .collect(java.util.stream.Collectors.toMap(Part::sectionId, Part::seconds, (a, b) -> a))
+                        .values().stream().mapToInt(Integer::intValue).sum();
+                validate(certificate, lr, objective);
+            }
+            int all = parts.stream()
+                    .collect(java.util.stream.Collectors.toMap(Part::sectionId, Part::seconds, (a, b) -> a)).values()
+                    .stream().mapToInt(Integer::intValue).sum();
+            if (duration != all
+                    || productive.stream().anyMatch(p -> p.questions() == 0 || p.seconds() <= 0 || !p.text()))
+                invalid();
+            return;
+        }
         var listening = parts.stream().filter(p -> "LISTENING".equals(p.skill())).toList();
         var reading = parts.stream().filter(p -> "READING".equals(p.skill())).toList();
         if (listening.size() != 4 || reading.size() != 3 || parts.size() != 7

@@ -69,24 +69,21 @@ class ExamReviewServiceTest {
     }
 
     @Test
-    void refusesEveryStepOfPublicationForAPaperThatHoldsAWritingOrSpeakingSection() {
+    void productivePapersReceiveAWindowAndStillRequireACompletePaper() {
         Exam exam = AdminExamServiceTest.draft();
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
-
         assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
-        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
-        assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_SECTION");
-        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+                .isEqualTo("EXAM_HAS_NO_SECTION");
+        assertThat(exam.getSubmissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        assertThat(service.submitForReview(new SubmitExamForReviewCommand(exam.getId())).status())
+                .isEqualTo(ExamStatus.PENDING_REVIEW);
     }
 
-    /** A section that declares 100 points over questions worth 20 would score every learner at a fifth of the truth. */
     @Test
     void refusesEveryStepOfPublicationWhileASectionIsOffItsScale() {
         Exam exam = AdminExamServiceTest.draft();

@@ -12,6 +12,8 @@ public interface AnswerGradingService {
      */
     void recordResult(UUID gradingId, String report, String transcript);
 
+    void fail(UUID gradingId, String errorCode);
+
     /**
      * An administrator's correction of the latest, completed grading of an answer. Who may do this is for the caller to
      * decide. Publishes {@code AnswerGraded}.

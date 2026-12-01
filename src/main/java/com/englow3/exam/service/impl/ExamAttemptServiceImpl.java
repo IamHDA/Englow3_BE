@@ -94,6 +94,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     private final String examBucket;
     private final Duration mediaUrlTtl;
     private final ExamAttemptDraftRepository draftRepo;
+    private final com.englow3.exam.service.ExamSectionService sectionService;
     private final tools.jackson.databind.ObjectMapper mapper;
     private final ExamOutlineQuery outlineQuery;
     private final Duration fullAttemptGrace;
@@ -112,7 +113,9 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl, ExamAttemptDraftRepository draftRepo,
             tools.jackson.databind.ObjectMapper mapper, ExamOutlineQuery outlineQuery,
             @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace, ApplicationEventPublisher events,
-            ScoreConversionRepository conversionRepo, AttemptSectionResultRepository sectionResultRepo) {
+            ScoreConversionRepository conversionRepo, AttemptSectionResultRepository sectionResultRepo,
+            com.englow3.exam.service.ExamSectionService sectionService) {
+        this.sectionService = sectionService;
         this.examRepo = examRepo;
         this.attemptRepo = attemptRepo;
         this.answerRepo = answerRepo;
@@ -191,6 +194,9 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     || command.onOpen() == StartExamAttemptCommand.OpenAttempt.RESUME) {
                 return named(ExamAttemptResult.started(open, true));
             }
+            if (open.getDeadlineAt() != null)
+                throw new ConflictException("SECTIONED_ATTEMPT_IN_PROGRESS",
+                        "Resume the sectioned sitting instead of replacing it");
             if (command.onOpen() != StartExamAttemptCommand.OpenAttempt.REPLACE) {
                 throw new ConflictException("ATTEMPT_IN_PROGRESS", open.isPractice()
                         ? "A practice of this exam is still open; resume it or finish it before starting another"
@@ -205,7 +211,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         } else if (active.isPresent()) {
             ExamAttempt locked = attemptRepo.findByIdForUpdate(active.get().getId()).orElseThrow();
             if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
-                scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
+                if (locked.getDeadlineAt() != null)
+                    sectionService.synchronize(locked.getId());
+                else
+                    scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
             }
             attemptRepo.flush();
         }
@@ -226,7 +235,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             attempt = ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
                     practice.maxRawScore(), practice.timeLimitSeconds(), now);
         }
-        return named(ExamAttemptResult.started(attemptRepo.save(attempt), false));
+        attemptRepo.save(attempt);
+        if (attempt.getDeadlineAt() != null)
+            sectionService.initialize(attempt.getId());
+        return named(ExamAttemptResult.started(attempt, false));
     }
 
     /** The parts, totals and clock of a practice, checked against the paper before anything is written. */
@@ -285,10 +297,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     @Transactional(readOnly = true)
     public LearnerExamPaperResult paperForAttempt(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
+        if (attempt.getDeadlineAt() == null && attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ConflictException("ATTEMPT_NOT_IN_PROGRESS", "This exam attempt is no longer in progress");
         }
-        if (!clock.instant().isBefore(attempt.getExpiresAt())) {
+        if (attempt.getDeadlineAt() == null && !clock.instant().isBefore(attempt.getExpiresAt())) {
             throw new ConflictException("ATTEMPT_EXPIRED", "This exam attempt has expired");
         }
         requireNotAbandoned(attempt, clock.instant());
@@ -305,6 +317,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
         Instant now = clock.instant();
+        if (attempt.getDeadlineAt() != null)
+            throw new BadRequestException("SECTION_REQUIRED", "Submit each section through its own endpoint");
         if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
             return scoredResult(attempt);
         }
@@ -408,7 +422,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     sectionType, toeic ? BigDecimal.valueOf(correct) : raw,
                     toeic ? BigDecimal.valueOf(sectionQuestions.size()) : max, scoredOn).orElse(null) : null;
             results.add(AttemptSectionResult.of(attempt.getId(), sectionType, raw, max, band, correct,
-                    sectionQuestions.size()));
+                    sectionQuestions.size(), now));
         });
         return results;
     }
@@ -438,6 +452,11 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     @Transactional
     public ExamAttemptResult result(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
+        if (attempt.getDeadlineAt() != null) {
+            sectionService.synchronize(attemptId);
+            if (attempt.getStatus() != ExamAttemptStatus.SCORED)
+                return named(ExamAttemptResult.started(attempt, false));
+        }
         if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !clock.instant().isBefore(attempt.getExpiresAt())) {
             return scoreAttempt(attempt, storedAnswers(attemptId), attempt.getExpiresAt());
         }
@@ -471,6 +490,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     @Transactional
     public ExamDraftResult saveDraft(SaveExamDraftCommand c) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(c.attemptId()), c.attemptId());
+        if (attempt.getDeadlineAt() != null)
+            throw new BadRequestException("SECTION_REQUIRED", "Save the draft for an open section");
         Instant now = clock.instant();
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS || !now.isBefore(attempt.getExpiresAt())) {
             throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");
@@ -533,6 +554,10 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             return;
         }
         var attempt = candidate.get();
+        if (attempt.getDeadlineAt() != null) {
+            sectionService.synchronize(id);
+            return;
+        }
         if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !clock.instant().isBefore(attempt.getExpiresAt())) {
             scoreAttempt(attempt, storedAnswers(id), attempt.getExpiresAt());
         }

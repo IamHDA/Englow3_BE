@@ -51,7 +51,10 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             where (:status is null or e.status = :status)
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
-              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS)
+              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
+                   or (e.submissionWindowSeconds is not null and
+                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.WRITING) and
+                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.SPEAKING)))
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)
@@ -72,7 +75,10 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             where (:status is null or e.status = :status)
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
-              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS)
+              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
+                   or (e.submissionWindowSeconds is not null and
+                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.WRITING) and
+                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.SPEAKING)))
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)

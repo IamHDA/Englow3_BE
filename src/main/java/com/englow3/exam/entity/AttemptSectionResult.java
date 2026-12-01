@@ -73,6 +73,13 @@ public class AttemptSectionResult extends BasePersistedEntity {
 
     public static AttemptSectionResult of(UUID attemptId, SectionType sectionType, BigDecimal rawScore,
             BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount) {
+        return of(attemptId, sectionType, rawScore, maxRawScore, convertedScore, correctAnswerCount, questionCount,
+                Instant.now());
+    }
+
+    public static AttemptSectionResult of(UUID attemptId, SectionType sectionType, BigDecimal rawScore,
+            BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount,
+            Instant submittedAt) {
         AttemptSectionResult result = new AttemptSectionResult();
         result.id = UUID.randomUUID();
         result.examAttemptId = attemptId;
@@ -83,8 +90,8 @@ public class AttemptSectionResult extends BasePersistedEntity {
         result.correctAnswerCount = correctAnswerCount;
         result.questionCount = questionCount;
         result.status = AttemptSectionStatus.SUBMITTED;
-        // The scoring path writes a section at the moment it is handed in, and knows no other time to give.
-        result.submittedAt = Instant.now();
+        // Use the service's submission instant, consistently with the attempt and its grading window.
+        result.submittedAt = java.util.Objects.requireNonNull(submittedAt, "submittedAt");
         return result;
     }
 
@@ -109,6 +116,16 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.status = AttemptSectionStatus.IN_PROGRESS;
         this.startedAt = now;
         this.expiresAt = expiresAt;
+    }
+
+    public void recordMarks(BigDecimal raw, int correct, BigDecimal band) {
+        if (status != AttemptSectionStatus.SUBMITTED)
+            throw new ConflictException("SECTION_NOT_SUBMITTED", "A section must be submitted before marking");
+        if (raw != null && (raw.signum() < 0 || raw.compareTo(maxRawScore) > 0))
+            throw new IllegalArgumentException("Section marks exceed its scale");
+        rawScore = raw;
+        correctAnswerCount = correct;
+        convertedScore = band;
     }
 
     /**

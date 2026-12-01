@@ -173,6 +173,8 @@ public class ExamAttempt {
         attempt.mode = ExamAttemptMode.PRACTICE;
         attempt.timeLimitSeconds = timeLimitSeconds;
         attempt.partIds = new HashSet<>(partIds);
+        if (exam.getSubmissionWindowSeconds() != null)
+            attempt.deadlineAt = attempt.expiresAt;
         return attempt;
     }
 
@@ -331,6 +333,16 @@ public class ExamAttempt {
         int correctAnswerCount = sections.stream().map(AttemptSectionResult::getCorrectAnswerCount)
                 .filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
         score(rawScore, correctAnswerCount, now);
+    }
+
+    /** Reconcile a later audited correction while retaining the original completion instant. Expiry never revives. */
+    public void reconcileSectionMarks(Collection<AttemptSectionResult> sections, Instant now) {
+        Instant completed = scoredAt;
+        if (status == ExamAttemptStatus.SCORED && deadlineAt != null)
+            status = ExamAttemptStatus.AWAITING_GRADES;
+        settle(sections, now);
+        if (completed != null && status == ExamAttemptStatus.SCORED)
+            scoredAt = completed;
     }
 
     private void requireInProgress() {

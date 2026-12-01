@@ -40,10 +40,22 @@ class DictationController {
 
     private final DictationService dictationService;
     private final DictationStatsService dictationStatsService;
+    private final com.englow3.dictation.service.DictationCatalogueService catalogueService;
 
-    DictationController(DictationService dictationService, DictationStatsService dictationStatsService) {
+    DictationController(DictationService dictationService, DictationStatsService dictationStatsService,
+            com.englow3.dictation.service.DictationCatalogueService catalogueService) {
         this.dictationService = dictationService;
         this.dictationStatsService = dictationStatsService;
+        this.catalogueService = catalogueService;
+    }
+
+    @GetMapping("/catalogue")
+    ResponseEntity<com.englow3.dictation.dto.response.DictationCatalogueResponse> catalogue(
+            @RequestParam(required = false) String topic, @RequestParam(required = false) String title,
+            @RequestParam(required = false) String level, @RequestParam(required = false) String progress,
+            @RequestParam(defaultValue = "recent") String order, @PageableDefault(size = 12) Pageable pageable) {
+        return ResponseEntity.ok(com.englow3.dictation.dto.response.DictationCatalogueResponse
+                .from(catalogueService.catalogue(topic, title, level, progress, order, StablePage.of(pageable))));
     }
 
     @GetMapping("/lessons")

@@ -39,7 +39,7 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult publish(PublishExamCommand command) {
         Exam exam = requireExam(command.examId());
-        requireChoiceOnly(exam);
+        prepareSectionedSitting(exam);
         requireQuestionsToMatchSections(exam);
         exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -50,7 +50,7 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult submitForReview(SubmitExamForReviewCommand command) {
         Exam exam = requireExam(command.examId());
-        requireChoiceOnly(exam);
+        prepareSectionedSitting(exam);
         requireQuestionsToMatchSections(exam);
         exam.submitForReview(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -61,7 +61,7 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult approve(ApproveExamCommand command) {
         Exam exam = requireExam(command.examId());
-        requireChoiceOnly(exam);
+        prepareSectionedSitting(exam);
         requireQuestionsToMatchSections(exam);
         exam.approve(userDirectory.requireCurrentUserId(), examRepo.countSections(exam.getId()),
                 examRepo.countQuestions(exam.getId()), examRepo.sumSectionScores(exam.getId()),
@@ -69,17 +69,10 @@ public class ExamReviewServiceImpl implements ExamReviewService {
         return ExamResult.of(exam);
     }
 
-    /**
-     * A Writing or Speaking section can be authored but its paper must stay out of learners' hands: the sitting engine
-     * scores chosen options only, and the awaiting-grades flow that marks an essay or a recording does not exist yet.
-     * D-EXAM-1 step 3 removes this check.
-     */
-    private void requireChoiceOnly(Exam exam) {
-        if (examRepo.countProductiveSections(exam.getId()) > 0) {
-            throw new ConflictException("EXAM_PRODUCTIVE_SECTION",
-                    "A paper with a Writing or Speaking section cannot be sent for review or published yet: "
-                            + "written and spoken answers cannot be graded");
-        }
+    /** Productive papers use section clocks and a seven-day submission window. */
+    private void prepareSectionedSitting(Exam exam) {
+        if (examRepo.countProductiveSections(exam.getId()) > 0 && exam.getSubmissionWindowSeconds() == null)
+            exam.allowSittingsOver(7 * 24 * 3600);
     }
 
     /**

@@ -36,7 +36,9 @@ class ProductiveAssessmentHandlerTest {
 
     @BeforeEach
     void setup() {
-        handler = new ProductiveAssessmentHandler(llm, speech, storage, writer, mapper);
+        handler = new ProductiveAssessmentHandler(
+                new com.englow3.grading.service.impl.ProductiveGradingEngineImpl(llm, speech, storage, mapper), writer,
+                mapper);
     }
 
     String input(String skill) throws Exception {
