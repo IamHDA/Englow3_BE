@@ -83,6 +83,14 @@ answers, and section results.
   and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
   metadata create/update, signed detail and content-only HTTP endpoints have been removed.
   Media upload, catalogues and review actions remain separate operations.
+- **Prepared-folder import:** the web client converts the supplied Excel/CSV tables
+  and local media references into the same authoring contract, previews them, and
+  saves a draft only after explicit confirmation. `POST /api/admin/exams/authoring/validate`
+  runs metadata/content invariants without creating rows. Direct media tickets at
+  `/{id}/media/uploads` require an editable owned draft and bind size/type; completion
+  validates an immutable copy before returning its key. Temporary `incoming/` keys
+  cannot be attached to paper content. Large media bytes bypass the web/BFF process;
+  storage CORS/lifecycle configuration remains an operations responsibility.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
   Active-attempt previews are read-only and do not start or reset a clock.
@@ -1053,9 +1061,9 @@ Carried from the longer version of this file. Entries it held that described the
 `ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are
 gone rather than kept: all three describe a state that no longer exists.
 
-- **Importing exam questions** from CSV/XLSX/DOCX. Flashcards and shadowing clips
-  now have importers; questions do not, and they are the larger job - a parsing
-  library, a column contract, and per-row error reporting.
+- **Unstructured DOCX exam import.** Prepared Excel/CSV folders now have an explicit
+  table/media contract and row-level checks in the web importer. DOCX conversion
+  remains separate from that structured import workflow.
 - **AI-generated exam questions.** The `ai` module that would carry them exists
   now, so this is a handler and a prompt rather than a module.
 - **AI grading** of anything the objective answer key cannot mark.

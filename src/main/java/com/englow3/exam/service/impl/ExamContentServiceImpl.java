@@ -258,6 +258,11 @@ public class ExamContentServiceImpl implements ExamContentService {
         matchingAnswerRepo.saveAll(matchingRows);
     }
 
+    @Override
+    public void validateContent(UpdateExamContentCommand command) {
+        validateContentTree(command.examId(), command.sections());
+    }
+
     private void validateContentTree(UUID examId, List<UpdateExamContentCommand.SectionCommand> sections) {
         String prefix = examId + "/";
         requireUniqueOrderNo("section", sections, UpdateExamContentCommand.SectionCommand::orderNo);
@@ -285,6 +290,12 @@ public class ExamContentServiceImpl implements ExamContentService {
                     }
                     for (UpdateExamContentCommand.QuestionCommand question : questionSet.questions()) {
                         requireQuestionTypeFitsSection(section.sectionType(), question.questionType());
+                        // Run the same pure entity invariants during dry-run, before any draft/media is created.
+                        Question.create(UUID.randomUUID(), question.questionType(), question.content(),
+                                question.difficultyLevel(), question.skillType(), question.questionCategory(),
+                                question.orderNo(), question.maxRawScore(), question.explanation(),
+                                question.sourceQuestionId(), question.rubricNotes(), question.sampleAnswer(),
+                                question.minimumWords());
                         requireUniqueOrderNo("option", question.options(),
                                 UpdateExamContentCommand.OptionCommand::orderNo);
                         requireUniqueOrderNo("accepted answer", question.acceptedAnswers(),
@@ -362,7 +373,7 @@ public class ExamContentServiceImpl implements ExamContentService {
     }
 
     private static void requireOwnedKey(String prefix, String objectKey) {
-        if (objectKey != null && !objectKey.startsWith(prefix)) {
+        if (objectKey != null && (!objectKey.startsWith(prefix) || objectKey.startsWith(prefix + "incoming/"))) {
             throw new BadRequestException("MEDIA_KEY_NOT_IN_EXAM",
                     "Media key %s does not belong to this exam".formatted(objectKey));
         }
