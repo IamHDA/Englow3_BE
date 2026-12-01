@@ -40,10 +40,43 @@ public class AttemptAnswer extends BasePersistedEntity {
     @Column(name = "answered_at", nullable = false)
     private Instant answeredAt;
 
-    @Column(name = "graded_at", nullable = false)
+    @Column(name = "graded_at")
     private Instant gradedAt;
+    private String audioObjectKey;
+    private int gradingRevision;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private String promptSnapshot;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private String gradingReport;
 
     protected AttemptAnswer() {
+    }
+
+    public static AttemptAnswer pending(UUID attemptId, UUID questionId, String text, String audioKey, String snapshot,
+            Instant now) {
+        if ((text == null || text.isBlank()) && (audioKey == null || audioKey.isBlank()))
+            throw new IllegalArgumentException("A pending answer must have a response");
+        AttemptAnswer answer = graded(attemptId, questionId, text, false, BigDecimal.ZERO, now);
+        answer.audioObjectKey = audioKey;
+        answer.promptSnapshot = java.util.Objects.requireNonNull(snapshot);
+        answer.gradingStatus = AnswerGradingStatus.PENDING;
+        answer.gradedAt = null;
+        return answer;
+    }
+
+    public boolean applyGrading(int revision, BigDecimal band, BigDecimal maximum, String report, Instant at) {
+        if (revision <= gradingRevision)
+            return false;
+        if (band == null || band.signum() < 0 || band.compareTo(BigDecimal.valueOf(9)) > 0)
+            throw new IllegalArgumentException("Invalid grading band");
+        awardedRawScore = maximum.multiply(band).divide(BigDecimal.valueOf(9), 2, java.math.RoundingMode.HALF_UP);
+        gradingRevision = revision;
+        gradingReport = report;
+        gradingStatus = AnswerGradingStatus.GRADED;
+        gradedAt = at;
+        return true;
     }
 
     public static AttemptAnswer graded(UUID attemptId, UUID questionId, boolean correct, BigDecimal awardedRawScore,

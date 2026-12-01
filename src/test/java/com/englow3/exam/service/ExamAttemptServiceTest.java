@@ -80,7 +80,7 @@ class ExamAttemptServiceTest {
             Duration.ofHours(1), draftRepo,
             tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), outlineQuery,
             Duration.ofMinutes(2), mock(org.springframework.context.ApplicationEventPublisher.class), conversionRepo,
-            sectionResultRepo);
+            sectionResultRepo, mock(com.englow3.exam.service.ExamSectionService.class));
 
     private static final UUID SECTION_ID = UUID.randomUUID();
 

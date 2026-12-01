@@ -18,12 +18,16 @@ public record SubmitExamAttemptRequest(@NotNull @Size(max = 500) List<@NotNull @
      *            what the learner typed on a TEXT_ENTRY question; absent on a choice question
      */
     public record AnswerRequest(@NotNull UUID questionId,
-            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 200) String textAnswer) {
+            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 30000) String textAnswer,
+            UUID audioUploadId) {
+        public AnswerRequest(UUID questionId, List<UUID> options, String text) {
+            this(questionId, options, text, null);
+        }
     }
 
     public SubmitExamAttemptCommand toCommand(UUID attemptId) {
         return new SubmitExamAttemptCommand(attemptId,
                 answers.stream().map(answer -> new SubmitExamAttemptCommand.SubmittedAnswer(answer.questionId(),
-                        answer.selectedOptionIds(), answer.textAnswer())).toList());
+                        answer.selectedOptionIds(), answer.textAnswer(), answer.audioUploadId())).toList());
     }
 }

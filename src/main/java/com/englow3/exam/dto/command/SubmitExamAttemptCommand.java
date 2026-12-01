@@ -10,14 +10,19 @@ public record SubmitExamAttemptCommand(UUID attemptId, List<SubmittedAnswer> ans
      * no option. Also the shape a saved draft is stored in, so a draft written before {@code textAnswer} existed reads
      * back with it null.
      */
-    public record SubmittedAnswer(UUID questionId, List<UUID> selectedOptionIds, String textAnswer) {
+    public record SubmittedAnswer(UUID questionId, List<UUID> selectedOptionIds, String textAnswer,
+            UUID audioUploadId) {
 
         public SubmittedAnswer {
             selectedOptionIds = selectedOptionIds == null ? List.of() : List.copyOf(selectedOptionIds);
         }
 
         public SubmittedAnswer(UUID questionId, List<UUID> selectedOptionIds) {
-            this(questionId, selectedOptionIds, null);
+            this(questionId, selectedOptionIds, null, null);
+        }
+
+        public SubmittedAnswer(UUID questionId, List<UUID> selectedOptionIds, String textAnswer) {
+            this(questionId, selectedOptionIds, textAnswer, null);
         }
     }
 }

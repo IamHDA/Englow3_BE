@@ -53,7 +53,8 @@ class AnswerGradingServiceTest {
     private final AnswerGradingRepository answerGradingRepo = mock(AnswerGradingRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo,
-            JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events);
+            JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events,
+            mock(com.englow3.ai.api.AiJobQueue.class));
 
     private final UUID answerId = UUID.randomUUID();
     private final UUID learner = UUID.randomUUID();

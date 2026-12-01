@@ -40,6 +40,8 @@ public interface AiJobQueue {
     void enqueueProductiveAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
 
+    void enqueueAnswerGrading(UUID gradingId, String payload, UUID requestedByUserId);
+
     boolean hasDailyAllowance(UUID userId);
 
     int dailyRequestLimit();

@@ -19,6 +19,7 @@ from app.providers.generation import EdgeSpeechSynthesizer, GenerationProvider
 from app.providers.llm import OpenAiCompatibleProvider
 from app.providers.speech import AzureSpeechProvider
 from app.providers.whisper import WhisperSpeechProvider
+from app.request_guard import InternalRequestGuard
 from app.schemas import (
     EmbeddingRequest,
     EmbeddingResponse,
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.dependency_overrides[get_settings] = lambda: configured
+    app.add_middleware(InternalRequestGuard, settings=configured)
 
     @app.middleware("http")
     async def request_timing(request: Request, call_next):

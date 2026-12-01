@@ -60,6 +60,40 @@ public class DailyPathQuery {
                 .query(LocalDate.class).list();
     }
 
+    /** Lifetime XP and today's quests in one scan per activity table and one round trip. */
+    public ProgressCounters counters(UUID userId, Instant startOfToday, Instant now) {
+        return jdbcClient.sql("""
+                select f.total as flashcard_reviews,d.total as dictation_sentences,q.total as quiz_attempts,
+                  e.total as exam_attempts,a.total as productive_attempts,
+                  f.today as cards_reviewed,r.due as cards_due,q.passed as quizzes_passed,d.today as sentences_typed
+                from (select count(*) filter(where reviewed_at>=:epoch) as total,
+                        count(*) filter(where reviewed_at>=:today) as today
+                      from flashcard_review_logs where user_id=:userId) f
+                cross join (select count(*) filter(where attempted_at>=:epoch) as total,
+                        count(*) filter(where attempted_at>=:today) as today
+                      from dictation_attempts where user_id=:userId) d
+                cross join (select count(*) filter(where submitted_at>=:epoch) as total,
+                        count(*) filter(where submitted_at>=:today and passed is true) as passed
+                      from quiz_attempts where user_id=:userId and status='SCORED') q
+                cross join (select count(*) as total from exam_attempts
+                      where user_id=:userId and status='SCORED' and mode='FULL' and submitted_at>=:epoch) e
+                cross join (select count(*) as total from assessment_attempts
+                      where user_id=:userId and status<>'DRAFT' and submitted_at>=:epoch) a
+                cross join (select count(*) as due from flashcard_reviews where user_id=:userId and due_at<=:now) r
+                """).param("userId", userId).param("epoch", SqlTime.at(Instant.EPOCH))
+                .param("today", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
+                .query((rs, n) -> new ProgressCounters(
+                        new ActivityTotals(rs.getLong("flashcard_reviews"), rs.getLong("dictation_sentences"),
+                                rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
+                                rs.getLong("productive_attempts")),
+                        new QuestCounts(rs.getLong("cards_reviewed"), rs.getLong("cards_due"),
+                                rs.getLong("quizzes_passed"), rs.getLong("sentences_typed"))))
+                .single();
+    }
+
+    public record ProgressCounters(ActivityTotals totals, QuestCounts quests) {
+    }
+
     /**
      * Units of work done since {@code from}, which is what the experience counter is computed from. One round trip with
      * four subqueries rather than four calls: the page needs all four and they share nothing to join on.

@@ -15,6 +15,7 @@ import com.englow3.exam.entity.ExamSection;
  * module had no repository for them.
  */
 public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> {
+    java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
 
     /**
      * Bulk, one statement - not {@code deleteAll(findAll(...))}, which would load every row to delete it one by one.
