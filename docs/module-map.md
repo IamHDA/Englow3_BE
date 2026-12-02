@@ -669,7 +669,7 @@ exercise and retain their existing percentage scores.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm và việc chấm của giáo viên ở tầng service. Chưa có hàng đợi/tìm kiếm/khối lượng việc hay endpoint; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
@@ -709,8 +709,22 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `ON DELETE SET NULL` (xóa tài khoản staff không xóa lịch sử chấm), CHECK `ended_at >= created_at`, một phân công đang
   hiệu lực trên mỗi lần chấm. Hai chỉ mục của V108 được giữ cho hàng đợi giáo viên: phân công đang hiệu lực theo người chấm
   (`idx_answer_review_assignments_reviewer`) và `idx_answer_gradings_queue(status, created_at, id)`.
-- **Hàng đợi giáo viên (`/api/admin/gradings...` của `testing`) chưa có ở đây:** bản đó dùng SQL thô và chưa có luật của
-  ta; sẽ làm lại trên `grading` ở một bước sau (D-EXAM-1, ghi 2026-12-02). Không có cờ `app.grading.automatic-enabled`.
+- **Hàng đợi giáo viên (đã làm lại trên `grading`, thay bản SQL thô của `testing`):** `controller.GradingReviewController`
+  (`/api/admin/gradings`, STAFF hoặc ADMIN, đúng hợp đồng web/mobile) gọi `GradingReviewService`; lỗi trả phản hồi chuẩn có `code`.
+  - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
+    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`GRADING_NOT_FOUND`, `GRADING_NOT_ASSIGNED`),
+    `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `GRADE_CORRECTION_FORBIDDEN`).
+    Ghi đi qua `AnswerGradingService` (`assignReviewer`, `markByReviewer`, `correct`); `id` là id dòng chấm, `revision` trong
+    thân phải đúng revision của dòng đó và là revision mới nhất của câu (`GRADE_CHANGED`).
+  - **Đọc:** `query.GradingReviewQuery` là câu truy vấn chỉ đọc duy nhất cho danh sách và chi tiết, chỉ đọc bảng của
+    `grading`: chỉ revision mới nhất của mỗi câu (`not exists` revision lớn hơn), người đang giữ bài lấy bằng `left join` phân công
+    đang hiệu lực, sắp theo `created_at, id`. Link tải ghi âm (presign 10 phút, bucket `app.storage.speaking-bucket`) chỉ
+    ký cho các dòng của trang, sau khi đọc xong, ngoài transaction.
+  - **Ai thấy gì:** admin thấy tất cả. Người khác không bao giờ thấy bài của chính mình; ngoài ra thấy bài mình đang giữ, bài
+    mình đã chấm, và bài `NEEDS_REVIEW` chưa ai giữ mà mình là tác giả đề bài (cùng luật với `markByReviewer`: tác giả là người chấm
+    mặc định, mất quyền khi đã giao người khác). Bài chưa ai giữ và không rõ tác giả chỉ admin thấy và giao. Luật này có hai bản
+    cùng nội dung, SQL ở `GradingReviewQuery` và `AnswerGradingServiceImpl.inQueueOf`; sửa cùng lúc.
+  - Không có cờ `app.grading.automatic-enabled`.
 - **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
   lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
   phải người nộp bài.
