@@ -303,6 +303,56 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void anOpenSectionOnItsClockTakesDraftAnswers() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = opened(attempt, SectionType.WRITING, NOW);
+
+        attempt.requireSectionEditable(writing, NOW.plusSeconds(SECTION_SECONDS - 1));
+
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void aSectionTakesNoDraftOnceItsClockHasRunOutEvenBeforeItIsClosed() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = opened(attempt, SectionType.WRITING, NOW);
+
+        assertRefused(() -> attempt.requireSectionEditable(writing, NOW.plusSeconds(SECTION_SECONDS)),
+                "SECTION_EXPIRED");
+    }
+
+    @Test
+    void aSectionNobodyOpenedOrAlreadyHandedInTakesNoDraft() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult notOpened = section(attempt, SectionType.WRITING);
+        AttemptSectionResult handedIn = submitted(attempt, SectionType.SPEAKING, NOW);
+
+        assertRefused(() -> attempt.requireSectionEditable(notOpened, NOW), "SECTION_NOT_OPEN");
+        assertRefused(() -> attempt.requireSectionEditable(handedIn, NOW.plusSeconds(60)), "SECTION_NOT_OPEN");
+    }
+
+    @Test
+    void anAttemptThatIsOverTakesNoDraftInAnyOfItsSections() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = opened(attempt, SectionType.WRITING, NOW);
+        attempt.score(new BigDecimal("8"), 8, NOW.plusSeconds(60));
+
+        assertRefused(() -> attempt.requireSectionEditable(writing, NOW.plusSeconds(120)), "ATTEMPT_NOT_OPEN");
+    }
+
+    @Test
+    void onlyAnAttemptWithADeadlineIsSectioned() {
+        Exam exam = paper(null);
+        ExamAttempt single = ExamAttempt.start(exam, java.util.UUID.randomUUID(), 1, NOW);
+        ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, java.util.UUID.randomUUID(),
+                java.util.Set.of(java.util.UUID.randomUUID()), 1, BigDecimal.TEN, 30, NOW);
+
+        assertThat(single.isSectioned()).isFalse();
+        assertThat(practice.isSectioned()).isTrue();
+        assertThat(attemptWithWindow().isSectioned()).isTrue();
+    }
+
+    @Test
     void skipsTheSpeakingSectionOfALevelCheck() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);

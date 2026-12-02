@@ -48,6 +48,12 @@ public final class SubmissionGrader {
                 throw new BadRequestException("QUESTION_NOT_IN_EXAM",
                         "Question %s does not belong to this exam".formatted(answer.questionId()));
             }
+            if (answer.audioUploadId() != null && (question.questionType() != QuestionType.SPOKEN_RESPONSE
+                    || !answer.audioUploadId().equals(question.id()))) {
+                throw new BadRequestException("AUDIO_UPLOAD_INVALID",
+                        "A recording is the question's own id, on a spoken question only (question %s)"
+                                .formatted(answer.questionId()));
+            }
             Set<UUID> selected = new HashSet<>(answer.selectedOptionIds());
             if (selected.size() != answer.selectedOptionIds().size()) {
                 throw new BadRequestException("DUPLICATE_SELECTED_OPTION",

@@ -83,13 +83,14 @@ answers, and section results.
   (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (a Listening or Reading section's
   answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
   the attempt's row lock, then calls `ExamAttempt.settle`; endpoints are
-  `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`. Such an attempt is not submitted whole and is
+  `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`, each answering with the sitting (see
+  "Learner routes" below). Such an attempt is not submitted whole and is
   excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
   there (below); a paper without a window is unchanged.
 - **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
   SPOKEN_RESPONSE questions stores one `attempt_answers` row per question and, in the hand-in's transaction, asks
   `grading.api.AnswerGrader` to mark each answered one (answer id = the row's id, submitted by the attempt's learner,
-  prompt author = the paper's `created_by_user_id`). A written answer is the submitted text (`textAnswer` up to 12000
+  prompt author = the paper's `created_by_user_id`). A written answer is the submitted text (`textAnswer` up to 30000
   characters on the request; TEXT_ENTRY stays at 200 in `SubmissionGrader.validate`); a text under `minimum_words` is
   still marked, the grader being told the minimum. A spoken answer is a question listed in the submitted answers, whose
   recording `ExamRecordingService.sealRecording` seals before the transaction opens: `submitSection` runs its
@@ -163,9 +164,9 @@ answers, and section results.
     once the deadline has passed with a section missing (an open one having just been handed in from its draft) or
     `GRADING_WINDOW` has passed with marks missing. An EXPIRED attempt is not swept again, so a late mark still reaches it
     only through the announcement.
-  - **Draft saving** (`ExamAttemptServiceImpl.saveDraft`) already takes a windowed attempt's answers - an essay's text, a
-    spoken question listed without text - until the deadline; it does not look at a section's own clock (see D-EXAM-1,
-    "Việc để sau").
+  - **Draft saving** is per section (`PUT .../sections/{sectionType}/draft`, see "Learner routes"), so the draft the
+    sweep reads holds each section's answers as last saved while that section was open and on its clock. The
+    whole-attempt `ExamAttemptServiceImpl.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
   `ExamAttempt.settle`, which `ExamAttemptSectionServiceImpl` calls through one private step, `settleAndAnnounce`, from
   every path: a section's hand-in or skip, `markAnswer`, `reconcileMarks` and `sweep`. When that step moves the attempt
@@ -182,15 +183,56 @@ answers, and section results.
     needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name full tests and so
     ignore it too (D-EXAM-1 step 5 points them at attempts). A level check reads its Reading and Listening bands
     from the attempt's sections and still takes its spoken part from `assessment`.
-- **Speaking recordings (D-EXAM-1 step 3, slice c1):** `ExamRecordingService` issues the upload ticket
-  (`POST /api/exam-attempts/{id}/questions/{questionId}/recording`) for a SPOKEN_RESPONSE question of the learner's own
-  attempt while its section is open and on its clock (`ExamAttempt.requireSectionOpen`), and seals the recording for the
-  section hand-in. No table: both keys follow from the attempt and question in `app.storage.speaking-bucket`
+- **Speaking recordings (D-EXAM-1 step 3, slice c1; routes in "Learner routes"):** `ExamRecordingService` issues the
+  upload ticket for a SPOKEN_RESPONSE question of the learner's own attempt while its section is open and on its clock
+  (`ExamAttempt.requireSectionOpen`), and seals the recording. No table: **the upload id is the question id**, and both
+  keys follow from the attempt and question in `app.storage.speaking-bucket`
   (`exam-recordings/{attemptId}/{questionId}/upload.wav` is the only key a ticket signs, `.../answer.wav` is the sealed
-  one), so a second ticket replaces the earlier upload. WAV only, 45 bytes to 10 MB, the limits assessment applies.
-  `sealRecording` checks and copies the upload to the sealed key, removes the upload, and returns the same key when
-  called again after that; it does storage I/O and must run outside the hand-in's transaction, which the section
-  hand-in does.
+  one), so a second ticket replaces the earlier upload and storage cannot grow however many tickets are asked for (no
+  ticket rate limit, for that reason). The presigned PUT pins `audio/wav` and the declared length (32044 bytes to 10 MB);
+  its life is the configured `speaking-upload-url-ttl` or the section's time left, whichever is shorter.
+  `maximumSeconds` follows the question's task type (`ResponseTaskType.maximumRecordingSeconds`: 120 for PART_2, 180
+  otherwise). Sealing checks the copy at the sealed key, not the writable upload: `shared.storage.PcmWav` (RIFF/WAVE,
+  one PCM `fmt `, mono, 16 kHz, 16-bit, one `data` chunk of at least one second and at most `maximumSeconds` + 1) ->
+  `RECORDING_INVALID`; then the upload is removed. The learner's `seal` (`RECORDING_NOT_FOUND` when the question is no
+  spoken one of the attempt or nothing was uploaded or sealed) needs an open section only while an upload is waiting, and
+  answers again harmlessly once sealed; `sealRecording`, which the section hand-in and the sweep call, does the same
+  without state checks and is a no-op for a recording already sealed (`RECORDING_MISSING` when there is none). All
+  storage I/O is outside any transaction. `PcmWav` lives in `shared.storage` because `assessment` still validates
+  full-test audio with it and does not depend on `exam`; it stays until step 7 removes that use.
+- **Learner routes (D-EXAM-1, slice learner-routes):** the routes the web and mobile section screens call
+  (`packages/contracts` `SectionSitting`, `RecordingTicket`), all on `ExamAttemptController`, all for the caller's own
+  attempt (`ATTEMPT_NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
+  attempt does not have `SECTION_NOT_FOUND` (404).
+  - `GET /api/exam-attempts/{id}/sections` -> `SectionSittingResponse` (`attemptId, examId, title, status, sectioned,
+    deadlineAt, gradingDeadlineAt` (= deadline + `GRADING_WINDOW`), `draftVersion, draftAnswers[]`, `sections[]` (`id`
+    is the paper's `exam_sections.id`, `type, status, startedAt, expiresAt, submittedAt, rawScore, maxRawScore, band`
+    (= the section's `converted_score`), `questionCount`), `answers[]` (`questionId, gradingStatus, textAnswer, audioUrl,
+    report, rawScore`), `overallBand, estimated`). **Strictly a read** (`ExamAttemptSectionService.inspect`): no row
+    lock, no hand-in of a section whose clock ran out, no settle, no request to grading; a section stays IN_PROGRESS
+    until the sweep (30 s) hands it in. It serves a windowed attempt, a sectioned practice (only the sections the
+    practice covers) and a scored single sitting (its sections). `answers[].report` is read from `grading` through
+    `AnswerGrader.current` (exam stores only the mark) for answers that have text or a recording; `audioUrl` is a
+    10-minute presigned GET of the learner's own sealed recording; `rawScore` is 0 while an answer awaits marks.
+    `overallBand` is the attempt's `converted_score`, null before it has one; `estimated` is true while the attempt is
+    IN_PROGRESS or AWAITING_GRADES and has none (no provisional band is computed - the screen hides the band while it is
+    null).
+  - `POST .../sections/{sectionType}/open|skip` and `POST .../submit` (`{answers[{questionId, selectedOptionIds,
+    textAnswer (<= 30000), audioUploadId}]}`) answer with the same sitting. `audioUploadId` must be the question's own
+    id on a spoken question (`AUDIO_UPLOAD_INVALID` otherwise, also on a question that is not spoken); a spoken question
+    listed in the answers is answered, with or without it. A submit after the clock is still `SECTION_TIME_UP`; the
+    sweep hands in the draft. A submit of a section already SUBMITTED or SKIPPED is a retry: it answers 200 with the
+    sitting and changes nothing (checked before anything is validated or sealed, and again under the lock; a section
+    never opened is still `SECTION_NOT_OPEN`).
+  - `PUT .../sections/{sectionType}/draft` (`{version >= 0, answers <= 500}`): the section must be open and on its clock
+    (`SECTION_NOT_OPEN`, `SECTION_EXPIRED`, via `ExamAttempt.requireSectionEditable`); the answers are validated against
+    that section's questions only (`ExamGradingQuery.load(attempt)`, so a practice's unchosen parts are
+    `QUESTION_NOT_IN_EXAM`) and **replace only that section's answers in the attempt's single `exam_attempt_drafts` row,
+    keeping the other sections' answers**; `version` is the one revision of that row (`EXAM_DRAFT_CHANGED` when stale),
+    which the client reads back as `draftVersion`. The whole-attempt `PUT .../draft` is for single sittings only.
+  - `POST .../recordings` (`{questionId, contentLength 32044..10485760}`) -> `{uploadId, uploadUrl, contentType,
+    contentLength, maximumSeconds, expiresAt}`; `POST .../recordings/{uploadId}/seal` -> 204 (see Speaking recordings).
+  - Removed: `POST .../questions/{questionId}/recording` (nothing called it).
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
 - **Authoring contract:** admin editors create/read/update through `/api/admin/exams/authoring`
@@ -211,8 +253,8 @@ answers, and section results.
   The other core of commit `0b534a5` is not here: no `ExamSectionController`/`ExamSectionService`/sweeper/listener
   (`ExamAttemptSectionService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
   (`exam_answer_uploads`: V108 created it and V113 drops it; recordings use the deterministic keys of
-  `ExamRecordingService`), no `GET /api/exam-attempts/{id}/sections`, per-section draft route, `/recordings` and
-  `/recordings/{uploadId}/seal` (queued for a later step), and no `ProductiveGradingEngine`/`GradingReports`. Columns
+  `ExamRecordingService`), and no `ProductiveGradingEngine`/`GradingReports`; `GET /api/exam-attempts/{id}/sections`, the
+  per-section draft route, `/recordings` and `/recordings/{uploadId}/seal` are served by our engine ("Learner routes"). Columns
   V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V113:
   `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
   `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
