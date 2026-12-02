@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +24,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import com.englow3.quiz.dto.command.SubmitQuizAttemptCommand.SubmittedAnswer;
 import com.englow3.quiz.dto.command.SubmitQuizAttemptCommand;
@@ -29,6 +35,8 @@ import com.englow3.quiz.dto.result.QuizAttemptResult;
 import com.englow3.quiz.dto.result.QuizPaperResult;
 import com.englow3.quiz.entity.Quiz;
 import com.englow3.quiz.entity.QuizAttempt;
+import com.englow3.quiz.entity.QuizAttemptAnswer;
+import com.englow3.quiz.entity.QuizAttemptStatus;
 import com.englow3.quiz.entity.QuizQuestion;
 import com.englow3.quiz.entity.QuizQuestionOption;
 import com.englow3.quiz.entity.QuizQuestionPair;
@@ -266,6 +274,22 @@ class QuizAttemptServiceTest {
                 assertThat(review.correctAnswerText()).isEqualTo("A. has been");
             });
         }
+
+        @Test
+        void returnsTheStoredScoreForARepeatedSubmitWithoutSavingAnswersAgain() {
+            QuizAttempt attempt = liveAttempt();
+            SubmitQuizAttemptCommand originalCommand = new SubmitQuizAttemptCommand(attempt.getId(),
+                    List.of(new SubmittedAnswer(choice.getId(), right.getId().toString())));
+            QuizAttemptResult original = service.submit(originalCommand);
+            when(attemptAnswerRepo.findByQuizAttemptId(attempt.getId())).thenReturn(List.of(QuizAttemptAnswer
+                    .graded(attempt.getId(), choice.getId(), right.getId().toString(), true, new BigDecimal("2"))));
+
+            QuizAttemptResult repeated = service.submit(new SubmitQuizAttemptCommand(attempt.getId(),
+                    List.of(new SubmittedAnswer(choice.getId(), wrong.getId().toString()))));
+
+            assertThat(repeated).isEqualTo(original);
+            verify(attemptAnswerRepo, times(1)).saveAll(any());
+        }
     }
 
     @Nested
@@ -282,6 +306,26 @@ class QuizAttemptServiceTest {
             QuizAttemptResult result = service.result(attempt.getId());
 
             assertThat(result.score()).isEqualByComparingTo("2");
+        }
+
+        @Test
+        void pagesOnlyThisLearnersScoredAttemptsWithStableOrderAndABoundedSize() {
+            UUID quizId = UUID.randomUUID();
+            when(attemptRepo.findByQuizIdAndUserIdAndStatusOrderBySubmittedAtDescIdDesc(eq(quizId), eq(userId),
+                    eq(QuizAttemptStatus.SCORED), any(Pageable.class)))
+                            .thenAnswer(invocation -> Page.empty(invocation.getArgument(3)));
+
+            service.historyForQuiz(quizId, PageRequest.of(1, 500, Sort.by("id")));
+
+            var pageableCaptor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+            verify(attemptRepo).findByQuizIdAndUserIdAndStatusOrderBySubmittedAtDescIdDesc(eq(quizId), eq(userId),
+                    eq(QuizAttemptStatus.SCORED), pageableCaptor.capture());
+            assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
+            assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(50);
+            assertThat(pageableCaptor.getValue().getSort().toList()).extracting(Sort.Order::getProperty)
+                    .containsExactly("submittedAt", "id");
+            assertThat(pageableCaptor.getValue().getSort().toList()).extracting(Sort.Order::getDirection)
+                    .containsOnly(Sort.Direction.DESC);
         }
     }
 }

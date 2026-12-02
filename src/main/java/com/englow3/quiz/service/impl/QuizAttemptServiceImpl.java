@@ -15,11 +15,16 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.englow3.quiz.dto.command.SubmitQuizAttemptCommand.SubmittedAnswer;
 import com.englow3.quiz.dto.command.SubmitQuizAttemptCommand;
+import com.englow3.quiz.dto.result.QuizAttemptHistoryResult;
 import com.englow3.quiz.dto.result.QuizAttemptResult.QuestionReviewResult;
 import com.englow3.quiz.dto.result.QuizAttemptResult;
 import com.englow3.quiz.dto.result.QuizPaperResult;
@@ -56,6 +61,8 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class QuizAttemptServiceImpl implements QuizAttemptService {
+
+    private static final int MAX_HISTORY_PAGE_SIZE = 50;
 
     /**
      * How long after the deadline a submission is still taken. The paper sends itself when the clock runs out; a quiz
@@ -123,6 +130,10 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
         QuizAttempt attempt = attemptRepo.findByIdForUpdate(command.attemptId())
                 .filter(candidate -> candidate.getUserId().equals(userDirectory.requireCurrentUserId()))
                 .orElseThrow(() -> attemptNotFound(command.attemptId()));
+
+        if (attempt.getStatus() == QuizAttemptStatus.SCORED) {
+            return scoredResult(attempt);
+        }
         Instant now = clock.instant();
 
         if (attempt.getStatus() != QuizAttemptStatus.IN_PROGRESS) {
@@ -179,6 +190,21 @@ public class QuizAttemptServiceImpl implements QuizAttemptService {
             throw new ConflictException("QUIZ_ATTEMPT_NOT_SCORED", "This quiz attempt has not been scored");
         }
 
+        return scoredResult(attempt);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<QuizAttemptHistoryResult> historyForQuiz(UUID quizId, Pageable pageable) {
+        UUID userId = userDirectory.requireCurrentUserId();
+        Pageable bounded = PageRequest.of(pageable.getPageNumber(),
+                Math.max(1, Math.min(pageable.getPageSize(), MAX_HISTORY_PAGE_SIZE)),
+                Sort.by(Sort.Order.desc("submittedAt"), Sort.Order.desc("id")));
+        return attemptRepo.findByQuizIdAndUserIdAndStatusOrderBySubmittedAtDescIdDesc(quizId, userId,
+                QuizAttemptStatus.SCORED, bounded).map(QuizAttemptHistoryResult::from);
+    }
+
+    private QuizAttemptResult scoredResult(QuizAttempt attempt) {
+        UUID attemptId = attempt.getId();
         // Not requirePublished: a result is the learner's record of something they already did. Archiving the quiz
         // afterwards retires it from the catalogue; it must not take away their marked answers.
         Quiz quiz = quizRepo.findById(attempt.getQuizId()).orElseThrow(
