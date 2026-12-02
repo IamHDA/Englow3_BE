@@ -471,6 +471,9 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   khác biệt 5% gần như không đổi kết quả. Trình độ ghi vào hồ sơ (`PlacementRecorder`) và, khi giai đoạn hiện tại có mốc
   level check, vào mốc (kèm id lượt thi). Người học chọn làm hay không làm phần Nói trước khi bắt đầu, ở cả level check đầu
   vào và level check cuối giai đoạn (màn chọn làm ở bước 6; backend dùng luật bỏ qua section Speaking đã có).
+  **Đã làm 2026-12-02 (bước 5a):** cột mốc IELTS của lộ trình trỏ tới đề `MOCK` IELTS đủ bốn section (`exam_id`), qua band tổng
+  của lượt thi (`converted_score`) như mọi chứng chỉ khác; lộ trình không còn nghe `FullTestCompleted`, bỏ `fullTestId` khỏi
+  response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa); level check còn lại ở bước 5b.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
@@ -638,7 +641,6 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Tìm kiếm và khối lượng việc của hàng chờ giáo viên. Danh sách, chi tiết, giao bài, chấm và sửa điểm đã có (2026-12-02).
 - Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
-  Cột mốc IELTS trỏ tới `full_tests` nên cũng chưa nhận lượt có khung nộp bài: bước 5.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
 - Job quét chỉ niêm phong bản ghi của câu Speaking có trong bản nháp (hoặc trong lần nộp), nên client phải đưa câu đó vào bản
   nháp (`audioUploadId` = id câu hỏi) sau khi tải và niêm phong bản ghi; màn hiện tại đã làm vậy.

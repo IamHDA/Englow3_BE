@@ -126,7 +126,9 @@ class RoadmapPlanValidatorTest {
                 + "]}";
         List<ProposedStage> stages = RoadmapPlanValidator.validate(json(ok), certificateGoal());
         assertThat(stages.get(1).milestone().requiredScore()).isEqualByComparingTo("6.5");
+        assertThat(stages.get(1).milestone().examId()).as("an IELTS milestone names its paper").isEqualTo(paper);
 
+        assertRefused(ok.replace("6.5", "9.5"), certificateGoal(), "off the scale");
         assertRefused(ok.replace("6.5", "6.0"), certificateGoal(), "below the goal");
         assertRefused(ok.replace(paper.toString(), UUID.randomUUID().toString()), certificateGoal(), "not offered");
         assertRefused(ok.replace("6.5", "10"), certificateGoal(), "off the scale");
