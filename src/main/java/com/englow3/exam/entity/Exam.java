@@ -352,7 +352,7 @@ public class Exam extends BasePersistedEntity {
                     "A %s paper must say which variant it is".formatted(type));
         }
         boolean belongs = switch (type) {
-            case TOEIC -> variant == CertificateVariant.LR || variant == CertificateVariant.SW;
+            case TOEIC -> variant == CertificateVariant.LR;
             case IELTS -> variant == CertificateVariant.ACADEMIC || variant == CertificateVariant.GENERAL;
         };
         if (!belongs) {
