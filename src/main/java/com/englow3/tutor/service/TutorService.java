@@ -1,6 +1,5 @@
 package com.englow3.tutor.service;
 
-import java.util.List;
 import java.util.UUID;
 
 import com.englow3.tutor.dto.command.ReportTutorMessageCommand;
@@ -46,8 +45,6 @@ public interface TutorService {
     TutorConversationResult send(SendTutorMessageCommand command);
 
     TutorConversationResult conversation(UUID conversationId);
-
-    List<TutorConversationSummaryResult> conversations();
 
     TutorConversationSummaryResult archive(UUID conversationId);
 

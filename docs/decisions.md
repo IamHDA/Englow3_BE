@@ -519,6 +519,25 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   điểm từ `grading` (lưu trên bài làm), lượt luyện **không có band section lẫn band tổng** (band và báo cáo tiêu chí ở lại
   `grading`), báo `ExamSittingScored(..., full=false)` và không bao giờ ghi placement. Mã
   `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` đã bỏ. Còn lại: web/BFF (màn luyện) rồi bước 7.
+- **Gộp bản cài song song trên `testing` (2026-12-02):** commit `0b534a5` của nhánh `testing` (một bản cài khác của cùng
+  lát cắt: section, ghi âm, chấm AI, hàng đợi giáo viên) đã được merge vào, **lõi của ta thắng**. Hành vi của bản đó bị
+  thay bằng các điều đã chốt ở trên: chặn hạn mức AI khi chấm bài (và chuyển sang giáo viên khi hết hạn mức); cờ
+  `app.grading.automatic-enabled` (chấm tay mặc định); lưu báo cáo và bản chụp đề trong `attempt_answers`; ghi
+  `attempt_answer_criterion_scores`/`grading_criteria`; đoán loại task từ `question_category` hay tên part; band IELTS
+  cho section không phải IELTS; job quét cả lượt đã `SCORED`; tự đặt khung nộp 7 ngày khi gửi duyệt/duyệt/xuất bản; SQL
+  thô `JdbcClient` trong service. Giữ nguyên phần độc lập của `testing` (nhập đề có kiểm tra, tải media trực tiếp, thanh
+  toán, flashcard, dictation, danh mục, `ai_service`, bỏ endpoint cũ). Migration: `V108`-`V110` của `testing` giữ nguyên
+  từng byte vì có thể đã chạy trên DB dùng chung; migration của ta đổi số thành `V111` (`grading_review_assignments`,
+  đồng thời biến bảng `answer_review_assignments` do V108 tạo thành dạng của ta) và `V112` (`question_task_type`); `V113`
+  gỡ khỏi V108 những gì thiết kế này không dùng (`attempt_answers.grading_report`, `prompt_snapshot`,
+  `audio_content_type`, `audio_content_length`, `exam_attempts.last_reconciled_at`, bảng `exam_answer_uploads`), đổi
+  `PENDING` thành `AWAITING_MARKS` và thêm CHECK cho `grading_status`. `attempt_answers.grading_revision` được giữ (chưa
+  ai dùng); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` chờ bước 7. **Chờ chuyển lên
+  lõi của ta, mỗi mục một PR:** hàng đợi giáo viên (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa); căn lại
+  route người học (`GET /api/exam-attempts/{id}/sections` chỉ đọc, lưu nháp theo từng section, `/recordings` và
+  `/recordings/{uploadId}/seal`, dùng id câu hỏi làm id tải lên); kiểm tra file ghi âm (PCM WAV 16 kHz mono, thời lượng
+  theo part, giới hạn vé theo giờ); luật IELTS Writing/Speaking trong `ExamBlueprint`; chống chấm trùng theo
+  `grading_revision` thay cho so `graded_at`.
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 

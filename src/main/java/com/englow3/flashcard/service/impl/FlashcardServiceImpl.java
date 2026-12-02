@@ -41,6 +41,7 @@ import com.englow3.flashcard.repository.FlashcardSetRepository;
 import com.englow3.flashcard.repository.FlashcardSetShareRepository;
 import com.englow3.flashcard.service.FlashcardService;
 import com.englow3.friendship.api.FriendshipReader;
+import com.englow3.progress.api.ExperiencePointsPolicy;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.PublicProfileReader;
@@ -184,7 +185,7 @@ public class FlashcardServiceImpl implements FlashcardService {
         reviewLogRepo.save(FlashcardReviewLog.of(userId, card.getId(), card.getFlashcardSetId(), command.rating(),
                 Math.max(0, command.timeSpentSeconds()), now));
 
-        return FlashcardReviewResult.of(review);
+        return FlashcardReviewResult.of(review, ExperiencePointsPolicy.FLASHCARD_REVIEW_XP);
     }
 
     private FlashcardSetSummaryResult summaryOf(FlashcardSet set, UUID userId, long cardCount, Instant now) {

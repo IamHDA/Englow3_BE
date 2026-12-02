@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -19,15 +18,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.englow3.exam.dto.command.CreateExamCommand;
-import com.englow3.exam.dto.command.ExamDetailCommand;
-import com.englow3.exam.dto.command.UpdateExamCommand;
+import com.englow3.exam.dto.command.SaveAuthoringCommand;
+import com.englow3.exam.dto.command.UpdateExamContentCommand;
 import com.englow3.exam.dto.projection.AdminExamPaperProjection;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Exam;
-import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
@@ -76,7 +74,7 @@ class AdminExamServiceTest {
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
-        assertThat(service.detail(new ExamDetailCommand(exam.getId())).id()).isEqualTo(exam.getId());
+        assertThat(service.authoringDetail(exam.getId()).id()).isEqualTo(exam.getId());
     }
 
     @Test
@@ -103,19 +101,21 @@ class AdminExamServiceTest {
         when(presignedUrls.resolve(EXAM_BUCKET, "sets/image.png", Duration.ofHours(1)))
                 .thenReturn("https://storage.example/sets-image");
 
-        var result = service.detail(new ExamDetailCommand(exam.getId()));
-        var resultPart = result.sections().get(0).parts().get(0);
+        var result = service.authoringDetail(exam.getId());
+        var resultPart = result.content().sections().get(0).parts().get(0);
         var resultSet = resultPart.questionSets().get(0);
 
-        assertThat(resultPart.audioUrl()).isEqualTo("https://storage.example/parts-audio");
-        assertThat(resultPart.imageUrl()).isEqualTo("https://storage.example/parts-image");
-        assertThat(resultSet.audioUrl()).isEqualTo("https://storage.example/sets-audio");
-        assertThat(resultSet.imageUrl()).isEqualTo("https://storage.example/sets-image");
+        assertThat(resultPart.audioObjectKey()).isEqualTo("parts/audio.mp3");
+        assertThat(resultSet.imageObjectKey()).isEqualTo("sets/image.png");
+        assertThat(result.media()).containsEntry("parts/audio.mp3", "https://storage.example/parts-audio")
+                .containsEntry("parts/image.png", "https://storage.example/parts-image")
+                .containsEntry("sets/audio.mp3", "https://storage.example/sets-audio")
+                .containsEntry("sets/image.png", "https://storage.example/sets-image");
     }
 
     /** The authoring tree is what the editor saves back, so a field missing from it would be dropped on autosave. */
     @Test
-    void showsAWrittenResponsesRubricSampleMinimumWordsAndTaskTypeInTheDetailAndTheAuthoringTree() {
+    void showsAWrittenResponsesRubricSampleMinimumWordsAndTaskTypeInTheAuthoringTree() {
         Exam exam = draft();
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE,
                 "Describe the chart", DifficultyLevel.MEDIUM, SkillType.WRITING, null, 1, BigDecimal.ONE, null, null,
@@ -129,15 +129,9 @@ class AdminExamServiceTest {
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of(section))));
 
-        var detail = service.detail(new ExamDetailCommand(exam.getId())).sections().get(0).parts().get(0).questionSets()
-                .get(0).questions().get(0);
         var authored = service.authoringDetail(exam.getId()).content().sections().get(0).parts().get(0).questionSets()
                 .get(0).questions().get(0);
 
-        assertThat(detail.rubricNotes()).isEqualTo("Check every trend");
-        assertThat(detail.sampleAnswer()).isEqualTo("The chart shows");
-        assertThat(detail.minimumWords()).isEqualTo(150);
-        assertThat(detail.taskType()).isEqualTo(ResponseTaskType.TASK_1);
         assertThat(authored.rubricNotes()).isEqualTo("Check every trend");
         assertThat(authored.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(authored.minimumWords()).isEqualTo(150);
@@ -145,56 +139,59 @@ class AdminExamServiceTest {
     }
 
     @Test
-    void editsThePaperItWasGiven() {
-        Exam exam = draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
-
-        ExamResult result = service.update(new UpdateExamCommand(exam.getId(), "TOEIC Practice Test 2", "Revised",
-                ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B2, 7200,
-                new BigDecimal("200.00"), new BigDecimal("650.0"), null));
-
-        assertThat(result.title()).isEqualTo("TOEIC Practice Test 2");
-        assertThat(result.targetLevel()).isEqualTo(TargetLevel.B2);
-        assertThat(result.status()).isEqualTo(ExamStatus.DRAFT);
-    }
-
-    @Test
-    void setsAndThenClearsTheSubmissionWindowWhenEditingADraft() {
-        Exam exam = draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
-
-        ExamResult withWindow = service.update(updateCommand(exam, 7 * 24 * 3600));
-        ExamResult cleared = service.update(updateCommand(exam, null));
-
-        assertThat(withWindow.submissionWindowSeconds()).isEqualTo(604_800);
-        assertThat(cleared.submissionWindowSeconds()).isNull();
-    }
-
-    @Test
     void createsADraftWithItsSubmissionWindow() {
-        when(examRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         CreateExamCommand base = command();
 
-        ExamResult result = service.create(new CreateExamCommand(base.title(), base.description(), base.examType(),
-                base.certificateType(), base.certificateVariant(), base.targetLevel(), base.durationSeconds(),
-                base.maxRawScore(), base.passScore(), 7 * 24 * 3600));
+        ExamResult result = service.create(withWindow(base, 7 * 24 * 3600));
 
         assertThat(result.submissionWindowSeconds()).isEqualTo(604_800);
     }
 
     @Test
-    void refusesASubmissionWindowThePaperCannotTake() {
+    void setsAndThenClearsTheSubmissionWindowWhenSavingADraftsAuthoring() {
         Exam exam = draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        stubPaper(exam);
 
-        assertThatThrownBy(() -> service.update(updateCommand(exam, 60))).isInstanceOf(BadRequestException.class)
-                .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+        var withWindow = service.saveAuthoring(save(exam, withWindow(command(), 7 * 24 * 3600)));
+        var cleared = service.saveAuthoring(save(exam, withWindow(command(), null)));
+
+        assertThat(withWindow.metadata().submissionWindowSeconds()).isEqualTo(604_800);
+        assertThat(cleared.metadata().submissionWindowSeconds()).isNull();
     }
 
-    private static UpdateExamCommand updateCommand(Exam exam, Integer windowSeconds) {
-        return new UpdateExamCommand(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
-                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
-                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), windowSeconds);
+    @Test
+    void refusesASubmissionWindowThePaperCannotTake() {
+        Exam exam = draft();
+        stubPaper(exam);
+
+        assertThatThrownBy(() -> service.saveAuthoring(save(exam, withWindow(command(), 60))))
+                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+    }
+
+    @Test
+    void refusesAnAuthoringValidationWhoseWindowThePaperCannotTake() {
+        assertThatThrownBy(() -> service.validateAuthoring(new SaveAuthoringCommand(null, null,
+                withWindow(command(), 60), new UpdateExamContentCommand(UUID.randomUUID(), List.of()))))
+                        .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                        .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+    }
+
+    private void stubPaper(Exam exam) {
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examPaperQuery.loadForAdmin(exam.getId()))
+                .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
+    }
+
+    private static SaveAuthoringCommand save(Exam exam, CreateExamCommand metadata) {
+        return new SaveAuthoringCommand(exam.getId(), 0L, metadata,
+                new UpdateExamContentCommand(exam.getId(), List.of()));
+    }
+
+    private static CreateExamCommand withWindow(CreateExamCommand base, Integer windowSeconds) {
+        return new CreateExamCommand(base.title(), base.description(), base.examType(), base.certificateType(),
+                base.certificateVariant(), base.targetLevel(), base.durationSeconds(), base.maxRawScore(),
+                base.passScore(), windowSeconds);
     }
 
     @Test
@@ -202,18 +199,8 @@ class AdminExamServiceTest {
         UUID missing = UUID.randomUUID();
         when(examPaperQuery.loadForAdmin(missing)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.detail(new ExamDetailCommand(missing))).isInstanceOf(NotFoundException.class)
+        assertThatThrownBy(() -> service.authoringDetail(missing)).isInstanceOf(NotFoundException.class)
                 .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");
-    }
-
-    @Test
-    void failsToEditAPaperThatDoesNotExist() {
-        UUID missing = UUID.randomUUID();
-        when(examRepo.findById(missing)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.update(new UpdateExamCommand(missing, "x", "y", ExamType.MOCK, null, null,
-                null, 60, BigDecimal.ONE, null, null))).isInstanceOf(NotFoundException.class)
-                        .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");
     }
 
     static Exam draft() {

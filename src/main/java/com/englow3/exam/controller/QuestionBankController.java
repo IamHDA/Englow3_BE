@@ -20,7 +20,7 @@ import com.englow3.shared.page.StablePage;
 
 /**
  * The bank is not a store of its own - it is every question ever authored, searchable, and "choosing" one is a copy
- * (Phase 5): the frontend re-sends this row's fields in the same {@code PUT /content} payload it already uses, with
+ * (Phase 5): the frontend re-sends this row's fields in the {@code PUT /authoring} content tree, with
  * {@code sourceQuestionId} set. There is no copy endpoint here for that reason.
  */
 @RestController

@@ -57,8 +57,8 @@ public class DailyPathServiceImpl implements DailyPathService {
     private final StudyCalendar calendar;
 
     /**
-     * Not transactional: the nine reads below are independent and run side by side through {@link ParallelReads}, each
-     * on its own connection. In sequence they were most of two seconds of round trips.
+     * Not transactional: the reads below are independent and run side by side through {@link ParallelReads}, each on
+     * its own connection. In sequence they were most of two seconds of round trips.
      */
     public DailyPathResult dailyPath() {
         UUID userId = userDirectory.requireCurrentUserId();
@@ -70,7 +70,7 @@ public class DailyPathServiceImpl implements DailyPathService {
                 .fork(() -> pathQuery.studyDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
         // Points are lifetime, so the window starts at the epoch rather than at the streak lookback: a learner who
         // took three months off has not un-earned the work they did before it.
-        var totalsRead = reads.fork(() -> pathQuery.activityTotals(userId, Instant.EPOCH));
+        var countersRead = reads.fork(() -> pathQuery.counters(userId, startOfToday, now));
         var setsToday = reads.fork(() -> pathQuery.setsStudiedSince(userId, startOfToday));
         var lessonsToday = reads.fork(() -> pathQuery.lessonsPractisedSince(userId, startOfToday));
         var quizzesToday = reads.fork(() -> pathQuery.quizzesAttemptedSince(userId, startOfToday));
@@ -79,11 +79,11 @@ public class DailyPathServiceImpl implements DailyPathService {
                 dictationCompletionPolicy.completionThreshold(), TASKS_PER_KIND));
         var unpassedQuizzes = reads.fork(() -> pathQuery.unpassedQuizzes(userId, TASKS_PER_KIND));
         var productiveTasks = reads.fork(() -> pathQuery.productiveTasks(userId, startOfToday, TASKS_PER_KIND * 2));
-        var questCounts = reads.fork(() -> pathQuery.questCounts(userId, startOfToday, now));
         var roadmapPlan = reads.fork(() -> roadmapToday.today(userId));
 
         List<LocalDate> studyDays = studyDaysRead.get();
-        DailyPathQuery.ActivityTotals totals = totalsRead.get();
+        var counters = countersRead.get();
+        DailyPathQuery.ActivityTotals totals = counters.totals();
         long totalXp = ExperiencePoints
                 .totalXp(new ExperiencePoints.Activity(totals.flashcardReviews(), totals.dictationSentences(),
                         totals.quizAttempts(), totals.examAttempts(), totals.productiveAttempts()));
@@ -94,7 +94,7 @@ public class DailyPathServiceImpl implements DailyPathService {
                 level.xpIntoLevel(), level.levelCostXp(),
                 nodes(setsToday.get(), lessonsToday.get(), quizzesToday.get(), dueSets.get(), unfinishedLessons.get(),
                         unpassedQuizzes.get(), productiveTasks.get(), plan.orElse(null)),
-                quests(questCounts.get(), studyDays, today),
+                quests(counters.quests(), studyDays, today),
                 plan.map(RoadmapTodayReader.TodayPlan::stageTitle).orElse(null));
     }
 

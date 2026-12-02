@@ -43,6 +43,7 @@ import com.englow3.flashcard.entity.FlashcardSetKind;
 import com.englow3.flashcard.entity.FlashcardSetShareId;
 import com.englow3.flashcard.entity.FlashcardSetVisibility;
 import com.englow3.friendship.api.FriendshipReader;
+import com.englow3.progress.api.ExperiencePointsPolicy;
 import com.englow3.user.api.PublicProfileReader;
 import com.englow3.flashcard.service.impl.FlashcardServiceImpl;
 import com.englow3.shared.error.NotFoundException;
@@ -104,6 +105,8 @@ class FlashcardServiceTest {
         var result = service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 12));
 
         assertThat(result.flashcardId()).isEqualTo(card.getId());
+        assertThat(result.xpAwarded()).isEqualTo(ExperiencePointsPolicy.FLASHCARD_REVIEW_XP);
+        assertThat(result.dueAt()).isEqualTo(CLOCK.instant().plus(Duration.ofDays(1)));
         verify(reviewLogRepo).save(any());
     }
 
@@ -114,11 +117,13 @@ class FlashcardServiceTest {
         FlashcardReview review = reviewedOnceWithGood();
         Instant due = review.getDueAt();
 
-        service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.EASY, 5));
+        var result = service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.EASY, 5));
 
         assertThat(review.getRepetitions()).isEqualTo((short) 1);
         assertThat(review.getDueAt()).isEqualTo(due);
         assertThat(review.getStatus()).isEqualTo(FlashcardReviewStatus.LEARNING);
+        assertThat(result.dueAt()).isEqualTo(due);
+        assertThat(result.xpAwarded()).isEqualTo(ExperiencePointsPolicy.FLASHCARD_REVIEW_XP);
         verify(reviewLogRepo).save(any());
     }
 

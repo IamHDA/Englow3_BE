@@ -1,6 +1,5 @@
 package com.englow3.tutor.controller;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -123,11 +122,6 @@ public class TutorController {
     public ResponseEntity<TutorConversationSummaryResult> rename(@PathVariable UUID id,
             @Valid @RequestBody com.englow3.tutor.dto.command.RenameTutorCommand command) {
         return ResponseEntity.ok(tutorService.rename(id, command.title()));
-    }
-
-    @GetMapping("/conversations")
-    public ResponseEntity<List<TutorConversationSummaryResult>> conversations() {
-        return ResponseEntity.ok(tutorService.conversations());
     }
 
     /** One endpoint whether or not a thread exists: sending a message is one thing the learner does. */

@@ -8,6 +8,7 @@ import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.TargetLevel;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -19,6 +20,8 @@ import jakarta.validation.constraints.Size;
  */
 public record CreateExamRequest(@NotBlank @Size(max = 100) String title, @NotBlank String description,
         @NotNull ExamType examType, CertificateType certificateType, CertificateVariant certificateVariant,
-        TargetLevel targetLevel, @Positive int durationSeconds, @NotNull @Positive BigDecimal maxRawScore,
-        @PositiveOrZero BigDecimal passScore, @Positive Integer submissionWindowSeconds) {
+        TargetLevel targetLevel, @Positive int durationSeconds,
+        @NotNull @Positive @Digits(integer = 6, fraction = 2) BigDecimal maxRawScore,
+        @PositiveOrZero @Digits(integer = 4, fraction = 1) BigDecimal passScore,
+        @Positive Integer submissionWindowSeconds) {
 }

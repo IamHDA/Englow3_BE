@@ -59,6 +59,9 @@ public class AccountServiceImpl implements AccountService {
     @Value("${app.tutor.audio-bucket:speaking}")
     private String tutorAudioBucket;
 
+    @Value("${app.storage.chat-bucket:chat}")
+    private String chatBucket;
+
     @Override
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String, JsonNode> exportData() {
@@ -121,6 +124,17 @@ public class AccountServiceImpl implements AccountService {
         out.put("friendships", rows("friendships", "requester_id = :u or addressee_id = :u", userId));
         // The caller owns these blocks. Who blocked the caller must remain private.
         out.put("userBlocks", rows("user_blocks", "blocker_id = :u", userId));
+        // Export the caller's contributions, never another participant's private messages or reports.
+        out.put("chatMemberships", rows("chat_participants", "user_id = :u", userId));
+        out.put("chatMessages", rows("chat_messages", "sender_id = :u", userId));
+        out.put("chatUploads", rows("chat_image_uploads", "uploader_id = :u", userId));
+        out.put("blogPosts", rows("blog_posts", "author_id = :u", userId));
+        out.put("blogComments", rows("blog_comments", "author_id = :u", userId));
+        out.put("blogImages", rows("blog_post_images", "uploader_id = :u", userId));
+        out.put("blogPostTags",
+                rows("blog_post_tags", "post_id in (select id from blog_posts where author_id = :u)", userId));
+        out.put("blogLikes", rows("blog_post_likes", "user_id = :u", userId));
+        out.put("blogSaves", rows("blog_post_saves", "user_id = :u", userId));
         var possiblyTruncated = out.entrySet().stream()
                 .filter(e -> e.getValue().isArray() && e.getValue().size() >= MAX_ROWS_PER_KIND).map(Map.Entry::getKey)
                 .toList();
@@ -185,6 +199,10 @@ public class AccountServiceImpl implements AccountService {
         List<String> tutorKeys = jdbc.sql("select object_key from tutor_recordings where user_id = :u").param("u", id)
                 .query(String.class).list();
 
+        // The upload rows cascade with users; capture their keys before that loses the only reference.
+        List<String> chatUploadKeys = jdbc.sql("select object_key from chat_image_uploads where uploader_id = :u")
+                .param("u", id).query(String.class).list();
+
         // Foreign keys without a cascade, children before parents. Everything else hangs off users with ON DELETE
         // CASCADE and goes with the last statement.
         delete("delete from assessment_reviews where attempt_id in (select id from assessment_attempts where user_id = :u)",
@@ -230,6 +248,7 @@ public class AccountServiceImpl implements AccountService {
             }
             speakingKeys.forEach(key -> removeObject(speakingBucket, key));
             tutorKeys.forEach(key -> removeObject(tutorAudioBucket, key));
+            chatUploadKeys.forEach(key -> removeObject(chatBucket, key));
             log.info("Erased account {}", id);
         });
     }

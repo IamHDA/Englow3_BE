@@ -150,3 +150,75 @@ longer acquire write locks; assignment and grading retain row locks and version 
 TOEIC reference tables are validated and appended with one bulk SQL insert. Roadmap
 polling pauses while the document is hidden, and generation failures retain a visible
 recovery path without blocking self-directed practice.
+
+
+## Render incident follow-up — 2026-12-01
+
+The supplied log records successful startup in 165.413 seconds (169.056 seconds
+of process uptime). Flyway validation takes 1.077 seconds and applies no migration.
+At 01:23:09 UTC (08:23:09 Vietnam time), Spring receives a graceful shutdown;
+the next process starts at 01:29:28 UTC. The application log alone does not identify
+whether Render stopped it for idleness, a deploy, a health failure, or another
+platform action. Check the corresponding Render Events before assigning a cause.
+There is no out-of-memory exception or migration failure in the supplied excerpt.
+
+Public testing probes during this investigation returned HTTP 200 for liveness,
+readiness, plans, BFF status and the web status proxy. `/actuator/info` identifies
+release `2363570dc54bcd5b73f8e6db23130767c3e32890` with 184.897 seconds to readiness.
+A single warm `/api/plans` sample takes 0.394 seconds; the web status proxy sample
+takes 1.251 seconds. These samples establish current reachability, not authenticated
+journey health or sustained latency, and are not measurements of the local patch.
+
+The web forwarding fix removes session refresh from public `/system` probes and
+starts one deadline before refreshing an authenticated session. Waiting for that
+refresh is abortable, and an expired request never forwards a delayed write when
+Auth eventually returns. Existing query recovery remains bounded; writes are not
+replayed. Tests exercise an indefinitely pending session, a late session result,
+public probes, browser cancellation and cold-start recovery beyond two minutes.
+No hosting settings, shared database or deployment were changed by this fix.
+
+For deployment, retain `/actuator/health/readiness` as the Render HTTP health check
+and inspect Events/CPU/memory alongside failed requests. Free-instance sleep is a
+hosting limitation; removing it requires an always-on service. See the
+[Render free-instance documentation](https://render.com/docs/free) and
+[health-check requirements](https://render.com/docs/health-checks).
+
+## Whole-web loading implementation — 2026-12-01
+
+The dictation catalogue now exposes `/api/dictation/catalogue`: twelve summaries
+per browser page, with server-side topic/title/CEFR/progress filtering, allowlisted
+ordering, owner-scoped completion counts, total count and an independent latest
+practised lesson. A single read-only CTE query returns metadata rather than loading
+sentences/transcripts or signing every audio URL. The existing mobile list route
+is retained. PostgreSQL integration tests cover filtering before pagination,
+empty/out-of-range pages, deterministic ordering, unpublished lessons and owner
+isolation. No schema migration was added for this performance read model.
+
+Daily-path lifetime and today's activity counters now share one query, scanning
+each source activity table once instead of separately deriving both sets of
+counts. A parity test includes historical/today's activity and another learner.
+Existing transaction boundaries, owner filters and connection pool limits remain.
+
+Local Java `formatter:validate clean verify` completed with 2,012 tests, zero
+failures/errors and three skips on the dedicated PostgreSQL 17 cluster. A separate
+production-JAR HTTP smoke used ephemeral ES256 keys and synthetic local accounts
+through the real BFF, JWT verification, BE and database: all three signed-in
+identities matched their owner; Guest private access returned 401; admin users
+returned 403 for Learner/Staff and 200 for Admin. The three warm combined learner
+daily-path/catalogue GraphQL samples took 24.57, 19.98 and 18.30 ms. The fixture
+is small and local; these are neither production p95 nor before/after estimates.
+The temporary accounts were removed and signing keys were kept only in memory.
+
+Frontend follow-up bounds Auth waiting, deduplicates claims within one request,
+pauses read polling when hidden/offline, adds sampled anonymous web-vital logs
+and CI route bundle budgets, and renders the cookie notice in initial HTML. The
+mobile-simulation login LCP changed from a 5,420 ms sample to a 1,976 ms sample.
+Subsequent measurements are recorded separately. They do not measure Render,
+real-user p75, INP, all authenticated browser flows or concurrent production load.
+
+Deploy BE before BFF before web, verify both release SHAs and repeat representative
+warm and cold journeys on staging. The new web catalogue requires the new BFF/BE
+contract. Keep earlier uncommitted feature migrations out of shared databases
+until their exact release is published. No deployment or hosting purchase was
+performed as part of this local implementation. Frontend operations and rollback
+instructions are in `Englow3_FE/apps/web/docs/loading-performance.md`.

@@ -9,6 +9,8 @@ import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.dto.result.ExamMediaResult;
 
 public interface ExamContentService {
+    void validateContent(UpdateExamContentCommand command);
+
     ExamMediaResult uploadMedia(UUID examId, MultipartFile file);
 
     /** The same check and storage as a browser upload, for content the server made itself. Network I/O. */

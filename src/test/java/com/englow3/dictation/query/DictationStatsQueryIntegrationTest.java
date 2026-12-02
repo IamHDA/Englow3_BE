@@ -180,6 +180,18 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void archivedLessonsStayInHistoryButCannotBeOfferedForPractice() {
+        fixture.dictationAttempt(learner, lesson, sentence, "wrong", new BigDecimal("20.00"), daysAgo(1));
+        fixture.dictationAttempt(learner, lesson, sentence, "wrong again", new BigDecimal("30.00"), daysAgo(1));
+        jdbc.sql("update dictation_lessons set status = 'ARCHIVED' where id = :id").param("id", lesson).update();
+
+        assertThat(dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50)).isEmpty();
+        assertThat(dictationStats.difficultSentences(learner, 10)).isEmpty();
+        assertThat(dictationStats.history(learner, 20)).singleElement()
+                .satisfies(row -> assertThat(row.lessonId()).isEqualTo(lesson));
+    }
+
+    @Test
     void groupsAccuracyByDay() {
         fixture.dictationAttempt(learner, lesson, sentence, "a", new BigDecimal("100.00"), daysAgo(1));
         fixture.dictationAttempt(learner, lesson, sentence, "b", new BigDecimal("60.00"), daysAgo(1));
