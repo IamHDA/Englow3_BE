@@ -475,25 +475,29 @@ class ExamAttemptServiceTest {
     }
 
     @Test
-    void savesTheDraftOfAnAttemptWithAWindowWithAnEssayAndAListedRecordingSoTheSweepCanHandItIn() {
+    void refusesTheWholeAttemptDraftOfAnAttemptWithAWindowBecauseItsSectionsAreSavedOneAtATime() {
         Exam exam = publishedWithWindow();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(3600));
-        GradingQuestion essay = new GradingQuestion(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, BigDecimal.TEN,
-                null, List.of(), UUID.randomUUID(), SectionType.WRITING, List.of(), "Discuss", "Notes", 250,
-                ResponseTaskType.TASK_2);
-        GradingQuestion part = new GradingQuestion(UUID.randomUUID(), QuestionType.SPOKEN_RESPONSE, BigDecimal.TEN,
-                null, List.of(), UUID.randomUUID(), SectionType.SPEAKING, List.of(), "Describe", "Notes", null,
-                ResponseTaskType.PART_2);
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
-        paperHolds(exam, attempt, List.of(essay, part));
-        String longEssay = "word ".repeat(2000);
 
-        var saved = service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List
-                .of(new SubmittedAnswer(essay.id(), List.of(), longEssay), new SubmittedAnswer(part.id(), List.of()))));
+        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("DRAFT_SAVED_PER_SECTION");
+        verify(draftRepo, never()).saveAndFlush(any());
+        verify(gradingQuery, never()).load(any(ExamAttempt.class));
+    }
 
-        assertThat(saved.answers()).extracting(SubmittedAnswer::questionId).containsExactly(essay.id(), part.id());
-        assertThat(saved.version()).isEqualTo(1);
-        verify(draftRepo).saveAndFlush(any());
+    @Test
+    void refusesTheWholeAttemptDraftOfASectionedPracticeToo() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, userId, Set.of(UUID.randomUUID()), 1,
+                BigDecimal.TEN, 30, CLOCK.instant().minusSeconds(60));
+        when(attemptRepo.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+
+        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(practice.getId(), 0, List.of())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("DRAFT_SAVED_PER_SECTION");
+        verify(draftRepo, never()).saveAndFlush(any());
     }
 
     @Test

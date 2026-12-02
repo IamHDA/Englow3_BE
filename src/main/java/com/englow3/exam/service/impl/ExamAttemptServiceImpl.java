@@ -490,6 +490,11 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     @Transactional
     public ExamDraftResult saveDraft(SaveExamDraftCommand c) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(c.attemptId()), c.attemptId());
+        if (attempt.isSectioned()) {
+            // Replacing the whole list would bypass each section's clock and wipe the other sections' answers.
+            throw new ConflictException("DRAFT_SAVED_PER_SECTION",
+                    "Answers of this attempt are saved one section at a time");
+        }
         Instant now = clock.instant();
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS || !now.isBefore(attempt.getExpiresAt())) {
             throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");

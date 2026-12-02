@@ -20,6 +20,7 @@ import com.englow3.exam.dto.command.StartExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.dto.result.SectionSittingResult;
 import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
@@ -166,7 +167,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
                         failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("QUESTION_NOT_IN_EXAM"));
         assertThat(count("select count(*) from attempt_answers where exam_attempt_id = :id", started.id())).isZero();
 
-        ExamAttemptResult handedIn = sections.submitSection(handIn(started.id(), taskTwoQuestion, "My essay"),
+        SectionSittingResult handedIn = sections.submitSection(handIn(started.id(), taskTwoQuestion, "My essay"),
                 SectionType.WRITING);
 
         assertThat(handedIn.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
@@ -249,7 +250,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
         ExamAttemptResult started = attempts
                 .start(new StartExamAttemptCommand(examId, ExamAttemptMode.PRACTICE, Set.of(taskOnePart), 10, null));
 
-        ExamAttemptResult opened = sections.openSection(started.id(), SectionType.WRITING);
+        SectionSittingResult opened = sections.openSection(started.id(), SectionType.WRITING);
 
         assertThat(started.timeLimitSeconds()).isEqualTo(600);
         assertThat(opened.sections()).singleElement().satisfies(section -> {

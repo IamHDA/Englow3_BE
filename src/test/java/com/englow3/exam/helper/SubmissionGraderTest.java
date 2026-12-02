@@ -54,6 +54,35 @@ class SubmissionGraderTest {
     }
 
     @Test
+    void aSpokenResponseMayNameItsOwnQuestionAsItsUpload() {
+        GradingQuestion talk = question(QuestionType.SPOKEN_RESPONSE, SectionType.SPEAKING);
+
+        assertThatCode(() -> SubmissionGrader
+                .validate(List.of(new SubmittedAnswer(talk.id(), List.of(), null, talk.id())), only(talk)))
+                        .doesNotThrowAnyException();
+    }
+
+    @Test
+    void anUploadIdThatIsNotTheQuestionsOwnIdIsRefused() {
+        GradingQuestion talk = question(QuestionType.SPOKEN_RESPONSE, SectionType.SPEAKING);
+
+        assertThatThrownBy(() -> SubmissionGrader
+                .validate(List.of(new SubmittedAnswer(talk.id(), List.of(), null, UUID.randomUUID())), only(talk)))
+                        .isInstanceOf(BadRequestException.class)
+                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("AUDIO_UPLOAD_INVALID"));
+    }
+
+    @Test
+    void anUploadIdOnAQuestionThatIsNotSpokenIsRefused() {
+        GradingQuestion essay = question(QuestionType.WRITTEN_RESPONSE, SectionType.WRITING);
+
+        assertThatThrownBy(() -> SubmissionGrader
+                .validate(List.of(new SubmittedAnswer(essay.id(), List.of(), "Text", essay.id())), only(essay)))
+                        .isInstanceOf(BadRequestException.class)
+                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("AUDIO_UPLOAD_INVALID"));
+    }
+
+    @Test
     void aSpokenResponseTakesNoText() {
         GradingQuestion talk = question(QuestionType.SPOKEN_RESPONSE, SectionType.SPEAKING);
 

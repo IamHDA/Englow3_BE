@@ -216,6 +216,11 @@ public class ExamAttempt {
         return mode == ExamAttemptMode.PRACTICE;
     }
 
+    /** Handed in section by section, each on its own clock, rather than as one sitting. */
+    public boolean isSectioned() {
+        return deadlineAt != null;
+    }
+
     /** Whether a start asking for this mode, these parts and this clock would get this very attempt back. */
     public boolean matches(ExamAttemptMode requestedMode, Set<UUID> requestedParts, Integer requestedLimitSeconds) {
         if (mode != requestedMode) {
@@ -313,6 +318,19 @@ public class ExamAttempt {
     /** Whether the learner can still give answers in this section: the attempt is open, and so is the section. */
     public void requireSectionOpen(AttemptSectionResult section, Instant now) {
         requireInProgress();
+        section.requireOpen(now);
+    }
+
+    /**
+     * Whether the learner may still change the answers saved for this section. The same as {@link #requireSectionOpen},
+     * except that a section whose clock has run out reads SECTION_EXPIRED: its draft is what the sweep hands in, so
+     * nothing may be added to it any more.
+     */
+    public void requireSectionEditable(AttemptSectionResult section, Instant now) {
+        requireInProgress();
+        if (section.isOverdue(now)) {
+            throw new ConflictException("SECTION_EXPIRED", "The time for this section has run out");
+        }
         section.requireOpen(now);
     }
 
