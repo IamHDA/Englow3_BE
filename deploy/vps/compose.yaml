@@ -1,0 +1,84 @@
+name: englow3-testing-backend
+
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  backend:
+    <<: *runtime
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE must be set}
+    env_file:
+      - path: ${ENGLOW_ENV_DIR:-/opt/englow3-testing}/backend.env
+        format: raw
+    environment:
+      PORT: "8080"
+      AI_SERVICE_BASE_URL: http://ai-service:8000
+      AI_QUEUE_SCOPE: testing
+      AI_WORKER_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx768m -XX:TieredStopAtLevel=1
+    mem_limit: 1280m
+    cpus: 1.25
+    stop_grace_period: 45s
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    networks:
+      services:
+        aliases:
+          - englow3-testing-backend
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "--fail",
+          "--silent",
+          "--max-time",
+          "5",
+          "http://127.0.0.1:8080/actuator/health/readiness",
+        ]
+      interval: 20s
+      timeout: 7s
+      retries: 6
+      start_period: 60s
+
+  ai-service:
+    <<: *runtime
+    image: ${AI_IMAGE:?AI_IMAGE must be set}
+    env_file:
+      - path: ${ENGLOW_ENV_DIR:-/opt/englow3-testing}/ai.env
+        format: raw
+    environment:
+      AI_SERVICE_ENVIRONMENT: production
+    mem_limit: 512m
+    cpus: 0.5
+    networks:
+      services:
+        aliases:
+          - englow3-testing-ai
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"
+      interval: 20s
+      timeout: 7s
+      retries: 5
+      start_period: 20s
+
+networks:
+  services:
+    external: true
+    name: englow3-testing
