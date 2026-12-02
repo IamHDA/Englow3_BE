@@ -125,6 +125,10 @@ class AnswerGradingServiceTest {
         ReflectionTestUtils.setField(service, "automaticSpeaking", speaking);
     }
 
+    private void allowanceLeft(boolean left) {
+        when(queue.hasDailyAllowance(learner)).thenReturn(left);
+    }
+
     private AnswerGrading savedGrading() {
         ArgumentCaptor<AnswerGrading> saved = ArgumentCaptor.forClass(AnswerGrading.class);
         verify(answerGradingRepo).save(saved.capture());
@@ -157,6 +161,7 @@ class AnswerGradingServiceTest {
     @Test
     void aWritingRequestIsQueuedForTheAiWhenAutomaticMarkingIsOn() throws Exception {
         markAutomatically(true, false);
+        allowanceLeft(true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(request());
@@ -179,6 +184,7 @@ class AnswerGradingServiceTest {
     @Test
     void aSpeakingRequestCarriesItsRecordingKeyToTheAi() throws Exception {
         markAutomatically(false, true);
+        allowanceLeft(true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(speakingRequest());
@@ -225,14 +231,48 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void aRequestIsQueuedWithoutTouchingTheLearnersAllowance() {
+    void aRequestWithAllowanceLeftIsQueuedUnderTheLearnersBudgetLock() {
         markAutomatically(true, true);
+        allowanceLeft(true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
 
         service.request(request());
 
-        verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
-        verifyNoMoreInteractions(queue);
+        InOrder order = inOrder(queue);
+        order.verify(queue).lockBudget(learner);
+        order.verify(queue).hasDailyAllowance(learner);
+        order.verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
+    }
+
+    @Test
+    void aRequestWhenTheAllowanceIsSpentGoesToAPersonAndEnqueuesNoAiJob() {
+        markAutomatically(true, true);
+        allowanceLeft(false);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(speakingRequest());
+
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        verify(queue, never()).enqueueAnswerGrading(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void canAffordIsTheRemainingAllowanceAgainstTheAnswersAsked() {
+        markAutomatically(true, true);
+        when(queue.remainingDailyAllowance(learner)).thenReturn(2);
+
+        assertThat(service.canAfford(learner, "WRITING", 2)).isTrue();
+        assertThat(service.canAfford(learner, "SPEAKING", 3)).isFalse();
+    }
+
+    @Test
+    void canAffordIsAlwaysTrueForASkillAPersonMarksAnyway() {
+        markAutomatically(false, true);
+        when(queue.remainingDailyAllowance(learner)).thenReturn(0);
+
+        assertThat(service.canAfford(learner, "WRITING", 5)).isTrue();
+        assertThat(service.canAfford(learner, "SPEAKING", 1)).isFalse();
     }
 
     @Test

@@ -546,6 +546,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   thì không mở được, kèm mã lỗi rõ ràng để người học quay lại hôm sau (khung nộp bài đủ dài). Nộp bài (kể cả job quét nộp
   bản nháp) không bao giờ bị từ chối vì hạn mức: nếu lúc nộp đã hết lượt (dùng cho việc khác sau khi mở) thì bài sang hàng
   chờ giáo viên. Phần "không tính vào hạn mức" ở trên không còn hiệu lực.
+  **Đã làm 2026-12-02:** job `ANSWER_GRADING` được `ai` đếm vào hạn mức chung (`remainingDailyAllowance`); `AnswerGrader.canAfford` cho `exam` đọc hạn mức còn lại; mở section Writing/Speaking (lượt thi và lượt luyện) trả 409 `GRADING_DAILY_LIMIT_REACHED` khi còn ít lượt hơn số câu viết/nói của section; `request` (nộp và job quét) hết lượt thì bài sang `NEEDS_REVIEW`, không xếp job AI.
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả

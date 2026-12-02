@@ -36,7 +36,7 @@ class AiJobQueueTest {
     private final UUID grading = UUID.randomUUID();
 
     @Test
-    void anAnswerGradingIsQueuedWhateverTheLearnerHasSpentToday() {
+    void anAnswerGradingIsQueuedWithoutTheQueueRefusingIt() {
         ReflectionTestUtils.setField(queue, "dailyRequestLimit", 3);
         when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(3L);
 
@@ -56,5 +56,41 @@ class AiJobQueueTest {
         queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
 
         verify(jobRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void remainingAllowanceIsTheLimitLessWhatWasCountedSinceTheStartOfTheDayNeverBelowZero() {
+        ReflectionTestUtils.setField(queue, "dailyRequestLimit", 10);
+        when(jobRepo.countRequestedSince(eq(learner), eq(Instant.parse("2026-11-29T00:00:00Z")))).thenReturn(4L);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(6);
+        assertThat(queue.hasDailyAllowance(learner)).isTrue();
+
+        when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(15L);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
+        assertThat(queue.hasDailyAllowance(learner)).isFalse();
+    }
+
+    @Test
+    void remainingAllowanceUsesThePaidPlanCeiling() {
+        PlanEntitlements plans = mock(PlanEntitlements.class);
+        AiJobQueueImpl paid = new AiJobQueueImpl(jobRepo, new StudyCalendar(clock, "UTC"), clock,
+                mock(ApplicationEventPublisher.class), plans);
+        ReflectionTestUtils.setField(paid, "dailyRequestLimit", 10);
+        when(plans.hasPaidPlan(learner)).thenReturn(true);
+        when(plans.paidAiDailyRequestLimit()).thenReturn(50);
+        when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(12L);
+
+        assertThat(paid.remainingDailyAllowance(learner)).isEqualTo(38);
+    }
+
+    @Test
+    void remainingAllowanceIsZeroWhileThePlatformCeilingIsReached() {
+        ReflectionTestUtils.setField(queue, "dailyRequestLimit", 10);
+        ReflectionTestUtils.setField(queue, "platformDailyRequestLimit", 100);
+        when(jobRepo.countByQueueScopeAndCreatedAtGreaterThanEqual(any(), any())).thenReturn(100L);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
     }
 }

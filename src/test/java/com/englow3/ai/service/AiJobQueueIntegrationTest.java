@@ -113,26 +113,35 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
     }
 
     /**
-     * Marking an exam answer is part of taking the exam. It is not counted, so a full test leaves the tutor and
-     * practice allowance alone, and it is not refused once that allowance is spent. Everything else still counts.
+     * Marking an exam answer counts like any other call: it spends the allowance the tutor and practice share, and the
+     * queue itself never refuses it - the caller asks {@link AiJobQueue#remainingDailyAllowance} first.
      */
     @Test
-    void answerGradingIsOutsideTheLearnersAllowance() {
-        for (int i = 0; i < LIMIT; i++) {
-            grade(learner);
-        }
+    void answerGradingCountsAgainstTheLearnersAllowance() {
+        grade(learner);
+        grade(learner);
+        assertThat(queue.usage(learner).used()).isEqualTo(2);
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(LIMIT - 2);
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
-        assertThat(queue.usage(learner).used()).isZero();
 
-        UUID attempt = UUID.randomUUID();
-        queue.enqueueProductiveAssessment(attempt, "{}", "productive:" + attempt + ":1", "v1", learner);
-        speak(learner);
         ask(learner);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
         assertThat(queue.hasDailyAllowance(learner)).isFalse();
 
         grade(learner);
 
-        assertThat(queue.usage(learner).used()).isEqualTo(LIMIT);
+        assertThat(queue.usage(learner).used()).isEqualTo(LIMIT + 1);
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
+    }
+
+    @Test
+    void anotherLearnersGradingDoesNotSpendThisLearnersAllowance() {
+        UUID other = new LearnerFixture(jdbc).learner();
+        grade(other);
+        grade(other);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(LIMIT);
     }
 
     @Test

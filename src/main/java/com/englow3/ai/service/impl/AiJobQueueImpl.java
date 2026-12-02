@@ -183,10 +183,20 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
      * submission, after the recording exists, and the tutor before the question is stored. The day is the learners'
      * day, like every other daily figure - see {@link StudyCalendar}.
      */
+    @Override
     @Transactional(readOnly = true)
     public boolean hasDailyAllowance(UUID userId) {
-        return !platformCeilingReached()
-                && jobRepo.countRequestedSince(userId, calendar.startOfToday()) < dailyRequestLimit(userId);
+        return remainingDailyAllowance(userId) > 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int remainingDailyAllowance(UUID userId) {
+        if (platformCeilingReached()) {
+            return 0;
+        }
+        long used = jobRepo.countRequestedSince(userId, calendar.startOfToday());
+        return (int) Math.max(0, dailyRequestLimit(userId) - used);
     }
 
     /**
