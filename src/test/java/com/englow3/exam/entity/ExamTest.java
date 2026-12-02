@@ -47,11 +47,11 @@ class ExamTest {
         void editsADraftInPlaceAndLeavesItADraft() {
             Exam exam = buildToeicDraft(CertificateVariant.LR);
 
-            exam.updateDraft("TOEIC Practice Test 2", "Revised", ExamType.PLACEMENT, CertificateType.TOEIC,
-                    CertificateVariant.SW, TargetLevel.B2, 3600, new BigDecimal("400.00"), null);
+            exam.updateDraft("IELTS Practice Test 2", "Revised", ExamType.PLACEMENT, CertificateType.IELTS,
+                    CertificateVariant.ACADEMIC, TargetLevel.B2, 3600, new BigDecimal("400.00"), null);
 
-            assertThat(exam.getTitle()).isEqualTo("TOEIC Practice Test 2");
-            assertThat(exam.getCertificateVariant()).isEqualTo(CertificateVariant.SW);
+            assertThat(exam.getTitle()).isEqualTo("IELTS Practice Test 2");
+            assertThat(exam.getCertificateVariant()).isEqualTo(CertificateVariant.ACADEMIC);
             assertThat(exam.getPassScore()).isNull();
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
         }

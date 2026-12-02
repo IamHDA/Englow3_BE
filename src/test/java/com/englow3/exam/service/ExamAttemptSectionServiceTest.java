@@ -1050,7 +1050,7 @@ class ExamAttemptSectionServiceTest {
 
     @Test
     void aPaperThatIsNotIeltsKeepsItsPointsAndGetsNoBands() {
-        sitting(ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.SW, SectionType.WRITING);
+        sitting(ExamType.MOCK, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "6.0"));
