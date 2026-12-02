@@ -481,14 +481,14 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa).
   **Đã làm 2026-12-02 (bước 5b):** level check là lượt thi đề `LEVEL_CHECK`: `roadmap` không còn `level_checks`, trọng số theo mục
   đích và màn admin trọng số; lượt thi được chấm thì ghi trình độ vào hồ sơ (khóa theo id lượt thi) và vào mốc level check của giai đoạn
-  hiện tại nếu lượt thi bắt đầu sau khi giai đoạn mở; người học chứng chỉ vẫn bị từ chối bắt đầu (`LEVEL_CHECK_NOT_FOR_CERTIFICATE`); V114 cho `score_conversions` nhận dòng không có chứng chỉ (phần trăm section →
+  hiện tại nếu lượt thi bắt đầu sau khi giai đoạn mở; người học chứng chỉ vẫn bị từ chối bắt đầu (`LEVEL_CHECK_NOT_FOR_CERTIFICATE`); V115 cho `score_conversions` nhận dòng không có chứng chỉ (phần trăm section →
   CEFR) và chép `level_check_conversions`, `speaking_level_conversions` sang; `roadmap` bỏ `SpeakingLevelReader`; bảng cũ chờ bước 7.
 - **Luyện viết/nói được cộng XP và tính chuỗi ngày học** (chốt 2026-12-02): nộp một section Writing/Speaking trong lượt luyện
   part được tính như bài `assessment` trước đây; các lượt luyện khác giữ luật cũ.
   **Đã làm 2026-12-02:** mỗi section Writing/Speaking đã nộp (`SUBMITTED`) của lượt `PRACTICE` được 20 XP (bằng bài `assessment`) và tính ngày theo `submitted_at` vào chuỗi; section mới mở chưa nộp, luyện Listening/Reading và lượt FULL không đổi (`DailyPathQuery`).
 - **Mục viết/nói của lộ trình** (chốt 2026-12-02, bước 5d): lấy từ các part Writing/Speaking của đề IELTS, chỉ cho người học
   IELTS; lộ trình của người học khác không có mục viết/nói.
-  **Đã làm (bước 5d):** mục lộ trình loại `EXAM_PART` (`content_id` = id part, V115 cho phép loại này) lấy từ part Writing/Speaking của đề `MOCK` IELTS đã xuất bản, chỉ khi lộ trình có chứng chỉ IELTS; hoàn thành 100% khi có lượt `PRACTICE` phủ part và section đã nộp (`SUBMITTED`), hiện thành node WRITING/SPEAKING có `targetId` = id đề, `partId` = id part (trùng node gợi ý của bước 5c); lộ trình không còn đọc `assessment_tasks`, mục `ASSESSMENT_TASK` cũ được bỏ qua khi đọc.
+  **Đã làm (bước 5d):** mục lộ trình loại `EXAM_PART` (`content_id` = id part, V116 cho phép loại này) lấy từ part Writing/Speaking của đề `MOCK` IELTS đã xuất bản, chỉ khi lộ trình có chứng chỉ IELTS; hoàn thành 100% khi có lượt `PRACTICE` phủ part và section đã nộp (`SUBMITTED`), hiện thành node WRITING/SPEAKING có `targetId` = id đề, `partId` = id part (trùng node gợi ý của bước 5c); lộ trình không còn đọc `assessment_tasks`, mục `ASSESSMENT_TASK` cũ được bỏ qua khi đọc.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
@@ -568,8 +568,8 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   cho section không phải IELTS; job quét cả lượt đã `SCORED`; tự đặt khung nộp 7 ngày khi gửi duyệt/duyệt/xuất bản; SQL
   thô `JdbcClient` trong service. Giữ nguyên phần độc lập của `testing` (nhập đề có kiểm tra, tải media trực tiếp, thanh
   toán, flashcard, dictation, danh mục, `ai_service`, bỏ endpoint cũ). Migration: `V108`-`V110` của `testing` giữ nguyên
-  từng byte vì có thể đã chạy trên DB dùng chung; migration của ta đổi số thành `V111` (`grading_review_assignments`,
-  đồng thời biến bảng `answer_review_assignments` do V108 tạo thành dạng của ta) và `V112` (`question_task_type`); `V113`
+  từng byte vì có thể đã chạy trên DB dùng chung; migration của ta đổi số thành `V112` (`grading_review_assignments`,
+  đồng thời biến bảng `answer_review_assignments` do V108 tạo thành dạng của ta) và `V113` (`question_task_type`); `V114`
   gỡ khỏi V108 những gì thiết kế này không dùng (`attempt_answers.grading_report`, `prompt_snapshot`,
   `audio_content_type`, `audio_content_length`, `exam_attempts.last_reconciled_at`, bảng `exam_answer_uploads`), đổi
   `PENDING` thành `AWAITING_MARKS` và thêm CHECK cho `grading_status`. `attempt_answers.grading_revision` được giữ (từ 2026-12-02
@@ -577,6 +577,8 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   của ta:** route người học và kiểm tra file ghi âm (xem "Route người học" dưới đây). **Đã chuyển lên lõi của ta (2026-12-02):** hàng đợi giáo viên
   (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa; xem module-map `grading`). **Đã chuyển lên lõi của ta (2026-12-02):** luật
   IELTS Writing/Speaking trong `ExamBlueprint` và chống chấm trùng theo `grading_revision` (xem hai mục ngay dưới).
+  Đổi số lần hai (2026-12-02): `testing` thêm `V111__support_tickets` (đã chạy trên DB testing) nên migration của ta là
+  `V112`-`V116`. Trước mỗi lần push, gộp `origin/testing` và kiểm tra số migration không trùng.
 - **Thời gian section Writing/Speaking (chốt 2026-11-29, đã làm 2026-12-02):** người soạn đề đặt `exam_sections.time_limit_seconds`,
   hệ thống không tự đặt. Khi gửi duyệt, duyệt và xuất bản, đề (mọi loại, có hay không có chứng chỉ) có section Writing/Speaking
   chưa có thời gian bị từ chối (`EXAM_SECTION_TIME_REQUIRED`, nêu loại section). Đề `MOCK` IELTS còn phải đúng chuẩn trong

@@ -1,7 +1,7 @@
 -- D-EXAM-1 keeps the grading report and the per-criterion scores only in answer_gradings, and records a spoken
 -- answer under a key derived from the attempt and the question, so V108's copies and ticket table have no owner.
 -- Nothing in V108 that the application uses is removed here: grading_revision stays on attempt_answers, as do the
--- queue index and the assignment table (reshaped by V111).
+-- queue index and the assignment table (reshaped by V112).
 
 -- An answer handed in and not yet marked is AWAITING_MARKS with nothing awarded; V108's code wrote PENDING with 0.
 update attempt_answers

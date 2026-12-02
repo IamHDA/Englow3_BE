@@ -265,16 +265,16 @@ answers, and section results.
   attempt's `deadlineAt` on `ExamAttemptResult`/`ExamAttemptResponse`, and everything unrelated to Writing/Speaking.
   The other core of commit `0b534a5` is not here: no `ExamSectionController`/`ExamSectionService`/sweeper/listener
   (`ExamAttemptSectionService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
-  (`exam_answer_uploads`: V108 created it and V113 drops it; recordings use the deterministic keys of
+  (`exam_answer_uploads`: V108 created it and V114 drops it; recordings use the deterministic keys of
   `ExamRecordingService`), and no `ProductiveGradingEngine`/`GradingReports`; `GET /api/exam-attempts/{id}/sections`, the
   per-section draft route, `/recordings` and `/recordings/{uploadId}/seal` are served by our engine ("Learner routes"). Columns
-  V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V113:
+  V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V114:
   `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
   `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
   `attempt_answers.grading_revision` (V108) holds the revision of the grading whose marks the answer carries (see "Marks and
   bands"). V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
   `attempt_answer_criterion_scores` (account erasure only deletes from it). `attempt_answers.grading_status` is
-  `GRADED` or `AWAITING_MARKS` (CHECK from V113; V113 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
+  `GRADED` or `AWAITING_MARKS` (CHECK from V114; V114 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
   awarded). The learner catalogue lists an IELTS paper only when it has all four section types (D-EXAM-1 step 6, one correlated count on
   `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper (an old
   full-test component) stays hidden, and keeps working inside its full test until step 7. Detail, outline and start of a published
@@ -319,7 +319,7 @@ answers, and section results.
 - **Bands:** each scored attempt writes one `attempt_section_results` row per section.
   A full section whose points the certificate's `score_conversions` table covers gets
   a band (`helper.BandConversion`); a practice never does. `score_conversions` is
-  reference data. Rows **without a certificate** (V114, `certificate_type` null) are the roadmap's
+  reference data. Rows **without a certificate** (V115, `certificate_type` null) are the roadmap's
   percentage-to-CEFR conversions for the level check and are never used for a certificate: `section_type` is
   READING (vocabulary and grammar), LISTENING or SPEAKING, `raw_score_from..raw_score_to` are the whole
   percentages of the section's points the band covers (lookup: the highest `raw_score_from` at or below the
@@ -614,7 +614,7 @@ of how the plan changed.
   (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
   daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
   `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
-  (V115) allows `EXAM_PART` and still `ASSESSMENT_TASK`: rows written before step 5d are skipped, not migrated -
+  (V116) allows `EXAM_PART` and still `ASSESSMENT_TASK`: rows written before step 5d are skipped, not migrated -
   `RoadmapServiceImpl.assemble` and `RoadmapTodayReaderImpl` leave out legacy items (so they are never required,
   never counted in a stage's percent, never listed), `ItemProgressQuery` is never asked about them, the daily path
   maps no node for an unknown kind, and the sweep and milestone logic never read items. Step 7 drops the kind.
@@ -792,8 +792,8 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
   người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
   `AnswerGradingServiceImpl` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
-- **Bảng `answer_review_assignments` (V111):** `testing` đã tạo bảng này ở V108 với dạng khác (`released_at`, khóa ngoại
-  `NOT NULL` không có `ON DELETE`); V111 đổi nó về dạng của ta: `ended_at`, `reviewer_id`/`assigned_by` được null và
+- **Bảng `answer_review_assignments` (V112):** `testing` đã tạo bảng này ở V108 với dạng khác (`released_at`, khóa ngoại
+  `NOT NULL` không có `ON DELETE`); V112 đổi nó về dạng của ta: `ended_at`, `reviewer_id`/`assigned_by` được null và
   `ON DELETE SET NULL` (xóa tài khoản staff không xóa lịch sử chấm), CHECK `ended_at >= created_at`, một phân công đang
   hiệu lực trên mỗi lần chấm. Hai chỉ mục của V108 được giữ cho hàng đợi giáo viên: phân công đang hiệu lực theo người chấm
   (`idx_answer_review_assignments_reviewer`) và `idx_answer_gradings_queue(status, created_at, id)`.

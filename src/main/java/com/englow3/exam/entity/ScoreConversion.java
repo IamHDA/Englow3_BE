@@ -16,7 +16,7 @@ import lombok.Getter;
  * version with provenance through ScoreConfigurationService. Existing rows and scored results are never edited.
  * <p>
  * A row without a certificate converts a section's percentage of points to a CEFR band for the roadmap's level check:
- * the raw score range is whole percentages and {@code convertedScore} the band as a number, A1 = 1 ... C2 = 6 (V114).
+ * the raw score range is whole percentages and {@code convertedScore} the band as a number, A1 = 1 ... C2 = 6 (V115).
  */
 @Entity
 @Table(name = "score_conversions")
