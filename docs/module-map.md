@@ -570,7 +570,8 @@ of how the plan changed.
   stages are never replaced. A different goal supersedes the plan.
 - **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
   not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
-  learner has not sat where there is one, else the open attempt) and `latest` shows the learner's newest attempt:
+  learner has not sat where there is one, else the open attempt; a certificate learner is refused with
+  `LEVEL_CHECK_NOT_FOR_CERTIFICATE`, since the level would overwrite their placement) and `latest` shows the learner's newest attempt:
   its own status, each section's band so far, the written parts alone as a provisional level while Speaking
   awaits marks, the final level once scored, and whether Speaking was skipped. `LevelCheckRecorder` runs when
   the attempt is scored (`ExamSittingScored`, full) and in the sweep: each section's percentage of points
