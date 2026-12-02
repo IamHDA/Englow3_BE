@@ -533,9 +533,9 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   `audio_content_type`, `audio_content_length`, `exam_attempts.last_reconciled_at`, bảng `exam_answer_uploads`), đổi
   `PENDING` thành `AWAITING_MARKS` và thêm CHECK cho `grading_status`. `attempt_answers.grading_revision` được giữ (chưa
   ai dùng); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` chờ bước 7. **Đã chuyển lên lõi
-  của ta:** route người học và kiểm tra file ghi âm (xem "Route người học" dưới đây). **Chờ chuyển lên lõi của ta, mỗi mục một
-  PR:** hàng đợi giáo viên (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa); luật IELTS Writing/Speaking trong `ExamBlueprint`; chống chấm trùng theo
-  `grading_revision` thay cho so `graded_at`.
+  của ta:** route người học và kiểm tra file ghi âm (xem "Route người học" dưới đây). **Đã chuyển lên lõi của ta (2026-12-02):** hàng đợi giáo viên
+  (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa; xem module-map `grading`). **Chờ chuyển lên lõi của ta, mỗi mục một
+  PR:** luật IELTS Writing/Speaking trong `ExamBlueprint`; chống chấm trùng theo `grading_revision` thay cho so `graded_at`.
 - **Route người học (2026-12-02, thay phần "căn lại route người học" ở trên):** `GET /api/exam-attempts/{id}/sections` (chỉ đọc:
   không khóa dòng, không nộp section hết giờ, không `settle`, không gửi chấm), `PUT .../sections/{type}/draft`,
   `POST .../sections/{type}/open|submit|skip` (đều trả "sitting"), `POST .../recordings` và
@@ -608,7 +608,9 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   revision mới). Cần thiết kế: ai được báo, bao nhiêu lần, hiển thị gì trong lúc chờ.
 - Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
   "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
-- Endpoint hàng chờ giáo viên (danh sách, tìm kiếm, khối lượng việc) và nơi admin phân công.
+- Tìm kiếm và khối lượng việc của hàng chờ giáo viên. Danh sách, chi tiết, giao bài, chấm và sửa điểm đã có (2026-12-02); bài
+  chưa ai giữ chỉ tác giả đề bài và admin thấy, nên staff khác không tự nhận được từ hàng đợi (admin giao). Muốn một hàng chung
+  cho mọi staff thì đổi điều kiện ở `GradingReviewQuery` và `AnswerGradingServiceImpl.inQueueOf` cùng `markByReviewer`.
 - Thời gian section Writing/Speaking (chốt 2026-11-29, làm ở bước 4): người soạn đề đặt (`exam_sections.time_limit_seconds`),
   hệ thống không tự đặt. Khi gửi duyệt/xuất bản, đề có section Writing/Speaking mà section đó chưa có thời gian thì bị từ
   chối; đề `MOCK` IELTS còn phải đúng chuẩn: Writing 60 phút, Speaking 11-14 phút (như Listening/Reading đang được kiểm tra).
