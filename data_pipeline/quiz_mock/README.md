@@ -13,15 +13,32 @@ Fixture giữ `choices` dạng map A–D và một trường `answer`. Importer 
 
 ## Kiểm tra cục bộ
 
-Cần Node.js 20 trở lên. Từ thư mục gốc backend:
+Cần Node.js 20.12 trở lên (hoặc 22 trở lên), do importer đọc `.env.local` bằng `node:util.parseEnv`. Từ thư mục gốc backend:
 
 ```powershell
 node data_pipeline/quiz_mock/validate_quiz_fixture.mjs
-node --test data_pipeline/quiz_mock/tests/quiz_fixture.test.mjs data_pipeline/quiz_mock/tests/quiz_import.test.mjs data_pipeline/quiz_mock/tests/quiz_import_api.test.mjs
+node --test data_pipeline/quiz_mock/tests/quiz_fixture.test.mjs data_pipeline/quiz_mock/tests/quiz_import.test.mjs data_pipeline/quiz_mock/tests/quiz_import_api.test.mjs data_pipeline/quiz_mock/tests/quiz_import_login.test.mjs
 node data_pipeline/quiz_mock/import_quiz_fixture.mjs --dry-run
 ```
 
 Validator kiểm tra version/metadata, đúng tổng và phân bổ câu, bốn lựa chọn A–D, answer key hợp lệ duy nhất/câu, lựa chọn không trùng, title/stem không trùng, lời giải có dấu tiếng Việt, và câu đọc có nguồn dạng email/thông báo/tin nhắn. Các kiểm tra này xác nhận cấu trúc và tính nhất quán; người duyệt vẫn cần đọc nội dung để xác nhận đáp án đúng theo ngữ cảnh trước khi duyệt quiz.
+
+## Đăng nhập bằng email/password (không cần tự lấy Bearer token)
+
+Từ thư mục gốc backend, chạy importer với `.env.local` của frontend. File cần có `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; key legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` cũng được chấp nhận. Không dùng hoặc đặt service-role/secret key trong các biến này.
+
+```powershell
+$authEnv = "C:/path/to/Englow3_FE/apps/web/.env.local"
+node data_pipeline/quiz_mock/import_quiz_fixture.mjs --login --auth-env $authEnv --apply --submit-for-review
+```
+
+Importer hỏi email, sau đó hỏi password mà không echo ký tự đã nhập. Supabase cấp access token trong bộ nhớ của tiến trình; công cụ không in hoặc lưu token, refresh token, hay password. Tài khoản phải bật email/password sign-in và có role Staff hoặc Admin ở backend. `--submit-for-review` chỉ đưa draft mới vào hàng chờ review; Admin vẫn phải kiểm tra rồi duyệt/publish.
+
+Muốn xác nhận đăng nhập và kiểm tra slug mà chưa tạo nội dung, dùng `--api-dry-run`. Lệnh này gửi một POST đăng nhập đến Supabase Auth, sau đó chỉ gọi GET đến backend authoring API; nó không gửi request tạo hoặc sửa quiz:
+
+```powershell
+node data_pipeline/quiz_mock/import_quiz_fixture.mjs --login --auth-env $authEnv --api-dry-run
+```
 
 ## Kiểm tra API không ghi dữ liệu
 
