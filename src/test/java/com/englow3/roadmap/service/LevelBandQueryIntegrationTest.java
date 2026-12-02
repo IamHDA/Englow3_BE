@@ -16,7 +16,7 @@ import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.query.LevelBandQuery;
 import com.englow3.support.PostgresIntegrationTest;
 
-/** The certificate-less rows of score_conversions that V114 moved the level-check conversions into. */
+/** The certificate-less rows of score_conversions that V115 moved the level-check conversions into. */
 class LevelBandQueryIntegrationTest extends PostgresIntegrationTest {
 
     private static final Instant NOW = Instant.now();

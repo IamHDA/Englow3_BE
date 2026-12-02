@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * A level-check section's share of points as a CEFR band, by the certificate-less rows of the exam module's
- * {@code score_conversions} in force on the scoring date: a declared read-only read (docs/module-map.md, V114).
+ * {@code score_conversions} in force on the scoring date: a declared read-only read (docs/module-map.md, V115).
  */
 @Component
 @RequiredArgsConstructor
