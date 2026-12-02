@@ -154,18 +154,26 @@ def test_a_whole_set_is_written_built_and_ready_to_record(places):
 
     paper = json.loads((folder / "paper.json").read_text(encoding="utf-8"))
     sections = paper["content"]["sections"]
-    assert [s["sectionType"] for s in sections] == ["LISTENING", "READING"]
-    assert [s["maxRawScore"] for s in sections] == [40, 40]
-    assert paper["metadata"]["maxRawScore"] == 80
+    assert [s["sectionType"] for s in sections] == ["LISTENING", "READING", "WRITING", "SPEAKING"]
+    assert [s["maxRawScore"] for s in sections] == [40, 40, 30, 30]
+    assert paper["metadata"]["maxRawScore"] == 140
+    assert paper["metadata"]["submissionWindowSeconds"] == 7 * 24 * 3600
+    assert "Listening and Reading" not in paper["metadata"]["title"] + paper["metadata"]["description"]
     order = [q["orderNo"] for s in sections for p in s["parts"] for qs in p["questionSets"] for q in qs["questions"]]
     assert order == list(range(1, len(order) + 1))
-    kinds = {q["questionType"] for s in sections for p in s["parts"] for qs in p["questionSets"] for q in qs["questions"]}
+    objective = sections[:2]
+    kinds = {q["questionType"] for s in objective for p in s["parts"] for qs in p["questionSets"]
+             for q in qs["questions"]}
     assert kinds == {"TEXT_ENTRY", "SINGLE_CHOICE", "MULTIPLE_CHOICE", "MATCHING"}
     assert sections[1]["parts"][1]["content"].count("\n\nB. ") == 1  # headings need labelled paragraphs
 
-    tasks = json.loads((folder / "tasks.json").read_text(encoding="utf-8"))
-    assert [t["taskType"] for t in tasks] == ["TASK_1", "TASK_2", "PART_1", "PART_2", "PART_3"]
-    assert "2005 | 2025" in tasks[0]["rubricNotes"]
+    # one paper holds the tasks too: no second file, the chart's slot is empty until it is uploaded
+    assert not (folder / "tasks.json").exists()
+    task1 = sections[2]["parts"][0]["questionSets"][0]
+    assert task1["questions"][0]["taskType"] == "TASK_1" and task1["imageObjectKey"] is None
+    assert "2005 | 2025" in task1["questions"][0]["rubricNotes"]
+    assert [q["taskType"] for p in sections[3]["parts"] for qs in p["questionSets"] for q in qs["questions"]] == [
+        "PART_1", "PART_2", "PART_3"]
     assert (folder / "task1-chart.png").stat().st_size > 1000
 
     # The audio script can record it: every speaker of every part has a voice.

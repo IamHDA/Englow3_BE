@@ -315,9 +315,10 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
     }
 
     /**
-     * The four-skill mock test scripts/load_ielts_trial.py builds (academic-trial-mock-test-1.json is the output of its
-     * merge): created as a draft, its media uploaded - Listening audio on the parts, the Task 1 chart on Task 1's
-     * question set - saved again with the keys, sent for review and approved, on the real schema and queries.
+     * The four-skill mock test scripts/load_ielts_trial.py loads as it is (academic-trial-mock-test-1.json, in the
+     * shape of the shared builder, build.py): created as a draft, its media uploaded - Listening audio on the parts,
+     * the Task 1 chart on Task 1's question set - saved again with the keys, sent for review and approved, on the real
+     * schema and queries.
      */
     @Test
     void theFourSectionMockTestLoadsPassesReviewAndPublishes() throws IOException {

@@ -471,6 +471,8 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   `assessment_tasks`); đề mẫu được nạp lại bằng pipeline. Script nạp đề IELTS tạo một đề `MOCK` bốn section (Writing
   Task 1 + Task 2, Speaking Part 1-3), khung nộp bài 7 ngày, không còn tạo bài `assessment` hay full test.
   **Đã làm 2026-12-02 (bước 4a):** phần nạp đề IELTS (`scripts/load_ielts_trial.py`); đề level check sẽ soạn ở màn admin.
+  **Đã làm 2026-12-02 (bước 4b):** cả pipeline offline và nút "tạo bằng AI" trên server đều ra một đề IELTS bốn section từ
+  một chỗ dựng duy nhất, `ai_service/app/generation/ielts/build.py`; loader nạp nguyên file, generation không còn tạo bài `assessment` hay full test.
 - **Luyện viết/nói chỉ có IELTS** (chốt 2026-12-02): luyện từng part Writing/Speaking của đề IELTS. Không làm đề luyện
   viết/nói tiếng Anh chung; lộ trình hằng ngày chỉ gợi ý bài viết/nói từ đề IELTS (chuyển ở bước 5-6).
 - **Hàng chờ giáo viên** (chốt 2026-12-02): bài chưa giao cho ai chỉ người soạn đề và admin thấy và nhận chấm; giáo viên
