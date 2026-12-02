@@ -23,8 +23,10 @@ public interface AnswerGradingService {
     /**
      * An administrator's correction of the latest, completed grading of an answer. Who may do this is for the caller to
      * decide. Publishes {@code AnswerGraded}.
+     *
+     * @return the id of the new grading, the answer's latest revision
      */
-    void correct(CorrectGradingCommand command);
+    UUID correct(CorrectGradingCommand command);
 
     /**
      * Hands the latest grading of an answer to a person when the AI has not answered it or gave up on it. Who may ask
@@ -33,8 +35,10 @@ public interface AnswerGradingService {
     void sendToReview(UUID answerId);
 
     /**
-     * An administrator hands a grading waiting for a person, or failed, to a staff member or administrator. An earlier
-     * assignment ends and stays as history; assigning it to who already holds it changes nothing.
+     * Hands a grading waiting for a person to a staff member or administrator: an administrator to anyone, staff only
+     * to themselves and only a grading they may see in the queue. Refused when the grading moved on (revision or
+     * status), or when it is not held by who the caller expected. An earlier assignment ends and stays as history;
+     * assigning it to who already holds it changes nothing.
      */
     void assignReviewer(AssignReviewerCommand command);
 

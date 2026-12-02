@@ -44,7 +44,7 @@ public class AnswerReviewAssignment extends BasePersistedEntity {
             throw new ForbiddenException("REVIEW_OWN_SUBMISSION", "A learner cannot review their own submission");
         }
         if (note == null || note.isBlank() || note.strip().length() > MAX_NOTE_LENGTH) {
-            throw new BadRequestException("ASSIGNMENT_NOTE_REQUIRED",
+            throw new BadRequestException("REVIEW_NOTE_REQUIRED",
                     "Explain the assignment in at most " + MAX_NOTE_LENGTH + " characters");
         }
         AnswerReviewAssignment assignment = new AnswerReviewAssignment();

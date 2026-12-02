@@ -97,7 +97,7 @@ class AnswerReviewAssignmentTest {
             assertThatThrownBy(
                     () -> AnswerReviewAssignment.assign(needsReview(), reviewer, administrator, missing, NOW))
                             .isInstanceOf(BadRequestException.class)
-                            .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ASSIGNMENT_NOTE_REQUIRED"));
+                            .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_NOTE_REQUIRED"));
         }
     }
 
@@ -106,7 +106,7 @@ class AnswerReviewAssignmentTest {
         assertThatThrownBy(
                 () -> AnswerReviewAssignment.assign(needsReview(), reviewer, administrator, "x".repeat(2001), NOW))
                         .isInstanceOf(BadRequestException.class)
-                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ASSIGNMENT_NOTE_REQUIRED"));
+                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_NOTE_REQUIRED"));
         assertThat(
                 AnswerReviewAssignment.assign(needsReview(), reviewer, administrator, "x".repeat(2000), NOW).getNote())
                         .hasSize(2000);
