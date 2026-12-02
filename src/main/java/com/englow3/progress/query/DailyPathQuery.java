@@ -55,6 +55,12 @@ public class DailyPathQuery {
                   select cast(submitted_at at time zone :zone as date)
                     from assessment_attempts
                    where user_id = :userId and submitted_at >= :from and status <> 'DRAFT'
+                  union all
+                  select cast(r.submitted_at at time zone :zone as date)
+                    from attempt_section_results r
+                    join exam_attempts a on a.id = r.exam_attempt_id
+                   where a.user_id = :userId and a.mode = 'PRACTICE' and r.status = 'SUBMITTED'
+                     and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from
                 ) activity
                  order by day desc
                 """).param("zone", calendar.zoneId()).param("userId", userId).param("from", SqlTime.at(from))
@@ -78,8 +84,12 @@ public class DailyPathQuery {
                       from quiz_attempts where user_id=:userId and status='SCORED') q
                 cross join (select count(*) as total from exam_attempts
                       where user_id=:userId and status='SCORED' and mode='FULL' and submitted_at>=:epoch) e
-                cross join (select count(*) as total from assessment_attempts
-                      where user_id=:userId and status<>'DRAFT' and submitted_at>=:epoch) a
+                cross join (select (select count(*) from assessment_attempts
+                        where user_id=:userId and status<>'DRAFT' and submitted_at>=:epoch)
+                      + (select count(*) from attempt_section_results r
+                          join exam_attempts pa on pa.id=r.exam_attempt_id
+                        where pa.user_id=:userId and pa.mode='PRACTICE' and r.status='SUBMITTED'
+                          and r.section_type in ('WRITING','SPEAKING') and r.submitted_at>=:epoch) as total) a
                 cross join (select count(*) as due from flashcard_reviews where user_id=:userId and due_at<=:now) r
                 """).param("userId", userId).param("epoch", SqlTime.at(Instant.EPOCH))
                 .param("today", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
@@ -112,7 +122,11 @@ public class DailyPathQuery {
                     where user_id = :userId and submitted_at >= :from and status = 'SCORED'
                       and mode = 'FULL') as exam_attempts,
                   (select count(*) from assessment_attempts
-                    where user_id = :userId and submitted_at >= :from and status <> 'DRAFT') as productive_attempts
+                    where user_id = :userId and submitted_at >= :from and status <> 'DRAFT')
+                  + (select count(*) from attempt_section_results r
+                      join exam_attempts pa on pa.id = r.exam_attempt_id
+                    where pa.user_id = :userId and pa.mode = 'PRACTICE' and r.status = 'SUBMITTED'
+                      and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from) as productive_attempts
                 """).param("userId", userId).param("from", SqlTime.at(from))
                 .query((rs, rowNum) -> new ActivityTotals(rs.getLong("flashcard_reviews"),
                         rs.getLong("dictation_sentences"), rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
@@ -324,6 +338,10 @@ public class DailyPathQuery {
             boolean unsubmitted) {
     }
 
+    /**
+     * {@code productiveAttempts} is Writing/Speaking work handed in: an {@code assessment_attempts} row, or a SUBMITTED
+     * Writing/Speaking section of a PRACTICE attempt (D-EXAM-1). Both pay the same XP.
+     */
     public record ActivityTotals(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
             long productiveAttempts) {
         public ActivityTotals(long a, long b, long c, long d) {

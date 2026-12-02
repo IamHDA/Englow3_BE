@@ -507,11 +507,17 @@ by the existing connection pool through `ParallelReads`.
   not count. Parts practised today show as done, parts never practised are suggested, parts practised on an earlier day
   are not. Order: practised today first, then newest paper, then paper order. A node carries `targetId` = exam id
   and `partId` = part to practise (`partId` is null for every other kind); the client starts a PRACTICE attempt over
-  that part. Such a practice is an exam practice attempt and, like any practice, adds no XP or streak day (only FULL
-  attempts count).
+  that part. Handing in its section earns XP and a streak day (see Productive practice); a practice of other parts
+  adds neither.
 - **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
   questions held by exam papers, split by the status of their paper (drafts, pending review, published).
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
+  Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
+  `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20, what an `assessment` attempt paid) and the day of its
+  `submitted_at` is a study day. `DailyPathQuery` counts these with `assessment_attempts` as `productive_attempts`, until
+  the `assessment` tables are removed. An opened but unsubmitted section, Listening/Reading practice and FULL attempts
+  add nothing of their own; a FULL attempt still counts once when SCORED. One section is paid once however many parts it
+  covers, which equals the node's advertised reward because a node practises one part per attempt.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
   current stage's unfinished content due by this week of the stage (from
   `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
