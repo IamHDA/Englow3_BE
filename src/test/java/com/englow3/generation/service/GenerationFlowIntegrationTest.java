@@ -39,15 +39,15 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * A generation request from the press of the button to a set waiting for review, on the real schema and the real exam
- * and assessment writers. The AI service is a stand-in: each writing step returns a component, one of them wrong the
- * first time; assembling returns the pipeline-built sample set (src/test/resources/ielts/ai-sample-set) that
- * IeltsTrialPaperIntegrationTest already takes through review. The test plays the worker: it runs each pending job and
- * records it the way the worker does, in one transaction.
+ * A generation request from the press of the button to a paper waiting for review, on the real schema and the real exam
+ * writer. The AI service is a stand-in: each writing step returns a component, one of them wrong the first time;
+ * assembling returns the pipeline-built four-section sample (src/test/resources/ielts/ai-sample-mock-test). The test
+ * plays the worker: it runs each pending job and records it the way the worker does, in one transaction.
  */
 class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
 
-    private static final String SET = "ielts/ai-sample-set/";
+    private static final String SET = "ielts/ai-sample-mock-test/";
+    private static final String OLD_SET = "ielts/ai-sample-set/"; // Listening and Reading only: the shape before 4b
 
     @MockitoBean
     private GenerationClient client;
@@ -101,7 +101,6 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
         when(client.assemble(anyString())).thenAnswer(call -> {
             ObjectNode out = mapper.createObjectNode();
             out.set("paper", mapper.readTree(read(SET + "paper.json")));
-            out.set("tasks", mapper.readTree(read(SET + "tasks.json")));
             out.put("chart_png_base64", Base64.getEncoder().encodeToString(read(SET + "task1-chart.png")));
             ObjectNode listening = out.putObject("listening");
             for (int part = 1; part <= 4; part++) {
@@ -122,7 +121,7 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aRequestBecomesAPaperFiveTasksAndAFullTestWaitingForReview() {
+    void aRequestBecomesOneFourSectionPaperWaitingForReview() {
         SignedIn.as(jdbc, staff, "STAFF");
         var request = generation.request(GenerationKind.IELTS_FULL_TEST, "Rivers, please");
         assertThat(generation.allowance().remaining()).isEqualTo(2);
@@ -150,16 +149,21 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
                 """).param("id", done.examId()).param("prefix", done.examId() + "/audios/%").query(Long.class).single())
                 .isEqualTo(4);
 
-        assertThat(done.taskIds()).hasSize(5);
-        for (UUID task : done.taskIds()) {
-            assertThat(status("assessment_tasks", task)).isEqualTo("PENDING_REVIEW");
-        }
-        assertThat(column("select image_object_key from assessment_tasks where id = :id", done.taskIds().getFirst()))
-                .startsWith("assessment-tasks/" + done.taskIds().getFirst());
-
-        assertThat(status("full_tests", done.fullTestId())).isEqualTo("DRAFT");
-        assertThat(column("select exam_id::text from full_tests where id = :id", done.fullTestId()))
-                .isEqualTo(done.examId().toString());
+        assertThat(chartKeys(done.examId())).hasSize(1)
+                .allSatisfy(key -> assertThat(key).startsWith(done.examId() + "/images/"));
+        assertThat(jdbc.sql("""
+                select count(*) from question_sets qs join questions q on q.question_set_id = qs.id
+                  join section_parts p on p.id = qs.section_part_id join exam_sections s on s.id = p.exam_section_id
+                 where s.exam_id = :id and qs.image_object_key is not null and q.task_type = 'TASK_1'
+                """).param("id", done.examId()).query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("""
+                select string_agg(section_type, ',' order by order_no) from exam_sections where exam_id = :id
+                """).param("id", done.examId()).query(String.class).single())
+                .isEqualTo("LISTENING,READING,WRITING,SPEAKING");
+        assertThat(jdbc.sql("select count(*) from assessment_tasks where created_by_user_id = :u").param("u", staff)
+                .query(Long.class).single()).as("no separate task drafts").isZero();
+        assertThat(jdbc.sql("select count(*) from full_tests where created_by_user_id = :u").param("u", staff)
+                .query(Long.class).single()).as("no full test").isZero();
     }
 
     @Test
@@ -223,10 +227,35 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
         var done = requestDetail(request.id());
         assertThat(done.status()).isEqualTo(GenerationStatus.COMPLETED);
         assertThat(stepBodies).as("no writing step was asked for again").hasSize(writtenSteps);
-        assertThat(jdbc.sql("select count(*) from full_tests where created_by_user_id = :u").param("u", staff)
+        assertThat(jdbc.sql("select count(*) from exams where created_by_user_id = :u").param("u", staff)
                 .query(Long.class).single()).isEqualTo(1);
-        assertThat(column("select image_object_key from assessment_tasks where id = :id", done.taskIds().getFirst()))
-                .startsWith("assessment-tasks/");
+        assertThat(status("exams", done.examId())).isEqualTo("PENDING_REVIEW");
+        assertThat(chartKeys(done.examId())).hasSize(1);
+    }
+
+    /**
+     * A request assembled before the four-section paper holds a Listening and Reading draft and no Writing section. It
+     * cannot take the chart, so it stops at the chart step with a stated reason instead of being retried or submitted.
+     */
+    @Test
+    void aRequestAssembledInTheOldShapeStopsAtTheChartWithAClearCode() throws Exception {
+        SignedIn.as(jdbc, staff, "STAFF");
+        UUID id = generation.request(GenerationKind.IELTS_FULL_TEST, null).id();
+        SignedIn.out();
+        runUntil(id, "assemble");
+        ObjectNode old = (ObjectNode) mapper.readTree(client.assemble("{}"));
+        old.set("paper", mapper.readTree(read(OLD_SET + "paper.json")));
+        artifacts.assemble(id, old.toString());
+        String payload = jdbc.sql("""
+                select input_payload::text from ai_jobs
+                 where target_id = :r and status = 'PENDING' and input_payload::text like '%"chart"%'
+                """).param("r", id).query(String.class).single();
+
+        AiJobHandler.Outcome outcome = handler.run(UUID.randomUUID(), id, payload);
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.retryable()).isFalse();
+        assertThat(outcome.errorCode()).isEqualTo("GENERATED_PAPER_NO_TASK_1");
     }
 
     @Test
@@ -333,7 +362,7 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void assemblyAndItsCheckpointSurviveLostJobAcknowledgementWithoutDuplicateDrafts() throws Exception {
+    void assemblyAndItsCheckpointSurviveLostJobAcknowledgementWithoutADuplicateDraft() throws Exception {
         SignedIn.as(jdbc, staff, "STAFF");
         UUID id = generation.request(GenerationKind.IELTS_FULL_TEST, null).id();
         SignedIn.out();
@@ -346,54 +375,56 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
         handler.onGaveUp(id, "{\"step\":\"assemble\",\"attempt\":0}", "AI_JOB_STALLED");
         assertThat(requestDetail(id).status()).isEqualTo(GenerationStatus.RUNNING);
         assertThat(repeated.examId()).isEqualTo(first.examId());
-        assertThat(repeated.taskIds()).containsExactlyElementsOf(first.taskIds());
         assertThat(jdbc.sql("select count(*) from exams where created_by_user_id=:u").param("u", staff)
                 .query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("select count(*) from assessment_tasks where created_by_user_id=:u").param("u", staff)
-                .query(Long.class).single()).isEqualTo(5);
+                .query(Long.class).single()).isZero();
     }
 
     @Test
-    void invalidAssemblyRollsBackEveryDraftAndCanBeRetried() throws Exception {
+    void invalidAssemblyLeavesNoDraftAndCanBeRetried() throws Exception {
         SignedIn.as(jdbc, staff, "STAFF");
         UUID id = generation.request(GenerationKind.IELTS_FULL_TEST, null).id();
         SignedIn.out();
         runUntil(id, "assemble");
         String good = client.assemble("{}");
         var broken = mapper.readTree(good);
-        ((ObjectNode) broken.path("tasks").get(1)).put("title", "");
+        ((ObjectNode) broken.path("paper").path("metadata")).put("title", "");
         assertThatThrownBy(() -> artifacts.assemble(id, broken.toString()))
                 .isInstanceOf(com.englow3.shared.error.BadRequestException.class);
         assertThat(requestDetail(id).step()).isEqualTo("assemble");
         assertThat(jdbc.sql("select count(*) from exams where created_by_user_id=:u").param("u", staff)
                 .query(Long.class).single()).isZero();
-        assertThat(jdbc.sql("select count(*) from assessment_tasks where created_by_user_id=:u").param("u", staff)
-                .query(Long.class).single()).isZero();
         artifacts.assemble(id, good);
-        assertThat(requestDetail(id).taskIds()).hasSize(5);
+        assertThat(requestDetail(id).examId()).isNotNull();
     }
 
     @Test
-    void finishingRollsBackPartialSubmissionAndRepeatsSafely() {
+    void finishingSubmitsThePaperOnceAndRepeatsSafely() {
         SignedIn.as(jdbc, staff, "STAFF");
         UUID id = generation.request(GenerationKind.IELTS_FULL_TEST, null).id();
         SignedIn.out();
         runUntil(id, "finish");
         var pending = requestDetail(id);
-        UUID conflicting = pending.taskIds().get(2);
-        jdbc.sql("update assessment_tasks set status='PENDING_REVIEW' where id=:id").param("id", conflicting).update();
+        jdbc.sql("update exams set status='PENDING_REVIEW' where id=:id").param("id", pending.examId()).update();
         assertThatThrownBy(() -> artifacts.finish(id)).isInstanceOf(ConflictException.class);
-        assertThat(status("exams", pending.examId())).isEqualTo("DRAFT");
-        assertThat(status("assessment_tasks", pending.taskIds().getFirst())).isEqualTo("DRAFT");
-        assertThat(requestDetail(id).step()).isEqualTo("finish");
-        jdbc.sql("update assessment_tasks set status='DRAFT' where id=:id").param("id", conflicting).update();
+        assertThat(requestDetail(id).step()).as("a refused submission leaves the request at finish")
+                .isEqualTo("finish");
+        jdbc.sql("update exams set status='DRAFT' where id=:id").param("id", pending.examId()).update();
+
         artifacts.finish(id);
-        var done = requestDetail(id);
         artifacts.finish(id);
-        assertThat(requestDetail(id).fullTestId()).isEqualTo(done.fullTestId());
-        assertThat(done.status()).isEqualTo(GenerationStatus.COMPLETED);
-        assertThat(jdbc.sql("select count(*) from full_tests where created_by_user_id=:u").param("u", staff)
-                .query(Long.class).single()).isEqualTo(1);
+
+        assertThat(requestDetail(id).status()).isEqualTo(GenerationStatus.COMPLETED);
+        assertThat(status("exams", pending.examId())).isEqualTo("PENDING_REVIEW");
+    }
+
+    private List<String> chartKeys(UUID examId) {
+        return jdbc.sql("""
+                select qs.image_object_key from question_sets qs join section_parts p on p.id = qs.section_part_id
+                  join exam_sections s on s.id = p.exam_section_id
+                 where s.exam_id = :id and qs.image_object_key is not null
+                """).param("id", examId).query(String.class).list();
     }
 
     private com.englow3.generation.dto.result.GenerationRequestResult requestDetail(UUID id) {

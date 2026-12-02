@@ -20,7 +20,7 @@ import jakarta.persistence.Version;
 import lombok.Getter;
 
 /**
- * One press of "generate": the steps it runs through, what the model has written, and the drafts it produced.
+ * One press of "generate": the steps it runs through, what the model has written, and the paper it produced.
  * <p>
  * The rules: status only moves forward ({@link GenerationStatus}), with one exception: a failed request may be resumed
  * from the step it stopped at, at most {@link #MAX_RESUMES} times; steps run in {@link #STEPS} order and a result is
@@ -38,7 +38,7 @@ public class GenerationRequest extends BasePersistedEntity {
     /** Resumes of one failed request. Each can spend provider calls again, so they are bounded. */
     public static final int MAX_RESUMES = 3;
 
-    /** The steps of an IELTS full test, in order. The model writes the first eleven; the rest build and record. */
+    /** The steps of an IELTS mock test, in order. The model writes the first eleven; the rest build and record. */
     public static final List<String> STEPS = List.of("plan", "listening-1", "listening-2", "listening-3", "listening-4",
             "reading-1", "reading-2", "reading-3", "writing-1", "writing-2", "speaking", "assemble", "chart", "audio-1",
             "audio-2", "audio-3", "audio-4", "finish");
@@ -82,13 +82,6 @@ public class GenerationRequest extends BasePersistedEntity {
 
     @Column(name = "exam_id")
     private UUID examId;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "task_ids")
-    private String taskIds;
-
-    @Column(name = "full_test_id")
-    private UUID fullTestId;
 
     @Column(name = "resume_count", nullable = false)
     private int resumeCount;
@@ -176,11 +169,10 @@ public class GenerationRequest extends BasePersistedEntity {
         return true;
     }
 
-    /** The drafts exist: the paper, the five tasks in slot order, and what is left to record and attach. */
-    public void recordAssembled(UUID examId, String taskIds, String assembly, Instant now) {
+    /** The draft paper exists, with what is left to attach to it: the chart and the recordings. */
+    public void recordAssembled(UUID examId, String assembly, Instant now) {
         requireAt("assemble");
         this.examId = examId;
-        this.taskIds = taskIds;
         this.assembly = assembly;
         advance(now);
     }
@@ -191,9 +183,8 @@ public class GenerationRequest extends BasePersistedEntity {
         advance(now);
     }
 
-    public void complete(UUID fullTestId, Instant now) {
+    public void complete(Instant now) {
         requireAt("finish");
-        this.fullTestId = fullTestId;
         this.status = GenerationStatus.COMPLETED;
         this.completedAt = now;
         this.updatedAt = now;

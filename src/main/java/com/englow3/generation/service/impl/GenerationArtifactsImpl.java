@@ -1,13 +1,10 @@
 package com.englow3.generation.service.impl;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.englow3.assessment.api.GeneratedTaskWriter;
 import com.englow3.exam.api.GeneratedPaperWriter;
 import com.englow3.generation.repository.GenerationRequestRepository;
 import com.englow3.generation.service.GenerationArtifacts;
@@ -25,7 +22,6 @@ public class GenerationArtifactsImpl implements GenerationArtifacts {
     private final GenerationRequestRepository requestRepo;
     private final GenerationSteps steps;
     private final GeneratedPaperWriter papers;
-    private final GeneratedTaskWriter tasks;
     private final ObjectMapper mapper;
 
     @Override
@@ -38,14 +34,7 @@ public class GenerationArtifactsImpl implements GenerationArtifacts {
         var work = steps.work(requestId, "assemble");
         JsonNode built = read(builtJson);
         UUID examId = papers.createDraft(work.requestedByUserId(), built.path("paper").toString());
-        List<UUID> taskIds = new ArrayList<>();
-        for (JsonNode task : built.path("tasks")) {
-            ObjectNode body = (ObjectNode) task.deepCopy();
-            body.remove("chart");
-            taskIds.add(tasks.createDraft(work.requestedByUserId(), body.toString()));
-        }
         ObjectNode result = mapper.createObjectNode().put("examId", examId.toString());
-        result.set("taskIds", mapper.valueToTree(taskIds));
         result.set("chart_png_base64", built.path("chart_png_base64"));
         result.set("listening", built.path("listening"));
         steps.apply(requestId, "assemble", work.attempt(), result.toString());
@@ -60,13 +49,8 @@ public class GenerationArtifactsImpl implements GenerationArtifacts {
         }
         var work = steps.work(requestId, "finish");
         papers.submitForReview(work.examId());
-        work.taskIds().forEach(tasks::submitForReview);
-        String title = "IELTS Academic AI Set: " + work.components().path("plan").path("title").asString("Untitled");
-        UUID fullTestId = papers.createFullTestDraft(work.requestedByUserId(),
-                title.substring(0, Math.min(title.length(), 100)),
-                "Written with AI. Review the paper and every task before approving.", work.examId(), work.taskIds());
         steps.apply(requestId, "finish", work.attempt(),
-                mapper.createObjectNode().put("fullTestId", fullTestId.toString()).toString());
+                mapper.createObjectNode().put("examId", work.examId().toString()).toString());
     }
 
     private JsonNode read(String json) {
