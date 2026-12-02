@@ -363,6 +363,94 @@ class ExamAttemptSectionServiceTest {
         verify(answerRepo, never()).saveAll(any());
     }
 
+    private void assertNothingHandedInAgain() {
+        verify(answerRepo, never()).saveAll(any());
+        verify(answerOptionRepo, never()).saveAll(any());
+        verify(answerGrader, never()).request(any());
+        verifyNoInteractions(recordingService, events, placementRecorder);
+        verify(attemptRepo, never()).findByIdForUpdate(any());
+        verify(gradingQuery, never()).load(any(ExamAttempt.class));
+    }
+
+    @Test
+    void submittingASectionAlreadyHandedInReturnsTheSittingAndChangesNothing() {
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.SPEAKING);
+        GradingQuestion question = choice(SectionType.LISTENING, UUID.randomUUID(), UUID.randomUUID());
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+        attempt.submitSection(section(SectionType.LISTENING), NOW.minusSeconds(30));
+
+        SectionSittingResult result = service.submitSection(
+                handIn(new SubmittedAnswer(question.id(), List.of(UUID.randomUUID()))), SectionType.LISTENING);
+
+        assertThat(result.sections()).filteredOn(state -> state.type() == SectionType.LISTENING).singleElement()
+                .satisfies(state -> assertThat(state.status()).isEqualTo(AttemptSectionStatus.SUBMITTED));
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        assertNothingHandedInAgain();
+        verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void submittingASkippedSectionReturnsTheSittingToo() {
+        sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
+        attempt.skipSection(section(SectionType.SPEAKING), ExamType.LEVEL_CHECK);
+
+        SectionSittingResult result = service.submitSection(handIn(), SectionType.SPEAKING);
+
+        assertThat(result.sections()).filteredOn(state -> state.type() == SectionType.SPEAKING).singleElement()
+                .satisfies(state -> assertThat(state.status()).isEqualTo(AttemptSectionStatus.SKIPPED));
+        assertNothingHandedInAgain();
+    }
+
+    @Test
+    void aRetryOfASpeakingHandInSealsNothingAgain() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING);
+        GradingQuestion part = talk("Part 1");
+        attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
+        attempt.submitSection(section(SectionType.SPEAKING), NOW.minusSeconds(30));
+
+        service.submitSection(handIn(new SubmittedAnswer(part.id(), List.of(), null, part.id())), SectionType.SPEAKING);
+
+        assertNothingHandedInAgain();
+    }
+
+    @Test
+    void aRequestThatLosesTheRaceForTheLockReturnsTheSittingWithoutHandingInTwice() {
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
+        UUID right = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.LISTENING, right, UUID.randomUUID());
+        when(gradingQuery.load(attempt)).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+        // The early read finds the section open; by the time this request has the lock another one has handed it in.
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        when(sectionResultRepo.findByExamAttemptId(attempt.getId())).thenAnswer(invocation -> {
+            if (reads.incrementAndGet() == 2) {
+                attempt.submitSection(section(SectionType.LISTENING), NOW.minusSeconds(1));
+            }
+            return sections;
+        });
+
+        SectionSittingResult result = service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))),
+                SectionType.LISTENING);
+
+        assertThat(result.sections()).filteredOn(state -> state.type() == SectionType.LISTENING).singleElement()
+                .satisfies(state -> assertThat(state.status()).isEqualTo(AttemptSectionStatus.SUBMITTED));
+        verify(answerRepo, never()).saveAll(any());
+        verify(answerGrader, never()).request(any());
+        verifyNoInteractions(events, placementRecorder);
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void submittingASectionNobodyOpenedIsStillRefused() {
+        sitting(ExamType.MOCK, SectionType.LISTENING);
+        GradingQuestion question = choice(SectionType.LISTENING, UUID.randomUUID(), UUID.randomUUID());
+        when(gradingQuery.load(attempt)).thenReturn(List.of(question));
+
+        assertThatThrownBy(() -> service.submitSection(handIn(), SectionType.LISTENING))
+                .satisfies(failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("SECTION_NOT_OPEN"));
+        verify(answerRepo, never()).saveAll(any());
+    }
+
     @Test
     void refusesASubmitOnceTheSectionsClockHasRunOutAndLeavesTheSectionToBeClosed() {
         sitting(ExamType.MOCK, SectionType.LISTENING);
@@ -544,10 +632,11 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(600));
         attempt.submitSection(section(SectionType.SPEAKING), NOW.minusSeconds(300));
 
-        assertThatThrownBy(
-                () -> service.submitSection(handIn(new SubmittedAnswer(part.id(), List.of())), SectionType.SPEAKING))
-                        .isInstanceOf(ConflictException.class);
+        SectionSittingResult result = service.submitSection(handIn(new SubmittedAnswer(part.id(), List.of())),
+                SectionType.SPEAKING);
 
+        assertThat(result.sections()).singleElement()
+                .satisfies(state -> assertThat(state.status()).isEqualTo(AttemptSectionStatus.SUBMITTED));
         verifyNoInteractions(recordingService, answerGrader);
         verify(transactions, never()).execute(any());
         verify(answerRepo, never()).saveAll(any());

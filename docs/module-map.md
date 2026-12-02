@@ -221,7 +221,9 @@ answers, and section results.
     textAnswer (<= 30000), audioUploadId}]}`) answer with the same sitting. `audioUploadId` must be the question's own
     id on a spoken question (`AUDIO_UPLOAD_INVALID` otherwise, also on a question that is not spoken); a spoken question
     listed in the answers is answered, with or without it. A submit after the clock is still `SECTION_TIME_UP`; the
-    sweep hands in the draft.
+    sweep hands in the draft. A submit of a section already SUBMITTED or SKIPPED is a retry: it answers 200 with the
+    sitting and changes nothing (checked before anything is validated or sealed, and again under the lock; a section
+    never opened is still `SECTION_NOT_OPEN`).
   - `PUT .../sections/{sectionType}/draft` (`{version >= 0, answers <= 500}`): the section must be open and on its clock
     (`SECTION_NOT_OPEN`, `SECTION_EXPIRED`, via `ExamAttempt.requireSectionEditable`); the answers are validated against
     that section's questions only (`ExamGradingQuery.load(attempt)`, so a practice's unchosen parts are

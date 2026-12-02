@@ -164,7 +164,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
     }
 
     /** Nothing more is needed from the learner: the section was handed in, or the paper let it be left out. */
-    boolean isComplete() {
+    public boolean isComplete() {
         return status == AttemptSectionStatus.SUBMITTED || status == AttemptSectionStatus.SKIPPED;
     }
 
