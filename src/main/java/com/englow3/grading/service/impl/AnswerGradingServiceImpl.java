@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BinaryOperator;
@@ -23,6 +24,7 @@ import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
 import com.englow3.grading.entity.AnswerGrading;
+import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.entity.AnswerReviewAssignment;
 import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.helper.GradingRubric;
@@ -108,17 +110,15 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
 
     @Override
     @Transactional
-    public void correct(CorrectGradingCommand command) {
-        AnswerGrading latest = answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(command.answerId())
-                .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "The answer has no grading"));
-        if (latest.getRevision() != command.expectedRevision()) {
-            throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload before correcting");
-        }
+    public UUID correct(CorrectGradingCommand command) {
+        AnswerGrading latest = lockLatest(command.answerId());
+        requireRevision(latest, command.expectedRevision());
         GradingRubric.Scored scored = GradingRubric.validate(mapper, latest.getSkill(), command.report());
         AnswerGrading correction = latest.correct(command.correctedBy(), scored.report(), scored.overall(),
                 command.note(), clock.instant());
         answerGradingRepo.save(correction);
         events.publishEvent(new AnswerGraded(correction.getAnswerId()));
+        return correction.getId();
     }
 
     private boolean automatic(GradingSkill skill) {
@@ -144,28 +144,57 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
     @Override
     @Transactional
     public void assignReviewer(AssignReviewerCommand command) {
-        if (!currentUser.hasRole("ADMIN")) {
-            throw new ForbiddenException("ACCESS_DENIED", "Administrator access required");
-        }
-        if (!users.isBackOfficeUser(command.reviewerId())) {
-            throw new BadRequestException("REVIEWER_NOT_AVAILABLE", "Choose an active staff member or administrator");
+        boolean admin = currentUser.hasRole("ADMIN");
+        if (!admin && !currentUser.hasRole("STAFF")) {
+            throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
         }
         AnswerGrading grading = lockLatest(command.answerId());
-        requireRevision(grading, command.expectedRevision());
         Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
                 .findByGradingIdAndEndedAtIsNull(grading.getId());
-        if (held.isPresent() && command.reviewerId().equals(held.get().getReviewerId())) {
+        UUID holder = held.map(AnswerReviewAssignment::getReviewerId).orElse(null);
+        if (!admin && !inQueueOf(command.assignedBy(), grading, held.isPresent(), holder)) {
+            throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to assign");
+        }
+        if (grading.getRevision() != command.expectedRevision()
+                || grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW) {
+            throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
+        }
+        UUID reviewerId = command.reviewerId();
+        if (reviewerId == null) {
+            throw new BadRequestException("REVIEWER_INVALID", "Choose a staff member or administrator");
+        }
+        if (!admin && !reviewerId.equals(command.assignedBy())) {
+            throw new ForbiddenException("ASSIGNMENT_FORBIDDEN", "Only an administrator may assign another reviewer");
+        }
+        if (reviewerId.equals(grading.getSubmittedBy()) || !users.isBackOfficeUser(reviewerId)) {
+            throw new BadRequestException("REVIEWER_INVALID", "Choose a different staff member or administrator");
+        }
+        if (!Objects.equals(command.expectedAssignee(), holder)) {
+            throw new ConflictException("GRADING_ASSIGNMENT_CHANGED", "The assignment changed. Reload and try again");
+        }
+        if (held.isPresent() && reviewerId.equals(holder)) {
             return;
         }
         Instant now = clock.instant();
-        AnswerReviewAssignment assignment = AnswerReviewAssignment.assign(grading, command.reviewerId(),
-                command.assignedBy(), command.note(), now);
+        AnswerReviewAssignment assignment = AnswerReviewAssignment.assign(grading, reviewerId, command.assignedBy(),
+                command.note(), now);
         held.ifPresent(previous -> {
             previous.end(now);
             // The old row must stop being active before the new one is inserted, or the unique index refuses it.
             answerReviewAssignmentRepo.saveAndFlush(previous);
         });
         answerReviewAssignmentRepo.save(assignment);
+    }
+
+    /**
+     * Whether staff (not an administrator) see this grading in the review queue: never their own answer; otherwise the
+     * grading they hold or marked, or a waiting grading nobody holds whose prompt they wrote.
+     * {@code GradingReviewQuery} states the same rule in SQL; change them together.
+     */
+    private static boolean inQueueOf(UUID actor, AnswerGrading grading, boolean assigned, UUID holder) {
+        return !actor.equals(grading.getSubmittedBy()) && (actor.equals(holder) || actor.equals(grading.getReviewerId())
+                || (grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW && !assigned
+                        && actor.equals(grading.getPromptAuthorId())));
     }
 
     @Override
@@ -181,7 +210,7 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
                 .findByGradingIdAndEndedAtIsNull(grading.getId());
         UUID responsible = held.isPresent() ? held.get().getReviewerId() : grading.getPromptAuthorId();
         if (!admin && !command.reviewerId().equals(responsible)) {
-            throw new ForbiddenException("SUBMISSION_NOT_ASSIGNED", "This submission is not yours to mark");
+            throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to mark");
         }
         GradingRubric.Scored scored = GradingRubric.validate(mapper, grading.getSkill(), command.report());
         Instant now = clock.instant();
