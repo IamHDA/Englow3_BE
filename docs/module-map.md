@@ -100,9 +100,29 @@ answers, and section results.
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
   only); the sample answer is not sent. The AI marks it outside the learner's daily AI allowance, so a spent allowance
   never affects the hand-in.
-  Practising a Writing or Speaking part is refused with `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` (a practice has no section
-  rows), and `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so
-  `AnswerKey.grade` is never reached with one.
+  `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade`
+  is never reached with one.
+- **Practising Writing and Speaking (D-EXAM-1, slice practice):** a practice whose chosen parts include a WRITING or
+  SPEAKING part (`ExamAttempt.startSectionedPractice`, chosen in `ExamAttemptServiceImpl.planPractice`) is handed in
+  section by section through the machinery above, not a second engine; a practice of Listening and Reading parts only is
+  unchanged (no section rows, no deadline, submitted whole and scored at once).
+  - **Sections:** one `attempt_section_results` row for each skill the chosen parts belong to, each totalled over the
+    chosen parts' questions only, waiting to be opened in any order. `deadline_at` is the practice's own expiry (the
+    learner's limit, or `UNTIMED_PRACTICE_WINDOW`), which is what caps every section's clock in
+    `ExamAttempt.openSection`; so settling, the sweeper, marks and the grading window need no change. Whether an attempt
+    is sectioned is still `deadline_at is not null`, and the start response lists `sections` as it does for a windowed
+    attempt (the parts named as for any practice); no new field or mode.
+  - **The part filter** lives in one place, `ExamGradingQuery.load(ExamAttempt)`: the whole paper, or a practice's chosen
+    parts. Section rows, hand-in, recording tickets, the sweep, taking in marks, draft validation, scoring and the review
+    all ask it for the attempt's questions, so a question of an unchosen part is `QUESTION_NOT_IN_EXAM` on a hand-in or a
+    ticket and is ignored in a draft the sweep reads.
+  - **Results:** each answer is marked by `grading` and keeps its points (`awarded_raw_score`); a practice gets no
+    section band and no overall band (`ExamAttempt.overallBand`, `listeningOrReadingBand`, `markResponses`), the band
+    and the criterion report staying in `grading`'s `current`. A scored practice is announced as
+    `ExamSittingScored(..., full = false)`, which the roadmap ignores, and never records a placement. `result` reads
+    like any scored attempt (sections, points, the chosen parts' review) and `ATTEMPT_RESULT_NOT_READY` until SCORED.
+  - **Not replaceable:** an open sectioned practice cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`, as for an attempt with a
+    submission window); it is resumed, handed in, or ends at its deadline.
 - **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
   commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
   lock; the event is not durable, so `reconcileMarks(attemptId)` reads `AnswerGrader.current` for the attempt's answers
@@ -149,9 +169,10 @@ answers, and section results.
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
   `ExamAttempt.settle`, which `ExamAttemptSectionServiceImpl` calls through one private step, `settleAndAnnounce`, from
   every path: a section's hand-in or skip, `markAnswer`, `reconcileMarks` and `sweep`. When that step moves the attempt
-  to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, true)` in the same transaction - as
-  `ExamAttemptServiceImpl.scoreAttempt` does for a single sitting, listeners running after commit - and for a PLACEMENT
-  paper calls `user.api.PlacementRecorder.record` with the attempt's percentage and start time. Only that move is
+  to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
+  being false for a practice - as `ExamAttemptServiceImpl.scoreAttempt` does for a single sitting, listeners running after
+  commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
+  percentage and start time (a practice never does). Only that move is
   announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
   after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
   in `ExamAttemptServiceImpl.start` for an open attempt past its deadline, can only expire it.

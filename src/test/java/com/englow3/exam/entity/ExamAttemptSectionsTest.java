@@ -576,4 +576,107 @@ class ExamAttemptSectionsTest {
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("7.0");
         assertThat(attempt.getRawScore()).isEqualByComparingTo("33");
     }
+
+    // ---- a practice of Writing or Speaking parts: sectioned, with its own expiry as the deadline ----
+
+    private static ExamAttempt sectionedPractice(Integer limitSeconds) {
+        return ExamAttempt.startSectionedPractice(paper(null), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
+                BigDecimal.TEN, limitSeconds, NOW);
+    }
+
+    @Test
+    void anUntimedSectionedPracticeHasItsDayLongWindowAsDeadline() {
+        ExamAttempt practice = sectionedPractice(null);
+
+        assertThat(practice.isPractice()).isTrue();
+        assertThat(practice.getDeadlineAt()).isEqualTo(NOW.plus(ExamAttempt.UNTIMED_PRACTICE_WINDOW))
+                .isEqualTo(practice.getExpiresAt());
+        assertThat(practice.isAbandoned(NOW.plusSeconds(86_000), java.time.Duration.ofMinutes(2))).isFalse();
+    }
+
+    @Test
+    void aTimedSectionedPracticeHasTheLearnersLimitAsDeadline() {
+        ExamAttempt practice = sectionedPractice(900);
+
+        assertThat(practice.getDeadlineAt()).isEqualTo(NOW.plusSeconds(900)).isEqualTo(practice.getExpiresAt());
+    }
+
+    @Test
+    void aPracticeHandedInWholeKeepsNoDeadline() {
+        ExamAttempt practice = ExamAttempt.startPractice(paper(null), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
+                BigDecimal.ONE, 900, NOW);
+
+        assertThat(practice.getDeadlineAt()).isNull();
+        assertThat(practice.getExpiresAt()).isEqualTo(NOW.plusSeconds(900));
+    }
+
+    @Test
+    void aTimedPracticeNeverGivesASectionMoreThanTheTimeItHasLeft() {
+        ExamAttempt practice = sectionedPractice(900);
+        AttemptSectionResult writing = section(practice, SectionType.WRITING);
+
+        practice.openSection(writing, SECTION_SECONDS, NOW.plusSeconds(300));
+
+        assertThat(writing.getExpiresAt()).isEqualTo(NOW.plusSeconds(900));
+    }
+
+    @Test
+    void aSectionOfAnUntimedPracticeRunsOnItsOwnClock() {
+        ExamAttempt practice = sectionedPractice(null);
+        AttemptSectionResult speaking = section(practice, SectionType.SPEAKING);
+
+        practice.openSection(speaking, SECTION_SECONDS, NOW.plusSeconds(60));
+
+        assertThat(speaking.getExpiresAt()).isEqualTo(NOW.plusSeconds(60 + SECTION_SECONDS));
+    }
+
+    @Test
+    void aSectionOfAPracticeCannotBeOpenedOnceThePracticeIsOver() {
+        ExamAttempt practice = sectionedPractice(900);
+        AttemptSectionResult writing = section(practice, SectionType.WRITING);
+
+        assertRefused(() -> practice.openSection(writing, SECTION_SECONDS, NOW.plusSeconds(900)),
+                "ATTEMPT_DEADLINE_PASSED");
+    }
+
+    @Test
+    void aSectionedPracticeIsSettledOnlyOverTheSectionsItCovers() {
+        ExamAttempt practice = sectionedPractice(null);
+        AttemptSectionResult writing = submitted(practice, SectionType.WRITING, NOW.plusSeconds(100));
+
+        practice.settle(List.of(writing), NOW.plusSeconds(200));
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
+
+        practice.markSection(writing, List.of(answerMarked(practice, "6.67")), null);
+        practice.settle(List.of(writing), NOW.plusSeconds(300));
+
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(practice.getRawScore()).isEqualByComparingTo("6.67");
+        assertThat(practice.getScorePercentage()).isEqualByComparingTo("66.70");
+        assertThat(practice.getConvertedScore()).isNull();
+    }
+
+    @Test
+    void aPracticeNeverHasAnOverallBandHoweverManySkillsItCovers() {
+        ExamAttempt practice = sectionedPractice(null);
+        List<AttemptSectionResult> sections = List.of(banded(practice, SectionType.LISTENING, "7.0"),
+                banded(practice, SectionType.READING, "6.5"), banded(practice, SectionType.WRITING, "6.0"),
+                banded(practice, SectionType.SPEAKING, "6.0"));
+
+        practice.settle(sections, NOW.plusSeconds(600));
+
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(practice.getConvertedScore()).isNull();
+    }
+
+    @Test
+    void aSectionedPracticeLeftPastItsDeadlineWithASectionMissingExpires() {
+        ExamAttempt practice = sectionedPractice(900);
+        AttemptSectionResult writing = opened(practice, SectionType.WRITING, NOW);
+
+        practice.settle(List.of(writing), NOW.plusSeconds(900));
+
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.EXPIRED);
+    }
 }
