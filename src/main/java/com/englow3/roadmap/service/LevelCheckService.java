@@ -1,28 +1,20 @@
 package com.englow3.roadmap.service;
 
 import java.util.Optional;
-import java.util.UUID;
 
 import com.englow3.roadmap.dto.result.LevelCheckResult;
-import com.englow3.roadmap.entity.LevelCheckPurpose;
+import com.englow3.roadmap.dto.result.StartedLevelCheckResult;
 
 /**
- * The three-part level check. The learner sits the paper in the exam module and answers the spoken task in the
- * assessment module; this keeps the two sittings together and reads their grades on every look, so a result shows up as
- * soon as it exists without either module knowing the roadmap is waiting.
+ * The learner's level check: a full attempt of the published LEVEL_CHECK exam paper, sat through the exam endpoints
+ * (Speaking may be skipped there). The roadmap keeps no record of its own; it reads the attempt, and the result is
+ * recorded by {@link LevelCheckRecorder} when the attempt is scored.
  */
 public interface LevelCheckService {
 
-    /** Starts a check, or returns the one already open for the same purpose. */
-    LevelCheckResult start(LevelCheckPurpose purpose, UUID milestoneId);
+    /** Starts an attempt of the published level-check paper, or returns the one the learner already has open. */
+    StartedLevelCheckResult start();
 
-    LevelCheckResult get(UUID levelCheckId);
-
+    /** The learner's latest level-check attempt as it stands; empty when they have never started one. */
     Optional<LevelCheckResult> latest();
-
-    LevelCheckResult attachExamAttempt(UUID levelCheckId, UUID examAttemptId);
-
-    LevelCheckResult attachSpeakingAttempt(UUID levelCheckId, UUID assessmentAttemptId);
-
-    LevelCheckResult skipSpeaking(UUID levelCheckId);
 }

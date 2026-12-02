@@ -88,6 +88,36 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<UUID> findIdsAwaitingGrades(Pageable pageable);
 
+    /** The learner's newest full attempt of a paper of this type, in any state. */
+    @Query("""
+            select a from ExamAttempt a join Exam e on e.id = a.examId
+             where a.userId = :userId and a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
+               and e.examType = :examType
+             order by a.startedAt desc
+             limit 1
+            """)
+    Optional<ExamAttempt> findLatestFullOfType(@Param("userId") UUID userId,
+            @Param("examType") com.englow3.exam.entity.ExamType examType);
+
+    @Query("""
+            select distinct a.examId from ExamAttempt a join Exam e on e.id = a.examId
+             where a.userId = :userId and a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
+               and e.examType = :examType
+            """)
+    List<UUID> findFullExamIdsOfType(@Param("userId") UUID userId,
+            @Param("examType") com.englow3.exam.entity.ExamType examType);
+
+    /** Attempt id and owner of full attempts of this paper type scored since {@code since}, oldest first. */
+    @Query("""
+            select a.id, a.userId from ExamAttempt a join Exam e on e.id = a.examId
+             where a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
+               and a.status = com.englow3.exam.entity.ExamAttemptStatus.SCORED
+               and e.examType = :examType and a.scoredAt >= :since
+             order by a.scoredAt, a.id
+            """)
+    List<Object[]> findScoredFullSince(@Param("examType") com.englow3.exam.entity.ExamType examType,
+            @Param("since") Instant since, Pageable pageable);
+
     /** The learner's own attempt history, newest first. */
     Page<ExamAttempt> findByUserIdOrderByStartedAtDesc(UUID userId, Pageable pageable);
 

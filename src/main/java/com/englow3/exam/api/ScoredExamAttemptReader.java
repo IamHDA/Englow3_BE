@@ -22,10 +22,30 @@ public interface ScoredExamAttemptReader {
     Optional<Sitting> latestFullSitting(UUID examId, UUID ownerId, Instant since);
 
     /**
+     * The learner's most recent full sitting of a paper of this type, in whatever state - how the roadmap shows the
+     * level check without keeping a row of its own. Sections show what is marked so far.
+     */
+    Optional<Sitting> latestFull(UUID ownerId, String examType);
+
+    /** The papers of this type the learner has sat in full, so a retake can be given a fresh one. */
+    List<UUID> examIdsOfFullSittings(UUID ownerId, String examType);
+
+    /**
+     * A page of full sittings of papers of this type scored since {@code since}, oldest first - the roadmap's sweep for
+     * results whose announcement was lost.
+     */
+    List<SittingRef> scoredFullSince(String examType, Instant since, int page, int size);
+
+    record SittingRef(UUID attemptId, UUID ownerId) {
+    }
+
+    /**
      * @param examType
      *            PLACEMENT, MOCK or LEVEL_CHECK
      * @param scored
-     *            false while the sitting is still open; sections and scores are then empty or null
+     *            false while the sitting is still open; scores are then null and sections show what is marked so far
+     * @param status
+     *            IN_PROGRESS, AWAITING_GRADES, SCORED or EXPIRED
      * @param full
      *            a full sitting rather than a practice of chosen parts
      * @param convertedScore
@@ -33,10 +53,17 @@ public interface ScoredExamAttemptReader {
      */
     record Sitting(UUID attemptId, UUID examId, String examType, String certificateType, String certificateVariant,
             boolean scored, boolean full, BigDecimal scorePercentage, BigDecimal convertedScore, Instant scoredAt,
-            List<SectionScore> sections, Instant startedAt) {
+            List<SectionScore> sections, Instant startedAt, String status) {
     }
 
-    /** Points awarded in one section against the points it was worth; unanswered questions count as zero. */
-    record SectionScore(String sectionType, BigDecimal awarded, BigDecimal max) {
+    /**
+     * Points awarded in one section against the points it was worth; unanswered questions count as zero.
+     *
+     * @param awarded
+     *            null while the section has no marks: not handed in, skipped, or waiting on Writing/Speaking marks
+     * @param status
+     *            NOT_STARTED, IN_PROGRESS, SUBMITTED, EXPIRED or SKIPPED
+     */
+    record SectionScore(String sectionType, BigDecimal awarded, BigDecimal max, String status) {
     }
 }

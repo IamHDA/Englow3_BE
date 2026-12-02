@@ -340,9 +340,9 @@ public class ExamAttempt {
     }
 
     /**
-     * Leaves a section out. The only one a paper allows is Speaking on a LEVEL_CHECK: the roadmap combines the level
-     * check with a spoken answer of its own, whereas IELTS needs all four skills (D-IELTS-6). The rule is here rather
-     * than a flag on {@code exam_sections} because an administrator could then switch it on for an IELTS paper.
+     * Leaves a section out. The only one a paper allows is Speaking on a LEVEL_CHECK: the roadmap then combines the
+     * written sections alone, whereas IELTS needs all four skills (D-IELTS-6). The rule is here rather than a flag on
+     * {@code exam_sections} because an administrator could then switch it on for an IELTS paper.
      *
      * @param examType
      *            the type of the paper this attempt sits, which the attempt does not hold
