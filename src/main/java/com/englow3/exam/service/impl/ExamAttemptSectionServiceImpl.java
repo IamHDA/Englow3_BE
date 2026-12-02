@@ -35,6 +35,7 @@ import com.englow3.exam.dto.result.SectionSittingResult.AnswerResult;
 import com.englow3.exam.dto.result.SectionSittingResult.SectionState;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
+import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
@@ -75,6 +76,11 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Every write takes the attempt's row lock, so two requests on one attempt cannot both see the sections as they were;
  * {@code @Version} on the attempt catches a writer that skipped it.
+ * <p>
+ * Opening a Writing or Speaking section is refused with GRADING_DAILY_LIMIT_REACHED when the learner's remaining daily
+ * AI allowance is smaller than the productive questions the attempt covers in it, since marking them spends it. The
+ * check is a local read; the hand-in itself is never refused for the allowance - an answer finds it spent and goes to a
+ * teacher.
  * <p>
  * A section of Writing or Speaking questions is handed in with its answers stored awaiting marks and one request to
  * {@code grading} for each. Recordings are sealed first, outside the hand-in's transaction, because sealing is object
@@ -170,11 +176,34 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
+        requireMarkingAllowance(attempt, section);
         Exam exam = requireExam(attempt);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
         attempt.openSection(section, limitSeconds, clock.instant());
         return sitting(attempt, sections);
+    }
+
+    /**
+     * Refuses to open a Writing or Speaking section whose answers the learner's daily AI allowance could not mark: the
+     * AI marks each productive answer and the call is counted. Only a read, before anything changes; the hand-in is
+     * never refused for the allowance, an answer that finds it spent goes to a teacher. A section already open or
+     * closed, or an attempt no longer open, falls through to the refusal {@code openSection} gives for it.
+     */
+    private void requireMarkingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
+        SectionType sectionType = section.getSectionType();
+        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS
+                || section.getStatus() != AttemptSectionStatus.NOT_STARTED
+                || (sectionType != SectionType.WRITING && sectionType != SectionType.SPEAKING)) {
+            return;
+        }
+        long productive = gradingQuery.load(attempt).stream()
+                .filter(question -> question.sectionType() == sectionType && question.questionType().isProductive())
+                .count();
+        if (productive > 0 && !answerGrader.canAfford(attempt.getUserId(), sectionType.name(), (int) productive)) {
+            throw new ConflictException("GRADING_DAILY_LIMIT_REACHED",
+                    "Today's AI marking allowance is used up; come back tomorrow to open this section");
+        }
     }
 
     public SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {

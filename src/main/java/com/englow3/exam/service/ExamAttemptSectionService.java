@@ -32,15 +32,23 @@ public interface ExamAttemptSectionService {
      */
     SectionSittingResult saveDraft(SaveExamDraftCommand command, SectionType sectionType);
 
-    /** Starts the section's own clock; a section opens once. */
+    /**
+     * Starts the section's own clock; a section opens once. A Writing or Speaking section is not opened when the
+     * learner's remaining daily AI allowance is smaller than the productive questions the attempt covers in it (marking
+     * them spends it); nothing changes then.
+     *
+     * @throws com.englow3.shared.error.ConflictException
+     *             GRADING_DAILY_LIMIT_REACHED when the allowance cannot cover the section's answers
+     */
     SectionSittingResult openSection(UUID attemptId, SectionType sectionType);
 
     /**
      * Hands in the section's answers and marks them, which scores the attempt when every required section is in. A
      * Writing or Speaking section is sent to grading instead and awaits its marks, which leaves the attempt awaiting
      * grades once every section is in. A Speaking answer is a question listed in the answers: its recording is sealed
-     * first (a no-op when the learner already sealed it). Handing in a section already submitted or skipped is a retry:
-     * it returns the current sitting and changes nothing.
+     * first (a no-op when the learner already sealed it). The hand-in is never refused for the daily AI allowance: an
+     * answer that finds it spent goes to the teacher queue. Handing in a section already submitted or skipped is a
+     * retry: it returns the current sitting and changes nothing.
      *
      * @param command
      *            the answers of this section only
@@ -70,7 +78,8 @@ public interface ExamAttemptSectionService {
      * its own clock is handed in from the last saved draft, with its recordings sealed first, as the learner's hand-in
      * would, and dated at the moment the clock ran out. The marks {@code grading} already holds are then taken in and
      * the attempt is settled, which expires it once the deadline or the grading window has passed. A listed recording
-     * that cannot be sealed leaves its question unanswered. Safe to repeat: an attempt with nothing due is unchanged.
+     * that cannot be sealed leaves its question unanswered. Like the learner's hand-in, never refused for the daily AI
+     * allowance. Safe to repeat: an attempt with nothing due is unchanged.
      */
     void sweep(UUID attemptId);
 }

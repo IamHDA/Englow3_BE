@@ -148,15 +148,13 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
     /**
      * Jobs a learner has caused since {@code from}, across every feature. Retries are not counted - a retry is the same
      * job again, not a new request - and neither is a second submit of the same work, which idempotency collapses into
-     * the first job. Marking an exam's Writing and Speaking answers is not counted: it is part of taking the exam, not
-     * a call the learner chose to spend.
+     * the first job. Marking an exam's Writing and Speaking answers is counted like any other call.
      */
     @Query("""
             select count(j) from AiJob j
              where j.requestedByUserId = :userId and j.createdAt >= :from
                and j.jobType <> com.englow3.ai.entity.AiJobType.ROADMAP_GENERATION
                and j.jobType <> com.englow3.ai.entity.AiJobType.CONTENT_GENERATION
-               and j.jobType <> com.englow3.ai.entity.AiJobType.ANSWER_GRADING
             """)
     long countRequestedSince(@Param("userId") UUID userId, @Param("from") Instant from);
 
