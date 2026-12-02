@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class RoadmapMilestoneTest {
 
@@ -71,60 +72,32 @@ class RoadmapMilestoneTest {
         assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PASSED);
     }
 
-    /** An IELTS mock milestone is a full test, passed on its overall band (D-IELTS-6). */
-    @org.junit.jupiter.api.Nested
-    class FullTest {
+    /** An IELTS milestone is a paper like any other, scored on the overall band (D-IELTS-6, D-EXAM-1). */
+    @Test
+    void anIeltsPaperPassesWhenTheOverallBandReachesTheRequiredBand() {
+        RoadmapMilestone milestone = RoadmapMilestone.mockExam(UUID.randomUUID(), UUID.randomUUID(), paper,
+                new BigDecimal("6.5"));
 
-        private final UUID fullTest = UUID.randomUUID();
+        milestone.recordMockSitting(UUID.randomUUID(), paper, true, true, new BigDecimal("6.0"), NOW);
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.FAILED);
 
-        private RoadmapMilestone milestone() {
-            return RoadmapMilestone.mockFullTest(UUID.randomUUID(), UUID.randomUUID(), fullTest, new BigDecimal("6.5"));
-        }
+        milestone.recordMockSitting(UUID.randomUUID(), paper, true, true, new BigDecimal("6.5"), NOW);
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PASSED);
+        assertThat(milestone.getResultScore()).isEqualByComparingTo("6.5");
+    }
 
-        @Test
-        void passesWhenTheOverallBandReachesTheRequiredScore() {
-            RoadmapMilestone milestone = milestone();
-            milestone.recordFullTestSitting(UUID.randomUUID(), fullTest, new BigDecimal("6.0"), NOW);
-            assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.FAILED);
+    /** A row from before D-EXAM-1 names a full test, so it maps with no paper; no sitting can pass it. */
+    @Test
+    void aRowWithNoPaperRefusesEverySittingWithoutFailingOnTheMissingId() {
+        RoadmapMilestone legacy = new RoadmapMilestone();
+        ReflectionTestUtils.setField(legacy, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(legacy, "kind", MilestoneKind.CERTIFICATE_MOCK);
+        ReflectionTestUtils.setField(legacy, "status", MilestoneStatus.PENDING);
+        ReflectionTestUtils.setField(legacy, "requiredScore", new BigDecimal("6.5"));
 
-            milestone.recordFullTestSitting(UUID.randomUUID(), fullTest, new BigDecimal("6.5"), NOW);
-            assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PASSED);
-            assertThat(milestone.getResultScore()).isEqualByComparingTo("6.5");
-        }
-
-        @Test
-        void takesEachSittingOnce() {
-            RoadmapMilestone milestone = milestone();
-            UUID sitting = UUID.randomUUID();
-            milestone.recordFullTestSitting(sitting, fullTest, new BigDecimal("6.0"), NOW);
-
-            assertThatThrownBy(() -> milestone.recordFullTestSitting(sitting, fullTest, new BigDecimal("6.0"), NOW))
-                    .hasMessageContaining("already recorded");
-        }
-
-        @Test
-        void refusesAnotherFullTest() {
-            assertThatThrownBy(() -> milestone().recordFullTestSitting(UUID.randomUUID(), UUID.randomUUID(),
-                    new BigDecimal("7.0"), NOW)).hasMessageContaining("different full test");
-        }
-
-        @Test
-        void refusesASittingWithoutAnOverallBand() {
-            assertThatThrownBy(() -> milestone().recordFullTestSitting(UUID.randomUUID(), fullTest, null, NOW))
-                    .hasMessageContaining("completed full test");
-        }
-
-        @Test
-        void isNotPassedByAPaperOnItsOwn() {
-            assertThatThrownBy(() -> milestone().recordMockSitting(UUID.randomUUID(), UUID.randomUUID(), true, true,
-                    new BigDecimal("9.0"), NOW)).hasMessageContaining("passed by a full test");
-        }
-
-        @Test
-        void aPaperMilestoneIsNotPassedByAFullTest() {
-            assertThatThrownBy(
-                    () -> mock().recordFullTestSitting(UUID.randomUUID(), fullTest, new BigDecimal("9.0"), NOW))
-                            .hasMessageContaining("passed by a paper");
-        }
+        assertThatThrownBy(
+                () -> legacy.recordMockSitting(UUID.randomUUID(), paper, true, true, new BigDecimal("9.0"), NOW))
+                        .hasFieldOrPropertyWithValue("code", "MILESTONE_WRONG_EXAM");
+        assertThat(legacy.getStatus()).isEqualTo(MilestoneStatus.PENDING);
     }
 }
