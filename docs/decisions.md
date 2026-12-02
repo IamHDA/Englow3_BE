@@ -464,6 +464,13 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   là bắt buộc. Luật này nằm trong entity `ExamAttempt`, **không** thành cờ trên
   `exam_sections`: hiện chỉ có đúng một trường hợp, và một cờ thì admin có thể bật nhầm
   cho đề IELTS (D-IELTS-6 cần đủ bốn kỹ năng).
+- **Level check là lượt thi đề `LEVEL_CHECK`** (chốt 2026-12-02, bước 5): không còn bảng `level_checks`. Khi lượt thi có kết
+  quả, `roadmap` quy đổi Reading (từ vựng/ngữ pháp), Listening và Speaking của cùng lượt ra CEFR bằng `score_conversions`
+  (dòng không gắn chứng chỉ, theo phần trăm của section) rồi ghép bằng **một bộ trọng số cố định trong code** (40/30/30;
+  bỏ qua Speaking thì chia lại cho hai phần viết). Không còn trọng số theo mục đích học (`level_check_weights`, màn admin):
+  khác biệt 5% gần như không đổi kết quả. Trình độ ghi vào hồ sơ (`PlacementRecorder`) và, khi giai đoạn hiện tại có mốc
+  level check, vào mốc (kèm id lượt thi). Người học chọn làm hay không làm phần Nói trước khi bắt đầu, ở cả level check đầu
+  vào và level check cuối giai đoạn (màn chọn làm ở bước 6; backend dùng luật bỏ qua section Speaking đã có).
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
@@ -581,10 +588,10 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
 
 **Bảng bỏ:** `full_tests`, `full_test_sittings`, `full_test_component_attempts`,
 `full_test_band_revisions`, `assessment_tasks`, `assessment_attempts`,
-`speaking_level_conversions`, `level_check_conversions`, `level_checks`, `grading_criteria`,
+`speaking_level_conversions`, `level_check_conversions`, `level_checks`, `level_check_weights`, `grading_criteria`,
 `attempt_answer_criterion_scores` (tạo từ V016/V022 nhưng chưa từng có dữ liệu).
 `assessment_reviews` và `assessment_assignments` chuyển sang `grading` thành
-`answer_gradings` và `answer_review_assignments`. `roadmap` giữ `level_check_weights`.
+`answer_gradings` và `answer_review_assignments`. `level_check_weights` bỏ theo quyết định 2026-12-02 (trọng số cố định).
 
 **Lý do:**
 - Schema ban đầu của `exam` đã được thiết kế cho bài viết/nói (V016, V020, V022). Module
