@@ -79,7 +79,7 @@ class ExamTest {
         /** A Writing or Speaking section is marked after the sitting, which a submission window makes room for. */
         @Test
         void publishesAPaperWithAProductiveSectionOnceItHasASubmissionWindow() {
-            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            Exam exam = buildDraft(null, null);
             exam.allowSittingsOver(7 * 24 * 3600);
             Instant now = Instant.parse("2026-09-01T10:00:00Z");
 
@@ -260,9 +260,41 @@ class ExamTest {
                             .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
         }
 
+        /** TOEIC is Listening and Reading only, window or not. */
+        @Test
+        void refusesAToeicPaperWithAProductiveSectionAtEveryStep() {
+            Exam draft = buildToeicDraft(CertificateVariant.LR);
+            draft.allowSittingsOver(7 * 24 * 3600);
+            Exam pending = buildToeicDraft(CertificateVariant.LR);
+            pending.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
+
+            for (var step : List.<org.junit.jupiter.api.function.Executable> of(
+                    () -> draft.publish(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()),
+                    () -> draft.submitForReview(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()),
+                    () -> pending.approve(ADMIN_ID, 2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))) {
+                assertThatThrownBy(step::execute).isInstanceOf(ConflictException.class)
+                        .extracting(e -> ((ConflictException) e).getCode())
+                        .isEqualTo("EXAM_TOEIC_LISTENING_READING_ONLY");
+            }
+            assertThat(draft.getStatus()).isEqualTo(ExamStatus.DRAFT);
+            assertThat(pending.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
+        }
+
+        @Test
+        void aPaperOfAnotherCertificateMayCarryProductiveSections() {
+            for (Exam exam : List.of(buildDraft(CertificateType.IELTS, CertificateVariant.ACADEMIC),
+                    buildDraft(null, null))) {
+                exam.allowSittingsOver(7 * 24 * 3600);
+
+                exam.publish(2, 200, DECLARED_SCORE, List.of(), 2, Instant.now());
+
+                assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
+            }
+        }
+
         @Test
         void refusesToPublishAPaperWithAProductiveSectionAndNoSubmissionWindow() {
-            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            Exam exam = buildDraft(null, null);
 
             assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -272,7 +304,7 @@ class ExamTest {
 
         @Test
         void refusesToSendAPaperWithAProductiveSectionAndNoSubmissionWindowForReview() {
-            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            Exam exam = buildDraft(null, null);
 
             assertThatThrownBy(() -> exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -282,7 +314,7 @@ class ExamTest {
 
         @Test
         void aWindowDoesNotExcuseAnIncompleteQuestionAndTheMessageNamesTheTaskType() {
-            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            Exam exam = buildDraft(null, null);
             exam.allowSittingsOver(7 * 24 * 3600);
 
             assertThatThrownBy(() -> exam.publish(2, 200, DECLARED_SCORE, List.of(3), 1, Instant.now()))
@@ -417,7 +449,7 @@ class ExamTest {
 
         @Test
         void sendsAndApprovesAPaperWithAProductiveSectionAndASubmissionWindow() {
-            Exam exam = buildToeicDraft(CertificateVariant.LR);
+            Exam exam = buildDraft(null, null);
             exam.allowSittingsOver(7 * 24 * 3600);
 
             exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 1, Instant.now());
@@ -429,7 +461,8 @@ class ExamTest {
         /** Sections live in other tables: approval looks again rather than trusting what submission saw. */
         @Test
         void refusesToApproveAPaperThatHasSinceGainedAProductiveSectionWithoutAWindow() {
-            Exam exam = buildPendingExam();
+            Exam exam = buildDraft(null, null);
+            exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
             assertThatThrownBy(() -> exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 1, Instant.now()))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
