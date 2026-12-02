@@ -415,6 +415,8 @@ Các lượt làm bài trong `exam` và `assessment` không ảnh hưởng.
 ### D-IELTS-11 — Thư viện đề IELTS là thư viện full test
 
 > **Sẽ được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** khi làm xong. Đến lúc đó mục này vẫn mô tả code hiện tại.
+>
+> **Đã bị thay (bước 6, 2026-12-02):** danh mục người học không còn ẩn mọi đề IELTS, chỉ ẩn đề thiếu section Writing/Speaking; phần còn lại của mục này chờ bước 7.
 
 **Chốt:**
 - IELTS không có đề L+R lẻ. Đề L+R chỉ là phần Listening + Reading của một full test,
@@ -459,6 +461,9 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   chí mà không sửa code.
 - **IELTS full test là một đề bốn section**, không còn lớp full test bọc ngoài. Thư viện
   thi thử chỉ còn một nguồn (`/api/exams`), đề IELTS quay lại danh mục của người học.
+  **Đã làm 2026-12-02 (bước 6):** danh mục `/api/exams` (cả hai cách sắp xếp) liệt kê đề IELTS đã xuất bản khi có đủ bốn section
+  (Listening, Reading, Writing, Speaking), lọc được theo chứng chỉ; đề IELTS chỉ có Listening/Reading (thành phần full test cũ) vẫn ẩn
+  và vẫn chạy trong full test của nó đến bước 7.
 - **Level check là một đề `LEVEL_CHECK` ba section** (Reading, Listening, Speaking).
   Section Speaking của đề `LEVEL_CHECK` được bỏ qua; mọi section khác và mọi loại đề khác
   là bắt buộc. Luật này nằm trong entity `ExamAttempt`, **không** thành cờ trên
