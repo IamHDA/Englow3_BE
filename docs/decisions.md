@@ -483,6 +483,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   **Đã làm 2026-12-02:** mỗi section Writing/Speaking đã nộp (`SUBMITTED`) của lượt `PRACTICE` được 20 XP (bằng bài `assessment`) và tính ngày theo `submitted_at` vào chuỗi; section mới mở chưa nộp, luyện Listening/Reading và lượt FULL không đổi (`DailyPathQuery`).
 - **Mục viết/nói của lộ trình** (chốt 2026-12-02, bước 5d): lấy từ các part Writing/Speaking của đề IELTS, chỉ cho người học
   IELTS; lộ trình của người học khác không có mục viết/nói.
+  **Đã làm (bước 5d):** mục lộ trình loại `EXAM_PART` (`content_id` = id part, V115 cho phép loại này) lấy từ part Writing/Speaking của đề `MOCK` IELTS đã xuất bản, chỉ khi lộ trình có chứng chỉ IELTS; hoàn thành 100% khi có lượt `PRACTICE` phủ part và section đã nộp (`SUBMITTED`), hiện thành node WRITING/SPEAKING có `targetId` = id đề, `partId` = id part (trùng node gợi ý của bước 5c); lộ trình không còn đọc `assessment_tasks`, mục `ASSESSMENT_TASK` cũ được bỏ qua khi đọc.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
