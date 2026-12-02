@@ -473,7 +473,11 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   vào và level check cuối giai đoạn (màn chọn làm ở bước 6; backend dùng luật bỏ qua section Speaking đã có).
   **Đã làm 2026-12-02 (bước 5a):** cột mốc IELTS của lộ trình trỏ tới đề `MOCK` IELTS đủ bốn section (`exam_id`), qua band tổng
   của lượt thi (`converted_score`) như mọi chứng chỉ khác; lộ trình không còn nghe `FullTestCompleted`, bỏ `fullTestId` khỏi
-  response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa); level check còn lại ở bước 5b.
+  response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa).
+  **Đã làm 2026-12-02 (bước 5b):** level check là lượt thi đề `LEVEL_CHECK`: `roadmap` không còn `level_checks`, trọng số theo mục
+  đích và màn admin trọng số; lượt thi được chấm thì ghi trình độ vào hồ sơ (khóa theo id lượt thi) và vào mốc level check của giai đoạn
+  hiện tại nếu lượt thi bắt đầu sau khi giai đoạn mở; V114 cho `score_conversions` nhận dòng không có chứng chỉ (phần trăm section →
+  CEFR) và chép `level_check_conversions`, `speaking_level_conversions` sang; `roadmap` bỏ `SpeakingLevelReader`; bảng cũ chờ bước 7.
 - **Luyện viết/nói được cộng XP và tính chuỗi ngày học** (chốt 2026-12-02): nộp một section Writing/Speaking trong lượt luyện
   part được tính như bài `assessment` trước đây; các lượt luyện khác giữ luật cũ.
 - **Mục viết/nói của lộ trình** (chốt 2026-12-02, bước 5d): lấy từ các part Writing/Speaking của đề IELTS, chỉ cho người học
@@ -647,6 +651,10 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
+- Level check (bước 5b) cần đề `LEVEL_CHECK` có đủ section READING và LISTENING; thiếu một section thì lượt thi được chấm nhưng không ra
+  trình độ (không còn dùng phần trăm cả lượt làm dự phòng). Bước 7 phải bỏ `level_checks` khỏi phần xuất dữ liệu tài khoản
+  (`AccountServiceImpl`) khi xóa bảng; việc chặn người học chứng chỉ làm level check đầu vào (`LEVEL_CHECK_NOT_FOR_CERTIFICATE`) đã bỏ
+  vì lượt thi không còn mục đích khi bắt đầu.
 - Job quét chỉ niêm phong bản ghi của câu Speaking có trong bản nháp (hoặc trong lần nộp), nên client phải đưa câu đó vào bản
   nháp (`audioUploadId` = id câu hỏi) sau khi tải và niêm phong bản ghi; màn hiện tại đã làm vậy.
 - Các đường khác gọi `ExamAttempt.settle` sau hạn nộp trước khi job quét tới (bắt đầu lượt mới, bỏ qua section, nhận điểm

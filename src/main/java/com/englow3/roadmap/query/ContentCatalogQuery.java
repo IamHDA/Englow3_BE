@@ -122,16 +122,6 @@ public class ContentCatalogQuery {
         return freshest(papers, alreadyUsed);
     }
 
-    /** A published spoken level-check task, one the learner has not answered before where there is one. */
-    public Optional<UUID> levelCheckSpeakingTask(Collection<UUID> alreadyUsed) {
-        List<UUID> tasks = jdbc.sql("""
-                select id from assessment_tasks
-                 where status = 'PUBLISHED' and purpose = 'LEVEL_CHECK' and skill = 'SPEAKING'
-                 order by published_at desc nulls last limit 50
-                """).query(UUID.class).list();
-        return freshest(tasks, alreadyUsed);
-    }
-
     private static Optional<UUID> freshest(List<UUID> newestFirst, Collection<UUID> alreadyUsed) {
         return newestFirst.stream().filter(id -> !alreadyUsed.contains(id)).findFirst()
                 .or(() -> newestFirst.stream().findFirst());
