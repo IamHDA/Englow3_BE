@@ -541,6 +541,11 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   hạn mức AI hằng ngày** của người học (hạn mức vẫn áp dụng cho các tính năng khác như trước). Giáo
   viên chỉ chấm khi AI lỗi (bài tự chuyển sang hàng chờ giáo viên, không đứng ở trạng thái lỗi) hoặc
   khi người học báo kết quả chấm không hợp lý (tính năng sau, xem "Việc để sau").
+  **Đổi 2026-12-02: AI chấm bài tính vào hạn mức AI hằng ngày** (dùng chung với các tính năng AI khác), mỗi bài viết/nói
+  một lượt. Kiểm tra khi mở section Writing/Speaking (lượt thi và lượt luyện): còn ít lượt hơn số câu viết/nói của section
+  thì không mở được, kèm mã lỗi rõ ràng để người học quay lại hôm sau (khung nộp bài đủ dài). Nộp bài (kể cả job quét nộp
+  bản nháp) không bao giờ bị từ chối vì hạn mức: nếu lúc nộp đã hết lượt (dùng cho việc khác sau khi mở) thì bài sang hàng
+  chờ giáo viên. Phần "không tính vào hạn mức" ở trên không còn hiệu lực.
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả
