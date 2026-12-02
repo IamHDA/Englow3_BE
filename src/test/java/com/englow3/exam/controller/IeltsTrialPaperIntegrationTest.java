@@ -64,6 +64,7 @@ import jakarta.validation.Validator;
 class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
     private static final String PAPER = "ielts/academic-trial-paper-1.json";
+    private static final String MOCK_TEST = "ielts/academic-trial-mock-test-1.json";
     private static final String TASKS = "ielts/academic-trial-tasks.json";
     private static final String CHART = "ielts/academic-trial-writing-task-1-chart.png";
 
@@ -311,6 +312,48 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
                 items.stream().map(IeltsTrialPaperIntegrationTest::rightAnswer).toList()));
         assertThat(band(result, SectionType.LISTENING)).isEqualByComparingTo("9.0");
         assertThat(band(result, SectionType.READING)).isEqualByComparingTo("9.0");
+    }
+
+    /**
+     * The four-skill mock test scripts/load_ielts_trial.py builds (academic-trial-mock-test-1.json is the output of its
+     * merge): created as a draft, its media uploaded - Listening audio on the parts, the Task 1 chart on Task 1's
+     * question set - saved again with the keys, sent for review and approved, on the real schema and queries.
+     */
+    @Test
+    void theFourSectionMockTestLoadsPassesReviewAndPublishes() throws IOException {
+        SignedIn.as(jdbc, author, "STAFF");
+        SaveAuthoringRequest request = mapper.readValue(read(MOCK_TEST), SaveAuthoringRequest.class);
+        assertThat(validator.validate(request)).isEmpty();
+        UUID examId = exams.createAuthoring(request).getBody().id();
+
+        ObjectNode withMedia = (ObjectNode) mapper.readTree(read(MOCK_TEST));
+        JsonNode sections = withMedia.path("content").path("sections");
+        for (JsonNode part : sections.get(0).path("parts")) {
+            byte[] mp3 = { (byte) 0xFF, (byte) 0xF3, 0x44, (byte) 0xC4, 0, 0, 0, 0 };
+            ((ObjectNode) part).put("audioObjectKey",
+                    exams.uploadMedia(examId, new MockMultipartFile("file", "part.mp3", "audio/mpeg", mp3)).getBody()
+                            .objectKey());
+        }
+        String chartKey = exams
+                .uploadMedia(examId, new MockMultipartFile("file", "chart.png", "image/png", read(CHART))).getBody()
+                .objectKey();
+        ((ObjectNode) sections.get(2).path("parts").get(0).path("questionSets").get(0)).put("imageObjectKey", chartKey);
+        withMedia.put("version", exams.authoring(examId).getBody().version());
+        exams.updateAuthoring(examId, mapper.treeToValue(withMedia, SaveAuthoringRequest.class));
+
+        reviews.submitForReview(new SubmitExamForReviewCommand(examId));
+        SignedIn.as(jdbc, admin, "ADMIN");
+        assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
+
+        var saved = exams.authoring(examId).getBody();
+        assertThat(saved.content().sections().stream().map(s -> s.sectionType()).toList())
+                .containsExactly(SectionType.LISTENING, SectionType.READING, SectionType.WRITING, SectionType.SPEAKING);
+        assertThat(saved.metadata().submissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
+        assertThat(saved.metadata().durationSeconds()).isEqualTo(1920 + 3600 + 3600 + 840);
+        var writing = saved.content().sections().get(2);
+        assertThat(writing.parts().get(0).questionSets().get(0).imageObjectKey()).isEqualTo(chartKey);
+        assertThat(writing.parts().get(1).questionSets().get(0).imageObjectKey()).isNull();
+        assertThat(writing.parts().get(0).questionSets().get(0).questions().get(0).minimumWords()).isEqualTo(150);
     }
 
     /** A question as the learner sees it, with the key the paper file gives it. */
