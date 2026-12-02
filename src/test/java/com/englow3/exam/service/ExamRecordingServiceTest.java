@@ -89,9 +89,8 @@ class ExamRecordingServiceTest {
         spoken = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
         when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
         when(sectionResultRepo.findByExamAttemptId(attempt.getId())).thenReturn(sections);
-        when(gradingQuery.load(exam.getId()))
-                .thenReturn(List.of(question(SectionType.LISTENING, QuestionType.SINGLE_CHOICE), spoken,
-                        question(SectionType.WRITING, QuestionType.WRITTEN_RESPONSE)));
+        when(gradingQuery.load(attempt)).thenReturn(List.of(question(SectionType.LISTENING, QuestionType.SINGLE_CHOICE),
+                spoken, question(SectionType.WRITING, QuestionType.WRITTEN_RESPONSE)));
         when(storage.presignPut(anyString(), anyString(), anyString(), anyLong(), any()))
                 .thenReturn(URI.create("https://storage.example/put").toURL());
     }
@@ -145,7 +144,7 @@ class ExamRecordingServiceTest {
     void aSecondTicketForTheSameQuestionSignsTheSameKeyAndAnotherQuestionAnother() {
         speakingOpened();
         GradingQuestion other = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
-        when(gradingQuery.load(attempt.getExamId())).thenReturn(List.of(spoken, other));
+        when(gradingQuery.load(attempt)).thenReturn(List.of(spoken, other));
 
         ticket("audio/wav", RECORDING_BYTES);
         ticket("audio/wav", RECORDING_BYTES + 1);
@@ -202,10 +201,52 @@ class ExamRecordingServiceTest {
     void refusesATicketForAQuestionThatIsNotAnswerableByRecording() {
         speakingOpened();
         GradingQuestion written = question(SectionType.SPEAKING, QuestionType.WRITTEN_RESPONSE);
-        when(gradingQuery.load(attempt.getExamId())).thenReturn(List.of(written));
+        when(gradingQuery.load(attempt)).thenReturn(List.of(written));
 
         assertRefused(() -> service.issueTicket(attempt.getId(), written.id(), "audio/wav", RECORDING_BYTES),
                 BadRequestException.class, "QUESTION_NOT_SPOKEN");
+    }
+
+    /**
+     * A practice of one Speaking part: its section is on the practice's own clock, and only its part's questions count.
+     */
+    private ExamAttempt speakingPractice(Integer limitSeconds) {
+        Exam exam = Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
+                new BigDecimal("10"), null, UUID.randomUUID());
+        ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, userId, java.util.Set.of(UUID.randomUUID()), 1,
+                BigDecimal.TEN, limitSeconds, NOW.minusSeconds(60));
+        sections.clear();
+        sections.add(AttemptSectionResult.notStarted(practice.getId(), SectionType.SPEAKING, BigDecimal.TEN, 1));
+        when(attemptRepo.findById(practice.getId())).thenReturn(Optional.of(practice));
+        when(sectionResultRepo.findByExamAttemptId(practice.getId())).thenReturn(sections);
+        practice.openSection(speakingSection(), SECTION_SECONDS, NOW.minusSeconds(60));
+        return practice;
+    }
+
+    @Test
+    void issuesATicketForAQuestionOfAChosenPartOfAPracticeOnTheTimeThePracticeHasLeft() {
+        ExamAttempt practice = speakingPractice(300);
+        when(gradingQuery.load(practice)).thenReturn(List.of(spoken));
+
+        RecordingTicketResult result = service.issueTicket(practice.getId(), spoken.id(), "audio/wav", RECORDING_BYTES);
+
+        // The practice ends 240 seconds from now, well inside the section's own clock.
+        assertThat(result.expiresInSeconds()).isEqualTo(240);
+        verify(storage).presignPut(eq(BUCKET),
+                eq("exam-recordings/%s/%s/upload.wav".formatted(practice.getId(), spoken.id())), eq("audio/wav"),
+                eq(RECORDING_BYTES), eq(Duration.ofSeconds(240)));
+        verify(gradingQuery, never()).load(any(java.util.UUID.class));
+    }
+
+    @Test
+    void refusesATicketForAQuestionOfAPartThePracticeDidNotChoose() {
+        ExamAttempt practice = speakingPractice(null);
+        GradingQuestion chosen = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
+        GradingQuestion notChosen = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
+        when(gradingQuery.load(practice)).thenReturn(List.of(chosen));
+
+        assertRefused(() -> service.issueTicket(practice.getId(), notChosen.id(), "audio/wav", RECORDING_BYTES),
+                BadRequestException.class, "QUESTION_NOT_IN_EXAM");
     }
 
     @Test

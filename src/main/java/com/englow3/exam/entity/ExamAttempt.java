@@ -55,8 +55,9 @@ public class ExamAttempt {
     private Instant expiresAt;
 
     /**
-     * When every section must be handed in, for a paper with a submission window; null for a single sitting, which runs
-     * on {@link #expiresAt} alone. Each section also has a clock of its own, capped by this.
+     * When every section must be handed in, for a paper with a submission window or a practice of Writing or Speaking
+     * parts (where it is the practice's own expiry); null for a single sitting, which runs on {@link #expiresAt} alone.
+     * Each section also has a clock of its own, capped by this.
      */
     @Column(name = "deadline_at", updatable = false)
     private Instant deadlineAt;
@@ -174,6 +175,19 @@ public class ExamAttempt {
         attempt.mode = ExamAttemptMode.PRACTICE;
         attempt.timeLimitSeconds = timeLimitSeconds;
         attempt.partIds = new HashSet<>(partIds);
+        return attempt;
+    }
+
+    /**
+     * A practice whose parts include Writing or Speaking. Those are marked by grading, so it is handed in section by
+     * section and settled like an attempt over a submission window; its deadline is its own expiry, which also caps
+     * every section's clock. It has sections only for the skills its parts belong to, and never a band: see
+     * {@link #settle}.
+     */
+    public static ExamAttempt startSectionedPractice(Exam exam, UUID userId, Collection<UUID> partIds,
+            int questionCount, BigDecimal maxRawScore, Integer timeLimitSeconds, Instant now) {
+        ExamAttempt attempt = startPractice(exam, userId, partIds, questionCount, maxRawScore, timeLimitSeconds, now);
+        attempt.deadlineAt = attempt.expiresAt;
         return attempt;
     }
 
@@ -338,7 +352,7 @@ public class ExamAttempt {
      * decide it.
      * <ul>
      * <li>every required section in and none awaiting marks: SCORED, the points being those of the sections and the
-     * converted score the IELTS overall band where the sections have one;</li>
+     * converted score the IELTS overall band where the sections have one (never for a practice);</li>
      * <li>every required section in, some awaiting marks: AWAITING_GRADES, or EXPIRED once {@link #GRADING_WINDOW}
      * after the deadline has passed - what is marked stays, so the provisional result is kept;</li>
      * <li>a required section missing once the deadline has passed: EXPIRED, closing any section still open;</li>
@@ -390,10 +404,10 @@ public class ExamAttempt {
 
     /**
      * The IELTS overall band: the mean of the four skills' bands, once each has one. Only an IELTS paper's sections get
-     * bands, so any other paper has none.
+     * bands, so any other paper has none, and a practice covers chosen parts rather than whole skills.
      */
-    private static BigDecimal overallBand(Collection<AttemptSectionResult> sections) {
-        if (sections.size() < SectionType.values().length
+    private BigDecimal overallBand(Collection<AttemptSectionResult> sections) {
+        if (isPractice() || sections.size() < SectionType.values().length
                 || sections.stream().anyMatch(section -> section.getConvertedScore() == null)) {
             return null;
         }

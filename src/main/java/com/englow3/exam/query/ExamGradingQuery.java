@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
+import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.Question;
 import com.englow3.exam.entity.QuestionAcceptedAnswer;
 import com.englow3.exam.entity.QuestionMatchingAnswer;
@@ -75,6 +76,15 @@ public class ExamGradingQuery {
                    and p.examSectionId = s.id and s.examId = :examId
                  order by s.orderNo, p.orderNo, qs.orderNo, q.orderNo
                 """, Object[].class).setParameter("examId", examId).getResultList());
+    }
+
+    /**
+     * What an attempt is graded on: the whole paper, or only the parts a practice covers. Every path that works on an
+     * attempt's questions - scoring, section hand-in, recording tickets, the sweep, marks - asks here, so a practice
+     * never sees a question of a part it did not choose.
+     */
+    public List<GradingQuestion> load(ExamAttempt attempt) {
+        return attempt.isPractice() ? load(attempt.getExamId(), attempt.getPartIds()) : load(attempt.getExamId());
     }
 
     /** Only the questions in these parts of the paper - what a practice is graded on. */
