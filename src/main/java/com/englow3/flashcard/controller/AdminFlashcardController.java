@@ -2,7 +2,6 @@ package com.englow3.flashcard.controller;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -25,20 +24,16 @@ import org.springframework.web.multipart.MultipartFile;
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand;
 import com.englow3.flashcard.dto.command.CreateFlashcardSetCommand;
 import com.englow3.flashcard.dto.command.SaveAuthoringCommand;
-import com.englow3.flashcard.dto.request.AddFlashcardsRequest;
-import com.englow3.flashcard.dto.request.CreateFlashcardSetRequest;
 import com.englow3.flashcard.dto.request.RejectContentRequest;
 import com.englow3.flashcard.dto.request.SaveAuthoringRequest;
 import com.englow3.flashcard.dto.response.AuthoringResponse;
 import com.englow3.flashcard.dto.response.ContentReviewResponse;
-import com.englow3.flashcard.dto.response.FlashcardSetResponse;
 import com.englow3.flashcard.dto.result.FlashcardImportResult;
 import com.englow3.flashcard.entity.FlashcardSetStatus;
 import com.englow3.flashcard.service.AdminFlashcardService;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.page.PageResponse;
 
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
@@ -67,14 +62,6 @@ class AdminFlashcardController {
         return ResponseEntity.ok(PageResponse
                 .from(adminFlashcardService.searchForAuthoring(status, title, StablePage.of(pageable, Sort.by("name")))
                         .map(ContentReviewResponse::from)));
-    }
-
-    @PostMapping("/sets")
-    @ApiResponse(responseCode = "201", description = "Flashcard set created")
-    ResponseEntity<FlashcardSetResponse> createSet(@Valid @RequestBody CreateFlashcardSetRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                FlashcardSetResponse.from(adminFlashcardService.createSet(new CreateFlashcardSetCommand(request.slug(),
-                        request.name(), request.description(), request.topic(), request.targetLevel()))));
     }
 
     /**
@@ -107,20 +94,6 @@ class AdminFlashcardController {
         } catch (IOException unreadable) {
             throw new BadRequestException("FLASHCARD_IMPORT_EMPTY", "The uploaded file could not be read");
         }
-    }
-
-    @PostMapping("/sets/{id}/cards")
-    @ApiResponse(responseCode = "201", description = "Flashcards added")
-    ResponseEntity<FlashcardSetResponse> addCards(@PathVariable UUID id,
-            @Valid @RequestBody AddFlashcardsRequest request) {
-        List<AddFlashcardsCommand.NewCard> cards = request.cards().stream()
-                .map(card -> new AddFlashcardsCommand.NewCard(card.lemma(), card.partOfSpeech(), card.senseLabel(),
-                        card.ipaUs(), card.ipaUk(), card.audioUsObjectKey(), card.audioUkObjectKey(),
-                        card.definitionEn(), card.definitionVi(), card.exampleSentence(), card.exampleTranslationVi(),
-                        card.mnemonicTipVi(), card.cefrLevel()))
-                .toList();
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(FlashcardSetResponse.from(adminFlashcardService.addCards(new AddFlashcardsCommand(id, cards))));
     }
 
     /** Staff hand a set over for review. Available from a draft or from one that came back. */

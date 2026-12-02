@@ -15,7 +15,7 @@ Nền tảng hỗ trợ học tiếng Anh A1–C1 và luyện thi TOEIC. Pipelin
 | **Testing** | `testing` | `englow3-backend-testing.onrender.com` (cần tạo service trên Render) | `/swagger-ui/index.html` | `/actuator/health` |
 
 > [!NOTE]
-> Do chạy trên gói Render Free, các service sẽ tạm ngủ khi không có lượt truy cập trong 15 phút. Lần truy cập đầu tiên sau khi ngủ có thể mất khoảng 30–45 giây để server khởi động lại.
+> Do chạy trên gói Render Free, các service sẽ tạm ngủ khi không có lượt truy cập trong 15 phút. Lần truy cập đầu tiên sau khi ngủ phải chờ khởi động lạnh; với backend Java này, log ngày 01/12/2026 ghi nhận 165 giây khởi động ứng dụng, chưa kể thời gian đánh thức container. Không dùng mốc 30–45 giây làm giới hạn chờ.
 
 ---
 

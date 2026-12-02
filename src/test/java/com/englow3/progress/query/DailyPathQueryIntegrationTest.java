@@ -56,6 +56,20 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
         return NOW.minus(days, ChronoUnit.DAYS);
     }
 
+    @Test
+    void combinedCountersMatchSeparateQueriesWithHistoryAndOtherLearners() {
+        UUID lesson = fixture.publishedDictationLesson("Counter lesson", learner);
+        UUID sentence = fixture.dictationSentence(lesson, 1, "The cat sat.");
+        fixture.dictationAttempt(learner, lesson, sentence, "x", new BigDecimal("100"), daysAgo(3));
+        fixture.dictationAttempt(learner, lesson, sentence, "x", new BigDecimal("100"), NOW);
+        fixture.dictationAttempt(other, lesson, sentence, "x", new BigDecimal("100"), NOW);
+        var counters = query.counters(learner, daysAgo(1), NOW);
+        assertThat(counters.totals()).isEqualTo(query.activityTotals(learner, EPOCH));
+        assertThat(counters.quests()).isEqualTo(query.questCounts(learner, daysAgo(1), NOW));
+        assertThat(counters.totals().dictationSentences()).isEqualTo(2);
+        assertThat(counters.quests().sentencesTypedToday()).isEqualTo(1);
+    }
+
     @Nested
     class StudyDays {
 

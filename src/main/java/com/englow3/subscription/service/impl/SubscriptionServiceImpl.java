@@ -72,19 +72,21 @@ class SubscriptionServiceImpl implements SubscriptionService {
             throw new BadRequestException("SUBSCRIPTION_DAYS_INVALID", "days must be between 1 and " + MAX_GRANT_DAYS);
         }
         UUID target = requireByEmail(email);
-        jdbc.sql("""
-                insert into user_subscriptions (user_id, plan, billing_period, current_period_end, source,
-                                                granted_by_user_id)
-                values (:u, 'PRO', :period,
-                        greatest(now(), coalesce((select current_period_end from user_subscriptions
-                                                   where user_id = :u and plan = 'PRO'), now()))
-                          + make_interval(days => :days),
-                        'MANUAL', :by)
-                on conflict (user_id) do update
-                   set plan = 'PRO', billing_period = excluded.billing_period,
-                       current_period_end = excluded.current_period_end, source = 'MANUAL',
-                       granted_by_user_id = excluded.granted_by_user_id, updated_at = now()
-                """).param("u", target).param("period", billingPeriod).param("days", days)
+        jdbc.sql(
+                """
+                        insert into user_subscriptions (user_id, plan, billing_period, current_period_end, source,
+                                                        granted_by_user_id)
+                        values (:u, 'PRO', :period,
+                                greatest(now(), coalesce((select current_period_end from user_subscriptions
+                                                           where user_id = :u and plan = 'PRO'), now()))
+                                  + make_interval(days => :days),
+                                'MANUAL', :by)
+                        on conflict (user_id) do update
+                           set plan = 'PRO', billing_period = excluded.billing_period,
+                               current_period_end = greatest(now(), user_subscriptions.current_period_end) + make_interval(days => :days), source = 'MANUAL',
+                               granted_by_user_id = excluded.granted_by_user_id, updated_at = now()
+                        """)
+                .param("u", target).param("period", billingPeriod).param("days", days)
                 .param("by", users.requireCurrentUserId()).update();
     }
 

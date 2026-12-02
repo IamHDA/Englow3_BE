@@ -54,8 +54,8 @@ public class DictationStatsQuery {
     }
 
     /**
-     * Seconds of audio the learner sat through. Counted per attempt rather than per distinct sentence: replaying a line
-     * to type it again is listening practice, and not counting it would under-report the work.
+     * Estimated clip seconds, counted per submission rather than per distinct sentence. This is not measured listening
+     * time: replay, pause and playback speed are not recorded by the server.
      */
     public long listeningSeconds(UUID userId, Instant from) {
         Long seconds = jdbcClient.sql("""
@@ -98,7 +98,7 @@ public class DictationStatsQuery {
                   from dictation_attempts a
                   join dictation_sentences s on s.id = a.dictation_sentence_id
                   join dictation_lessons l on l.id = s.dictation_lesson_id
-                 where a.user_id = :userId
+                 where a.user_id = :userId and l.status = 'PUBLISHED'
                  group by s.id, s.dictation_lesson_id, s.text, l.topic
                 having count(*) > 1
                  order by avg(a.accuracy_percent) asc
@@ -182,7 +182,7 @@ public class DictationStatsQuery {
                   from dictation_attempts a
                   join dictation_sentences s on s.id = a.dictation_sentence_id
                   join dictation_lessons l on l.id = s.dictation_lesson_id
-                 where a.user_id = :userId
+                 where a.user_id = :userId and l.status = 'PUBLISHED'
                  group by s.id, s.audio_object_key, s.audio_duration_seconds, s.audio_start_ms, s.audio_end_ms,
                           l.id, l.title
                 having max(a.accuracy_percent) < :threshold

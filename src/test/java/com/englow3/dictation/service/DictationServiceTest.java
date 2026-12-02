@@ -34,6 +34,7 @@ import com.englow3.dictation.repository.DictationLessonRepository;
 import com.englow3.dictation.repository.DictationSentenceRepository;
 import com.englow3.dictation.service.impl.DictationServiceImpl;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
@@ -137,6 +138,70 @@ class DictationServiceTest {
             assertThat(saved.getValue().getUserId()).isEqualTo(userId);
             assertThat(saved.getValue().getResponse()).isEqualTo("The cat sat on the mat");
             assertThat(saved.getValue().getAccuracyPercent()).isEqualByComparingTo("100.00");
+        }
+
+        @Test
+        void returnsTheExistingAttemptWhenTheSameSubmissionIsRetried() {
+            lessonIsPublished();
+            UUID submissionId = UUID.randomUUID();
+            DictationAttempt existing = DictationAttempt.of(userId, lesson.getId(), sentence.getId(),
+                    "The cat sat on the mat", new BigDecimal("100.00"), 6, 6, CLOCK.instant(), submissionId);
+            when(attemptRepo.insertIfAbsent(any())).thenReturn(0);
+            when(attemptRepo.findByUserIdAndClientSubmissionId(userId, submissionId)).thenReturn(Optional.of(existing));
+
+            var result = service
+                    .submit(new SubmitDictationCommand(sentence.getId(), "The cat sat on the mat", submissionId));
+
+            assertThat(result.accuracyPercent()).isEqualByComparingTo("100.00");
+            verify(attemptRepo).insertIfAbsent(any());
+            verify(attemptRepo, never()).save(any());
+        }
+
+        @Test
+        void refusesToReuseASubmissionIdForDifferentAnswer() {
+            lessonIsPublished();
+            UUID submissionId = UUID.randomUUID();
+            DictationAttempt existing = DictationAttempt.of(userId, lesson.getId(), sentence.getId(),
+                    "The cat sat on the mat", new BigDecimal("100.00"), 6, 6, CLOCK.instant(), submissionId);
+            when(attemptRepo.insertIfAbsent(any())).thenReturn(0);
+            when(attemptRepo.findByUserIdAndClientSubmissionId(userId, submissionId)).thenReturn(Optional.of(existing));
+
+            assertThatThrownBy(() -> service
+                    .submit(new SubmitDictationCommand(sentence.getId(), "The dog sat on the mat", submissionId)))
+                            .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                            .isEqualTo("DICTATION_SUBMISSION_ID_REUSED");
+        }
+
+        @Test
+        void refusesToReuseASubmissionIdForDifferentSentence() {
+            lessonIsPublished();
+            UUID submissionId = UUID.randomUUID();
+            UUID otherSentenceId = UUID.randomUUID();
+            DictationAttempt existing = DictationAttempt.of(userId, lesson.getId(), otherSentenceId,
+                    "The cat sat on the mat", new BigDecimal("100.00"), 6, 6, CLOCK.instant(), submissionId);
+            when(attemptRepo.insertIfAbsent(any())).thenReturn(0);
+            when(attemptRepo.findByUserIdAndClientSubmissionId(userId, submissionId)).thenReturn(Optional.of(existing));
+
+            assertThatThrownBy(() -> service
+                    .submit(new SubmitDictationCommand(sentence.getId(), "The cat sat on the mat", submissionId)))
+                            .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                            .isEqualTo("DICTATION_SUBMISSION_ID_REUSED");
+        }
+
+        @Test
+        void savesARepeatedAnswerAgainWhenItHasANewSubmissionId() {
+            lessonIsPublished();
+            UUID firstId = UUID.randomUUID();
+            UUID secondId = UUID.randomUUID();
+            when(attemptRepo.insertIfAbsent(any())).thenReturn(1);
+
+            service.submit(new SubmitDictationCommand(sentence.getId(), "The cat sat on the mat", firstId));
+            service.submit(new SubmitDictationCommand(sentence.getId(), "The cat sat on the mat", secondId));
+
+            ArgumentCaptor<DictationAttempt> saved = ArgumentCaptor.forClass(DictationAttempt.class);
+            verify(attemptRepo, org.mockito.Mockito.times(2)).insertIfAbsent(saved.capture());
+            assertThat(saved.getAllValues()).extracting(DictationAttempt::getClientSubmissionId)
+                    .containsExactly(firstId, secondId);
         }
 
         /**

@@ -72,6 +72,16 @@ public class ObjectStorageClient {
         return s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build()).asByteArray();
     }
 
+    /** A bounded header read; large authoring media must never be buffered in the application heap. */
+    public byte[] header(String bucket, String key, int length) {
+        if (length < 1 || length > 1024)
+            throw new IllegalArgumentException("Invalid header length");
+        return s3Client
+                .getObjectAsBytes(
+                        GetObjectRequest.builder().bucket(bucket).key(key).range("bytes=0-" + (length - 1)).build())
+                .asByteArray();
+    }
+
     public void delete(String bucket, String key) {
         s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
     }

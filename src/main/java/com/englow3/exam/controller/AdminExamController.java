@@ -21,33 +21,23 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.ArchiveExamCommand;
-import com.englow3.exam.dto.command.CreateExamCommand;
-import com.englow3.exam.dto.command.ExamDetailCommand;
 import com.englow3.exam.dto.command.PublishExamCommand;
 import com.englow3.exam.dto.command.RejectExamCommand;
 import com.englow3.exam.dto.command.SaveAuthoringCommand;
 import com.englow3.exam.dto.command.SearchExamCommand;
 import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
-import com.englow3.exam.dto.command.UpdateExamCommand;
-import com.englow3.exam.dto.command.UpdateExamContentCommand;
-import com.englow3.exam.dto.request.CreateExamRequest;
 import com.englow3.exam.dto.request.RejectExamRequest;
 import com.englow3.exam.dto.request.SaveAuthoringRequest;
 import com.englow3.exam.dto.request.SearchExamRequest;
-import com.englow3.exam.dto.request.UpdateExamContentRequest;
-import com.englow3.exam.dto.request.UpdateExamRequest;
 import com.englow3.exam.dto.response.AuthoringResponse;
-import com.englow3.exam.dto.response.ExamDetailResponse;
 import com.englow3.exam.dto.response.ExamListItemResponse;
 import com.englow3.exam.dto.response.ExamMediaResponse;
 import com.englow3.exam.dto.response.ExamResponse;
-import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.service.AdminExamService;
 import com.englow3.exam.service.ExamContentService;
 import com.englow3.exam.service.ExamReviewService;
 import com.englow3.shared.page.PageResponse;
 
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
 
@@ -75,17 +65,6 @@ class AdminExamController {
         this.examContentService = examContentService;
     }
 
-    @PostMapping
-    @ApiResponse(responseCode = "201", description = "Exam created")
-    ResponseEntity<ExamResponse> create(@Valid @RequestBody CreateExamRequest request) {
-        CreateExamCommand command = new CreateExamCommand(request.title(), request.description(), request.examType(),
-                request.certificateType(), request.certificateVariant(), request.targetLevel(),
-                request.durationSeconds(), request.maxRawScore(), request.passScore(),
-                request.submissionWindowSeconds());
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(ExamResponse.from(adminExamService.create(command)));
-    }
-
     @GetMapping
     ResponseEntity<PageResponse<ExamListItemResponse>> search(@Valid SearchExamRequest request,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -94,24 +73,6 @@ class AdminExamController {
         return ResponseEntity.ok(PageResponse.from(adminExamService
                 .search(command, StablePage.of(pageable, StablePage.byTitleNaturally("e", Sort.Direction.ASC)))
                 .map(ExamListItemResponse::from)));
-    }
-
-    /** The whole paper, media signed for an hour - long enough to read a full TOEIC paper before publishing it. */
-    @GetMapping("/{id}")
-    ResponseEntity<ExamDetailResponse> detail(@PathVariable UUID id) {
-        ExamDetailResult result = adminExamService.detail(new ExamDetailCommand(id));
-
-        return ResponseEntity.ok(ExamDetailResponse.from(result));
-    }
-
-    @PutMapping("/{id}")
-    ResponseEntity<ExamResponse> update(@PathVariable UUID id, @Valid @RequestBody UpdateExamRequest request) {
-        UpdateExamCommand command = new UpdateExamCommand(id, request.title(), request.description(),
-                request.examType(), request.certificateType(), request.certificateVariant(), request.targetLevel(),
-                request.durationSeconds(), request.maxRawScore(), request.passScore(),
-                request.submissionWindowSeconds());
-
-        return ResponseEntity.ok(ExamResponse.from(adminExamService.update(command)));
     }
 
     /** Staff hand a paper over for review. Available from a draft or from one that came back. */
@@ -137,23 +98,12 @@ class AdminExamController {
     }
 
     /**
-     * Storage only - no row changes. The returned key is only real once it lands in a node of {@code PUT /content}'s
+     * Storage only - no row changes. The returned key is only real once it lands in a node of {@code PUT /authoring}'s
      * payload, which is why this never touches {@code AdminExamPaperQuery} or the exam at all.
      */
     @PostMapping(path = "/{id}/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<ExamMediaResponse> uploadMedia(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(ExamMediaResponse.from(examContentService.uploadMedia(id, file)));
-    }
-
-    /**
-     * Whole-tree replace, draft only - also the wizard's autosave. Returns the tree the same way {@code detail} does.
-     */
-    @PutMapping("/{id}/content")
-    ResponseEntity<ExamDetailResponse> replaceContent(@PathVariable UUID id,
-            @Valid @RequestBody UpdateExamContentRequest request) {
-        ExamDetailResult result = examContentService.replaceContent(UpdateExamContentCommand.of(id, request));
-
-        return ResponseEntity.ok(ExamDetailResponse.from(result));
     }
 
     /** Publishing a draft outright, skipping review. An administrator holds the approval power either way. */

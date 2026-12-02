@@ -64,7 +64,7 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
 
     /**
      * Carries browser-ready media URLs resolved by the application service. {@code sourceQuestionSetId} is surfaced
-     * here so an admin who loads a paper, edits it, and saves it back through {@code PUT /content} does not silently
+     * here so an admin who loads a paper, edits it, and saves it back through {@code PUT /authoring} does not silently
      * drop the bank provenance the frontend never re-derives on its own.
      */
     public record QuestionSetResult(UUID id, String title, String instruction, int orderNo, String content,

@@ -193,6 +193,34 @@ answers, and section results.
   hand-in does.
 - **Entry points:** administrator authoring APIs, learner catalogue and safe paper
   delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
+- **Authoring contract:** admin editors create/read/update through `/api/admin/exams/authoring`
+  and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
+  metadata create/update, signed detail and content-only HTTP endpoints have been removed.
+  Media upload, catalogues and review actions remain separate operations.
+- **Prepared-folder import:** the web client converts the supplied Excel/CSV tables
+  and local media references into the same authoring contract, previews them, and
+  saves a draft only after explicit confirmation. `POST /api/admin/exams/authoring/validate`
+  runs metadata/content invariants without creating rows. Direct media tickets at
+  `/{id}/media/uploads` require an editable owned draft and bind size/type; completion
+  validates an immutable copy before returning its key. Temporary `incoming/` keys
+  cannot be attached to paper content. Large media bytes bypass the web/BFF process;
+  storage CORS/lifecycle configuration remains an operations responsibility.
+- **What of `testing`'s parallel implementation exists here (merged 2026-12-02, D-EXAM-1):** the authoring contract
+  above, the import validation and direct media upload (`ExamImportController`, `ExamMediaUploadService`), the
+  attempt's `deadlineAt` on `ExamAttemptResult`/`ExamAttemptResponse`, and everything unrelated to Writing/Speaking.
+  The other core of commit `0b534a5` is not here: no `ExamSectionController`/`ExamSectionService`/sweeper/listener
+  (`ExamAttemptSectionService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
+  (`exam_answer_uploads`: V108 created it and V113 drops it; recordings use the deterministic keys of
+  `ExamRecordingService`), no `GET /api/exam-attempts/{id}/sections`, per-section draft route, `/recordings` and
+  `/recordings/{uploadId}/seal` (queued for a later step), and no `ProductiveGradingEngine`/`GradingReports`. Columns
+  V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V113:
+  `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
+  `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
+  `attempt_answers.grading_revision` stays for the later revision-based mark idempotency; nothing reads or writes it
+  yet. V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
+  `attempt_answer_criterion_scores` (account erasure only deletes from it). `attempt_answers.grading_status` is
+  `GRADED` or `AWAITING_MARKS` (CHECK from V113; V113 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
+  awarded). The learner catalogue still hides IELTS papers (testing's four-skill visibility rule was not taken).
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
   Active-attempt previews are read-only and do not start or reset a clock.
@@ -315,6 +343,9 @@ history, learner statistics, and flashcard batch import.
   `flashcard_review_logs`. Only this module writes them.
 - **Entry points:** administrator authoring/review/import APIs, learner catalogue,
   study/rating lifecycle, and flashcard statistics.
+- **Authoring contract:** staff content is saved through `/sets/authoring` and
+  `/sets/{id}/authoring`; the old create-set/add-cards HTTP endpoints have been removed.
+  The service methods remain shared by authoring, import and pipeline tooling.
 - **Import:** `flashcard.helper.FlashcardImport` validates generated batches and
   `AdminFlashcardService` writes accepted cards into a draft set.
 - **Learner-authored (personal) sets:** `flashcard_sets.kind` is `CATALOGUE` (staff
@@ -322,8 +353,11 @@ history, learner statistics, and flashcard batch import.
   tables so study, rating, SRS and statistics work on it unchanged; it is created
   `PUBLISHED`, never enters review (`FlashcardSet` refuses every lifecycle method), and
   authoring, the admin overview and the roadmap catalogue read `kind = 'CATALOGUE'` only.
-  Editor: `/api/flashcards/my-sets` (create with cards in one batch, then cards one at a
-  time - edited in place, because review rows hang off the card id). Shelves:
+  Editor: `/api/flashcards/my-sets` (create with cards in one batch, then add one card or
+  append a validated batch through `/my-sets/{id}/cards/import`; edits stay in place,
+  because review rows hang off the card id). Personal imports keep duplicates by default;
+  `SKIP_EXACT` skips matching term/meaning pairs after NFC, outer-trim and line-ending
+  normalization. Shelves:
   `GET /api/flashcards/sets?scope=CATALOGUE|MINE|COMMUNITY`.
 - **Visibility of a personal set:** `PRIVATE`, `PUBLIC`, or `SELECTED_FRIENDS` with the
   chosen readers in `flashcard_set_shares` (written only by this module). The rule is
@@ -352,6 +386,8 @@ shuffle, and grading.
   `quiz_attempt_answers`. Only this module writes them.
 - **Entry points:** administrator authoring/review APIs plus learner catalogue,
   start/resume, submission, and result APIs.
+- **Authoring contract:** `/api/admin/quizzes/authoring` and `/{id}/authoring`
+  replace the old create-quiz/add-questions HTTP endpoints.
 - **Answer keys:** a paper delivered mid-attempt carries no correct answer. Each
   audience gets its own projection rather than a shared record with fields blanked
   out.
@@ -365,8 +401,21 @@ queue, learner statistics, and shadowing batch import.
   `dictation_attempts`. Only this module writes them.
 - **Entry points:** administrator authoring/review/import APIs plus learner
   catalogue, practice/submission, mistake queue, and statistics APIs.
+- **Paged catalogue:** `/api/dictation/catalogue` filters topic, title, CEFR level and
+  owner progress before pagination; sort values are allowlisted. A single metadata
+  query returns the page, filtered total and the caller's latest published lesson.
+  It does not hydrate sentence transcripts or sign audio URLs. The older `/lessons`
+  contract remains available to existing mobile clients.
+- **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
+  replace the old create-lesson/add-sentences HTTP endpoints.
 - **Public API:** `dictation.api.DictationCompletionPolicy` exposes the completion
   rule needed by `progress` without exporting the scorer or its internal types.
+- **Submission retries:** an optional client `submissionId` identifies one submission per learner
+  (`dictation_attempts.client_submission_id`, V110). Replaying the same sentence and answer returns
+  its stored score; reusing the id for different content is refused. Older clients without an id
+  retain one row per submission. Practice queues omit unpublished lessons while history is retained.
+- **Statistics:** sentence totals count distinct sentences; daily activity and history count submissions.
+  Audio seconds are estimated from clip durations per submission, not measured playback time.
 - **Import:** `dictation.helper.DictationImport` validates generated batches and
   `AdminDictationService` writes accepted lessons as drafts.
 
@@ -375,6 +424,10 @@ queue, learner statistics, and shadowing batch import.
 Owns the read-only composition behind Daily Path, XP/level, streaks, daily quests,
 and the administrator overview. It owns no business write table and maps no other
 module's table as a JPA entity.
+
+The lifetime XP and today's quest counters share one owner-scoped aggregate query;
+results are not globally cached. Other independent dashboard reads remain bounded
+by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
@@ -514,6 +567,8 @@ it, and what the assessment made of it.
 - **Tables:** `speaking_prompts`, `speaking_attempts`, `speaking_attempt_words`.
 - **Entry points:** the learner catalogue and attempt lifecycle, plus the admin
   authoring API.
+- **Authoring contract:** `/prompts/authoring` and `/prompts/{id}/authoring`
+  replace the old create-prompt HTTP endpoint.
 - **Review workflow:** the same shape used by flashcard, quiz, and dictation,
   through its own status enum. Persistence types do not cross module boundaries,
   so the review columns are repeated here rather than borrowed.
@@ -607,6 +662,13 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
   người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
   `AnswerGradingServiceImpl` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
+- **Bảng `answer_review_assignments` (V111):** `testing` đã tạo bảng này ở V108 với dạng khác (`released_at`, khóa ngoại
+  `NOT NULL` không có `ON DELETE`); V111 đổi nó về dạng của ta: `ended_at`, `reviewer_id`/`assigned_by` được null và
+  `ON DELETE SET NULL` (xóa tài khoản staff không xóa lịch sử chấm), CHECK `ended_at >= created_at`, một phân công đang
+  hiệu lực trên mỗi lần chấm. Hai chỉ mục của V108 được giữ cho hàng đợi giáo viên: phân công đang hiệu lực theo người chấm
+  (`idx_answer_review_assignments_reviewer`) và `idx_answer_gradings_queue(status, created_at, id)`.
+- **Hàng đợi giáo viên (`/api/admin/gradings...` của `testing`) chưa có ở đây:** bản đó dùng SQL thô và chưa có luật của
+  ta; sẽ làm lại trên `grading` ở một bước sau (D-EXAM-1, ghi 2026-12-02). Không có cờ `app.grading.automatic-enabled`.
 - **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
   lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
   phải người nộp bài.
@@ -625,6 +687,9 @@ Owns the AI tutor conversation.
 - **Entry points:** `/api/tutor`, every route scoped to the caller; `/api/admin/tutor`
   for assigned report review and approved learning materials. Staff never receive
   an unfiltered learner conversation list.
+- **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
+  active and archived threads. The old unpaged `GET /api/tutor/conversations` has been removed;
+  detail and message routes under `/conversations/{id}` remain.
 - **Asking is synchronous, answering is not:** the question is stored and queued,
   and the screen polls the turn it created. A question is written before anything
   is asked of a provider, so a provider outage never loses what the learner typed.
@@ -1171,9 +1236,9 @@ Carried from the longer version of this file. Entries it held that described the
 `ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are
 gone rather than kept: all three describe a state that no longer exists.
 
-- **Importing exam questions** from CSV/XLSX/DOCX. Flashcards and shadowing clips
-  now have importers; questions do not, and they are the larger job - a parsing
-  library, a column contract, and per-row error reporting.
+- **Unstructured DOCX exam import.** Prepared Excel/CSV folders now have an explicit
+  table/media contract and row-level checks in the web importer. DOCX conversion
+  remains separate from that structured import workflow.
 - **AI-generated exam questions.** The `ai` module that would carry them exists
   now, so this is a handler and a prompt rather than a module.
 - **AI grading** of anything the objective answer key cannot mark.

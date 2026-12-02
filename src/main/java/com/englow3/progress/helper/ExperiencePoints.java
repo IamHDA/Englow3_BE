@@ -1,5 +1,7 @@
 package com.englow3.progress.helper;
 
+import com.englow3.progress.api.ExperiencePointsPolicy;
+
 /**
  * The experience counter and level shown on the daily path.
  * <p>
@@ -14,7 +16,7 @@ package com.englow3.progress.helper;
 public final class ExperiencePoints {
 
     /** One card rated in a review session. */
-    public static final int FLASHCARD_REVIEW_XP = 2;
+    public static final int FLASHCARD_REVIEW_XP = ExperiencePointsPolicy.FLASHCARD_REVIEW_XP;
 
     /** One dictation sentence transcribed - typing a whole line is more work than rating a card. */
     public static final int DICTATION_SENTENCE_XP = 5;

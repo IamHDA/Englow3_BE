@@ -54,6 +54,8 @@ public class SecurityConfig {
                         .permitAll()
                         // The pricing page's data: public by design, and it names no one
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/plans").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/billing/webhooks/payos")
+                        .permitAll()
                         // The chat socket: the HTTP layer lets the handshake through, and
                         // ChatSocketHandshakeInterceptor accepts it only with a valid single-use ticket (browser)
                         // or an already-authenticated Bearer token of a learner (mobile). A Bearer token that is
