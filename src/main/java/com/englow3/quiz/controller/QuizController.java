@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.englow3.quiz.dto.response.QuizAttemptHistoryResponse;
 import com.englow3.quiz.dto.response.QuizAttemptResponse;
 import com.englow3.quiz.dto.response.QuizSummaryResponse;
 import com.englow3.quiz.dto.result.QuizAttemptResult;
@@ -40,6 +41,18 @@ class QuizController {
             @PageableDefault(size = 20, sort = "title", direction = Sort.Direction.ASC) Pageable pageable) {
         return ResponseEntity.ok(PageResponse.from(
                 quizService.searchPublished(category, title, StablePage.of(pageable)).map(QuizSummaryResponse::from)));
+    }
+
+    @GetMapping("/{id}")
+    ResponseEntity<QuizSummaryResponse> publishedQuiz(@PathVariable UUID id) {
+        return ResponseEntity.ok(QuizSummaryResponse.from(quizService.publishedQuiz(id)));
+    }
+
+    @GetMapping("/{id}/attempts")
+    ResponseEntity<PageResponse<QuizAttemptHistoryResponse>> attemptHistory(@PathVariable UUID id,
+            @PageableDefault(size = 10) Pageable pageable) {
+        return ResponseEntity.ok(PageResponse
+                .from(quizAttemptService.historyForQuiz(id, pageable).map(QuizAttemptHistoryResponse::from)));
     }
 
     /** 201 for a new attempt, 200 for one that was already open - same convention as an exam. */
