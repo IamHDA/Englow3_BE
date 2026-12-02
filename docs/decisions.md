@@ -467,6 +467,13 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
+- **Nội dung bước 4** (chốt 2026-12-02): không giữ nội dung cũ trên DB (full test, bài viết/nói soạn tay trong
+  `assessment_tasks`); đề mẫu được nạp lại bằng pipeline. Script nạp đề IELTS tạo một đề `MOCK` bốn section (Writing
+  Task 1 + Task 2, Speaking Part 1-3), khung nộp bài 7 ngày, không còn tạo bài `assessment` hay full test.
+- **Luyện viết/nói chỉ có IELTS** (chốt 2026-12-02): luyện từng part Writing/Speaking của đề IELTS. Không làm đề luyện
+  viết/nói tiếng Anh chung; lộ trình hằng ngày chỉ gợi ý bài viết/nói từ đề IELTS (chuyển ở bước 5-6).
+- **Hàng chờ giáo viên** (chốt 2026-12-02): bài chưa giao cho ai chỉ người soạn đề và admin thấy và nhận chấm; giáo viên
+  khác chấm khi admin giao.
 - **Trang luyện Writing/Speaking chọn một part của đề**, giống luyện Listening/Reading
   hiện nay (lượt `PRACTICE`, không tính tiến độ).
 - **Lượt thi làm nhiều buổi:**
@@ -594,8 +601,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
    `grading.api` nhận yêu cầu chấm và trả kết quả; sự kiện "bài đã chấm".
 3. `exam`: section có đồng hồ riêng, hạn nộp chung, `AWAITING_GRADES`, `version`, job quét;
    nghe sự kiện chấm; tính band IELTS theo section.
-4. Nội dung: đề IELTS bốn section, đề level check có Speaking, đề luyện viết/nói (IELTS,
-   tiếng Anh chung) thành đề trong `exam`; nạp lại dữ liệu mẫu.
+4. Nội dung: đề IELTS bốn section và đề level check có Speaking thành đề trong `exam`; nạp lại dữ liệu mẫu.
 5. `roadmap`: level check và milestone trỏ tới lượt thi; quy đổi điểm dùng
    `score_conversions`.
 6. BFF, web, mobile: thư viện một nguồn, trang luyện Writing/Speaking theo part, màn lượt thi
@@ -619,9 +625,7 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   revision mới). Cần thiết kế: ai được báo, bao nhiêu lần, hiển thị gì trong lúc chờ.
 - Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
   "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
-- Tìm kiếm và khối lượng việc của hàng chờ giáo viên. Danh sách, chi tiết, giao bài, chấm và sửa điểm đã có (2026-12-02); bài
-  chưa ai giữ chỉ tác giả đề bài và admin thấy, nên staff khác không tự nhận được từ hàng đợi (admin giao). Muốn một hàng chung
-  cho mọi staff thì đổi điều kiện ở `GradingReviewQuery` và `AnswerGradingServiceImpl.inQueueOf` cùng `markByReviewer`.
+- Tìm kiếm và khối lượng việc của hàng chờ giáo viên. Danh sách, chi tiết, giao bài, chấm và sửa điểm đã có (2026-12-02).
 - Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
   Cột mốc IELTS trỏ tới `full_tests` nên cũng chưa nhận lượt có khung nộp bài: bước 5.
