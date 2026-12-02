@@ -509,13 +509,16 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả
   biểu đồ khác Task 2 nghị luận).
-- **Luyện tập Writing/Speaking (khoảng trống đã biết):** lượt luyện tập (`startPractice`) không có
-  bản ghi section và nộp cả lượt một lần bằng đáp án, nên chưa nộp được câu viết/nói. Cho tới khi có
-  slice riêng, chọn luyện một part có câu viết/nói bị từ chối bằng một mã rõ ràng (`PRACTICE_PRODUCTIVE_NOT_AVAILABLE`, không để
-  lỗi 500 từ `AnswerKey`); trang luyện cũ của `assessment` vẫn chạy tới bước 7. Slice riêng, trước bước 7:
-  lượt luyện tập tạo bản ghi section cho các part đã chọn và dùng lại vé ghi âm và nộp theo section.
-  Thứ tự: nộp câu viết/nói (kèm lệnh từ chối trên) → nối kết quả và bỏ chặn xuất bản → luyện tập
-  viết/nói → web/BFF → bước 7.
+- **Luyện tập Writing/Speaking (đã làm, khép khoảng trống đã biết):** lượt luyện tập có part Writing hoặc Speaking
+  dùng lại bộ máy section của lượt có khung nộp bài, không dựng bộ máy thứ hai. `ExamAttempt.startSectionedPractice` tạo
+  bản ghi section chỉ cho kỹ năng của các part đã chọn, mỗi section tính điểm tối đa trên câu hỏi của các part đã chọn;
+  `deadline_at` bằng hạn của chính lượt luyện (giới hạn người học đặt, hoặc 24 giờ nếu không đặt), nên đồng hồ mỗi section
+  bị chặn bởi hạn đó, còn `settle`, job quét, nhận điểm và khung chấm 7 ngày chạy y như cũ. Lượt luyện chỉ có Listening/
+  Reading vẫn nộp cả lượt và chấm ngay như trước. Bộ lọc theo part nằm ở một chỗ, `ExamGradingQuery.load(ExamAttempt)`;
+  nộp section, vé ghi âm, job quét, nhận điểm, lưu nháp và chấm đều lấy câu hỏi của lượt từ đó. Kết quả: mỗi bài vẫn có
+  điểm từ `grading` (lưu trên bài làm), lượt luyện **không có band section lẫn band tổng** (band và báo cáo tiêu chí ở lại
+  `grading`), báo `ExamSittingScored(..., full=false)` và không bao giờ ghi placement. Mã
+  `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` đã bỏ. Còn lại: web/BFF (màn luyện) rồi bước 7.
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 
@@ -595,6 +598,15 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Giới hạn thời lượng ghi âm theo part của full test cũ (Part 2: 120 giây, còn lại 300 giây) chưa
   chuyển sang; làm được vì câu viết/nói đã có loại task.
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
+- Lượt luyện Writing/Speaking đang mở (có section) không thay thế được (`ATTEMPT_NOT_REPLACEABLE`, như lượt có khung nộp
+  bài): người học muốn đổi sang part khác phải nộp tiếp (nộp trống thì section được 0 điểm và lượt kết thúc) hoặc chờ hết
+  hạn của lượt (tối đa 24 giờ nếu không đặt giờ). Cho `REPLACE` đóng lượt luyện chưa có bài nào được nộp là việc nhỏ khi
+  làm màn luyện (web).
+- Kết quả của lượt có section (cả lượt luyện lẫn lượt có khung nộp bài) chỉ đọc được qua `result` khi đã `SCORED`; lúc
+  `AWAITING_GRADES` người học chỉ thấy các section từ phản hồi của lần nộp section cuối. Màn kết quả (web) cần quyết có
+  trả `sections` từ `result` cho lượt chưa chấm xong hay không.
+- Kết quả của `open`/`submit`/`skip` section trả `parts` của lượt luyện chỉ có id (không có tên part); tên part chỉ có ở
+  phản hồi bắt đầu/tiếp tục lượt luyện.
 
 - Trạng thái `FAILED` của `answer_gradings` không còn đường nào đi vào (AI bỏ cuộc thì sang giáo viên
   ngay); enum, cột `error_code` và CHECK còn giữ để khôi phục được dòng cũ. Gỡ hẳn cần một migration.
