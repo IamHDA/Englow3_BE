@@ -130,10 +130,11 @@ answers, and section results.
   still awaiting marks (the sweeper takes the same step). Exam keeps only the mark: a COMPLETED grading's `overall` band
   becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
   report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
-  (`grading_criteria` and `attempt_answer_criterion_scores` stay unused). `AttemptAnswer.mark` takes a mark only while
-  the answer awaits marks or from a grading later than the one held (an administrator's correction); the same or an
-  earlier one changes nothing. `is_correct` stays false on a Writing or Speaking answer, so its section's correct count
-  is 0. `ExamAttempt.markSection` scores a section from its answers once every one is marked.
+  (`grading_criteria` and `attempt_answer_criterion_scores` stay unused). `AttemptAnswer.mark` is idempotent by the grading's
+  `revision`, kept in `attempt_answers.grading_revision` (0 until a grading is taken in): it takes a mark only while the
+  answer awaits marks or from a higher revision than the one held (an administrator's correction, also after SCORED); the
+  same or a lower revision changes nothing. `graded_at` is stored as data and no longer compared. `is_correct` stays false on a Writing or Speaking answer, so its
+  section's correct count is 0. `ExamAttempt.markSection` scores a section from its answers once every one is marked.
   - **Bands** exist only for an IELTS paper (`exams.certificate_type`), none for any other windowed paper. Writing is
     `IeltsBand.writing` of the one TASK_1 and one TASK_2 answer (any other composition has no band), Speaking the mean
     of its parts, each answer's band being its stored points taken back to the 9-band scale (`IeltsBand.bandFor`); an
@@ -258,8 +259,8 @@ answers, and section results.
   V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V113:
   `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
   `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
-  `attempt_answers.grading_revision` stays for the later revision-based mark idempotency; nothing reads or writes it
-  yet. V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
+  `attempt_answers.grading_revision` (V108) holds the revision of the grading whose marks the answer carries (see "Marks and
+  bands"). V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
   `attempt_answer_criterion_scores` (account erasure only deletes from it). `attempt_answers.grading_status` is
   `GRADED` or `AWAITING_MARKS` (CHECK from V113; V113 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
   awarded). The learner catalogue still hides IELTS papers (testing's four-skill visibility rule was not taken).
@@ -285,9 +286,14 @@ answers, and section results.
   `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
   image of the part or question set. A paper with a Writing or Speaking section is sent for review, approved and published
   like any other, once it has a submission window (`Exam.requireSittable` refuses it without one: `EXAM_PRODUCTIVE_NEEDS_WINDOW`,
-  fed by `ExamRepository.countProductiveSections`) and every written or spoken question has its task type
+  fed by `ExamRepository.countProductiveSections`), every Writing or Speaking section has a clock of its own (the author sets
+  `time_limit_seconds`, the system never fills it in: `EXAM_SECTION_TIME_REQUIRED` lists the section types, checked by
+  `ExamReviewServiceImpl` from `ExamRepository.findProductiveSectionTypesWithoutClock`) and every written or spoken question has its task type
   (`QuestionRepository.findIncompleteQuestionOrderNos` reports one without as `EXAM_HAS_INCOMPLETE_QUESTION`; such a
-  question has no options or answers to be incomplete in). Learner paper DTOs never carry the rubric, sample or task type.
+  question has no options or answers to be incomplete in). TOEIC is Listening and Reading only: a TOEIC paper with a Writing or
+  Speaking section is refused (`EXAM_TOEIC_LISTENING_READING_ONLY`, in `Exam.requireSittable`). The IELTS Writing and Speaking rules
+  are in `ExamBlueprint` (see below). All of these are checked at send-for-review, approve and publish; `validateAuthoring`'s dry run
+  does not run the publish rules. Learner paper DTOs never carry the rubric, sample or task type.
 - **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
   paper and sent with the paper and the review; screens do not count. IELTS restarts
   at 1 in each section, TOEIC counts on.
@@ -367,8 +373,11 @@ through the owner's `full_test_sittings` rows.
 
 Publication uses `ExamBlueprintQuery`/`ExamBlueprint` for complete IELTS/TOEIC mock
 structure, required audio/passage references and section times. Writing and Speaking parts are not counted among the
-seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks (a section with none adds
-0), which for a Listening + Reading paper is what it was. Uploaded asset bytes
+seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks, which for a Listening +
+Reading paper is what it was. An IELTS mock may add one Writing and one Speaking section (`EXAM_BLUEPRINT_INVALID`, the
+message names the rule): Writing runs exactly 3600 s and holds exactly one `TASK_1` and one `TASK_2` question; Speaking runs
+660-840 s (11-14 minutes) and holds at least one `PART_1`, `PART_2` and `PART_3` question. Tasks and parts are told apart by
+`questions.task_type` (`ExamBlueprintQuery.Part.taskTypes`), never by title or order number. Uploaded asset bytes
 remain validated by their upload owner. IELTS full-test availability rechecks the gate.
 Academic is the supported full-test variant; General Training remains unavailable until
 its content and conversion references are supplied. Flexible seven-day completion is

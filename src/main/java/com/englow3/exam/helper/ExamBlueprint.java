@@ -15,6 +15,7 @@ public final class ExamBlueprint {
      * Listening and Reading are checked part by part. Writing and Speaking sections may follow (an IELTS paper with all
      * four skills): they add no part to the Listening and Reading count, and their section clocks are part of the
      * paper's duration, which is then the sum of its sections' clocks - for a paper of two sections the same as before.
+     * An IELTS paper's Writing and Speaking sections have their own rules, told apart by the questions' task types.
      */
     public static void validate(CertificateType certificate, int duration, List<Part> parts) {
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
@@ -53,6 +54,8 @@ public final class ExamBlueprint {
             if (certificate == CertificateType.TOEIC && p.questions() != new int[] { 30, 16, 54 }[i])
                 invalid();
         }
+        if (certificate == CertificateType.IELTS)
+            validateProductive(parts);
         int l = listening.get(0).seconds(), r = reading.get(0).seconds();
         int timed = parts.stream().collect(Collectors.toMap(Part::sectionId, Part::seconds, (first, again) -> first))
                 .values().stream().mapToInt(Integer::intValue).sum();
@@ -61,8 +64,39 @@ public final class ExamBlueprint {
             invalid();
     }
 
+    /** Writing: 60 minutes, one Task 1 and one Task 2. Speaking: 11-14 minutes, every part at least once. */
+    private static void validateProductive(List<Part> parts) {
+        var writing = parts.stream().filter(p -> "WRITING".equals(p.skill())).toList();
+        var speaking = parts.stream().filter(p -> "SPEAKING".equals(p.skill())).toList();
+        if (writing.stream().map(Part::sectionId).distinct().count() > 1
+                || speaking.stream().map(Part::sectionId).distinct().count() > 1)
+            invalid("An IELTS mock has at most one Writing and one Speaking section");
+        if (!writing.isEmpty()) {
+            var tasks = taskTypes(writing);
+            if (writing.get(0).seconds() != 3600)
+                invalid("An IELTS Writing section must run exactly 60 minutes (time_limit_seconds 3600)");
+            if (Collections.frequency(tasks, "TASK_1") != 1 || Collections.frequency(tasks, "TASK_2") != 1)
+                invalid("An IELTS Writing section needs exactly one TASK_1 and one TASK_2 question");
+        }
+        if (!speaking.isEmpty()) {
+            var tasks = taskTypes(speaking);
+            int seconds = speaking.get(0).seconds();
+            if (seconds < 660 || seconds > 840)
+                invalid("An IELTS Speaking section must run 11 to 14 minutes (time_limit_seconds 660 to 840)");
+            if (!tasks.containsAll(List.of("PART_1", "PART_2", "PART_3")))
+                invalid("An IELTS Speaking section needs at least one PART_1, one PART_2 and one PART_3 question");
+        }
+    }
+
+    private static List<String> taskTypes(List<Part> section) {
+        return section.stream().flatMap(p -> p.taskTypes().stream()).toList();
+    }
+
     private static void invalid() {
-        throw new ConflictException("EXAM_BLUEPRINT_INVALID",
-                "Check the mock's section/part counts, marks, passages, audio and section time limits");
+        invalid("Check the mock's section/part counts, marks, passages, audio and section time limits");
+    }
+
+    private static void invalid(String message) {
+        throw new ConflictException("EXAM_BLUEPRINT_INVALID", message);
     }
 }
