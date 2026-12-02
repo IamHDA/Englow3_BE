@@ -127,7 +127,9 @@ public final class DailyPlan {
         return switch (kind) {
             case FLASHCARD_REVIEW -> unitsRemaining * ExperiencePoints.FLASHCARD_REVIEW_XP;
             case DICTATION -> unitsRemaining * ExperiencePoints.DICTATION_SENTENCE_XP;
-            // Per attempt, not per question: a long quiz is one submission.
+            // Per attempt, not per question: a long quiz is one submission. A Writing/Speaking node is one part,
+            // practised
+            // in its own attempt, whose handed-in section pays the same rate.
             case QUIZ, WRITING, SPEAKING -> ExperiencePoints.QUIZ_ATTEMPT_XP;
             // Pronunciation practice earns nothing on the counter today, so the node promises nothing.
             case PRONUNCIATION -> 0;
