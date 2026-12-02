@@ -179,6 +179,11 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
 
     public SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(command.attemptId()), command.attemptId());
+        // A retry of a hand-in that went through: answer with the sitting, before anything is validated or sealed.
+        List<AttemptSectionResult> current = sectionResultRepo.findByExamAttemptId(attempt.getId());
+        if (requireSection(current, sectionType).isComplete()) {
+            return sitting(attempt, current);
+        }
         List<GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType).toList();
         // Refuse a malformed answer before any recording is sealed; the transaction checks again.
@@ -220,6 +225,10 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
                 command.attemptId());
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
         AttemptSectionResult section = requireSection(sections, sectionType);
+        if (section.isComplete()) {
+            // Another request handed it in between the early read and the lock: nothing more to do.
+            return sitting(attempt, sections);
+        }
         Instant now = clock.instant();
         if (section.isOverdue(now)) {
             throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");

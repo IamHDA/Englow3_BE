@@ -39,7 +39,8 @@ public interface ExamAttemptSectionService {
      * Hands in the section's answers and marks them, which scores the attempt when every required section is in. A
      * Writing or Speaking section is sent to grading instead and awaits its marks, which leaves the attempt awaiting
      * grades once every section is in. A Speaking answer is a question listed in the answers: its recording is sealed
-     * first (a no-op when the learner already sealed it).
+     * first (a no-op when the learner already sealed it). Handing in a section already submitted or skipped is a retry:
+     * it returns the current sitting and changes nothing.
      *
      * @param command
      *            the answers of this section only

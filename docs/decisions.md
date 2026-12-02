@@ -627,13 +627,16 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   khi lượt cũ xong hoặc hết hạn chấm (đường chính vẫn là sự kiện). Cần cột "lần quét gần nhất" (migration) nếu thành vấn đề.
 - Thiếu hoặc hỏng file ghi âm làm từ chối cả lần nộp section (section vẫn mở).
 - Hai lần nộp đồng thời cùng một section Speaking có thể ra lỗi 500 (S3 404) thay vì từ chối rõ ràng.
-- Màn section (web/mobile) vẫn gọi `submit` khi hết giờ và gọi lại `submit` sau khi mạng đứt; bản `testing` im lặng nộp bản
-  nháp khi hết giờ và trả sitting khi section đã nộp, còn ta trả `SECTION_TIME_UP`/`SECTION_NOT_OPEN` (409) và để job quét (30
-  giây) nộp. Màn hiện lỗi lưu chung rồi tự thấy trạng thái mới ở lần thăm dò kế (10 giây). Muốn mượt hơn thì cho
-  `submitSection` trả sitting hiện tại khi section đã nộp (quyết định riêng) hoặc để màn hiểu 409 này.
+- Màn section (web/mobile) vẫn gọi `submit` khi hết giờ; bản `testing` im lặng nộp bản
+  nháp khi hết giờ, còn ta trả `SECTION_TIME_UP` (409) và để job quét (30 giây) nộp. Màn hiện lỗi lưu chung rồi tự thấy trạng
+  thái mới ở lần thăm dò kế (10 giây). Gọi lại `submit` cho section đã nộp hoặc đã bỏ qua trả sitting hiện tại (200), không chấm
+  lại, không niêm phong lại.
 - `GET .../sections` không nộp section hết giờ, nên section vẫn `IN_PROGRESS` tối đa cỡ một chu kỳ quét sau khi hết giờ. Link
   `audioUrl` được ký lại mỗi lần đọc nên đổi theo từng lần thăm dò; trình phát đang chạy có thể bị nạp lại (màn nên giữ `src`
   đang phát).
+- Giới hạn bài viết là 30000 ký tự cho khớp màn hình, nhưng `ai_service` giới hạn một `content` ở 20000 (`ai_service/app/schemas.py`),
+  nên bài dài hơn khoảng 20000 ký tự làm AI chấm lỗi và chuyển sang giáo viên (`NEEDS_REVIEW`). Ở bước 6 màn hình cũng nên giữ
+  `src` của bản ghi đang phát qua lần thăm dò 10 giây, vì `audioUrl` được ký lại ở mỗi lần đọc.
 - Niêm phong một bản ghi mới không hợp lệ làm mất bản ghi hợp lệ đã niêm phong trước đó của câu đó (cùng khóa); người học ghi lại.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
