@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.englow3.ai.api.AiJobHandler;
 import com.englow3.ai.entity.AiJob;
@@ -28,10 +29,8 @@ class AiJobWorkerTest {
     @Test
     void aCommittedSignalStartsWorkWithoutWaitingForTheScheduledSweep() throws Exception {
         AiJob job = job(AiJobType.TUTOR_REPLY);
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any())).thenReturn(List.of(job),
-                List.of());
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of());
+        queueHandsOut(TUTOR, job);
+        queueHandsOut(GRADING);
         CountDownLatch started = new CountDownLatch(1);
         try (var worker = worker(List.of(handler("TUTOR_REPLY", started::countDown)))) {
             worker.queued(new com.englow3.ai.service.AiJobQueued());
@@ -43,10 +42,8 @@ class AiJobWorkerTest {
     @Test
     void completingOneJobStartsTheNextWithoutAnotherScheduledSweep() throws Exception {
         AiJob first = job(AiJobType.TUTOR_REPLY), second = job(AiJobType.TUTOR_REPLY);
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any()))
-                .thenReturn(List.of(first), List.of(second), List.of());
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of());
+        queueHandsOut(TUTOR, first, second);
+        queueHandsOut(GRADING);
         CountDownLatch completed = new CountDownLatch(2);
         try (var worker = worker(List.of(handler("TUTOR_REPLY", completed::countDown)))) {
             worker.drain();
@@ -59,10 +56,8 @@ class AiJobWorkerTest {
     @Test
     void sleepingAdapterDefersWithoutCallingProviderOrSpendingARetry() {
         AiJob claimed = job(AiJobType.TUTOR_REPLY);
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any()))
-                .thenReturn(List.of(claimed));
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of());
+        queueHandsOut(TUTOR, claimed);
+        queueHandsOut(GRADING);
         var readiness = mock(com.englow3.ai.client.AiServiceReadiness.class);
         var handler = mock(AiJobHandler.class);
         when(handler.handles()).thenReturn("TUTOR_REPLY");
@@ -75,7 +70,24 @@ class AiJobWorkerTest {
         verify(queue, never()).record(any(), any(), any(), any());
     }
 
+    private static final List<String> TUTOR = List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION");
+    private static final List<String> GRADING = List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT",
+            "ROADMAP_GENERATION", "TRANSLATION_ASSESSMENT", "ANSWER_GRADING");
+    private static final List<String> GENERATION = List.of("CONTENT_GENERATION");
+
     private final AiJobWorkerQueue queue = mock(AiJobWorkerQueue.class);
+
+    /**
+     * The lane's claims hand out each job once, then nothing - as the real queue does, since a claim moves the job out
+     * of PENDING. Every finished attempt wakes the worker to claim again; a stub that kept returning the same job ran
+     * and recorded it a second time whenever that wake-up beat {@code close()}, which made the times(1) checks flaky.
+     */
+    private void queueHandsOut(List<String> lane, AiJob... jobs) {
+        OngoingStubbing<List<AiJob>> claims = when(queue.claimBatch(eq(1), eq(lane), any()));
+        for (AiJob job : jobs)
+            claims = claims.thenReturn(List.of(job));
+        claims.thenReturn(List.of());
+    }
 
     private AiJob job(AiJobType type) {
         AiJob job = AiJob.pending(type, "TARGET", UUID.randomUUID(), "provider", "model", "v1", "{}",
@@ -100,15 +112,8 @@ class AiJobWorkerTest {
     @Test
     void slowSpeakingDoesNotBlockTutorAndDoesNotPreclaimMoreWork() throws Exception {
         AiJob speaking = job(AiJobType.SPEECH_ASSESSMENT), tutor = job(AiJobType.TUTOR_REPLY);
-        // Each job once, as the real queue hands it out: a finished job wakes the worker to claim again, and a stub
-        // that kept returning the same job ran it twice more whenever that wake-up beat close() on a loaded machine.
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any()))
-                .thenReturn(List.of(tutor), List.of());
-        when(queue
-                .claimBatch(eq(1),
-                        eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")),
-                        any())).thenReturn(List.of(speaking), List.of());
+        queueHandsOut(TUTOR, tutor);
+        queueHandsOut(GRADING, speaking);
         CountDownLatch entered = new CountDownLatch(2), release = new CountDownLatch(1);
         Runnable block = () -> {
             entered.countDown();
@@ -123,9 +128,8 @@ class AiJobWorkerTest {
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             worker.drain();
             // A busy lane claims nothing more; the generation lane, idle here, may look again.
-            verify(queue, times(1)).claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any());
-            verify(queue, times(1)).claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT",
-                    "ROADMAP_GENERATION", "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any());
+            verify(queue, times(1)).claimBatch(eq(1), eq(TUTOR), any());
+            verify(queue, times(1)).claimBatch(eq(1), eq(GRADING), any());
             release.countDown();
         }
         verify(queue).record(eq(tutor.getId()), eq(tutor.getStartedAt()), any(), any());
@@ -135,10 +139,8 @@ class AiJobWorkerTest {
     @Test
     void handlerExceptionIsRecordedAndNotifiesOnlyAfterTerminalFailure() {
         AiJob job = job(AiJobType.TUTOR_REPLY);
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any()))
-                .thenReturn(List.of(job));
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of());
+        queueHandsOut(TUTOR, job);
+        queueHandsOut(GRADING);
         when(queue.record(eq(job.getId()), any(), any(), any())).thenReturn(true);
         AiJobHandler handler = mock(AiJobHandler.class);
         when(handler.handles()).thenReturn("TUTOR_REPLY");
@@ -167,10 +169,8 @@ class AiJobWorkerTest {
     @Test
     void expiredComputationDoesNotPublishItsResult() {
         AiJob job = job(AiJobType.TUTOR_REPLY);
-        when(queue.claimBatch(eq(1), eq(List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION")), any()))
-                .thenReturn(List.of(job));
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of());
+        queueHandsOut(TUTOR, job);
+        queueHandsOut(GRADING);
         try (var worker = new AiJobWorker(queue, List.of(handler("TUTOR_REPLY", () -> {
         })), Duration.ofMinutes(3), Duration.ZERO)) {
             worker.drain();
@@ -182,7 +182,7 @@ class AiJobWorkerTest {
     @Test
     void aGenerationStepHasItsOwnLongerRunLimit() {
         AiJob step = job(AiJobType.CONTENT_GENERATION);
-        when(queue.claimBatch(eq(1), eq(List.of("CONTENT_GENERATION")), any())).thenReturn(List.of(step));
+        queueHandsOut(GENERATION, step);
         // No time at all for grading and the tutor; the generation lane keeps its own budget.
         try (var worker = new AiJobWorker(queue, List.of(handler("CONTENT_GENERATION", () -> {
         })), Duration.ofMinutes(3), Duration.ZERO, Duration.ofSeconds(270), Duration.ofMinutes(30), null)) {
@@ -198,9 +198,8 @@ class AiJobWorkerTest {
         AiJob grade = job(AiJobType.PRODUCTIVE_ASSESSMENT);
         ReflectionTestUtils.setField(step, "createdAt", twentyMinutesAgo);
         ReflectionTestUtils.setField(grade, "createdAt", twentyMinutesAgo);
-        when(queue.claimBatch(eq(1), eq(List.of("CONTENT_GENERATION")), any())).thenReturn(List.of(step));
-        when(queue.claimBatch(eq(1), eq(List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-                "TRANSLATION_ASSESSMENT", "ANSWER_GRADING")), any())).thenReturn(List.of(grade));
+        queueHandsOut(GENERATION, step);
+        queueHandsOut(GRADING, grade);
         try (var worker = new AiJobWorker(queue, List.of(handler("CONTENT_GENERATION", () -> {
         }), handler("PRODUCTIVE_ASSESSMENT", () -> {
         })), Duration.ofMinutes(3), Duration.ofSeconds(140), Duration.ofSeconds(270), Duration.ofMinutes(30), null)) {
