@@ -14,6 +14,7 @@ import com.englow3.exam.dto.command.RejectExamCommand;
 import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.Exam;
+import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.FullTestRepository;
 import com.englow3.exam.repository.QuestionRepository;
@@ -39,6 +40,7 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult publish(PublishExamCommand command) {
         Exam exam = requireExam(command.examId());
+        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -49,6 +51,7 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult submitForReview(SubmitExamForReviewCommand command) {
         Exam exam = requireExam(command.examId());
+        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.submitForReview(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -59,12 +62,25 @@ public class ExamReviewServiceImpl implements ExamReviewService {
     @Transactional
     public ExamResult approve(ApproveExamCommand command) {
         Exam exam = requireExam(command.examId());
+        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.approve(userDirectory.requireCurrentUserId(), examRepo.countSections(exam.getId()),
                 examRepo.countQuestions(exam.getId()), examRepo.sumSectionScores(exam.getId()),
                 questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
                 examRepo.countProductiveSections(exam.getId()), clock.instant());
         return ExamResult.of(exam);
+    }
+
+    /**
+     * A Writing or Speaking section runs on a clock its author set; the system never fills one in. Checked before the
+     * blueprint so a section with no clock is told so, not told its clock is the wrong length.
+     */
+    private void requireProductiveSectionClocks(Exam exam) {
+        List<SectionType> untimed = examRepo.findProductiveSectionTypesWithoutClock(exam.getId());
+        if (!untimed.isEmpty()) {
+            throw new ConflictException("EXAM_SECTION_TIME_REQUIRED",
+                    "Section(s) %s need a time limit of their own (time_limit_seconds above 0)".formatted(untimed));
+        }
     }
 
     /**

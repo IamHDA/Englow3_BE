@@ -528,7 +528,7 @@ class ExamAttemptSectionsTest {
 
     private static AttemptAnswer answerMarked(ExamAttempt attempt, String points) {
         AttemptAnswer answer = AttemptAnswer.written(attempt.getId(), UUID.randomUUID(), "My essay", NOW);
-        answer.mark(new BigDecimal(points), NOW.plusSeconds(60));
+        answer.mark(new BigDecimal(points), NOW.plusSeconds(60), 1);
         return answer;
     }
 

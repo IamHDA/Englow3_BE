@@ -112,6 +112,17 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             """)
     long countProductiveSections(@Param("examId") UUID examId);
 
+    /** Writing and Speaking sections the author gave no clock of their own, in paper order. */
+    @Query("""
+            select s.sectionType from ExamSection s
+             where s.examId = :examId
+               and s.sectionType in (SectionType.WRITING,
+                                     SectionType.SPEAKING)
+               and (s.timeLimitSeconds is null or s.timeLimitSeconds <= 0)
+             order by s.orderNo
+            """)
+    List<SectionType> findProductiveSectionTypesWithoutClock(@Param("examId") UUID examId);
+
     @Query("""
             select count(q) from Question q, QuestionSet qs, SectionPart sp, ExamSection s
              where q.questionSetId = qs.id and qs.sectionPartId = sp.id

@@ -1000,6 +1000,25 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
+    void aStaleRevisionArrivingAfterACorrectionChangesNeitherTheAnswerNorTheSection() {
+        ieltsSitting(SectionType.WRITING);
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
+                task(ResponseTaskType.TASK_2, "Essay"));
+        graded(essays.get(0), "6.0");
+        graded(essays.get(1), "6.0");
+        essays.forEach(essay -> service.markAnswer(essay.getId()));
+        corrected(essays.get(1), "9.0");
+        service.markAnswer(essays.get(1).getId());
+        BigDecimal band = section(SectionType.WRITING).getConvertedScore();
+        graded(essays.get(1), "3.0");
+
+        service.markAnswer(essays.get(1).getId());
+
+        assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
+        assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo(band);
+    }
+
+    @Test
     void aMarkArrivingAfterTheAttemptExpiredIsRecordedButTheAttemptStaysExpired() {
         ieltsSitting(SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
