@@ -492,9 +492,25 @@ by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
-  dictation, exam and assessment tables. `AdminOverviewQuery` reads user, speaking, exam,
-  flashcard, quiz, dictation and assessment tables. Both are documented read-only joins; no
-  `progress` code writes those tables.
+  dictation, exam and assessment tables, and for Writing/Speaking suggestions the exam paper tree
+  (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
+  `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
+  `AdminOverviewQuery` reads user, speaking, exam (including the paper tree for Writing/Speaking
+  questions), flashcard, quiz, dictation and assessment tables. Both are documented read-only
+  joins; no `progress` code writes those tables.
+- **Writing and Speaking suggestions (D-EXAM-1 step 5c):** `DailyPathQuery.productiveTasks` suggests parts of
+  published IELTS `MOCK` papers (certificate `IELTS`) whose questions are `WRITTEN_RESPONSE` or
+  `SPOKEN_RESPONSE`, and only to a learner with the certificate purpose and an IELTS target (the rule
+  `LearnerGoalReader` serves, applied in the same SQL); every other learner gets none, and `assessment_tasks` are no
+  longer read. A part is practised once a `PRACTICE` attempt of the learner covers it (`exam_attempt_parts`) and that
+  attempt's `attempt_section_results` row for the part's skill is `SUBMITTED`; a chosen but unsubmitted section does
+  not count. Parts practised today show as done, parts never practised are suggested, parts practised on an earlier day
+  are not. Order: practised today first, then newest paper, then paper order. A node carries `targetId` = exam id
+  and `partId` = part to practise (`partId` is null for every other kind); the client starts a PRACTICE attempt over
+  that part. Such a practice is an exam practice attempt and, like any practice, adds no XP or streak day (only FULL
+  attempts count).
+- **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
+  questions held by exam papers, split by the status of their paper (drafts, pending review, published).
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
   current stage's unfinished content due by this week of the stage (from

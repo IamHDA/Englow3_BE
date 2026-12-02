@@ -130,8 +130,9 @@ public class DailyPathServiceImpl implements DailyPathService {
         dueSets.forEach(set -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.FLASHCARD_REVIEW, set.setId(),
                 set.name(), set.dueCount(), cardsPerSetToday.getOrDefault(set.setId(), 0L), set.completionPercent())));
         if (roadmap != null) {
-            productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday).forEach(task -> finished
-                    .add(new DailyPlan.Finished(productiveKind(task.skill()), task.id(), task.title(), 1, null)));
+            productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday)
+                    .forEach(task -> finished.add(new DailyPlan.Finished(productiveKind(task.skill()), task.examId(),
+                            task.title(), 1, null, task.partId())));
             for (RoadmapTodayReader.TodayItem item : roadmap.items()) {
                 candidates.add(new DailyPlan.Candidate(kindOf(item), item.contentId(), item.title(), 1, 0,
                         item.percentDone() == 0 ? null : item.percentDone()));
@@ -151,9 +152,9 @@ public class DailyPathServiceImpl implements DailyPathService {
         productiveTasks.forEach(task -> {
             var kind = productiveKind(task.skill());
             if (task.submittedToday()) {
-                finished.add(new DailyPlan.Finished(kind, task.id(), task.title(), 1, null));
+                finished.add(new DailyPlan.Finished(kind, task.examId(), task.title(), 1, null, task.partId()));
             } else if (task.unsubmitted()) {
-                candidates.add(new DailyPlan.Candidate(kind, task.id(), task.title(), 1, 0, null));
+                candidates.add(new DailyPlan.Candidate(kind, task.examId(), task.title(), 1, 0, null, task.partId()));
             }
         });
         return DailyPlan.build(finished, candidates);

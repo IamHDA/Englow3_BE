@@ -14,9 +14,9 @@ import lombok.RequiredArgsConstructor;
  * The figures on the administrator's overview: what is waiting on review, how much is live, and whether anyone is using
  * it.
  * <p>
- * A declared cross-module read (see {@code docs/module-map.md}): it counts {@code speaking_prompts}, {@code exams},
- * {@code exam_attempts} and {@code users} alongside this module's own tables. Read-only, and in two round trips rather
- * than one per figure - the page asks for about twenty numbers.
+ * A declared cross-module read (see {@code docs/module-map.md}): it counts {@code speaking_prompts}, {@code exams}, the
+ * Writing and Speaking questions inside exam papers, {@code exam_attempts} and {@code users} alongside this module's
+ * own tables. Read-only, and in two round trips rather than one per figure - the page asks for about twenty numbers.
  */
 @Component
 @RequiredArgsConstructor
@@ -24,9 +24,22 @@ public class AdminOverviewQuery {
 
     private final JdbcClient jdbcClient;
 
-    /** One row per kind of content, in the order the overview lists them. */
+    /**
+     * One row per kind of content, in the order the overview lists them. WRITING_ASSESSMENT and SPEAKING_ASSESSMENT
+     * count the Writing (written-response) and Speaking (spoken-response) questions held by exam papers, by the status
+     * of the paper they sit in; the keys are kept so clients need no change.
+     */
     public List<ContentCounts> contentCounts() {
         return jdbcClient.sql("""
+                with prompts as (
+                    select q.question_type, e.status
+                      from questions q
+                      join question_sets qs on qs.id = q.question_set_id
+                      join section_parts p on p.id = qs.section_part_id
+                      join exam_sections s on s.id = p.exam_section_id
+                      join exams e on e.id = s.exam_id
+                     where q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE')
+                )
                 select 'FLASHCARD_SET' as kind,
                        count(*) filter (where status = 'DRAFT') as drafts,
                        count(*) filter (where status = 'PENDING_REVIEW') as pending,
@@ -51,11 +64,11 @@ public class AdminOverviewQuery {
                 union all
                 select 'WRITING_ASSESSMENT', count(*) filter (where status = 'DRAFT'),
                        count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
-                  from assessment_tasks where skill = 'WRITING'
+                  from prompts where question_type = 'WRITTEN_RESPONSE'
                 union all
                 select 'SPEAKING_ASSESSMENT', count(*) filter (where status = 'DRAFT'),
                        count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
-                  from assessment_tasks where skill = 'SPEAKING'
+                  from prompts where question_type = 'SPOKEN_RESPONSE'
                 """).query((rs, rowNum) -> new ContentCounts(rs.getString("kind"), rs.getLong("drafts"),
                 rs.getLong("pending"), rs.getLong("published"))).list();
     }
