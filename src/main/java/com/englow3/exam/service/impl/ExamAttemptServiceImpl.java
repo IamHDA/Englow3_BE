@@ -231,8 +231,11 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                     : exam.getMaxRawScore();
             attempt = ExamAttempt.start(exam, userId, questionCount, maxRawScore, now);
         } else {
-            attempt = ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
-                    practice.maxRawScore(), practice.timeLimitSeconds(), now);
+            attempt = practice.sectioned()
+                    ? ExamAttempt.startSectionedPractice(exam, userId, practice.partIds(), practice.questionCount(),
+                            practice.maxRawScore(), practice.timeLimitSeconds(), now)
+                    : ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
+                            practice.maxRawScore(), practice.timeLimitSeconds(), now);
         }
         ExamAttempt saved = attemptRepo.save(attempt);
         if (saved.getDeadlineAt() != null) {
@@ -241,9 +244,12 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         return startedResult(saved, false);
     }
 
-    /** One waiting section per section type of the paper, totalled over its questions as the scoring path does. */
+    /**
+     * One waiting section per section type of what the attempt covers - the paper, or for a practice the chosen parts -
+     * totalled over its questions as the scoring path does.
+     */
     private List<AttemptSectionResult> notStartedSections(ExamAttempt attempt) {
-        return gradingQuery.load(attempt.getExamId()).stream()
+        return gradingQuery.load(attempt).stream()
                 .collect(Collectors.groupingBy(GradingQuestion::sectionType, LinkedHashMap::new, Collectors.toList()))
                 .entrySet().stream().map(
                         section -> AttemptSectionResult.notStarted(
@@ -253,18 +259,26 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 .toList();
     }
 
-    /** An attempt with a submission window shows its sections from the start; a single sitting only once scored. */
+    /**
+     * An attempt with a deadline shows its sections from the start (a practice of its chosen parts, so named); a single
+     * sitting only once scored.
+     */
     private ExamAttemptResult startedResult(ExamAttempt attempt, boolean resumed) {
         if (attempt.getDeadlineAt() != null) {
-            return ExamAttemptResult.sectioned(attempt, resumed,
-                    sectionResultRepo.findByExamAttemptId(attempt.getId()));
+            return named(ExamAttemptResult.sectioned(attempt, resumed,
+                    sectionResultRepo.findByExamAttemptId(attempt.getId())));
         }
         return named(ExamAttemptResult.started(attempt, resumed));
     }
 
-    /** The parts, totals and clock of a practice, checked against the paper before anything is written. */
-    private record PracticePlan(Set<UUID> partIds, int questionCount, BigDecimal maxRawScore,
-            Integer timeLimitSeconds) {
+    /**
+     * The parts, totals and clock of a practice, checked against the paper before anything is written.
+     *
+     * @param sectioned
+     *            a chosen part is Writing or Speaking, so the practice is handed in section by section
+     */
+    private record PracticePlan(Set<UUID> partIds, int questionCount, BigDecimal maxRawScore, Integer timeLimitSeconds,
+            boolean sectioned) {
     }
 
     private PracticePlan planPractice(Exam exam, StartExamAttemptCommand command) {
@@ -284,16 +298,14 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                 .collect(Collectors.toMap(ExamOutlineQuery.OutlinePart::id, Function.identity()));
         long questions = 0;
         BigDecimal maxRawScore = BigDecimal.ZERO;
+        boolean sectioned = false;
         for (UUID partId : command.partIds()) {
             ExamOutlineQuery.OutlinePart part = parts.get(partId);
             if (part == null) {
                 throw new BadRequestException("PART_NOT_IN_EXAM",
                         "Part %s does not belong to this exam".formatted(partId));
             }
-            if (part.sectionType() == SectionType.WRITING || part.sectionType() == SectionType.SPEAKING) {
-                throw new BadRequestException("PRACTICE_PRODUCTIVE_NOT_AVAILABLE",
-                        "Writing and Speaking parts cannot be practised yet");
-            }
+            sectioned |= part.sectionType() == SectionType.WRITING || part.sectionType() == SectionType.SPEAKING;
             questions += part.questionCount();
             maxRawScore = maxRawScore.add(part.maxRawScore());
         }
@@ -301,7 +313,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
             throw new BadRequestException("PRACTICE_HAS_NO_QUESTIONS", "The chosen parts hold no questions");
         }
         return new PracticePlan(Set.copyOf(command.partIds()), Math.toIntExact(questions), maxRawScore,
-                minutes == null ? null : minutes * 60);
+                minutes == null ? null : minutes * 60, sectioned);
     }
 
     /** The attempt with its practised parts named, for the screens that list them. */
@@ -311,12 +323,6 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         }
         return result.withParts(
                 outlineQuery.describe(result.parts().stream().map(ExamAttemptResult.AttemptPart::id).toList()));
-    }
-
-    /** What this attempt is graded on: the whole paper, or only the parts a practice covers. */
-    private List<GradingQuestion> gradingFor(ExamAttempt attempt) {
-        return attempt.isPractice() ? gradingQuery.load(attempt.getExamId(), attempt.getPartIds())
-                : gradingQuery.load(attempt.getExamId());
     }
 
     @Transactional(readOnly = true)
@@ -364,7 +370,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
     }
 
     private ExamAttemptResult scoreAttempt(ExamAttempt attempt, List<SubmittedAnswer> submittedAnswers, Instant now) {
-        List<GradingQuestion> questions = gradingFor(attempt);
+        List<GradingQuestion> questions = gradingQuery.load(attempt);
         Map<UUID, GradingQuestion> questionById = questions.stream().collect(
                 Collectors.toMap(GradingQuestion::id, Function.identity(), (left, right) -> left, LinkedHashMap::new));
         SubmissionGrader.validate(submittedAnswers, questionById);
@@ -469,8 +475,8 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         Exam exam = examRepo.findById(attempt.getExamId()).orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<ExamAttemptResult.SectionScore> sections = sectionScores(sectionResultRepo.findByExamAttemptId(attemptId))
                 .stream().sorted(Comparator.comparing(ExamAttemptResult.SectionScore::sectionType)).toList();
-        return named(ExamAttemptResult.scored(attempt, buildReview(exam, gradingFor(attempt), answers, selectedOptions),
-                sections));
+        return named(ExamAttemptResult.scored(attempt,
+                buildReview(exam, gradingQuery.load(attempt), answers, selectedOptions), sections));
     }
 
     @Transactional(readOnly = true)
@@ -490,7 +496,7 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         }
         // Before touch(): a save would otherwise revive a sitting that already ended, which heartbeat refuses to do.
         requireNotAbandoned(attempt, now);
-        Map<UUID, GradingQuestion> questions = gradingFor(attempt).stream()
+        Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(c.answers(), questions);
         var draft = draftRepo.findById(c.attemptId()).orElseGet(() -> ExamAttemptDraft.empty(c.attemptId(), now));

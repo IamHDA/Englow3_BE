@@ -76,10 +76,10 @@ public class ExamRecordingServiceImpl implements ExamRecordingService {
                 .orElseThrow(() -> new NotFoundException("EXAM_ATTEMPT_NOT_FOUND",
                         "No exam attempt with id %s".formatted(attemptId)));
         requireAcceptedRecording(contentType, contentLength);
-        GradingQuestion question = gradingQuery.load(attempt.getExamId()).stream()
+        GradingQuestion question = gradingQuery.load(attempt).stream()
                 .filter(candidate -> candidate.id().equals(questionId)).findFirst()
                 .orElseThrow(() -> new BadRequestException("QUESTION_NOT_IN_EXAM",
-                        "Question %s is not part of this exam".formatted(questionId)));
+                        "Question %s is not part of this attempt".formatted(questionId)));
         if (question.questionType() != QuestionType.SPOKEN_RESPONSE) {
             throw new BadRequestException("QUESTION_NOT_SPOKEN", "Only a spoken response question takes a recording");
         }

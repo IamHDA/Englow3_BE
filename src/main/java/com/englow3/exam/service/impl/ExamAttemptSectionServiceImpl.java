@@ -143,7 +143,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
 
     public ExamAttemptResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(command.attemptId()), command.attemptId());
-        List<GradingQuestion> questions = gradingQuery.load(attempt.getExamId()).stream()
+        List<GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType).toList();
         Map<UUID, String> sealedKeys = sealRecordings(attempt, sectionType, questions, command.answers());
         return transactions.execute(status -> handIn(command, sectionType, questions, sealedKeys));
@@ -207,7 +207,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         } else {
             SubmissionGrader.Graded graded = SubmissionGrader.grade(attempt.getId(), submitted, questions, handedInAt);
             attempt.submitSection(section, graded.rawScore(), graded.correctCount(),
-                    listeningOrReadingBand(exam, section, graded.rawScore(), handedInAt), handedInAt);
+                    listeningOrReadingBand(attempt, exam, section, graded.rawScore(), handedInAt), handedInAt);
             answerRepo.saveAll(graded.answers());
             answerOptionRepo.saveAll(graded.options());
         }
@@ -215,11 +215,12 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
 
     /**
      * The band of a Listening or Reading section handed in, which only an IELTS paper has: the conversion a single
-     * sitting's section gets. No other windowed paper gets one.
+     * sitting's section gets. No other windowed paper gets one, and a practice never does: the tables are written for
+     * the whole section.
      */
-    private BigDecimal listeningOrReadingBand(Exam exam, AttemptSectionResult section, BigDecimal rawScore,
-            Instant now) {
-        if (exam.getCertificateType() != CertificateType.IELTS) {
+    private BigDecimal listeningOrReadingBand(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
+            BigDecimal rawScore, Instant now) {
+        if (attempt.isPractice() || exam.getCertificateType() != CertificateType.IELTS) {
             return null;
         }
         List<ScoreConversion> conversions = conversionRepo.findByCertificateType(CertificateType.IELTS);
@@ -265,14 +266,15 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
 
     /**
      * Scores a handed-in Writing or Speaking section from its answers, once all of them are marked, and gives it its
-     * band if the paper is an IELTS one.
+     * band if the paper is an IELTS one and the attempt a full one: a practice has the points of its answers and no
+     * band.
      */
     private void markResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
             List<AttemptAnswer> answers, Map<UUID, GradingQuestion> questions) {
         if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
             return;
         }
-        BigDecimal band = exam.getCertificateType() == CertificateType.IELTS
+        BigDecimal band = exam.getCertificateType() == CertificateType.IELTS && !attempt.isPractice()
                 ? responseBand(section.getSectionType(), answers, questions)
                 : null;
         attempt.markSection(section, answers, band);
@@ -364,7 +366,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         if (overdue.isEmpty()) {
             return Map.of();
         }
-        List<GradingQuestion> paper = gradingQuery.load(open.get().getExamId());
+        List<GradingQuestion> paper = gradingQuery.load(open.get());
         List<SubmittedAnswer> draft = draftAnswers(attemptId);
         Map<SectionType, OverdueSection> prepared = new EnumMap<>(SectionType.class);
         for (AttemptSectionResult section : overdue) {
@@ -451,7 +453,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             return;
         }
         Exam exam = requireExam(attempt);
-        Map<UUID, GradingQuestion> questions = gradingQuery.load(exam.getId()).stream()
+        Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         for (AttemptAnswer answer : answers) {
             AnswerGrader.Grading grading = completed.get(answer.getId());
@@ -471,9 +473,10 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     /**
      * The one way this service settles an attempt, so that every path - hand-in, skip, marks taken in, sweep -
      * announces a result the same way. Scoring is announced as a single sitting's is, in this transaction:
-     * {@link ExamSittingScored} for the listeners, and for a placement paper the level for the learner's profile. Only
-     * the move to SCORED is announced: an administrator's correction of a scored attempt and an EXPIRED attempt are
-     * not, and settling again after the move changes nothing.
+     * {@link ExamSittingScored} for the listeners, and for a placement paper the level for the learner's profile. A
+     * practice is announced as not full and never sets a level. Only the move to SCORED is announced: an
+     * administrator's correction of a scored attempt and an EXPIRED attempt are not, and settling again after the move
+     * changes nothing.
      */
     private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now) {
         boolean wasScored = attempt.getStatus() == ExamAttemptStatus.SCORED;
@@ -481,9 +484,9 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         if (wasScored || attempt.getStatus() != ExamAttemptStatus.SCORED) {
             return;
         }
-        // An attempt with a submission window is always a full sitting.
-        events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(), true));
-        if (requireExam(attempt).getExamType() == ExamType.PLACEMENT) {
+        events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(),
+                !attempt.isPractice()));
+        if (!attempt.isPractice() && requireExam(attempt).getExamType() == ExamType.PLACEMENT) {
             placementRecorder.record(attempt.getUserId(), attempt.getId(), attempt.getScorePercentage(),
                     attempt.getStartedAt());
         }
