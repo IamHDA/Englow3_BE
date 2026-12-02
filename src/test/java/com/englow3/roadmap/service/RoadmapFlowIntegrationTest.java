@@ -180,7 +180,6 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void aFailedMockAsksForAReplanAndAPassMovesToTheNextStage() throws Exception {
-        // A TOEIC goal: its milestones are papers. An IELTS goal's are full tests (IeltsFullTestIntegrationTest).
         profile("B1", "TOEIC", new BigDecimal("650"), null);
         purpose("CERTIFICATE");
         UUID mock = new ExamFixture(jdbc).publishedExam("TOEIC mock " + learner, learner);
@@ -226,12 +225,75 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
                 .hasFieldOrPropertyWithValue("code", "MILESTONE_NOT_CURRENT");
     }
 
+    /** An IELTS goal is planned on four-section papers and passed on the overall band of a scored attempt. */
+    @Test
+    void anIeltsGoalIsPlannedOnAFourSectionPaperAndPassedOnItsOverallBand() throws Exception {
+        profile("B1", "IELTS", new BigDecimal("6.5"), null);
+        purpose("CERTIFICATE");
+        UUID paper = ieltsPaper("IELTS full paper ", "READING", "LISTENING", "WRITING", "SPEAKING");
+        UUID readingListeningOnly = ieltsPaper("IELTS L/R ", "READING", "LISTENING");
+        RoadmapResult requested = roadmapService.create();
+        assertThat(payload(requested.id())).contains(paper.toString()).doesNotContain(readingListeningOnly.toString());
+        LocalDate today = calendar.today();
+        answerWith("""
+                {"stages": [{"fromLevel": "B1", "toLevel": "B2", "plannedStart": "%s", "plannedEnd": "%s",
+                   "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1}],
+                   "milestone": {"examId": "%s", "requiredScore": 6.5}}]}
+                """.formatted(today, today.plusWeeks(4), quiz, paper));
+        runJob(requested.id());
+        var milestone = roadmapService.current().orElseThrow().stages().getFirst().milestone();
+        assertThat(milestone.examId()).isEqualTo(paper);
+
+        mockSitting(paper, "6.0");
+        sync.examSittingScored(learner, paper);
+        assertThat(milestoneStatus(milestone.id())).as("band 6.0 is below 6.5").isEqualTo("FAILED");
+
+        mockSitting(paper, "7.0");
+        sync.examSittingScored(learner, paper);
+        assertThat(milestoneStatus(milestone.id())).isEqualTo("PASSED");
+        assertThat(jdbc.sql("select result_score from roadmap_milestones where id = :id").param("id", milestone.id())
+                .query(BigDecimal.class).single()).isEqualByComparingTo("7.0");
+        assertThat(roadmapService.current().orElseThrow().status()).hasToString("COMPLETED");
+    }
+
+    /** A row from before D-EXAM-1 names a full test and no paper: it is read and swept without failing, and stays. */
+    @Test
+    void aMilestoneThatNamesAFullTestIsReadAndSweptWithoutFailing() {
+        profile("B1", "IELTS", new BigDecimal("6.5"), null);
+        UUID roadmap = UUID.randomUUID();
+        UUID stage = UUID.randomUUID();
+        UUID milestone = UUID.randomUUID();
+        jdbc.sql("""
+                insert into learning_roadmaps (id, user_id, status, goal_type, target_certificate, target_score,
+                                               start_level)
+                values (:id, :user, 'ACTIVE', 'CERTIFICATE', 'IELTS', 6.5, 'B1')
+                """).param("id", roadmap).param("user", learner).update();
+        jdbc.sql("""
+                insert into roadmap_stages (id, roadmap_id, order_no, title, from_level, to_level, planned_start,
+                                            planned_end, status, created_at)
+                values (:id, :roadmap, 1, 'Stage 1', 'B1', 'B2', current_date, current_date + 30, 'CURRENT',
+                        now() - interval '1 hour')
+                """).param("id", stage).param("roadmap", roadmap).update();
+        jdbc.sql("""
+                insert into roadmap_milestones (id, stage_id, kind, full_test_id, required_score, status)
+                values (:id, :stage, 'CERTIFICATE_MOCK', gen_random_uuid(), 6.5, 'PENDING')
+                """).param("id", milestone).param("stage", stage).update();
+
+        var read = roadmapService.current().orElseThrow().stages().getFirst().milestone();
+        sync.examSittingScored(learner, UUID.randomUUID());
+        sync.refreshRoadmap(roadmap);
+
+        assertThat(read.examId()).isNull();
+        assertThat(milestoneStatus(milestone)).isEqualTo("PENDING");
+        assertThat(stageStatuses(roadmap)).containsExactly("CURRENT");
+    }
+
     @Test
     void aDifferentGoalSupersedesThePlanAndAbandoningEndsIt() {
         profile("A2", null, null, "B1");
         RoadmapResult first = roadmapService.create();
         purpose("CERTIFICATE");
-        // TOEIC, whose mocks are papers; an IELTS plan would also need a published full test.
+        // TOEIC: its mock papers need no four-section paper to plan from.
         jdbc.sql("update learner_profiles set target_level = null, target_certificate_type = 'TOEIC', "
                 + "target_score = 650 where user_id = :id").param("id", learner).update();
         UUID mock = new ExamFixture(jdbc).publishedExam("TOEIC mock " + learner, learner);
@@ -254,6 +316,23 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
                 """).param("id", UUID.randomUUID()).param("user", learner).param("current", current)
                 .param("certificate", certificate).param("score", targetScore).param("level", targetLevel)
                 .param("date", calendar.today().plusMonths(8)).update();
+    }
+
+    /** A published IELTS mock, the newest, with one empty section of each given type. */
+    private UUID ieltsPaper(String title, String... sectionTypes) {
+        ExamFixture exams = new ExamFixture(jdbc);
+        UUID paper = exams.publishedExam(title + learner, learner);
+        jdbc.sql("update exams set certificate_type = 'IELTS', published_at = now() where id = :id").param("id", paper)
+                .update();
+        for (int i = 0; i < sectionTypes.length; i++) {
+            exams.section(paper, i + 1, sectionTypes[i]);
+        }
+        return paper;
+    }
+
+    private String milestoneStatus(UUID milestone) {
+        return jdbc.sql("select status from roadmap_milestones where id = :id").param("id", milestone)
+                .query(String.class).single();
     }
 
     private java.util.List<String> stageStatuses(UUID roadmapId) {

@@ -181,8 +181,8 @@ answers, and section results.
   - **Listeners:** `RoadmapResultListener` and `FullTestSittingListener` take it as they take a single sitting's. A
     windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
     and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which
-    needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name full tests and so
-    ignore it too (D-EXAM-1 step 5 points them at attempts). A level check reads its Reading and Listening bands
+    needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name such a paper and are
+    passed on that band like any certificate's (D-EXAM-1 step 5a). A level check reads its Reading and Listening bands
     from the attempt's sections and still takes its spoken part from `assessment`.
 - **Speaking recordings (D-EXAM-1 step 3, slice c1; routes in "Learner routes"):** `ExamRecordingService` issues the
   upload ticket for a SPOKEN_RESPONSE question of the learner's own attempt while its section is open and on its clock
@@ -355,7 +355,7 @@ answers, and section results.
     sitting per learner and full test is a partial unique index.
   - **Results out:** both bands reach the learner profile through
     `user.api.PlacementRecorder.recordIeltsBand`. `exam.api.FullTestCompleted` announces
-    a final band, and `exam.api.CompletedFullTestReader` lets the roadmap read it.
+    a final band and `exam.api.CompletedFullTestReader` reads it; the roadmap no longer uses either (D-EXAM-1 step 5a).
   - **Why:** the full test must exist without a roadmap, and exam already owns mock
     papers and sittings. The grouping has no rules beyond combining bands, so a module
     of its own would only add wiring. `assessment` does not depend on `exam`, so the
@@ -508,8 +508,8 @@ by the existing connection pool through `ParallelReads`.
 
 > **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - level check thành một đề `LEVEL_CHECK` ba section trong `exam`; bỏ `level_checks` và `level_check_conversions`, giữ `level_check_weights`.
 
-Each sitting can pass at most one milestone of a roadmap, for both ordinary mock
-papers and IELTS full tests. Settlement checks consumed result IDs under the roadmap
+Each sitting can pass at most one milestone of a roadmap, for every mock paper,
+IELTS included. Settlement checks consumed result IDs under the roadmap
 lock; timestamp equality never allows reuse. Explicit mock attachment also checks
 the sitting's start time, rather than its later grading time.
 
@@ -546,14 +546,15 @@ of how the plan changed.
   check keeps the weights it used. The screen lists purposes through a declared
   read-only read of `learning_purposes`. The result is recorded on the
   learner profile through `user.api.PlacementRecorder`.
-- **IELTS mock milestones:** an IELTS roadmap's mocks are the exam module's full
-  tests, passed on the overall band (D-IELTS-6), so `roadmap_milestones` names a
-  `full_test_id` instead of an `exam_id` (V083). `RoadmapResultListener` hears
-  `exam.api.FullTestCompleted`; progression reads the result through
-  `exam.api.CompletedFullTestReader`. TOEIC milestones still name a paper.
+- **IELTS mock milestones:** milestones point at exam papers for every certificate (`exam_id`). An IELTS
+  roadmap's mocks are published `MOCK` papers with all four sections, passed on the overall band
+  (`converted_score` of the latest scored full attempt since the stage opened; D-IELTS-6, D-EXAM-1 step 5a),
+  so the plan writer is never offered a Listening + Reading-only IELTS paper. `roadmap_milestones.full_test_id`
+  and `result_full_test_sitting_id` are no longer mapped (a step 7 migration drops them); a row that still has
+  only `full_test_id` is ignored by progression and replaced by the next replan.
 - **Cross-module read:** `ContentCatalogQuery` reads published
   `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`,
-  `assessment_tasks`, `exams` and `full_tests`; `ItemProgressQuery` reads `flashcards`,
+  `assessment_tasks`, `exams` and `exam_sections`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
   `quiz_attempts`, `speaking_attempts` and `assessment_attempts`. Both are
   documented read-only joins; no roadmap code writes those tables.

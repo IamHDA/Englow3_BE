@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.helper.RoadmapPlan.Candidate;
 import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
+import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 
@@ -44,6 +46,35 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         var offered = catalog.candidates(CefrLevel.C2, CefrLevel.C2, "IELTS", 500).stream().map(Candidate::id).toList();
 
         assertThat(offered).contains(general, ielts, ieltsLesson).doesNotContain(toeic, toeicLesson);
+    }
+
+    /** An IELTS milestone is passed on the overall band, so only papers with all four sections are offered. */
+    @Test
+    void offersOnlyFourSectionIeltsPapersForAnIeltsMilestone() {
+        UUID author = new LearnerFixture(jdbc).learner();
+        ExamFixture exams = new ExamFixture(jdbc);
+        UUID fourSections = ieltsMock(exams, "IELTS four sections " + author, author, "READING", "LISTENING", "WRITING",
+                "SPEAKING");
+        UUID listeningReadingOnly = ieltsMock(exams, "IELTS L/R " + author, author, "READING", "LISTENING");
+        UUID toeic = ieltsMock(exams, "TOEIC " + author, author, "READING", "LISTENING", "WRITING", "SPEAKING");
+        jdbc.sql("update exams set certificate_type = 'TOEIC' where id = :id").param("id", toeic).update();
+        UUID draft = ieltsMock(exams, "IELTS draft " + author, author, "READING", "LISTENING", "WRITING", "SPEAKING");
+        jdbc.sql("update exams set status = 'DRAFT' where id = :id").param("id", draft).update();
+
+        var ielts = catalog.mockPapers("IELTS").stream().map(MockPaper::id).toList();
+
+        assertThat(ielts).contains(fourSections).doesNotContain(listeningReadingOnly, toeic, draft);
+    }
+
+    /** The newest published IELTS mock, with one empty section of each given type. */
+    private UUID ieltsMock(ExamFixture exams, String title, UUID author, String... sectionTypes) {
+        UUID exam = exams.publishedExam(title, author);
+        jdbc.sql("update exams set certificate_type = 'IELTS', published_at = now() where id = :id").param("id", exam)
+                .update();
+        for (int i = 0; i < sectionTypes.length; i++) {
+            exams.section(exam, i + 1, sectionTypes[i]);
+        }
+        return exam;
     }
 
     /** At C2 so other tests' content at lower levels does not crowd these out of the per-kind limit. */
