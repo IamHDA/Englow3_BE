@@ -35,9 +35,10 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.englow3.exam.api.ExamSittingScored;
+import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
-import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.dto.result.SectionSittingResult;
 import com.englow3.exam.entity.AnswerGradingStatus;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
@@ -236,13 +237,13 @@ class ExamAttemptSectionServiceTest {
                 .thenReturn(Optional.of(ExamSection.create(exam.getId(), SectionType.LISTENING, 1, BigDecimal.TEN,
                         false, SECTION_SECONDS)));
 
-        ExamAttemptResult result = service.openSection(attempt.getId(), SectionType.LISTENING);
+        SectionSittingResult result = service.openSection(attempt.getId(), SectionType.LISTENING);
 
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
         assertThat(section(SectionType.LISTENING).getStartedAt()).isEqualTo(NOW);
         assertThat(section(SectionType.LISTENING).getExpiresAt()).isEqualTo(NOW.plusSeconds(SECTION_SECONDS));
         assertThat(result.sections())
-                .extracting(ExamAttemptResult.SectionScore::sectionType, ExamAttemptResult.SectionScore::status)
+                .extracting(SectionSittingResult.SectionState::type, SectionSittingResult.SectionState::status)
                 .containsExactly(
                         org.assertj.core.api.Assertions.tuple(SectionType.LISTENING, AttemptSectionStatus.IN_PROGRESS),
                         org.assertj.core.api.Assertions.tuple(SectionType.READING, AttemptSectionStatus.NOT_STARTED));
@@ -278,7 +279,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.SPEAKING))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("ATTEMPT_SECTION_NOT_FOUND");
+                .isEqualTo("SECTION_NOT_FOUND");
     }
 
     @Test
@@ -288,7 +289,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.LISTENING))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("EXAM_ATTEMPT_NOT_FOUND");
+                .isEqualTo("ATTEMPT_NOT_FOUND");
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
     }
 
@@ -304,7 +305,7 @@ class ExamAttemptSectionServiceTest {
                 .thenReturn(List.of(first, second, choice(SectionType.READING, UUID.randomUUID(), UUID.randomUUID())));
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service.submitSection(
+        SectionSittingResult result = service.submitSection(
                 new SubmitExamAttemptCommand(attempt.getId(), List.of(new SubmittedAnswer(first.id(), List.of(rightA)),
                         new SubmittedAnswer(second.id(), List.of(wrongB)))),
                 SectionType.LISTENING);
@@ -335,7 +336,7 @@ class ExamAttemptSectionServiceTest {
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, null, NOW.minusSeconds(300));
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(200));
 
-        ExamAttemptResult result = service.submitSection(new SubmitExamAttemptCommand(attempt.getId(),
+        SectionSittingResult result = service.submitSection(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(question.id(), List.of(right)))), SectionType.READING);
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
@@ -343,7 +344,6 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getCorrectAnswerCount()).isEqualTo(4);
         assertThat(attempt.getScoredAt()).isEqualTo(NOW);
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.SCORED);
-        assertThat(result.rawScore()).isEqualByComparingTo("4");
     }
 
     @Test
@@ -390,8 +390,8 @@ class ExamAttemptSectionServiceTest {
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("3"), 3, null, NOW.minusSeconds(300));
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "My essay")),
-                SectionType.WRITING);
+        SectionSittingResult result = service
+                .submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "My essay")), SectionType.WRITING);
 
         AttemptAnswer stored = storedAnswers().get(0);
         assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
@@ -439,7 +439,7 @@ class ExamAttemptSectionServiceTest {
         when(gradingQuery.load(attempt)).thenReturn(List.of(task));
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "  \n ")),
+        SectionSittingResult result = service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "  \n ")),
                 SectionType.WRITING);
 
         AttemptAnswer stored = storedAnswers().get(0);
@@ -449,7 +449,7 @@ class ExamAttemptSectionServiceTest {
         verifyNoInteractions(answerGrader);
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("0");
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
-        assertThat(result.rawScore()).isEqualByComparingTo("0");
+        assertThat(result.status()).isEqualTo(ExamAttemptStatus.SCORED);
     }
 
     @Test
@@ -475,19 +475,19 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion first = talk("Part 1"), second = talk("Part 2"), unlisted = talk("Part 3");
         when(gradingQuery.load(attempt)).thenReturn(List.of(first, second, unlisted));
-        when(recordingService.sealRecording(attempt.getId(), first.id())).thenReturn("sealed/first.wav");
-        when(recordingService.sealRecording(attempt.getId(), second.id())).thenReturn("sealed/second.wav");
+        when(recordingService.sealRecording(attempt.getId(), first)).thenReturn("sealed/first.wav");
+        when(recordingService.sealRecording(attempt.getId(), second)).thenReturn("sealed/second.wav");
         attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service.submitSection(
+        SectionSittingResult result = service.submitSection(
                 handIn(new SubmittedAnswer(first.id(), List.of()), new SubmittedAnswer(second.id(), List.of())),
                 SectionType.SPEAKING);
 
         var order = inOrder(recordingService, transactions);
-        order.verify(recordingService).sealRecording(attempt.getId(), first.id());
-        order.verify(recordingService).sealRecording(attempt.getId(), second.id());
+        order.verify(recordingService).sealRecording(attempt.getId(), first);
+        order.verify(recordingService).sealRecording(attempt.getId(), second);
         order.verify(transactions).execute(any());
-        verify(recordingService, never()).sealRecording(attempt.getId(), unlisted.id());
+        verify(recordingService, never()).sealRecording(attempt.getId(), unlisted);
         assertThat(storedAnswers())
                 .extracting(AttemptAnswer::getQuestionId, AttemptAnswer::getAudioObjectKey,
                         AttemptAnswer::getGradingStatus)
@@ -511,7 +511,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion part = talk("Describe a place", ResponseTaskType.PART_2);
         when(gradingQuery.load(attempt)).thenReturn(List.of(part));
-        when(recordingService.sealRecording(attempt.getId(), part.id())).thenReturn("sealed/part.wav");
+        when(recordingService.sealRecording(attempt.getId(), part)).thenReturn("sealed/part.wav");
         attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
 
         service.submitSection(handIn(new SubmittedAnswer(part.id(), List.of())), SectionType.SPEAKING);
@@ -573,7 +573,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion part = talk("Part 1");
         when(gradingQuery.load(attempt)).thenReturn(List.of(part));
-        when(recordingService.sealRecording(attempt.getId(), part.id()))
+        when(recordingService.sealRecording(attempt.getId(), part))
                 .thenThrow(new ConflictException("RECORDING_MISSING", "Upload your answer"));
         attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
 
@@ -632,11 +632,11 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(300));
         attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, null, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service.skipSection(attempt.getId(), SectionType.SPEAKING);
+        SectionSittingResult result = service.skipSection(attempt.getId(), SectionType.SPEAKING);
 
         assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.SKIPPED);
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
-        assertThat(result.rawScore()).isEqualByComparingTo("2");
+        assertThat(result.status()).isEqualTo(ExamAttemptStatus.SCORED);
     }
 
     @Test
@@ -1192,8 +1192,8 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion kept = talk("Part 1"), lost = talk("Part 2", ResponseTaskType.PART_2);
         when(gradingQuery.load(attempt)).thenReturn(List.of(kept, lost));
-        when(recordingService.sealRecording(attempt.getId(), kept.id())).thenReturn("sealed/kept.wav");
-        when(recordingService.sealRecording(attempt.getId(), lost.id()))
+        when(recordingService.sealRecording(attempt.getId(), kept)).thenReturn("sealed/kept.wav");
+        when(recordingService.sealRecording(attempt.getId(), lost))
                 .thenThrow(new ConflictException("RECORDING_MISSING", "Upload your answer"));
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(kept.id(), List.of()), new SubmittedAnswer(lost.id(), List.of()));
@@ -1201,7 +1201,7 @@ class ExamAttemptSectionServiceTest {
         service.sweep(attempt.getId());
 
         var order = inOrder(recordingService, transactions);
-        order.verify(recordingService).sealRecording(attempt.getId(), kept.id());
+        order.verify(recordingService).sealRecording(attempt.getId(), kept);
         order.verify(transactions).executeWithoutResult(any());
         assertThat(storedAnswers())
                 .extracting(AttemptAnswer::getQuestionId, AttemptAnswer::getAudioObjectKey,
@@ -1233,7 +1233,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion part = talk("Part 1");
         when(gradingQuery.load(attempt)).thenReturn(List.of(part));
-        when(recordingService.sealRecording(attempt.getId(), part.id()))
+        when(recordingService.sealRecording(attempt.getId(), part))
                 .thenThrow(new IllegalStateException("storage unavailable"));
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(part.id(), List.of()));
@@ -1250,7 +1250,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING);
         GradingQuestion part = talk("Part 1");
         when(gradingQuery.load(attempt)).thenReturn(List.of(part));
-        when(recordingService.sealRecording(attempt.getId(), part.id())).thenReturn("sealed/part.wav");
+        when(recordingService.sealRecording(attempt.getId(), part)).thenReturn("sealed/part.wav");
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(part.id(), List.of()));
 
@@ -1403,7 +1403,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.SPEAKING, SectionType.LISTENING);
         GradingQuestion part = talk("Part 1");
         when(gradingQuery.load(attempt)).thenReturn(List.of(part));
-        when(recordingService.sealRecording(attempt.getId(), part.id())).thenReturn("sealed/part.wav");
+        when(recordingService.sealRecording(attempt.getId(), part)).thenReturn("sealed/part.wav");
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(part.id(), List.of()));
 
@@ -1411,7 +1411,7 @@ class ExamAttemptSectionServiceTest {
         Instant submittedAt = section(SectionType.SPEAKING).getSubmittedAt();
         service.sweep(attempt.getId());
 
-        verify(recordingService, org.mockito.Mockito.times(1)).sealRecording(attempt.getId(), part.id());
+        verify(recordingService, org.mockito.Mockito.times(1)).sealRecording(attempt.getId(), part);
         verify(answerRepo, org.mockito.Mockito.times(1)).saveAll(any());
         gradingRequests(1);
         assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
@@ -1648,7 +1648,7 @@ class ExamAttemptSectionServiceTest {
         when(gradingQuery.load(attempt)).thenReturn(List.of(chosen));
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        ExamAttemptResult result = service
+        SectionSittingResult result = service
                 .submitSection(handIn(new SubmittedAnswer(chosen.id(), List.of(), "My essay")), SectionType.WRITING);
 
         assertThat(storedAnswers()).singleElement().satisfies(answer -> {
@@ -1661,8 +1661,8 @@ class ExamAttemptSectionServiceTest {
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
-        assertThat(result.mode()).isEqualTo(com.englow3.exam.entity.ExamAttemptMode.PRACTICE);
-        assertThat(result.sections()).extracting(ExamAttemptResult.SectionScore::sectionType)
+        assertThat(result.sectioned()).isTrue();
+        assertThat(result.sections()).extracting(SectionSittingResult.SectionState::type)
                 .containsExactly(SectionType.WRITING);
         assertQuestionsWereReadForThePractice();
     }
@@ -1705,7 +1705,7 @@ class ExamAttemptSectionServiceTest {
         GradingQuestion first = talk("Part 2", ResponseTaskType.PART_2),
                 second = talk("Part 3", ResponseTaskType.PART_3);
         when(gradingQuery.load(attempt)).thenReturn(List.of(first, second));
-        when(recordingService.sealRecording(attempt.getId(), first.id())).thenReturn("sealed/first.wav");
+        when(recordingService.sealRecording(attempt.getId(), first)).thenReturn("sealed/first.wav");
         attempt.openSection(section(SectionType.SPEAKING), SECTION_SECONDS, NOW.minusSeconds(60));
 
         service.submitSection(handIn(new SubmittedAnswer(first.id(), List.of())), SectionType.SPEAKING);
@@ -1835,6 +1835,369 @@ class ExamAttemptSectionServiceTest {
         });
         verify(answerGrader, never()).request(any());
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+    }
+
+    // ---- the sitting a learner reads, and per-section drafts ----
+
+    private ExamSection paperSection(SectionType sectionType, int orderNo) {
+        ExamSection paperSection = ExamSection.create(exam.getId(), sectionType, orderNo, BigDecimal.TEN, false,
+                SECTION_SECONDS);
+        return paperSection;
+    }
+
+    private static SubmittedAnswer typed(GradingQuestion question, String text) {
+        return new SubmittedAnswer(question.id(), List.of(), text);
+    }
+
+    private static SubmittedAnswer picked(GradingQuestion question, UUID option) {
+        return new SubmittedAnswer(question.id(), List.of(option));
+    }
+
+    private void openSection(SectionType sectionType) {
+        attempt.openSection(section(sectionType), SECTION_SECONDS, NOW.minusSeconds(60));
+    }
+
+    private List<SubmittedAnswer> savedDraft(ExamAttemptDraft draft) {
+        return mapper.readValue(draft.getAnswers(), new tools.jackson.core.type.TypeReference<>() {
+        });
+    }
+
+    @Test
+    void theSittingListsTheSectionsInPaperOrderWithTheirPapersSectionIds() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING, SectionType.LISTENING);
+        ExamSection listening = paperSection(SectionType.LISTENING, 1),
+                speaking = paperSection(SectionType.SPEAKING, 2);
+        when(examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())).thenReturn(List.of(listening, speaking));
+
+        SectionSittingResult sitting = service.inspect(attempt.getId());
+
+        assertThat(sitting.sections())
+                .extracting(SectionSittingResult.SectionState::id, SectionSittingResult.SectionState::type)
+                .containsExactly(org.assertj.core.api.Assertions.tuple(listening.getId(), SectionType.LISTENING),
+                        org.assertj.core.api.Assertions.tuple(speaking.getId(), SectionType.SPEAKING));
+        assertThat(sitting.attemptId()).isEqualTo(attempt.getId());
+        assertThat(sitting.title()).isEqualTo("Paper");
+        assertThat(sitting.sectioned()).isTrue();
+        assertThat(sitting.deadlineAt()).isEqualTo(attempt.getDeadlineAt());
+        assertThat(sitting.gradingDeadlineAt()).isEqualTo(attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW));
+        assertThat(sitting.draftVersion()).isZero();
+        assertThat(sitting.draftAnswers()).isEmpty();
+        assertThat(sitting.overallBand()).isNull();
+        assertThat(sitting.estimated()).isTrue();
+    }
+
+    @Test
+    void readingTheSittingTakesNoLockAndChangesNothingEvenWhenASectionsClockRanOut() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        openedAndOverdue(SectionType.WRITING, 60);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay));
+        draftOf(typed(essay, "Half an essay"));
+
+        SectionSittingResult sitting = service.inspect(attempt.getId());
+
+        // Still open as far as the read goes: handing in is the sweep's job.
+        assertThat(sitting.sections()).singleElement()
+                .satisfies(section -> assertThat(section.status()).isEqualTo(AttemptSectionStatus.IN_PROGRESS));
+        assertThat(sitting.draftAnswers()).singleElement()
+                .satisfies(answer -> assertThat(answer.textAnswer()).isEqualTo("Half an essay"));
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(attemptRepo, never()).findByIdForUpdate(any());
+        verify(attemptRepo, never()).save(any());
+        verify(attemptRepo, never()).saveAndFlush(any());
+        verify(sectionResultRepo, never()).save(any());
+        verify(sectionResultRepo, never()).saveAll(any());
+        verify(answerRepo, never()).save(any());
+        verify(answerRepo, never()).saveAll(any());
+        verify(draftRepo, never()).save(any());
+        verify(draftRepo, never()).saveAndFlush(any());
+        verify(answerGrader, never()).request(any());
+        verifyNoInteractions(events, placementRecorder, recordingService, transactions);
+    }
+
+    @Test
+    void theSittingShowsWhatWasHandedInWithGradingsReportAndAPlaybackLink() {
+        ieltsSitting(SectionType.WRITING, SectionType.SPEAKING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        List<AttemptAnswer> writing = handedIn(SectionType.WRITING, essay);
+        List<AttemptAnswer> speaking = handedIn(SectionType.SPEAKING, talk("Part 1"));
+        graded(writing.get(0), "6.5");
+        gradings.put(writing.get(0).getId(), new AnswerGrader.Grading(writing.get(0).getId(), 1, "COMPLETED",
+                new BigDecimal("6.5"), "{\"summary\":\"Good\"}", null, GRADED_AT));
+        when(recordingService.playbackUrl("sealed/" + speaking.get(0).getQuestionId() + ".wav"))
+                .thenReturn("https://storage.example/get");
+
+        SectionSittingResult sitting = service.inspect(attempt.getId());
+
+        assertThat(sitting.answers()).hasSize(2);
+        SectionSittingResult.AnswerResult written = sitting.answers().stream()
+                .filter(answer -> answer.questionId().equals(essay.id())).findFirst().orElseThrow();
+        assertThat(written.report()).isEqualTo("{\"summary\":\"Good\"}");
+        assertThat(written.textAnswer()).isEqualTo("My answer");
+        assertThat(written.audioUrl()).isNull();
+        assertThat(written.gradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        SectionSittingResult.AnswerResult spoken = sitting.answers().stream()
+                .filter(answer -> !answer.questionId().equals(essay.id())).findFirst().orElseThrow();
+        assertThat(spoken.audioUrl()).isEqualTo("https://storage.example/get");
+        assertThat(spoken.report()).isNull();
+        // Nothing is stored in exam for a report: it is read from grading and never written back.
+        verify(answerGrader, never()).request(any());
+    }
+
+    @Test
+    void theOverallBandIsTheAttemptsConvertedScoreAndNoLongerEstimatedOnceItIsThere() {
+        ieltsSitting(SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        handedIn(SectionType.WRITING, essay);
+        assertThat(service.inspect(attempt.getId()).estimated()).isTrue();
+
+        attempt.score(BigDecimal.TEN, 0, NOW);
+        attempt.recordConvertedScore(new BigDecimal("6.5"));
+        SectionSittingResult scored = service.inspect(attempt.getId());
+
+        assertThat(scored.overallBand()).isEqualByComparingTo("6.5");
+        assertThat(scored.estimated()).isFalse();
+    }
+
+    @Test
+    void anAnswerStillAwaitingMarksShowsZeroPoints() {
+        ieltsSitting(SectionType.WRITING);
+        handedIn(SectionType.WRITING, essay("Discuss", "Notes", 250));
+
+        assertThat(service.inspect(attempt.getId()).answers()).singleElement()
+                .satisfies(answer -> assertThat(answer.rawScore()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    void hidesAnotherLearnersAttemptWhenReadingTheSitting() {
+        sitting(ExamType.MOCK, SectionType.LISTENING);
+        when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.inspect(attempt.getId())).isInstanceOf(NotFoundException.class)
+                .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("ATTEMPT_NOT_FOUND");
+    }
+
+    @Test
+    void savingASectionsDraftKeepsTheOtherSectionsAnswersAndReplacesItsOwn() {
+        sitting(ExamType.MOCK, SectionType.WRITING, SectionType.LISTENING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        GradingQuestion other = essay("Describe", "Notes", 150);
+        GradingQuestion choice = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay, other, choice));
+        openSection(SectionType.WRITING);
+        draftOf(typed(essay, "Old"), picked(choice, right), typed(other, "Old other"));
+        ExamAttemptDraft draft = draftRepo.findById(attempt.getId()).orElseThrow();
+
+        SectionSittingResult sitting = service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 1, List.of(typed(essay, "New text"))), SectionType.WRITING);
+
+        assertThat(savedDraft(draft)).extracting(SubmittedAnswer::questionId, SubmittedAnswer::textAnswer)
+                .containsExactlyInAnyOrder(org.assertj.core.api.Assertions.tuple(choice.id(), null),
+                        org.assertj.core.api.Assertions.tuple(essay.id(), "New text"));
+        assertThat(draft.getRevision()).isEqualTo(2);
+        verify(draftRepo).saveAndFlush(draft);
+        assertThat(sitting.draftVersion()).isEqualTo(2);
+        assertThat(sitting.draftAnswers()).extracting(SubmittedAnswer::questionId)
+                .containsExactlyInAnyOrder(choice.id(), essay.id());
+        verify(attemptRepo).findByIdForUpdate(attempt.getId());
+    }
+
+    @Test
+    void theFirstDraftOfAnAttemptIsCreatedFromRevisionZero() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay));
+        openSection(SectionType.WRITING);
+
+        SectionSittingResult sitting = service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(essay, "Start"))), SectionType.WRITING);
+
+        var saved = ArgumentCaptor.forClass(ExamAttemptDraft.class);
+        verify(draftRepo).saveAndFlush(saved.capture());
+        assertThat(savedDraft(saved.getValue())).extracting(SubmittedAnswer::textAnswer).containsExactly("Start");
+        assertThat(saved.getValue().getRevision()).isEqualTo(1);
+    }
+
+    @Test
+    void aDraftNamingAStaleRevisionIsRefusedAndStoresNothing() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay));
+        openSection(SectionType.WRITING);
+        draftOf(typed(essay, "Mine"));
+        ExamAttemptDraft draft = draftRepo.findById(attempt.getId()).orElseThrow();
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(essay, "Other tab"))), SectionType.WRITING))
+                        .satisfies(
+                                failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("EXAM_DRAFT_CHANGED"));
+        assertThat(savedDraft(draft)).extracting(SubmittedAnswer::textAnswer).containsExactly("Mine");
+        verify(draftRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aSectionNobodyOpenedTakesNoDraft() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay));
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(essay, "Early"))), SectionType.WRITING))
+                        .satisfies(failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("SECTION_NOT_OPEN"));
+        verify(draftRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aSectionHandedInTakesNoDraft() {
+        ieltsSitting(SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        handedIn(SectionType.WRITING, essay);
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(essay, "Late"))), SectionType.WRITING))
+                        .satisfies(failure -> assertThat(conflictOf(failure).getCode()).isIn("SECTION_NOT_OPEN",
+                                "ATTEMPT_NOT_OPEN"));
+        verify(draftRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aSectionWhoseClockRanOutTakesNoDraftEvenBeforeTheSweepClosesIt() {
+        sitting(ExamType.MOCK, SectionType.WRITING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay));
+        openedAndOverdue(SectionType.WRITING, 1);
+        draftOf(typed(essay, "Before the end"));
+        ExamAttemptDraft draft = draftRepo.findById(attempt.getId()).orElseThrow();
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 1, List.of(typed(essay, "After the end"))),
+                SectionType.WRITING))
+                        .satisfies(failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("SECTION_EXPIRED"));
+        assertThat(savedDraft(draft)).extracting(SubmittedAnswer::textAnswer).containsExactly("Before the end");
+    }
+
+    @Test
+    void aDraftOfOneSectionMayNotAnswerAQuestionOfAnother() {
+        sitting(ExamType.MOCK, SectionType.WRITING, SectionType.LISTENING);
+        GradingQuestion essay = essay("Discuss", "Notes", 250);
+        GradingQuestion choice = choice(SectionType.LISTENING, UUID.randomUUID(), UUID.randomUUID());
+        when(gradingQuery.load(attempt)).thenReturn(List.of(essay, choice));
+        openSection(SectionType.WRITING);
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(picked(choice, UUID.randomUUID()))),
+                SectionType.WRITING)).isInstanceOf(BadRequestException.class)
+                        .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("QUESTION_NOT_IN_EXAM");
+        verify(draftRepo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void aPracticesDraftIsCheckedAgainstTheChosenPartsOnly() {
+        practice(ExamType.MOCK, null, null, SectionType.WRITING);
+        GradingQuestion chosen = essay("Discuss", "Notes", 250);
+        GradingQuestion notChosen = task(ResponseTaskType.TASK_1, "Chart");
+        when(gradingQuery.load(attempt)).thenReturn(List.of(chosen));
+        openSection(SectionType.WRITING);
+
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(notChosen, "Not mine"))),
+                SectionType.WRITING)).isInstanceOf(BadRequestException.class)
+                        .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("QUESTION_NOT_IN_EXAM");
+        service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(chosen, "Mine"))),
+                SectionType.WRITING);
+
+        assertQuestionsWereReadForThePractice();
+        verify(draftRepo).saveAndFlush(any());
+    }
+
+    @Test
+    void aSpokenAnswerInADraftNamesItsOwnQuestionAsItsUpload() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING);
+        GradingQuestion part = talk("Part 1");
+        when(gradingQuery.load(attempt)).thenReturn(List.of(part));
+        openSection(SectionType.SPEAKING);
+
+        service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0,
+                List.of(new SubmittedAnswer(part.id(), List.of(), null, part.id()))), SectionType.SPEAKING);
+
+        var saved = ArgumentCaptor.forClass(ExamAttemptDraft.class);
+        verify(draftRepo).saveAndFlush(saved.capture());
+        assertThat(savedDraft(saved.getValue())).singleElement()
+                .satisfies(answer -> assertThat(answer.audioUploadId()).isEqualTo(part.id()));
+        assertThatThrownBy(() -> service.saveDraft(
+                new SaveExamDraftCommand(attempt.getId(), 0,
+                        List.of(new SubmittedAnswer(part.id(), List.of(), null, UUID.randomUUID()))),
+                SectionType.SPEAKING)).isInstanceOf(BadRequestException.class)
+                        .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("AUDIO_UPLOAD_INVALID");
+    }
+
+    @Test
+    void aSectionTheAttemptDoesNotHaveTakesNoDraft() {
+        sitting(ExamType.MOCK, SectionType.LISTENING);
+
+        assertThatThrownBy(
+                () -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of()), SectionType.SPEAKING))
+                        .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
+                        .isEqualTo("SECTION_NOT_FOUND");
+    }
+
+    @Test
+    void hidesAnotherLearnersAttemptWhenSavingADraft() {
+        sitting(ExamType.MOCK, SectionType.LISTENING);
+        when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        assertThatThrownBy(
+                () -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of()), SectionType.LISTENING))
+                        .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
+                        .isEqualTo("ATTEMPT_NOT_FOUND");
+    }
+
+    @Test
+    void handingInASpokenAnswerAcceptsItsOwnQuestionIdAsTheUploadAndSealsOnce() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING);
+        GradingQuestion part = talk("Part 1");
+        when(gradingQuery.load(attempt)).thenReturn(List.of(part));
+        when(recordingService.sealRecording(attempt.getId(), part)).thenReturn("sealed/part.wav");
+        openSection(SectionType.SPEAKING);
+
+        SectionSittingResult sitting = service.submitSection(
+                handIn(new SubmittedAnswer(part.id(), List.of(), null, part.id())), SectionType.SPEAKING);
+
+        assertThat(storedAnswers()).singleElement()
+                .satisfies(answer -> assertThat(answer.getAudioObjectKey()).isEqualTo("sealed/part.wav"));
+        assertThat(sitting.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
+    }
+
+    @Test
+    void handingInAnUploadIdThatIsNotTheQuestionsIsRefusedBeforeAnythingIsSealedOrStored() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING);
+        GradingQuestion part = talk("Part 1");
+        when(gradingQuery.load(attempt)).thenReturn(List.of(part));
+        openSection(SectionType.SPEAKING);
+
+        assertThatThrownBy(() -> service.submitSection(
+                handIn(new SubmittedAnswer(part.id(), List.of(), null, UUID.randomUUID())), SectionType.SPEAKING))
+                        .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                        .isEqualTo("AUDIO_UPLOAD_INVALID");
+        verify(answerRepo, never()).saveAll(any());
+        verifyNoInteractions(answerGrader);
+        assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void theSittingAnswersOpenAndSkipToo() {
+        sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
+        when(examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), SectionType.READING))
+                .thenReturn(Optional.empty());
+
+        SectionSittingResult opened = service.openSection(attempt.getId(), SectionType.READING);
+        SectionSittingResult skipped = service.skipSection(attempt.getId(), SectionType.SPEAKING);
+
+        assertThat(opened.sections()).extracting(SectionSittingResult.SectionState::status)
+                .containsExactly(AttemptSectionStatus.IN_PROGRESS, AttemptSectionStatus.NOT_STARTED);
+        assertThat(skipped.sections()).extracting(SectionSittingResult.SectionState::status)
+                .containsExactly(AttemptSectionStatus.IN_PROGRESS, AttemptSectionStatus.SKIPPED);
     }
 
     private static Throwable catchThrowable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -26,9 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.englow3.exam.api.ExamSittingScored;
+import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
-import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.dto.result.SectionSittingResult;
+import com.englow3.exam.dto.result.SectionSittingResult.AnswerResult;
+import com.englow3.exam.dto.result.SectionSittingResult.SectionState;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
 import com.englow3.exam.entity.CertificateType;
@@ -129,8 +133,40 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         this.clock = clock;
     }
 
+    @Transactional(readOnly = true)
+    public SectionSittingResult inspect(UUID attemptId) {
+        ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
+        return sitting(attempt, sectionResultRepo.findByExamAttemptId(attemptId));
+    }
+
     @Transactional
-    public ExamAttemptResult openSection(UUID attemptId, SectionType sectionType) {
+    public SectionSittingResult saveDraft(SaveExamDraftCommand command, SectionType sectionType) {
+        ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
+                command.attemptId());
+        List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
+        Instant now = clock.instant();
+        attempt.requireSectionEditable(requireSection(sections, sectionType), now);
+        // For a practice the query holds only the chosen parts, so a question of another part is refused here.
+        Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
+                .filter(question -> question.sectionType() == sectionType)
+                .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
+        SubmissionGrader.validate(command.answers(), questions);
+        ExamAttemptDraft draft = draftRepo.findById(attempt.getId())
+                .orElseGet(() -> ExamAttemptDraft.empty(attempt.getId(), now));
+        List<SubmittedAnswer> merged = new ArrayList<>(parseDraft(draft.getAnswers()).stream()
+                .filter(answer -> !questions.containsKey(answer.questionId())).toList());
+        merged.addAll(command.answers());
+        try {
+            draft.replace(command.version(), mapper.writeValueAsString(merged), now);
+        } catch (JacksonException failure) {
+            throw new IllegalStateException("Cannot serialize exam draft");
+        }
+        draftRepo.saveAndFlush(draft);
+        return sitting(attempt, sections);
+    }
+
+    @Transactional
+    public SectionSittingResult openSection(UUID attemptId, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
@@ -138,13 +174,16 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
         attempt.openSection(section, limitSeconds, clock.instant());
-        return ExamAttemptResult.sectioned(attempt, false, sections);
+        return sitting(attempt, sections);
     }
 
-    public ExamAttemptResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
+    public SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(command.attemptId()), command.attemptId());
         List<GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType).toList();
+        // Refuse a malformed answer before any recording is sealed; the transaction checks again.
+        SubmissionGrader.validate(command.answers(),
+                questions.stream().collect(Collectors.toMap(GradingQuestion::id, Function.identity())));
         Map<UUID, String> sealedKeys = sealRecordings(attempt, sectionType, questions, command.answers());
         return transactions.execute(status -> handIn(command, sectionType, questions, sealedKeys));
     }
@@ -156,26 +195,26 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
      */
     private Map<UUID, String> sealRecordings(ExamAttempt attempt, SectionType sectionType,
             List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
-        List<UUID> spoken = listedSpoken(questions, answers);
+        List<GradingQuestion> spoken = listedSpoken(questions, answers);
         if (spoken.isEmpty()) {
             return Map.of();
         }
         AttemptSectionResult section = requireSection(sectionResultRepo.findByExamAttemptId(attempt.getId()),
                 sectionType);
         attempt.requireSectionOpen(section, clock.instant());
-        return spoken.stream().collect(
-                Collectors.toMap(Function.identity(), id -> recordingService.sealRecording(attempt.getId(), id)));
+        return spoken.stream().collect(Collectors.toMap(GradingQuestion::id,
+                question -> recordingService.sealRecording(attempt.getId(), question)));
     }
 
     /** The spoken questions the answers list: a recording is only looked for where the learner said they gave one. */
-    private static List<UUID> listedSpoken(List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
+    private static List<GradingQuestion> listedSpoken(List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
         Set<UUID> listed = answers.stream().map(SubmittedAnswer::questionId).collect(Collectors.toSet());
         return questions.stream().filter(
                 question -> question.questionType() == QuestionType.SPOKEN_RESPONSE && listed.contains(question.id()))
-                .map(GradingQuestion::id).toList();
+                .toList();
     }
 
-    private ExamAttemptResult handIn(SubmitExamAttemptCommand command, SectionType sectionType,
+    private SectionSittingResult handIn(SubmitExamAttemptCommand command, SectionType sectionType,
             List<GradingQuestion> sectionQuestions, Map<UUID, String> sealedKeys) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
@@ -187,7 +226,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         }
         handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
         settleAndAnnounce(attempt, sections, now);
-        return ExamAttemptResult.sectioned(attempt, false, sections);
+        return sitting(attempt, sections);
     }
 
     /**
@@ -318,13 +357,13 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     }
 
     @Transactional
-    public ExamAttemptResult skipSection(UUID attemptId, SectionType sectionType) {
+    public SectionSittingResult skipSection(UUID attemptId, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
         attempt.skipSection(section, requireExam(attempt).getExamType());
         settleAndAnnounce(attempt, sections, clock.instant());
-        return ExamAttemptResult.sectioned(attempt, false, sections);
+        return sitting(attempt, sections);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -389,12 +428,12 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     private Map<UUID, String> sealWhatCan(UUID attemptId, List<GradingQuestion> questions,
             List<SubmittedAnswer> answers) {
         Map<UUID, String> sealed = new HashMap<>();
-        for (UUID questionId : listedSpoken(questions, answers)) {
+        for (GradingQuestion question : listedSpoken(questions, answers)) {
             try {
-                sealed.put(questionId, recordingService.sealRecording(attemptId, questionId));
+                sealed.put(question.id(), recordingService.sealRecording(attemptId, question));
             } catch (DomainException unsealable) {
-                log.info("Recording of question {} of attempt {} left unanswered at the section's end ({})", questionId,
-                        attemptId, unsealable.getCode());
+                log.info("Recording of question {} of attempt {} left unanswered at the section's end ({})",
+                        question.id(), attemptId, unsealable.getCode());
             }
         }
         return sealed;
@@ -424,7 +463,10 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     }
 
     private List<SubmittedAnswer> draftAnswers(UUID attemptId) {
-        String json = draftRepo.findById(attemptId).map(ExamAttemptDraft::getAnswers).orElse("[]");
+        return parseDraft(draftRepo.findById(attemptId).map(ExamAttemptDraft::getAnswers).orElse("[]"));
+    }
+
+    private List<SubmittedAnswer> parseDraft(String json) {
         try {
             return mapper.readValue(json, new TypeReference<List<SubmittedAnswer>>() {
             });
@@ -492,16 +534,66 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         }
     }
 
+    /**
+     * The whole sitting as the learner's screen reads it. Reads only: the draft, the answers handed in so far, and for
+     * those that grading marked, its report. Presigning a recording's link is local work, not a storage call.
+     */
+    private SectionSittingResult sitting(ExamAttempt attempt, List<AttemptSectionResult> sections) {
+        Exam exam = requireExam(attempt);
+        Map<SectionType, ExamSection> paperSections = new EnumMap<>(SectionType.class);
+        Map<SectionType, Integer> position = new EnumMap<>(SectionType.class);
+        for (ExamSection paperSection : examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())) {
+            position.putIfAbsent(paperSection.getSectionType(), position.size());
+            paperSections.putIfAbsent(paperSection.getSectionType(), paperSection);
+        }
+        List<SectionState> states = sections.stream()
+                .sorted(Comparator.comparingInt((AttemptSectionResult section) -> position
+                        .getOrDefault(section.getSectionType(), Integer.MAX_VALUE))
+                        .thenComparing(AttemptSectionResult::getSectionType))
+                .map(section -> new SectionState(
+                        Optional.ofNullable(paperSections.get(section.getSectionType())).map(ExamSection::getId)
+                                .orElse(null),
+                        section.getSectionType(), section.getStatus(), section.getStartedAt(), section.getExpiresAt(),
+                        section.getSubmittedAt(), section.getRawScore(), section.getMaxRawScore(),
+                        section.getConvertedScore(), section.getQuestionCount()))
+                .toList();
+
+        List<AttemptAnswer> handedIn = answerRepo.findByExamAttemptId(attempt.getId());
+        // Only a written or spoken answer can have a grading; asking for the choice answers too would be wasted rows.
+        List<UUID> graded = handedIn.stream().filter(answer -> answer.getTextAnswer() != null
+                || answer.getAudioObjectKey() != null || answer.isAwaitingMarks()).map(AttemptAnswer::getId).toList();
+        Map<UUID, AnswerGrader.Grading> gradings = graded.isEmpty() ? Map.of()
+                : answerGrader.current(graded).stream()
+                        .collect(Collectors.toMap(AnswerGrader.Grading::answerId, Function.identity()));
+        List<AnswerResult> answers = handedIn.stream().map(answer -> {
+            AnswerGrader.Grading grading = gradings.get(answer.getId());
+            return new AnswerResult(answer.getQuestionId(), answer.getGradingStatus(), answer.getTextAnswer(),
+                    answer.getAudioObjectKey() == null ? null
+                            : recordingService.playbackUrl(answer.getAudioObjectKey()),
+                    grading == null ? null : grading.report(),
+                    answer.getAwardedRawScore() == null ? BigDecimal.ZERO : answer.getAwardedRawScore());
+        }).toList();
+
+        Optional<ExamAttemptDraft> draft = draftRepo.findById(attempt.getId());
+        boolean open = attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS
+                || attempt.getStatus() == ExamAttemptStatus.AWAITING_GRADES;
+        return new SectionSittingResult(attempt.getId(), exam.getId(), exam.getTitle(), attempt.getStatus(),
+                attempt.isSectioned(), attempt.getDeadlineAt(),
+                attempt.isSectioned() ? attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW) : null,
+                draft.map(ExamAttemptDraft::getRevision).orElse(0L),
+                draft.map(found -> parseDraft(found.getAnswers())).orElse(List.of()), states, answers,
+                attempt.getConvertedScore(), attempt.getConvertedScore() == null && open);
+    }
+
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {
         UUID userId = userDirectory.requireCurrentUserId();
-        return candidate.filter(attempt -> attempt.getUserId().equals(userId))
-                .orElseThrow(() -> new NotFoundException("EXAM_ATTEMPT_NOT_FOUND",
-                        "No exam attempt with id %s".formatted(attemptId)));
+        return candidate.filter(attempt -> attempt.getUserId().equals(userId)).orElseThrow(
+                () -> new NotFoundException("ATTEMPT_NOT_FOUND", "No exam attempt with id %s".formatted(attemptId)));
     }
 
     private static AttemptSectionResult requireSection(List<AttemptSectionResult> sections, SectionType sectionType) {
         return sections.stream().filter(section -> section.getSectionType() == sectionType).findFirst()
-                .orElseThrow(() -> new NotFoundException("ATTEMPT_SECTION_NOT_FOUND",
+                .orElseThrow(() -> new NotFoundException("SECTION_NOT_FOUND",
                         "This attempt has no %s section".formatted(sectionType)));
     }
 

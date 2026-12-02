@@ -16,14 +16,17 @@ public record SubmitExamAttemptRequest(@NotNull @Size(max = 500) List<@NotNull @
      *            the chosen options; empty on a TEXT_ENTRY question
      * @param textAnswer
      *            what the learner typed on a TEXT_ENTRY question or wrote on a WRITTEN_RESPONSE one; absent otherwise
+     * @param audioUploadId
+     *            on a SPOKEN_RESPONSE question, the question's own id once its recording is uploaded; absent otherwise
      */
     public record AnswerRequest(@NotNull UUID questionId,
-            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 12000) String textAnswer) {
+            @NotNull @Size(max = 20) List<@NotNull UUID> selectedOptionIds, @Size(max = 30000) String textAnswer,
+            UUID audioUploadId) {
     }
 
     public SubmitExamAttemptCommand toCommand(UUID attemptId) {
         return new SubmitExamAttemptCommand(attemptId,
                 answers.stream().map(answer -> new SubmitExamAttemptCommand.SubmittedAnswer(answer.questionId(),
-                        answer.selectedOptionIds(), answer.textAnswer())).toList());
+                        answer.selectedOptionIds(), answer.textAnswer(), answer.audioUploadId())).toList());
     }
 }

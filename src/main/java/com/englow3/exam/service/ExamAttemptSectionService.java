@@ -2,29 +2,52 @@ package com.englow3.exam.service;
 
 import java.util.UUID;
 
+import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
-import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.dto.result.SectionSittingResult;
 import com.englow3.exam.entity.SectionType;
 
-/** The sections of an attempt over a paper with a submission window: opened, handed in or skipped one at a time. */
+/**
+ * The sections of an attempt over a paper with a submission window: opened, handed in or skipped one at a time. Every
+ * call by the learner answers with the whole sitting as {@link SectionSittingResult}.
+ */
 public interface ExamAttemptSectionService {
 
+    /**
+     * Where the caller's own attempt stands. Strictly a read: no lock, no hand-in of a section whose clock ran out, no
+     * settling, no request to grading - the sweep does those. An attempt that is not sectioned answers with what it
+     * has.
+     */
+    SectionSittingResult inspect(UUID attemptId);
+
+    /**
+     * Saves the answers of one open section on its clock, replacing that section's earlier draft and leaving every
+     * other section's untouched. The draft is what the sweep hands in when the clock runs out.
+     *
+     * @param command
+     *            the draft revision the caller last saw, and the answers of this section only
+     *
+     * @throws com.englow3.shared.error.ConflictException
+     *             SECTION_NOT_OPEN, SECTION_EXPIRED, or EXAM_DRAFT_CHANGED when the revision is not the stored one
+     */
+    SectionSittingResult saveDraft(SaveExamDraftCommand command, SectionType sectionType);
+
     /** Starts the section's own clock; a section opens once. */
-    ExamAttemptResult openSection(UUID attemptId, SectionType sectionType);
+    SectionSittingResult openSection(UUID attemptId, SectionType sectionType);
 
     /**
      * Hands in the section's answers and marks them, which scores the attempt when every required section is in. A
      * Writing or Speaking section is sent to grading instead and awaits its marks, which leaves the attempt awaiting
      * grades once every section is in. A Speaking answer is a question listed in the answers: its recording is sealed
-     * first.
+     * first (a no-op when the learner already sealed it).
      *
      * @param command
      *            the answers of this section only
      */
-    ExamAttemptResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType);
+    SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType);
 
     /** Leaves out a section the paper allows leaving out. */
-    ExamAttemptResult skipSection(UUID attemptId, SectionType sectionType);
+    SectionSittingResult skipSection(UUID attemptId, SectionType sectionType);
 
     /**
      * Takes in the marks {@code grading} has for an answer after announcing them: records them on the answer, scores

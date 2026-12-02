@@ -532,12 +532,29 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   gỡ khỏi V108 những gì thiết kế này không dùng (`attempt_answers.grading_report`, `prompt_snapshot`,
   `audio_content_type`, `audio_content_length`, `exam_attempts.last_reconciled_at`, bảng `exam_answer_uploads`), đổi
   `PENDING` thành `AWAITING_MARKS` và thêm CHECK cho `grading_status`. `attempt_answers.grading_revision` được giữ (chưa
-  ai dùng); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` chờ bước 7. **Chờ chuyển lên
-  lõi của ta, mỗi mục một PR:** hàng đợi giáo viên (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa); căn lại
-  route người học (`GET /api/exam-attempts/{id}/sections` chỉ đọc, lưu nháp theo từng section, `/recordings` và
-  `/recordings/{uploadId}/seal`, dùng id câu hỏi làm id tải lên); kiểm tra file ghi âm (PCM WAV 16 kHz mono, thời lượng
-  theo part, giới hạn vé theo giờ); luật IELTS Writing/Speaking trong `ExamBlueprint`; chống chấm trùng theo
+  ai dùng); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` chờ bước 7. **Đã chuyển lên lõi
+  của ta:** route người học và kiểm tra file ghi âm (xem "Route người học" dưới đây). **Chờ chuyển lên lõi của ta, mỗi mục một
+  PR:** hàng đợi giáo viên (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa); luật IELTS Writing/Speaking trong `ExamBlueprint`; chống chấm trùng theo
   `grading_revision` thay cho so `graded_at`.
+- **Route người học (2026-12-02, thay phần "căn lại route người học" ở trên):** `GET /api/exam-attempts/{id}/sections` (chỉ đọc:
+  không khóa dòng, không nộp section hết giờ, không `settle`, không gửi chấm), `PUT .../sections/{type}/draft`,
+  `POST .../sections/{type}/open|submit|skip` (đều trả "sitting"), `POST .../recordings` và
+  `POST .../recordings/{uploadId}/seal`, đúng hợp đồng `packages/contracts` của web/mobile; chi tiết ở module-map. Chốt:
+  - **Một bộ máy:** các route đi qua `ExamAttemptSectionService`, `ExamRecordingService` và `exam_attempt_drafts`; bỏ
+    `POST .../questions/{questionId}/recording` (không ai gọi).
+  - **Nháp theo từng section:** chỉ nhận khi section đang mở và còn giờ (`SECTION_NOT_OPEN`, `SECTION_EXPIRED`), kiểm tra
+    câu hỏi của đúng section (lượt luyện: chỉ part đã chọn), thay đáp án của section đó trong một dòng nháp duy nhất và giữ
+    đáp án các section khác; `version` vẫn là revision của dòng đó. `saveDraft` cả lượt từ chối lượt có `deadline_at`
+    (`DRAFT_SAVED_PER_SECTION`); web và mobile chỉ dùng nó cho lượt một buổi (đã kiểm tra: `useExamAutosave` chỉ chạy sau
+    khi `deadlineAt` rỗng, lượt có hạn được chuyển sang màn section).
+  - **Ghi âm không có bảng:** id tải lên là id câu hỏi; `maximumSeconds` theo loại task (Part 2: 120 giây, còn lại 180);
+    vé sống tối đa `speaking-upload-url-ttl` và không quá thời gian còn lại của section. **Không giới hạn số vé:** mỗi câu chỉ
+    có một khóa tải lên cố định nên tải lại là ghi đè, kho không thể phình ra. Niêm phong kiểm tra bản sao ở khóa đã niêm
+    phong bằng `shared.storage.PcmWav` (PCM WAV 16 kHz mono 16-bit, 1 giây đến `maximumSeconds` + 1 giây), lỗi là
+    `RECORDING_INVALID`; nộp section và job quét dùng chính hàm niêm phong đó nên lặp lại sau `/seal` là vô hại.
+  - **Báo cáo chấm** của từng bài lấy từ `grading` (`AnswerGrader.current`) khi đọc, không lưu ở `exam`. `band` của section là
+    `converted_score`; `overallBand` là `converted_score` của lượt, rỗng cho tới khi có (`estimated` true trong lúc lượt còn
+    `IN_PROGRESS`/`AWAITING_GRADES`): không tính band tạm.
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 
@@ -600,11 +617,8 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
   Cột mốc IELTS trỏ tới `full_tests` nên cũng chưa nhận lượt có khung nộp bài: bước 5.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
-- Lưu nháp của lượt có khung nộp bài (`saveDraft`) chưa xét đồng hồ từng section, và bản nháp là một danh sách thay nguyên
-  cả lượt: người học vẫn sửa được đáp án section đã hết giờ cho tới khi job quét tới (chu kỳ 30 giây), và một lần lưu chỉ
-  gồm section khác trong khoảng đó làm mất bản nháp của section vừa hết giờ. Khi làm màn thi nhiều buổi: giữ nguyên đáp
-  án của section đã khóa và từ chối hoặc bỏ qua đáp án mới của nó trong `saveDraft`; client cũng phải đưa câu Speaking
-  vào bản nháp sau khi tải bản ghi lên, vì job quét chỉ niêm phong bản ghi của câu có trong bản nháp.
+- Job quét chỉ niêm phong bản ghi của câu Speaking có trong bản nháp (hoặc trong lần nộp), nên client phải đưa câu đó vào bản
+  nháp (`audioUploadId` = id câu hỏi) sau khi tải và niêm phong bản ghi; màn hiện tại đã làm vậy.
 - Các đường khác gọi `ExamAttempt.settle` sau hạn nộp trước khi job quét tới (bắt đầu lượt mới, bỏ qua section, nhận điểm
   chấm) vẫn đóng section còn mở mà không nộp bản nháp; cửa sổ bằng chu kỳ của job quét. Muốn khép hẳn thì các đường đó
   để section quá giờ lại cho job quét.
@@ -613,9 +627,15 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   khi lượt cũ xong hoặc hết hạn chấm (đường chính vẫn là sự kiện). Cần cột "lần quét gần nhất" (migration) nếu thành vấn đề.
 - Thiếu hoặc hỏng file ghi âm làm từ chối cả lần nộp section (section vẫn mở).
 - Hai lần nộp đồng thời cùng một section Speaking có thể ra lỗi 500 (S3 404) thay vì từ chối rõ ràng.
+- Màn section (web/mobile) vẫn gọi `submit` khi hết giờ và gọi lại `submit` sau khi mạng đứt; bản `testing` im lặng nộp bản
+  nháp khi hết giờ và trả sitting khi section đã nộp, còn ta trả `SECTION_TIME_UP`/`SECTION_NOT_OPEN` (409) và để job quét (30
+  giây) nộp. Màn hiện lỗi lưu chung rồi tự thấy trạng thái mới ở lần thăm dò kế (10 giây). Muốn mượt hơn thì cho
+  `submitSection` trả sitting hiện tại khi section đã nộp (quyết định riêng) hoặc để màn hiểu 409 này.
+- `GET .../sections` không nộp section hết giờ, nên section vẫn `IN_PROGRESS` tối đa cỡ một chu kỳ quét sau khi hết giờ. Link
+  `audioUrl` được ký lại mỗi lần đọc nên đổi theo từng lần thăm dò; trình phát đang chạy có thể bị nạp lại (màn nên giữ `src`
+  đang phát).
+- Niêm phong một bản ghi mới không hợp lệ làm mất bản ghi hợp lệ đã niêm phong trước đó của câu đó (cùng khóa); người học ghi lại.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
-- Giới hạn thời lượng ghi âm theo part của full test cũ (Part 2: 120 giây, còn lại 300 giây) chưa
-  chuyển sang; làm được vì câu viết/nói đã có loại task.
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
 - Lượt luyện Writing/Speaking đang mở (có section) không thay thế được (`ATTEMPT_NOT_REPLACEABLE`, như lượt có khung nộp
   bài): người học muốn đổi sang part khác phải nộp tiếp (nộp trống thì section được 0 điểm và lượt kết thúc) hoặc chờ hết

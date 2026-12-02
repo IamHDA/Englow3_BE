@@ -17,4 +17,9 @@ public enum ResponseTaskType {
     public boolean fits(QuestionType type) {
         return questionType == type;
     }
+
+    /** How long a recording of this task may last: Speaking Part 2 is two minutes, any other answer three. */
+    public int maximumRecordingSeconds() {
+        return this == PART_2 ? 120 : 180;
+    }
 }
