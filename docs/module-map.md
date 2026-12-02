@@ -275,7 +275,10 @@ answers, and section results.
   bands"). V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
   `attempt_answer_criterion_scores` (account erasure only deletes from it). `attempt_answers.grading_status` is
   `GRADED` or `AWAITING_MARKS` (CHECK from V113; V113 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
-  awarded). The learner catalogue still hides IELTS papers (testing's four-skill visibility rule was not taken).
+  awarded). The learner catalogue lists an IELTS paper only when it has all four section types (D-EXAM-1 step 6, one correlated count on
+  `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper (an old
+  full-test component) stays hidden, and keeps working inside its full test until step 7. Detail, outline and start of a published
+  paper never refused IELTS, so only the list changed.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
   Active-attempt previews are read-only and do not start or reset a clock.
