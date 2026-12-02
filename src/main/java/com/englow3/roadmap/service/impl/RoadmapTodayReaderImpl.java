@@ -21,6 +21,7 @@ import com.englow3.roadmap.entity.RoadmapItem;
 import com.englow3.roadmap.entity.RoadmapStage;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
+import com.englow3.roadmap.query.ContentCatalogQuery;
 import com.englow3.roadmap.query.ItemProgressQuery;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
 import com.englow3.roadmap.repository.RoadmapItemRepository;
@@ -42,6 +43,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
     private final RoadmapItemRepository itemRepo;
     private final RoadmapMilestoneRepository milestoneRepo;
     private final ItemProgressQuery itemProgress;
+    private final ContentCatalogQuery catalog;
     private final StudyCalendar calendar;
 
     @Override
@@ -58,11 +60,14 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
             return Optional.empty();
         }
         RoadmapStage stage = current.get();
-        List<RoadmapItem> items = itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId());
+        // Legacy items (D-EXAM-1 step 5d) are skipped: no progress, never required of the learner.
+        List<RoadmapItem> items = itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()).stream()
+                .filter(item -> !item.getContentKind().isLegacy()).toList();
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         items.forEach(item -> byKind.computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>())
                 .add(item.getContentId()));
         Map<UUID, Integer> done = itemProgress.percentDone(userId, byKind);
+        Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
         LocalDate today = calendar.today();
         // Weeks count from the stage's planned start; before it, the first week's work is what is due.
@@ -74,9 +79,13 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         List<TodayItem> due = unfinished.stream().filter(item -> item.getPlannedWeek() <= week)
                 .sorted(Comparator.comparing((RoadmapItem item) -> !item.isRequired())
                         .thenComparingInt(RoadmapItem::getPlannedWeek).thenComparingInt(RoadmapItem::getOrderNo))
+                // A part whose paper is gone cannot be opened, so it is not offered.
+                .filter(item -> item.getContentKind() != RoadmapContentKind.EXAM_PART
+                        || examIds.containsKey(item.getContentId()))
                 .limit(MAX_ITEMS)
-                .map(item -> new TodayItem(item.getContentKind().name(), item.getContentId(), item.getTitle(),
-                        item.getSkill(), done.getOrDefault(item.getContentId(), 0), item.getTargetPercent()))
+                .map(item -> new TodayItem(item.getContentKind().name(), item.getContentId(),
+                        examIds.get(item.getContentId()), item.getTitle(), item.getSkill(),
+                        done.getOrDefault(item.getContentId(), 0), item.getTargetPercent()))
                 .toList();
         TodayMilestone milestone = !requiredDone ? null
                 : milestoneRepo.findByStageId(stage.getId())

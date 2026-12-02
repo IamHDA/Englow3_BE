@@ -538,7 +538,9 @@ by the existing connection pool through `ParallelReads`.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
   current stage's unfinished content due by this week of the stage (from
   `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
-  content is done. Without one, the general rules above choose the work.
+  content is done. Without one, the general rules above choose the work. A roadmap item of kind `EXAM_PART`
+  (D-EXAM-1 step 5d) is a WRITING/SPEAKING node with `targetId` = exam id and `partId` = part id, as the suggestions
+  above; node identity includes the part, so the two never list one part twice.
 - **Derived, not stored:** plans, experience, levels, streaks, and quests are
   computed on every read. There is no points ledger or persisted daily path to
   drift out of step with activity.
@@ -600,12 +602,29 @@ of how the plan changed.
   so the plan writer is never offered a Listening + Reading-only IELTS paper. `roadmap_milestones.full_test_id`
   and `result_full_test_sitting_id` are no longer mapped (a step 7 migration drops them); a row that still has
   only `full_test_id` is ignored by progression and replaced by the next replan.
+- **Writing/Speaking items (D-EXAM-1 step 5d):** a roadmap item of kind `EXAM_PART` is one part of a published IELTS
+  `MOCK` paper (`contentId` = `section_parts.id`, `skill` WRITING or SPEAKING, title = paper title + " - " + part
+  title); the paper is derived by join (`ContentCatalogQuery.examIdsOfParts`) and returned as `examId` on the roadmap
+  item and on `RoadmapTodayReader.TodayItem`, never stored. `ContentCatalogQuery.candidates` offers such parts, the
+  ones holding a `WRITTEN_RESPONSE` or `SPOKEN_RESPONSE` question, only when the roadmap's certificate is IELTS (a
+  roadmap has one only for a learner with the certificate purpose, the rule `DailyPathQuery.productiveTasks` applies);
+  a level-goal or TOEIC roadmap is offered no Writing or Speaking. Parts are not filtered by the stage's levels.
+  `assessment_tasks` are no longer offered. `RoadmapPlanValidator` accepts `EXAM_PART` and refuses `ASSESSMENT_TASK`
+  in a new plan. An `EXAM_PART` item is 100% once a `PRACTICE` attempt of the learner covers the part
+  (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
+  daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
+  `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
+  (V115) allows `EXAM_PART` and still `ASSESSMENT_TASK`: rows written before step 5d are skipped, not migrated -
+  `RoadmapServiceImpl.assemble` and `RoadmapTodayReaderImpl` leave out legacy items (so they are never required,
+  never counted in a stage's percent, never listed), `ItemProgressQuery` is never asked about them, the daily path
+  maps no node for an unknown kind, and the sweep and milestone logic never read items. Step 7 drops the kind.
 - **Cross-module read:** `ContentCatalogQuery` reads published
-  `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`,
-  `assessment_tasks`, `exams` and `exam_sections`; `LevelBandQuery` reads the certificate-less rows of
+  `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`, `exams`, `exam_sections`, `section_parts`,
+  `question_sets` and `questions`; `LevelBandQuery` reads the certificate-less rows of
   `score_conversions`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
-  `quiz_attempts`, `speaking_attempts` and `assessment_attempts`. Both are
+  `quiz_attempts`, `speaking_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
+  `exam_attempts` and `attempt_section_results`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
   (when an attempt reaches SCORED). `RoadmapResultListener` hears it after commit and
