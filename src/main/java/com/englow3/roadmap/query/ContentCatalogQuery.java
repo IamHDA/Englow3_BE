@@ -17,9 +17,10 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Published content a roadmap may schedule. A declared, read-only cross-module read of {@code flashcard_sets},
- * {@code dictation_lessons}, {@code quizzes}, {@code speaking_prompts}, {@code assessment_tasks} and {@code exams}
- * (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path: one catalogue across six
- * modules is one query here rather than six contracts that would each answer a single caller. Nothing here writes.
+ * {@code dictation_lessons}, {@code quizzes}, {@code speaking_prompts}, {@code assessment_tasks}, {@code exams} and
+ * {@code exam_sections} (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path:
+ * one catalogue across six modules is one query here rather than six contracts that would each answer a single caller.
+ * Nothing here writes.
  * <p>
  * Levels compare as text because the bands sort that way ('A1' &lt; 'A2' &lt; 'B1' ...).
  */
@@ -85,9 +86,9 @@ public class ContentCatalogQuery {
     }
 
     /**
-     * Published mocks of a certificate, newest first. For IELTS these are full tests - a milestone is passed on the
-     * overall band, which a Listening + Reading paper alone cannot give (docs/decisions.md, D-IELTS-6) - read from the
-     * exam module's {@code full_tests} through this declared read-only join.
+     * Published mock papers of a certificate, newest first. For IELTS only papers with all four sections - a milestone
+     * is passed on the overall band, which a Listening + Reading paper alone cannot give (docs/decisions.md, D-IELTS-6
+     * and D-EXAM-1).
      */
     public List<MockPaper> mockPapers(String certificate) {
         if ("TOEIC".equals(certificate)) {
@@ -101,19 +102,12 @@ public class ContentCatalogQuery {
                 throw new com.englow3.shared.error.ConflictException("ROADMAP_SCORE_CONFIGURATION_REQUIRED",
                         "A reviewed TOEIC score conversion must be configured before creating score-based milestones");
         }
-        if ("IELTS".equals(certificate)) {
-            return jdbc.sql("""
-                    select id, title, certificate_variant from full_tests
-                     where status = 'PUBLISHED'
-                     order by published_at desc nulls last
-                     limit 20
-                    """).query((rs, row) -> new MockPaper(rs.getObject("id", UUID.class), rs.getString("title"),
-                    rs.getString("certificate_variant"), true)).list();
-        }
         return jdbc.sql("""
-                select id, title, certificate_variant from exams
-                 where status = 'PUBLISHED' and exam_type = 'MOCK' and certificate_type = :certificate
-                 order by published_at desc nulls last
+                select e.id, e.title, e.certificate_variant from exams e
+                 where e.status = 'PUBLISHED' and e.exam_type = 'MOCK' and e.certificate_type = :certificate
+                   and (:certificate <> 'IELTS' or (select count(distinct s.section_type) from exam_sections s
+                                                     where s.exam_id = e.id) = 4)
+                 order by e.published_at desc nulls last
                  limit 20
                 """).param("certificate", certificate).query((rs, row) -> new MockPaper(rs.getObject("id", UUID.class),
                 rs.getString("title"), rs.getString("certificate_variant"))).list();
