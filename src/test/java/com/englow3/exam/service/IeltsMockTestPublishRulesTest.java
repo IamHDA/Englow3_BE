@@ -53,10 +53,10 @@ import tools.jackson.databind.json.JsonMapper;
  * the authoring contract, the entity's question rules, {@code ExamBlueprint.validate} and the submit-for-review and
  * approve path of {@code ExamReviewServiceImpl}, with the repositories mocked from the payload itself.
  * <p>
- * {@code ielts/academic-trial-mock-test-1.json} is the output of the script's {@code merge_tasks} on the committed
- * trial paper and tasks (a Python test keeps it from going stale). It is the payload of the draft the script creates:
- * before the media are uploaded, so it has no audio or chart key; {@link #blueprintParts} counts the Listening audio
- * the script attaches before it submits.
+ * {@code ielts/academic-trial-mock-test-1.json} is the trial paper in the shape the shared builder
+ * (ai_service/app/generation/ielts/build.py) produces; ai_service/tests/test_ielts_build.py keeps the two shapes
+ * together. It is the payload of the draft the script creates: before the media are uploaded, so it has no audio or
+ * chart key; {@link #blueprintParts} counts the Listening audio the script attaches before it submits.
  */
 class IeltsMockTestPublishRulesTest {
 

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import com.englow3.ai.api.AiJobHandler;
 import com.englow3.ai.client.GenerationClient;
 import com.englow3.ai.client.LlmException;
-import com.englow3.assessment.api.GeneratedTaskWriter;
 import com.englow3.exam.api.GeneratedPaperWriter;
 import com.englow3.generation.service.GenerationArtifacts;
 import com.englow3.generation.service.impl.GenerationSteps;
@@ -38,7 +37,6 @@ public class ContentGenerationHandler implements AiJobHandler {
     private final GenerationSteps steps;
     private final GenerationClient client;
     private final GeneratedPaperWriter papers;
-    private final GeneratedTaskWriter tasks;
     private final ObjectMapper mapper;
     private final GenerationArtifacts artifacts;
 
@@ -110,7 +108,7 @@ public class ContentGenerationHandler implements AiJobHandler {
         return client.step(body.toString());
     }
 
-    /** Builds the set and creates its drafts: the paper and the five tasks, authored by whoever asked. */
+    /** Builds the set and creates its draft: one four-section paper, authored by whoever asked. */
     private String assemble(Work work) throws JacksonException {
         ObjectNode body = mapper.createObjectNode();
         body.set("components", work.components());
@@ -122,11 +120,13 @@ public class ContentGenerationHandler implements AiJobHandler {
         return "{}";
     }
 
-    /** The Task 1 chart, uploaded and attached to the first task. */
+    /**
+     * The Writing Task 1 chart, uploaded and attached to the paper's Task 1 question set. A request that was assembled
+     * before the four-section paper (its draft has no Writing section) fails here with a clear code and is not retried.
+     */
     private String chart(Work work) {
         byte[] png = Base64.getDecoder().decode(work.assembly().path("chart_png_base64").asString(""));
-        UUID task1 = work.taskIds().getFirst();
-        tasks.attachImage(task1, tasks.uploadImage(task1, png));
+        papers.attachTask1Chart(work.requestedByUserId(), work.examId(), papers.uploadImage(work.examId(), png));
         return "{}";
     }
 
@@ -142,7 +142,7 @@ public class ContentGenerationHandler implements AiJobHandler {
         return "{}";
     }
 
-    /** Everything goes for review, and a draft full test joins the paper and the five tasks. */
+    /** The paper goes for review. */
     private String finish(Work work) {
         artifacts.finish(work.requestId());
         return "{}";

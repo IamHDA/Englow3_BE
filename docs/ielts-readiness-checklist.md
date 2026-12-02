@@ -263,12 +263,14 @@ chưa map. Những việc còn phải làm ở DB:
 
 ## 4. Data pipeline
 
-Đã làm: luồng AI viết cả bộ full test (`data_pipeline/generators/generate_ielts_set.py`, gói
+Đã làm: luồng AI viết cả đề IELTS bốn kỹ năng (`data_pipeline/generators/generate_ielts_set.py`, gói
 `data_pipeline/ielts/`). Một lần chạy: lên chủ đề mới → AI viết 4 part Listening, 3 bài Reading, Writing
-Task 1/2 và Speaking → kiểm tra từng phần, gửi lỗi lại cho AI viết lại (tối đa `--attempts`) → dựng đề
-đúng khuôn editor → vẽ biểu đồ Task 1 → thu audio (`--record`) → nạp dạng nháp bằng
-`scripts/load_ielts_trial.py --set-dir`. Model: bất kỳ nhà cung cấp chuẩn OpenAI (`IELTS_LLM_BASE_URL`,
-`IELTS_LLM_API_KEY`, `IELTS_LLM_MODEL`).
+Task 1/2 và Speaking → kiểm tra từng phần, gửi lỗi lại cho AI viết lại (tối đa `--attempts`) → dựng **một đề
+bốn section** (Listening, Reading, Writing, Speaking) đúng khuôn editor trong `paper.json` → vẽ biểu đồ Task 1
+(`task1-chart.png`) → thu audio (`--record`) → nạp dạng nháp bằng `scripts/load_ielts_trial.py --set-dir`.
+Model: bất kỳ nhà cung cấp chuẩn OpenAI (`IELTS_LLM_BASE_URL`, `IELTS_LLM_API_KEY`, `IELTS_LLM_MODEL`).
+Nút "tạo bằng AI" trên server dùng cùng bộ dựng (`ai_service/app/generation/ielts/build.py`), nên hai đường
+ra cùng một đề; không còn `tasks.json`, bài `assessment` hay full test đi kèm.
 
 - [x] Viết đề gốc theo D-IELTS-1: AI viết nội dung mới, prompt cấm chép đề đã xuất bản; admin vẫn duyệt
   từng đề trước khi phát hành.
@@ -287,15 +289,21 @@ Task 1/2 và Speaking → kiểm tra từng phần, gửi lỗi lại cho AI vi�
   bị trả về ở bước lên kế hoạch; chủ đề chỉ được ghi khi cả bộ đạt.
   Còn thiếu: so trùng nội dung bài đọc giữa các bộ.
 - [x] **Loader**: đi qua API admin (`load_ielts_trial.py --set-dir`) thay vì SQL trực tiếp, để mọi đề qua
-  đúng kiểm tra của backend và vào hàng chờ duyệt. Đổi lại, chạy lại sẽ tạo bản sao.
+  đúng kiểm tra của backend và vào hàng chờ duyệt. Loader nạp nguyên `paper.json` bốn section (từ chối đề
+  không đủ bốn section), tải audio lên các part Listening, tải biểu đồ lên và gắn vào question set chứa câu
+  `TASK_1`, rồi gửi duyệt. Đổi lại, chạy lại sẽ tạo bản sao.
 - [x] **Audio** (`synthesize_ielts_trial_audio.py --set-dir`): mỗi người nói một giọng theo giọng vùng và giới
   tính AI chọn, mỗi part một file.
-- [x] **Biểu đồ Writing Task 1** (`ielts/chart.py`) vẽ từ số liệu; số liệu ghi trong `rubric_notes`
-  (D-IELTS-9).
+- [x] **Biểu đồ Writing Task 1** (`ielts/chart.py`) vẽ từ số liệu; số liệu ghi trong `rubricNotes` của
+  câu Task 1 (D-IELTS-9). Biểu đồ tải lên sau khi đề đã có, nên `build.py` để `imageObjectKey` của question
+  set đó là null; loader và server tự gắn.
 - [ ] **Ảnh** cho câu gắn nhãn bản đồ/sơ đồ: chưa sinh; pipeline chưa ra dạng câu này.
 - [x] Kiểm tra: `tests/test_ielts_generation.py` chạy cả luồng với model giả (viết lại khi sai, loại khi
-  sai mãi, chủ đề lặp). `IeltsTrialPaperIntegrationTest.anAiWrittenSetLoadsPassesReviewAndCanBeSat` nạp
-  một bộ do pipeline dựng (`src/test/resources/ielts/ai-sample-set`) qua duyệt, full test và bài làm 40/40.
+  sai mãi, chủ đề lặp) và kiểm tra đề ra đủ bốn section; `ai_service/tests/test_ielts_build.py` kiểm tra
+  bộ dựng và so khuôn với đề thử đã commit; `data_pipeline/tests/test_load_ielts_trial.py` kiểm tra loader
+  (không cần mạng). `GenerationFlowIntegrationTest` chạy cả một yêu cầu "tạo bằng AI" ra một đề chờ duyệt
+  (dùng bộ mẫu `src/test/resources/ielts/ai-sample-mock-test`). `IeltsTrialPaperIntegrationTest.anAiWrittenSetLoadsPassesReviewAndCanBeSat`
+  vẫn dùng bộ cũ `ai-sample-set` (chỉ Listening + Reading, kèm full test) cho đến khi bỏ full test ở bước 7.
 
 ---
 
@@ -303,8 +311,10 @@ Task 1/2 và Speaking → kiểm tra từng phần, gửi lỗi lại cho AI vi�
 
 - [x] Viết tay 1 đề Listening và 1 đề Reading, phủ đủ mọi loại câu ở bảng tham chiếu
   bên dưới: `src/test/resources/ielts/academic-trial-paper-1.json` (77 câu, 80 điểm), transcript
-  Listening, 5 đề Writing/Speaking và biểu đồ Task 1. Nạp vào hệ thống thật bằng
-  `scripts/load_ielts_trial.py`. Bài đọc ngắn hơn đề thật (~450 từ mỗi bài) và chưa có audio.
+  Listening, 5 đề Writing/Speaking và biểu đồ Task 1. Đề nạp vào hệ thống thật là đề bốn section
+  `academic-trial-mock-test-1.json` (ghép từ các file trên, kèm biểu đồ Task 1), nạp bằng
+  `scripts/load_ielts_trial.py` không cần `--set-dir`. Bài đọc ngắn hơn đề thật (~450 từ mỗi bài) và
+  chưa có audio.
 - [x] Nạp đề bằng loader. Admin mở editor, lưu lại, gửi duyệt, duyệt rồi xuất bản. Đề
   phải đi qua cả vòng này mà không mất dữ liệu. (`IeltsTrialPaperIntegrationTest`, cùng
   JSON editor gửi.)

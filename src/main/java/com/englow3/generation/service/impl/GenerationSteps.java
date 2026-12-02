@@ -38,8 +38,7 @@ public class GenerationSteps {
 
     /** Everything one attempt at a step needs, read before any network call. */
     public record Work(UUID requestId, String step, int attempt, UUID requestedByUserId, String brief,
-            JsonNode components, JsonNode retryContext, JsonNode assembly, UUID examId, List<UUID> taskIds,
-            List<String> usedTopics) {
+            JsonNode components, JsonNode retryContext, JsonNode assembly, UUID examId, List<String> usedTopics) {
 
         public boolean writes() {
             return GenerationRequest.STEPS.indexOf(step) < WRITING_STEPS;
@@ -68,11 +67,9 @@ public class GenerationSteps {
         if (r == null || !r.isAt(step)) {
             return null;
         }
-        List<UUID> taskIds = new ArrayList<>();
-        read(r.getTaskIds()).forEach(id -> taskIds.add(UUID.fromString(id.asString(""))));
         return new Work(r.getId(), step, r.getAttempt(), r.getRequestedByUserId(), r.getBrief(),
                 read(r.getComponents()), r.getRetryContext() == null ? null : read(r.getRetryContext()),
-                r.getAssembly() == null ? null : read(r.getAssembly()), r.getExamId(), taskIds,
+                r.getAssembly() == null ? null : read(r.getAssembly()), r.getExamId(),
                 "plan".equals(step) ? usedTopics() : List.of());
     }
 
@@ -92,10 +89,9 @@ public class GenerationSteps {
                 ObjectNode assembly = mapper.createObjectNode();
                 assembly.set("chart_png_base64", output.path("chart_png_base64"));
                 assembly.set("listening", output.path("listening"));
-                request.recordAssembled(UUID.fromString(output.path("examId").asString("")),
-                        output.path("taskIds").toString(), assembly.toString(), now);
+                request.recordAssembled(UUID.fromString(output.path("examId").asString("")), assembly.toString(), now);
             }
-            case "finish" -> request.complete(UUID.fromString(output.path("fullTestId").asString("")), now);
+            case "finish" -> request.complete(now);
             default -> {
                 if (GenerationRequest.STEPS.indexOf(step) >= WRITING_STEPS) {
                     request.recordDone(step, now);
