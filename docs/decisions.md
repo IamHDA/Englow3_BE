@@ -485,6 +485,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   một chỗ dựng duy nhất, `ai_service/app/generation/ielts/build.py`; loader nạp nguyên file, generation không còn tạo bài `assessment` hay full test.
 - **Luyện viết/nói chỉ có IELTS** (chốt 2026-12-02): luyện từng part Writing/Speaking của đề IELTS. Không làm đề luyện
   viết/nói tiếng Anh chung; lộ trình hằng ngày chỉ gợi ý bài viết/nói từ đề IELTS (chuyển ở bước 5-6).
+  **Đã làm 2026-12-02 (bước 5c):** `DailyPathQuery.productiveTasks` gợi ý part Writing/Speaking của đề IELTS đã xuất bản, chỉ cho người học có mục tiêu IELTS; không còn đọc `assessment_tasks` (mỗi gợi ý mang id đề trong `targetId` và `partId`, số đếm trên màn admin tính theo câu hỏi viết/nói của đề).
 - **Hàng chờ giáo viên** (chốt 2026-12-02): bài chưa giao cho ai chỉ người soạn đề và admin thấy và nhận chấm; giáo viên
   khác chấm khi admin giao.
 - **Trang luyện Writing/Speaking chọn một part của đề**, giống luyện Listening/Reading
