@@ -707,9 +707,6 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   section có thể lỗi; chưa có đường chuyển sang giáo viên khi hàng đợi đầy. Việc chấm bài không bị chặn
   bởi trần toàn hệ thống (`platformCeilingReached`) nhưng vẫn được tính vào trần đó, như việc sinh lộ
   trình và sinh nội dung.
-- `AiJobWorkerTest` (có từ trước; đã thấy đỏ ở `aGenerationStepQueuedTwentyMinutesAgoStillRunsWhereAGradeWouldExpire`
-  và `sleepingAdapterDefersWithoutCallingProviderOrSpendingARetry`, cả ở máy lẫn trên CI) thỉnh thoảng đỏ khi chạy cả bộ: kiểm tra kết quả ngay sau khi worker đóng trong lúc công việc chạy trên
-  luồng nền. Chạy riêng thì xanh. Có thể làm CI đỏ ngẫu nhiên.
 
 - Khóa tiêu chí đầu của Writing là `TASK_RESPONSE` cho cả Task 1, trong khi IELTS gọi tiêu chí đó ở Task
   1 là Task Achievement. Điểm không sai (prompt xét theo loại task); sửa tên hiển thị khi làm màn kết quả.
