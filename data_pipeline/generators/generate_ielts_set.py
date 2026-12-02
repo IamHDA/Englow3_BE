@@ -3,19 +3,18 @@
 
 One run: plan seven fresh topics (none from seeds/ielts/topics.json) -> write 4 Listening parts,
 3 Reading passages, Writing Task 1 and 2 and a Speaking test -> check each against ielts.rules, sending
-the problems back to the model until it is right (up to --attempts) -> build the Listening and Reading
-paper exactly as the admin editor saves it, and the Writing and Speaking tasks -> draw the Task 1 chart ->
-optionally record the Listening audio.
+the problems back to the model until it is right (up to --attempts) -> build the one four-section
+paper (Listening, Reading, Writing, Speaking) exactly as the admin editor saves it -> draw the Task 1
+chart -> optionally record the Listening audio.
 
 Output, in data_pipeline/output/ielts/<set>/ (git-ignored):
-    paper.json  tasks.json  transcript.md  voices.json  task1-chart.png  report.md  audio/part-N.mp3
+    paper.json  transcript.md  voices.json  task1-chart.png  report.md  audio/part-N.mp3
 
     export IELTS_LLM_BASE_URL=https://api.openai.com/v1 IELTS_LLM_API_KEY=... IELTS_LLM_MODEL=gpt-4.1
     python data_pipeline/generators/generate_ielts_set.py --record
 
-Then load it (the command is printed at the end): the loader merges paper.json and tasks.json into one
-four-section paper (Listening, Reading, Writing, Speaking) and sends it for review; check it in the admin
-before approving.
+Then load it (the command is printed at the end): the loader creates the four-section paper.json as it is,
+attaches the audio and the chart, and sends it for review; check it in the admin before approving.
 A component the model cannot get right is written to data_pipeline/rejects/ielts/<set>/ and nothing
 is kept; the topics are only recorded once the whole set passes.
 """
@@ -116,15 +115,13 @@ def split(components: dict[str, dict]) -> tuple[dict, dict[int, dict], dict[int,
 
 def save_set(components: dict[str, dict], folder: Path, set_id: str, title: str, log: list[str],
              description: str | None = None, draw_chart: bool = True) -> Path:
-    """Write a checked set's files: paper.json, tasks.json, transcript.md, voices.json, chart, report."""
+    """Write a checked set's files: paper.json, transcript.md, voices.json, chart, report."""
     plan, listening, reading, task1, task2, speaking = split(components)
     folder.mkdir(parents=True, exist_ok=True)
-    paper = build.build_paper(title, listening, reading)
+    paper = build.build_paper(title, listening, reading, task1, task2, speaking)
     if description:
         paper["metadata"]["description"] = description
-    tasks = build.build_tasks(plan["title"], task1, task2, speaking, "task1-chart.png")
     (folder / "paper.json").write_text(json.dumps(paper, indent=2, ensure_ascii=False), encoding="utf-8")
-    (folder / "tasks.json").write_text(json.dumps(tasks, indent=2, ensure_ascii=False), encoding="utf-8")
     (folder / "transcript.md").write_text(build.transcript_markdown(title, listening), encoding="utf-8")
     (folder / "voices.json").write_text(json.dumps(build.voices(listening), indent=2), encoding="utf-8")
     (folder / "components.json").write_text(json.dumps(
@@ -155,7 +152,7 @@ def main() -> None:
 
         record_all(folder / "transcript.md", folder / "audio", "part-{}.mp3", voices_from(folder / "voices.json"))
     rel = folder.relative_to(ROOT.parent)
-    print("\nLoad it as one four-section paper, sent for review (with an admin token in ENGLOW_TOKEN):")
+    print("\nLoad it as the four-section paper it is, sent for review (with an admin token in ENGLOW_TOKEN):")
     print(f"  python scripts/load_ielts_trial.py --base-url <backend> --set-dir {rel}")
     print("Then review every question in the admin before approving - the model can still be wrong.")
 

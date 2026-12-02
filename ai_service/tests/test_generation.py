@@ -161,7 +161,7 @@ def test_a_reply_that_is_not_json_is_kept_raw_with_the_reason():
     assert "could not be read" in body["problems"][0]
 
 
-def test_assembly_builds_the_paper_tasks_chart_and_what_to_record():
+def test_assembly_builds_the_four_section_paper_chart_and_what_to_record():
     client = client_with()
 
     body = client.post(
@@ -169,14 +169,10 @@ def test_assembly_builds_the_paper_tasks_chart_and_what_to_record():
     ).json()
 
     sections = body["paper"]["content"]["sections"]
-    assert [s["maxRawScore"] for s in sections] == [40, 40]
-    assert [t["taskType"] for t in body["tasks"]] == [
-        "TASK_1",
-        "TASK_2",
-        "PART_1",
-        "PART_2",
-        "PART_3",
-    ]
+    assert [s["sectionType"] for s in sections] == ["LISTENING", "READING", "WRITING", "SPEAKING"]
+    assert [s["maxRawScore"] for s in sections] == [40, 40, 30, 30]
+    assert "tasks" not in body
+    assert body["paper"]["metadata"]["title"] == "IELTS Academic AI Set: Cities and movement"
     assert base64.b64decode(body["chart_png_base64"])[:8] == b"\x89PNG\r\n\x1a\n"
     assert sorted(body["listening"]) == ["1", "2", "3", "4"]
     voices = {s["speaker"]: s["voice"] for s in body["listening"]["1"]}

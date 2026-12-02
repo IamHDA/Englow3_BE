@@ -18,8 +18,8 @@ Sources are authored material, not output: keep them in data_pipeline/sources/ie
         --title "IELTS Academic Mock Test 01"
 
 The built set lands in data_pipeline/output/ielts/<set>/ like a generated one, so recording the audio
-and loading it work the same way (the commands are printed at the end). The loader merges tasks.json into
-paper.json and creates one four-section paper (Listening, Reading, Writing, Speaking).
+and loading it work the same way (the commands are printed at the end). paper.json is the one four-section
+paper (Listening, Reading, Writing, Speaking); the loader creates it as it is.
 """
 from __future__ import annotations
 
