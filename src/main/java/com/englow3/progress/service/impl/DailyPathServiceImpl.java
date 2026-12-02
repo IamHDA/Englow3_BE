@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -133,10 +134,7 @@ public class DailyPathServiceImpl implements DailyPathService {
             productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday)
                     .forEach(task -> finished.add(new DailyPlan.Finished(productiveKind(task.skill()), task.examId(),
                             task.title(), 1, null, task.partId())));
-            for (RoadmapTodayReader.TodayItem item : roadmap.items()) {
-                candidates.add(new DailyPlan.Candidate(kindOf(item), item.contentId(), item.title(), 1, 0,
-                        item.percentDone() == 0 ? null : item.percentDone()));
-            }
+            roadmap.items().forEach(item -> roadmapCandidate(item).ifPresent(candidates::add));
             if (roadmap.milestone() != null) {
                 candidates.add(new DailyPlan.Candidate(DailyTaskKind.MILESTONE, roadmap.milestone().milestoneId(),
                         "Bài kiểm tra cuối giai đoạn: " + roadmap.stageTitle(), 1, 0, null));
@@ -164,14 +162,27 @@ public class DailyPathServiceImpl implements DailyPathService {
         return "WRITING".equals(skill) ? DailyTaskKind.WRITING : DailyTaskKind.SPEAKING;
     }
 
-    private static DailyTaskKind kindOf(RoadmapTodayReader.TodayItem item) {
-        return switch (item.kind()) {
+    /**
+     * A roadmap item as a daily-path candidate. An exam part is a Writing/Speaking node of its paper, keyed as the
+     * suggestions of {@code productiveTasks} are (paper in {@code targetId}, part in {@code partId}), so the two never
+     * list the same part twice. A kind this does not know (a legacy one) yields no node.
+     */
+    static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
+        Integer percent = item.percentDone() == 0 ? null : item.percentDone();
+        DailyTaskKind kind = switch (item.kind()) {
             case "FLASHCARD_SET" -> DailyTaskKind.FLASHCARD_REVIEW;
             case "DICTATION_LESSON" -> DailyTaskKind.DICTATION;
             case "QUIZ" -> DailyTaskKind.QUIZ;
             case "SPEAKING_PROMPT" -> DailyTaskKind.PRONUNCIATION;
-            default -> productiveKind(item.skill());
+            case "EXAM_PART" -> productiveKind(item.skill());
+            default -> null;
         };
+        if (kind == null || ("EXAM_PART".equals(item.kind()) && item.examId() == null)) {
+            return Optional.empty();
+        }
+        return Optional.of("EXAM_PART".equals(item.kind())
+                ? new DailyPlan.Candidate(kind, item.examId(), item.title(), 1, 0, percent, item.contentId())
+                : new DailyPlan.Candidate(kind, item.contentId(), item.title(), 1, 0, percent));
     }
 
     private static List<DailyQuests.Quest> quests(DailyPathQuery.QuestCounts counts, List<LocalDate> studyDays,

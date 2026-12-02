@@ -1,7 +1,9 @@
 package com.englow3.roadmap.query;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,10 +19,10 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Published content a roadmap may schedule. A declared, read-only cross-module read of {@code flashcard_sets},
- * {@code dictation_lessons}, {@code quizzes}, {@code speaking_prompts}, {@code assessment_tasks}, {@code exams} and
- * {@code exam_sections} (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path:
- * one catalogue across six modules is one query here rather than six contracts that would each answer a single caller.
- * Nothing here writes.
+ * {@code dictation_lessons}, {@code quizzes}, {@code speaking_prompts}, {@code exams}, {@code exam_sections},
+ * {@code section_parts}, {@code question_sets} and {@code questions} (recorded in {@code docs/module-map.md}), in the
+ * manner of the progress module's daily path: one catalogue across five modules is one query here rather than five
+ * contracts that would each answer a single caller. Nothing here writes.
  * <p>
  * Levels compare as text because the bands sort that way ('A1' &lt; 'A2' &lt; 'B1' ...).
  */
@@ -33,6 +35,12 @@ public class ContentCatalogQuery {
     /**
      * Up to {@code perKind} pieces of each kind between {@code from} and {@code to}, best-fitting level first. Content
      * with no level is offered after levelled content as general practice.
+     * <p>
+     * Writing and Speaking come from the parts of published IELTS {@code MOCK} papers holding a written or spoken
+     * response question, and only when {@code certificate} is IELTS: a roadmap has a certificate only for a learner
+     * with the certificate purpose, so this is the rule the daily path uses for them (D-EXAM-1 step 5c/5d). Nobody else
+     * is offered Writing or Speaking. Parts are offered whatever the stage's levels: a paper has one band and its
+     * Writing/Speaking practice suits every IELTS learner, newest paper first.
      */
     public List<Candidate> candidates(CefrLevel from, CefrLevel to, String certificate, int perKind) {
         return jdbc.sql("""
@@ -68,13 +76,19 @@ public class ContentCatalogQuery {
                   order by p.target_level is null, p.target_level, p.published_at desc nulls last
                   limit :perKind)
                 union all
-                (select 'ASSESSMENT_TASK', t.id, t.title, t.target_level, t.skill,
-                        least(60, greatest(10, coalesce(t.time_limit_seconds / 60, 30)))
-                   from assessment_tasks t
-                  where t.status = 'PUBLISHED' and t.purpose = 'PRACTICE'
-                    and (t.target_level is null or t.target_level between :from and :to)
-                    and (t.certificate_type is null or t.certificate_type = :certificate)
-                  order by t.target_level is null, t.target_level, t.published_at desc nulls last
+                (select 'EXAM_PART', p.id, e.title || ' - ' || p.title, e.target_level, s.section_type,
+                        least(60, greatest(10, coalesce(s.time_limit_seconds / 60
+                          / (select count(*) from section_parts x where x.exam_section_id = s.id), 20)))
+                   from section_parts p
+                   join exam_sections s on s.id = p.exam_section_id and s.section_type in ('WRITING', 'SPEAKING')
+                   join exams e on e.id = s.exam_id and e.status = 'PUBLISHED' and e.exam_type = 'MOCK'
+                        and e.certificate_type = 'IELTS'
+                  where :certificate = 'IELTS'
+                    and exists (select 1 from question_sets qs join questions q on q.question_set_id = qs.id
+                                 where qs.section_part_id = p.id
+                                   and q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE'))
+                  order by e.published_at desc nulls last, e.id, s.order_no,
+                           p.order_no
                   limit :perKind)
                 """).param("from", from.name()).param("to", to.name()).param("certificate", certificate)
                 .param("perKind", perKind)
@@ -111,6 +125,23 @@ public class ContentCatalogQuery {
                  limit 20
                 """).param("certificate", certificate).query((rs, row) -> new MockPaper(rs.getObject("id", UUID.class),
                 rs.getString("title"), rs.getString("certificate_variant"))).list();
+    }
+
+    /** The paper each part belongs to, for the parts that still exist. */
+    public Map<UUID, UUID> examIdsOfParts(Collection<UUID> partIds) {
+        if (partIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> examIds = new HashMap<>();
+        jdbc.sql("""
+                select p.id as part_id, s.exam_id from section_parts p
+                  join exam_sections s on s.id = p.exam_section_id
+                 where p.id in (:ids)
+                """).param("ids", partIds).query((rs, row) -> {
+            examIds.put(rs.getObject("part_id", UUID.class), rs.getObject("exam_id", UUID.class));
+            return null;
+        }).list();
+        return examIds;
     }
 
     /** A published level-check paper, one the learner has not sat before where there is one. */
