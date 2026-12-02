@@ -59,6 +59,8 @@ class ExamCatalogueOrderIntegrationTest extends PostgresIntegrationTest {
     void removeTheSeries() {
         jdbc.sql("delete from exam_attempts where exam_id in (select id from exams where title like :prefix)")
                 .param("prefix", SERIES + "%").update();
+        jdbc.sql("delete from exam_sections where exam_id in (select id from exams where title like :prefix)")
+                .param("prefix", SERIES + "%").update();
         jdbc.sql("delete from exams where title like :prefix").param("prefix", SERIES + "%").update();
     }
 
@@ -104,21 +106,38 @@ class ExamCatalogueOrderIntegrationTest extends PostgresIntegrationTest {
     }
 
     /**
-     * An IELTS paper is the Listening + Reading of a full test, never a paper of its own, so the catalogue leaves it
-     * out - asked for IELTS by name or not, and whichever order is asked for.
+     * An IELTS paper with all four sections is a paper of its own and is listed, filterable by certificate and in
+     * either order. One with only Listening and Reading is the component of an old full test and stays out.
      */
     @Test
-    void leavesIeltsPapersOutOfTheCatalogue() {
-        jdbc.sql("update exams set certificate_type = 'IELTS', certificate_variant = 'ACADEMIC' where title = :title")
-                .param("title", SERIES + 1).update();
+    void listsAFourSectionIeltsPaperAndHidesAListeningReadingOnlyOne() {
+        ExamFixture fixture = new ExamFixture(jdbc);
+        jdbc.sql("update exams set certificate_type = 'IELTS', certificate_variant = 'ACADEMIC' "
+                + "where title in (:full, :partial, :three)").param("full", SERIES + 1).param("partial", SERIES + 4)
+                .param("three", SERIES + 5).update();
         jdbc.sql("update exams set certificate_type = 'TOEIC', certificate_variant = 'LR' where title = :title")
                 .param("title", SERIES + 2).update();
+        String[] four = { "LISTENING", "READING", "WRITING", "SPEAKING" };
+        for (int i = 0; i < four.length; i++) {
+            fixture.section(idOf(1), i + 1, four[i]);
+        }
+        fixture.section(idOf(4), 1, "LISTENING");
+        fixture.section(idOf(4), 2, "READING");
+        for (int i = 0; i < 3; i++) {
+            fixture.section(idOf(5), i + 1, four[i]);
+        }
         UUID learner = new LearnerFixture(jdbc).learner();
+        sat(learner, 1, "FULL", 40);
+        sat(learner, 3, "FULL", 80);
 
-        assertThat(numbers(page(ExamCatalogueSort.NEWEST, 0, 20))).doesNotContain(1).contains(2, 3);
-        assertThat(bestScoreOrder(learner, 0, 20)).doesNotContain(1).contains(2, 3);
-        assertThat(exams.searchCatalogue(ExamStatus.PUBLISHED, ExamType.MOCK, CertificateType.IELTS, null, null,
-                SERIES.trim(), StablePage.of(PageRequest.of(0, 20, ExamCatalogueSort.NEWEST.toSort())))).isEmpty();
+        assertThat(numbers(page(ExamCatalogueSort.NEWEST, 0, 20))).contains(1, 2, 3).doesNotContain(4, 5);
+        assertThat(numbers(page(ExamCatalogueSort.LEVEL_DESC, 0, 20))).contains(1).doesNotContain(4, 5);
+        assertThat(bestScoreOrder(learner, 0, 20)).startsWith(3, 1).contains(2).doesNotContain(4, 5);
+        assertThat(numbers(exams.searchCatalogueByBestScore(ExamStatus.PUBLISHED, ExamType.MOCK, CertificateType.IELTS,
+                null, null, SERIES.trim(), learner, PageRequest.of(0, 20)))).containsExactly(1);
+        assertThat(numbers(exams.searchCatalogue(ExamStatus.PUBLISHED, ExamType.MOCK, CertificateType.IELTS, null, null,
+                SERIES.trim(), StablePage.of(PageRequest.of(0, 20, ExamCatalogueSort.NEWEST.toSort())))))
+                        .containsExactly(1);
     }
 
     private UUID idOf(int number) {

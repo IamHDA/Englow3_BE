@@ -34,8 +34,9 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
      * "function lower(bytea) does not exist" - which is every unfiltered call to this list. The enum parameters need no
      * cast: each is compared to a typed column in the same expression, so Postgres infers them from that.
      * <p>
-     * An IELTS paper is never listed on its own: it is the Listening + Reading of a full test and reached through one
-     * (D-IELTS-11). The same holds for {@link #searchCatalogueByBestScore}.
+     * An IELTS paper is listed once it holds all four sections (D-EXAM-1 step 6): a Listening/Reading-only IELTS paper
+     * is the component of an old full test, reached through that full test until step 7, and stays out. One correlated
+     * count on {@code exam_sections} decides it; the same holds for {@link #searchCatalogueByBestScore}.
      */
     @Query("""
             select e from Exam e
@@ -51,7 +52,11 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             where (:status is null or e.status = :status)
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
-              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS)
+              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
+                   or (select count(distinct s.sectionType) from ExamSection s
+                        where s.examId = e.id
+                          and s.sectionType in (SectionType.LISTENING, SectionType.READING, SectionType.WRITING,
+                                                SectionType.SPEAKING)) = 4)
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)
@@ -72,7 +77,11 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             where (:status is null or e.status = :status)
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
-              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS)
+              and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
+                   or (select count(distinct s.sectionType) from ExamSection s
+                        where s.examId = e.id
+                          and s.sectionType in (SectionType.LISTENING, SectionType.READING, SectionType.WRITING,
+                                                SectionType.SPEAKING)) = 4)
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)
