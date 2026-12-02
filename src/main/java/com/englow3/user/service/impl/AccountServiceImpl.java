@@ -62,6 +62,9 @@ public class AccountServiceImpl implements AccountService {
     @Value("${app.storage.chat-bucket:chat}")
     private String chatBucket;
 
+    @Value("${app.storage.support-bucket:englow3-support}")
+    private String supportBucket;
+
     @Override
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String, JsonNode> exportData() {
@@ -69,6 +72,7 @@ public class AccountServiceImpl implements AccountService {
         // Reads a dozen tables; a person needs one copy, not one a second.
         rateLimiter.check(userId, "account-export", 3, Duration.ofMinutes(10));
         Map<String, JsonNode> out = new LinkedHashMap<>();
+        out.put("supportTickets", rows("support_tickets", "reporter_id = :u", userId));
         out.put("account", rows("users", "id = :u", userId));
         out.put("learnerProfile", rows("learner_profiles", "user_id = :u", userId));
         out.put("learningPurposes", rows("user_learning_purposes", "user_id = :u", userId));
@@ -200,6 +204,9 @@ public class AccountServiceImpl implements AccountService {
                 .query(String.class).list();
 
         // The upload rows cascade with users; capture their keys before that loses the only reference.
+        List<String> supportKeys = jdbc
+                .sql("select image_key from support_tickets where reporter_id = :u and image_key is not null")
+                .param("u", id).query(String.class).list();
         List<String> chatUploadKeys = jdbc.sql("select object_key from chat_image_uploads where uploader_id = :u")
                 .param("u", id).query(String.class).list();
 
@@ -248,6 +255,7 @@ public class AccountServiceImpl implements AccountService {
             }
             speakingKeys.forEach(key -> removeObject(speakingBucket, key));
             tutorKeys.forEach(key -> removeObject(tutorAudioBucket, key));
+            supportKeys.forEach(key -> removeObject(supportBucket, key));
             chatUploadKeys.forEach(key -> removeObject(chatBucket, key));
             log.info("Erased account {}", id);
         });

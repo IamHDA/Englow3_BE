@@ -1111,3 +1111,11 @@ gone rather than kept: all three describe a state that no longer exists.
 - **Privacy policy text** for erasure: chat messages, their images, blog posts and
   comments stay after an account is erased, shown as by a deleted user. Decided; the
   policy page still has to state it.
+
+## `support`
+
+Owns technical support tickets, screenshots, staff responses and their lifecycle.
+- **Account lifecycle:** the account export reads only the caller's tickets; account erasure reads screenshot keys for cleanup after commit and deletes rows through the reporter FK cascade.
+- **Table:** `support_tickets`; reporter and handler are user UUIDs, with no cross-module JPA relationships.
+- **Entry points:** `/api/support/tickets` creates and lists only the caller's tickets. `/api/admin/support/tickets` lists and updates tickets for Staff/Admin. Updates require the expected version.
+- **Files:** private `englow3-support` bucket (`app.storage.support-bucket`); uploads go to `incoming/<user>/<image>`, accepted images are copied to immutable ticket keys and validated before persistence. Signed read URLs last ten minutes. Configure a one-day lifecycle for `incoming/` and allow application-origin PUT CORS. Never make the bucket public.

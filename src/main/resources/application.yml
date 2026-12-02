@@ -123,6 +123,8 @@ app:
     speaking-media-url-ttl: ${STORAGE_SPEAKING_MEDIA_URL_TTL:PT3H}
     # Private: chat images are read only through short-lived presigned URLs handed to the two people in the chat.
     chat-bucket: ${STORAGE_CHAT_BUCKET:chat}
+    # Private screenshots for support tickets.
+    support-bucket: ${STORAGE_SUPPORT_BUCKET:englow3-support}
     # Long enough to finish one upload, short enough that a leaked URL is worth little.
     chat-upload-url-ttl: ${STORAGE_CHAT_UPLOAD_URL_TTL:PT10M}
     chat-image-url-ttl: ${STORAGE_CHAT_IMAGE_URL_TTL:PT1H}
