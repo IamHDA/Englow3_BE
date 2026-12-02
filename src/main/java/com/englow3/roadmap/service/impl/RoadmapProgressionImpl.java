@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.englow3.roadmap.entity.AdjustmentReason;
 import com.englow3.exam.api.ScoredExamAttemptReader;
+import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.entity.LearningRoadmap;
 import com.englow3.roadmap.entity.MilestoneKind;
 import com.englow3.roadmap.entity.MilestoneStatus;
@@ -131,6 +132,29 @@ public class RoadmapProgressionImpl implements RoadmapProgression {
                 sitting.get().full(), sitting.get().convertedScore(), clock.instant());
         settle(context);
         return Optional.of(context);
+    }
+
+    @Override
+    public Optional<MilestoneContext> recordLevelCheck(UUID userId, UUID examAttemptId, java.time.Instant startedAt,
+            CefrLevel level) {
+        Optional<RoadmapStage> current = roadmapRepo.findOpen(userId)
+                .filter(roadmap -> roadmap.getStatus() == RoadmapStatus.ACTIVE).flatMap(roadmap -> stageRepo
+                        .findFirstByRoadmapIdAndStatus(roadmap.getId(), RoadmapStageStatus.CURRENT));
+        Optional<RoadmapMilestone> milestone = current.flatMap(stage -> milestoneRepo.findByStageId(stage.getId()))
+                .filter(found -> found.getKind() == MilestoneKind.LEVEL_CHECK)
+                .filter(found -> found.getStatus() != MilestoneStatus.PASSED)
+                .filter(found -> !examAttemptId.equals(found.getResultExamAttemptId()));
+        if (milestone.isEmpty() || startedAt.isBefore(openedAt(current.get()))) {
+            return Optional.empty();
+        }
+        Optional<MilestoneContext> located = find(userId, milestone.get().getId());
+        if (located.isEmpty() || examAttemptId.equals(located.get().milestone().getResultExamAttemptId())
+                || milestoneRepo.wasUsedInPassedMilestone(located.get().roadmap().getId(), examAttemptId)) {
+            return Optional.empty();
+        }
+        located.get().milestone().recordLevelCheck(examAttemptId, level, clock.instant());
+        settle(located.get());
+        return located;
     }
 
     @Override

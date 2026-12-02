@@ -17,7 +17,6 @@ import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.service.ExamAttemptSectionService;
 import com.englow3.exam.service.ExamAttemptService;
-import com.englow3.roadmap.entity.LevelCheckPurpose;
 import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
@@ -99,29 +98,38 @@ class WindowedAttemptRoadmapIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aLevelCheckOfAPaperWithASubmissionWindowCompletesWhenItsAttemptIsScored() {
-        var check = levelChecks.start(LevelCheckPurpose.ONBOARDING, null);
-        assertThat(check.examId()).isEqualTo(paper);
-        levelChecks.skipSpeaking(check.id());
-        UUID attempt = attempts.start(paper).id();
+    void aLevelCheckOfAPaperWithASubmissionWindowIsRecordedWhenItsAttemptIsScored() {
+        var started = levelChecks.start();
+        assertThat(started.examId()).isEqualTo(paper);
+        assertThat(levelChecks.latest()).as("an open attempt is already the latest level check").isPresent();
+        UUID attempt = started.examAttemptId();
 
         sections.openSection(attempt, SectionType.READING);
         sections.submitSection(answers(attempt, "READING", true), SectionType.READING);
         sections.openSection(attempt, SectionType.LISTENING);
         sections.submitSection(answers(attempt, "LISTENING", false), SectionType.LISTENING);
-        assertThat(levelChecks.get(check.id()).status()).as("the attempt is not scored yet").hasToString("IN_PROGRESS");
+        var midway = levelChecks.latest().orElseThrow();
+        assertThat(midway.status()).as("the attempt is not scored yet").isEqualTo("IN_PROGRESS");
+        assertThat(midway.vocabLevel()).as("reading is marked on hand-in").hasToString("C2");
+        assertThat(midway.listeningLevel()).hasToString("A1");
+        assertThat(midway.resultLevel()).isNull();
+        assertThat(midway.provisionalLevel()).as("written parts alone while speaking is outstanding").isNotNull();
+        assertThat(jdbc.sql("select current_level from learner_profiles where user_id = :id").param("id", learner)
+                .query(String.class).optional()).as("no level before the attempt is scored").isEmpty();
         sections.skipSection(attempt, SectionType.SPEAKING);
 
         assertThat(jdbc.sql("select status from exam_attempts where id = :id").param("id", attempt).query(String.class)
                 .single()).isEqualTo("SCORED");
-        // Read from the table, not through the service: reading a level check catches it up by itself, and this is
-        // about what the announcement did.
-        assertThat(jdbc.sql("select status from level_checks where id = :id").param("id", check.id())
-                .query(String.class).single()).isEqualTo("COMPLETED");
-        assertThat(jdbc.sql("select exam_attempt_id from level_checks where id = :id").param("id", check.id())
-                .query(UUID.class).single()).isEqualTo(attempt);
+        // Reading 100% is C2 and listening 0% is A1: (6x40 + 1x30) / 70 = 3.86, rounded down to B1.
+        var done = levelChecks.latest().orElseThrow();
+        assertThat(done.status()).isEqualTo("SCORED");
+        assertThat(done.speakingSkipped()).isTrue();
+        assertThat(done.resultLevel()).hasToString("B1");
+        assertThat(done.provisionalLevel()).isNull();
         assertThat(jdbc.sql("select current_level from learner_profiles where user_id = :id").param("id", learner)
-                .query(String.class).single()).isEqualTo(levelChecks.get(check.id()).resultLevel().name());
+                .query(String.class).single()).isEqualTo("B1");
+        assertThat(jdbc.sql("select level_check_id from learner_profiles where user_id = :id").param("id", learner)
+                .query(UUID.class).single()).isEqualTo(attempt);
     }
 
     /** What the roadmap and level checks are given of such an attempt: nothing null that they rely on. */
@@ -144,7 +152,8 @@ class WindowedAttemptRoadmapIntegrationTest extends PostgresIntegrationTest {
         assertThat(sitting.sections()).extracting(ScoredExamAttemptReader.SectionScore::sectionType)
                 .containsExactly("READING", "LISTENING", "SPEAKING");
         assertThat(sitting.sections().get(0).awarded()).isEqualByComparingTo("2");
-        assertThat(sitting.sections().get(2).awarded()).isEqualByComparingTo("0");
+        assertThat(sitting.sections().get(2).awarded()).as("a skipped section has no marks").isNull();
+        assertThat(sitting.sections().get(2).status()).isEqualTo("SKIPPED");
         assertThat(sitting.sections().get(2).max()).isEqualByComparingTo("9");
         assertThat(reader.latestFullSitting(paper, learner, sitting.startedAt()).orElseThrow().attemptId())
                 .isEqualTo(attempt);

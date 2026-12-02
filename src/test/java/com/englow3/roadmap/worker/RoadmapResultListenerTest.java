@@ -11,7 +11,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.englow3.assessment.api.AssessmentAnswerGraded;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.roadmap.service.RoadmapResultSync;
 
@@ -24,30 +23,22 @@ class RoadmapResultListenerTest {
 
     @Test
     void passesAFullSittingOn() {
-        listener.onSittingScored(new ExamSittingScored(UUID.randomUUID(), learner, paper, true));
+        UUID attempt = UUID.randomUUID();
+        listener.onSittingScored(new ExamSittingScored(attempt, learner, paper, true));
 
-        verify(sync).examSittingScored(learner, paper);
+        verify(sync).examSittingScored(learner, attempt);
     }
 
     @Test
-    void ignoresAPracticeOfChosenPartsAndAWrittenAnswer() {
+    void ignoresAPracticeOfChosenParts() {
         listener.onSittingScored(new ExamSittingScored(UUID.randomUUID(), learner, paper, false));
-        listener.onAnswerGraded(new AssessmentAnswerGraded(UUID.randomUUID(), learner, UUID.randomUUID(), "WRITING"));
 
         verifyNoInteractions(sync);
     }
 
+    /** The score is already saved; the learner must not see their submission fail because the roadmap lagged. */
     @Test
-    void passesASpokenAnswerOn() {
-        UUID task = UUID.randomUUID();
-        listener.onAnswerGraded(new AssessmentAnswerGraded(UUID.randomUUID(), learner, task, "SPEAKING"));
-
-        verify(sync).speakingAnswerGraded(learner, task);
-    }
-
-    /** The grade is already saved; the learner must not see their submission fail because the roadmap lagged. */
-    @Test
-    void neverFailsTheGradeItWasToldAbout() {
+    void neverFailsTheScoreItWasToldAbout() {
         doThrow(new IllegalStateException("database blip")).when(sync).examSittingScored(any(), any());
 
         assertThatCode(() -> listener.onSittingScored(new ExamSittingScored(UUID.randomUUID(), learner, paper, true)))

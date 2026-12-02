@@ -1,7 +1,6 @@
 package com.englow3.roadmap.worker;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
@@ -16,9 +15,9 @@ import com.englow3.roadmap.service.RoadmapResultSync;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The safety net under {@link RoadmapResultListener}: every few minutes, looks again at unfinished level checks and
- * active roadmaps. Picks up a grade whose announcement was lost, and replans a roadmap that fell a week behind even if
- * the learner has stopped visiting. Each item runs on its own, so one bad row does not stop the rest.
+ * The safety net under {@link RoadmapResultListener}: every few minutes, looks again at recently scored level-check
+ * sittings and active roadmaps. Picks up a score whose announcement was lost, and replans a roadmap that fell a week
+ * behind even if the learner has stopped visiting. Each item runs on its own, so one bad row does not stop the rest.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,21 +34,22 @@ public class RoadmapResultSweeper {
 
     @Scheduled(fixedDelayString = "${app.roadmap.sweep.interval:10m}", initialDelayString = "${app.roadmap.sweep.initial-delay:1m}")
     public void sweep() {
-        sweepAll(sync::unfinishedLevelCheckIds, sync::refreshLevelCheck, "Level check");
+        sweepAll(sync::recentLevelCheckSittings, ref -> sync.refreshLevelCheck(ref.ownerId(), ref.attemptId()),
+                "Level check sitting");
         sweepAll(sync::activeRoadmapIds, sync::refreshRoadmap, "Roadmap");
     }
 
-    private void sweepAll(BiFunction<Integer, Integer, List<UUID>> pageOf, Consumer<UUID> refresh, String what) {
+    private <T> void sweepAll(BiFunction<Integer, Integer, List<T>> pageOf, Consumer<T> refresh, String what) {
         for (int page = 0; page < MAX_PAGES; page++) {
-            List<UUID> ids = pageOf.apply(page, BATCH);
-            for (UUID id : ids) {
+            List<T> items = pageOf.apply(page, BATCH);
+            for (T item : items) {
                 try {
-                    refresh.accept(id);
+                    refresh.accept(item);
                 } catch (RuntimeException failure) {
-                    log.warn("{} {} could not be refreshed: {}", what, id, failure.toString());
+                    log.warn("{} {} could not be refreshed: {}", what, item, failure.toString());
                 }
             }
-            if (ids.size() < BATCH) {
+            if (items.size() < BATCH) {
                 return;
             }
         }
