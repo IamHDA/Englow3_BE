@@ -48,6 +48,10 @@ public class AttemptAnswer extends BasePersistedEntity {
     @Column(name = "graded_at")
     private Instant gradedAt;
 
+    /** The revision of the grading whose marks are held; 0 until one is, and on an answer graded on the spot. */
+    @Column(name = "grading_revision", nullable = false)
+    private int gradingRevision;
+
     protected AttemptAnswer() {
     }
 
@@ -88,15 +92,17 @@ public class AttemptAnswer extends BasePersistedEntity {
     }
 
     /**
-     * Takes the marks of a grading. An answer awaiting marks takes any; a marked one takes only a later grading than
-     * the one it holds - an administrator's correction. The same grading again, or an earlier one, changes nothing.
+     * Takes the marks of a grading. An answer awaiting marks takes any; a marked one takes only a higher revision than
+     * the one it holds - an administrator's correction. The same revision again, or a lower one, changes nothing.
+     * {@code gradedAt} is kept as data, not compared.
      */
-    public void mark(BigDecimal awardedRawScore, Instant gradedAt) {
-        if (gradingStatus == AnswerGradingStatus.GRADED && !gradedAt.isAfter(this.gradedAt)) {
+    public void mark(BigDecimal awardedRawScore, Instant gradedAt, int revision) {
+        if (gradingStatus == AnswerGradingStatus.GRADED && revision <= this.gradingRevision) {
             return;
         }
         this.awardedRawScore = awardedRawScore;
         this.gradedAt = gradedAt;
+        this.gradingRevision = revision;
         this.gradingStatus = AnswerGradingStatus.GRADED;
     }
 

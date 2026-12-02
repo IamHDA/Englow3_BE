@@ -96,51 +96,75 @@ class AttemptAnswerTest {
     }
 
     @Test
-    void anAnswerAwaitingMarksTakesTheMarksOfAGrading() {
+    void anAnswerAwaitingMarksTakesTheMarksOfTheFirstGradingWhateverItsRevision() {
         AttemptAnswer answer = essay();
         Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
 
-        answer.mark(new BigDecimal("7.00"), gradedAt);
+        answer.mark(new BigDecimal("7.00"), gradedAt, 1);
 
         assertThat(answer.isAwaitingMarks()).isFalse();
         assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.GRADED);
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
         assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
+        assertThat(answer.getGradingRevision()).isEqualTo(1);
     }
 
     @Test
-    void theSameGradingAgainChangesNothing() {
+    void theSameRevisionAgainChangesNothing() {
         AttemptAnswer answer = essay();
         Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
-        answer.mark(new BigDecimal("7.00"), gradedAt);
+        answer.mark(new BigDecimal("7.00"), gradedAt, 1);
 
-        answer.mark(new BigDecimal("5.00"), gradedAt);
+        answer.mark(new BigDecimal("5.00"), gradedAt.plusSeconds(60), 1);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
         assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
+        assertThat(answer.getGradingRevision()).isEqualTo(1);
     }
 
     @Test
-    void aLaterGradingReplacesTheMarks() {
+    void aNewerRevisionReplacesTheMarks() {
         AttemptAnswer answer = essay();
-        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"));
+        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
         Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
 
-        answer.mark(new BigDecimal("5.00"), correctedAt);
+        answer.mark(new BigDecimal("5.00"), correctedAt, 2);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
         assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
+        assertThat(answer.getGradingRevision()).isEqualTo(2);
     }
 
     @Test
-    void anEarlierGradingChangesNothing() {
+    void anOlderRevisionChangesNothing() {
         AttemptAnswer answer = essay();
         Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
-        answer.mark(new BigDecimal("5.00"), correctedAt);
+        answer.mark(new BigDecimal("5.00"), correctedAt, 2);
 
-        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"));
+        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
         assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
+        assertThat(answer.getGradingRevision()).isEqualTo(2);
+    }
+
+    @Test
+    void theTimestampDecidesNothing() {
+        AttemptAnswer answer = essay();
+        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-30T09:00:00Z"), 1);
+        Instant earlier = Instant.parse("2026-11-29T11:00:00Z");
+
+        answer.mark(new BigDecimal("5.00"), earlier, 2);
+
+        assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
+        assertThat(answer.getGradedAt()).isEqualTo(earlier);
+    }
+
+    @Test
+    void anAnswerGradedOnTheSpotStartsAtRevisionZero() {
+        AttemptAnswer answer = AttemptAnswer.graded(UUID.randomUUID(), UUID.randomUUID(), true, BigDecimal.ONE,
+                Instant.now());
+
+        assertThat(answer.getGradingRevision()).isZero();
     }
 }

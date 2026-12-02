@@ -300,6 +300,10 @@ public class Exam extends BasePersistedEntity {
             throw new ConflictException("EXAM_SCORE_MISMATCH",
                     "Section scores total %s but the paper declares %s".formatted(sectionsRawTotal, maxRawScore));
         }
+        if (certificateType == CertificateType.TOEIC && productiveSectionCount > 0) {
+            throw new ConflictException("EXAM_TOEIC_LISTENING_READING_ONLY",
+                    "A TOEIC paper has Listening and Reading sections only: it cannot carry a Writing or Speaking section");
+        }
         if (productiveSectionCount > 0 && submissionWindowSeconds == null) {
             throw new ConflictException("EXAM_PRODUCTIVE_NEEDS_WINDOW",
                     "A paper with a Writing or Speaking section needs a submission window: its answers are marked after they are handed in");

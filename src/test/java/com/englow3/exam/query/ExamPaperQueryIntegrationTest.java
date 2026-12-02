@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
@@ -40,6 +42,12 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private QuestionRepository questions;
+
+    @Autowired
+    private ExamRepository examRepo;
+
+    @Autowired
+    private ExamBlueprintQuery blueprint;
 
     private ExamFixture exams;
     private UUID examId;
@@ -216,6 +224,35 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
             productiveQuestion(writing, 12, "WRITTEN_RESPONSE", "TASK_2");
 
             assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2, 10, 11);
+        }
+
+        /** The blueprint reads each question's task type per part; a part with none reads as empty, not as null. */
+        @Test
+        void theBlueprintReadsTheTaskTypesOfEachPart() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", "TASK_1");
+            productiveQuestion(writing, 11, "WRITTEN_RESPONSE", "TASK_2");
+
+            var parts = blueprint.load(examId);
+
+            assertThat(parts).filteredOn(p -> "WRITING".equals(p.skill())).singleElement()
+                    .satisfies(p -> assertThat(p.taskTypes()).containsExactlyInAnyOrder("TASK_1", "TASK_2"));
+            assertThat(parts).filteredOn(p -> "LISTENING".equals(p.skill())).singleElement()
+                    .satisfies(p -> assertThat(p.taskTypes()).isEmpty());
+        }
+
+        /** Null and zero both mean no clock; a Listening or Reading section without one is not this rule's business. */
+        @Test
+        void listsTheWritingAndSpeakingSectionsWithoutAClockInPaperOrder() {
+            exams.section(examId, 3, "WRITING");
+            UUID timed = exams.section(examId, 4, "SPEAKING");
+            exams.section(examId, 5, "SPEAKING");
+            jdbc.sql("update exam_sections set time_limit_seconds = 840 where id = :id").param("id", timed).update();
+            jdbc.sql("update exam_sections set time_limit_seconds = 0 where exam_id = :id and order_no = 5")
+                    .param("id", examId).update();
+
+            assertThat(examRepo.findProductiveSectionTypesWithoutClock(examId)).containsExactly(SectionType.WRITING,
+                    SectionType.SPEAKING);
         }
     }
 }

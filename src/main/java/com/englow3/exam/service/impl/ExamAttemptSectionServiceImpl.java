@@ -510,7 +510,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             AnswerGrader.Grading grading = completed.get(answer.getId());
             if (grading != null) {
                 answer.mark(IeltsBand.pointsFor(grading.overall(), questions.get(answer.getQuestionId()).maxRawScore()),
-                        grading.gradedAt());
+                        grading.gradedAt(), grading.revision());
             }
         }
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
