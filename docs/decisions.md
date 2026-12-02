@@ -474,6 +474,10 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   **Đã làm 2026-12-02 (bước 5a):** cột mốc IELTS của lộ trình trỏ tới đề `MOCK` IELTS đủ bốn section (`exam_id`), qua band tổng
   của lượt thi (`converted_score`) như mọi chứng chỉ khác; lộ trình không còn nghe `FullTestCompleted`, bỏ `fullTestId` khỏi
   response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa); level check còn lại ở bước 5b.
+- **Luyện viết/nói được cộng XP và tính chuỗi ngày học** (chốt 2026-12-02): nộp một section Writing/Speaking trong lượt luyện
+  part được tính như bài `assessment` trước đây; các lượt luyện khác giữ luật cũ.
+- **Mục viết/nói của lộ trình** (chốt 2026-12-02, bước 5d): lấy từ các part Writing/Speaking của đề IELTS, chỉ cho người học
+  IELTS; lộ trình của người học khác không có mục viết/nói.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không
   bắt buộc đủ bốn kỹ năng: một đề chỉ có section Writing là hợp lệ.
 - **TOEIC chỉ có Listening & Reading** (chốt 2026-11-29): bỏ biến thể `SW`, đề TOEIC chỉ còn biến thể `LR`.
