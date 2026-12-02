@@ -32,17 +32,27 @@ public final class DailyPlan {
      *            how much of it they have already got through today
      * @param completionPercent
      *            how far through the whole set/lesson/quiz they are, or null when they have never touched it
+     * @param partId
+     *            the part of the paper {@code targetId} names that is to be practised (Writing and Speaking), else null
      */
     public record Candidate(DailyTaskKind kind, UUID targetId, String title, long unitsRemaining, long unitsDoneToday,
-            Integer completionPercent) {
+            Integer completionPercent, UUID partId) {
+        public Candidate(DailyTaskKind kind, UUID targetId, String title, long unitsRemaining, long unitsDoneToday,
+                Integer completionPercent) {
+            this(kind, targetId, title, unitsRemaining, unitsDoneToday, completionPercent, null);
+        }
     }
 
     /** Work finished today. */
     public record Finished(DailyTaskKind kind, UUID targetId, String title, long unitsDoneToday,
-            Integer completionPercent) {
+            Integer completionPercent, UUID partId) {
+        public Finished(DailyTaskKind kind, UUID targetId, String title, long unitsDoneToday,
+                Integer completionPercent) {
+            this(kind, targetId, title, unitsDoneToday, completionPercent, null);
+        }
     }
 
-    public record Node(DailyTaskKind kind, DailyTaskStatus status, UUID targetId, String title, int order,
+    public record Node(DailyTaskKind kind, DailyTaskStatus status, UUID targetId, UUID partId, String title, int order,
             long unitsRemaining, long unitsDoneToday, Integer completionPercent, long xpReward) {
     }
 
@@ -73,7 +83,8 @@ public final class DailyPlan {
     public static List<Node> buildInPlanOrder(List<Finished> finished, List<Candidate> candidates) {
         Set<String> seen = new HashSet<>();
         List<Candidate> ordered = candidates.stream()
-                .filter(candidate -> seen.add(key(candidate.kind(), candidate.targetId()))).toList();
+                .filter(candidate -> seen.add(key(candidate.kind(), candidate.targetId(), candidate.partId())))
+                .toList();
         return nodes(finished, ordered);
     }
 
@@ -81,7 +92,7 @@ public final class DailyPlan {
 
         Set<String> outstanding = new HashSet<>();
         for (Candidate candidate : ordered) {
-            outstanding.add(key(candidate.kind(), candidate.targetId()));
+            outstanding.add(key(candidate.kind(), candidate.targetId(), candidate.partId()));
         }
 
         List<Node> nodes = new ArrayList<>();
@@ -90,18 +101,18 @@ public final class DailyPlan {
         // A set worked on today that still has cards due is not finished, and showing it twice - once as a tick, once
         // as the next thing to do - would say both. The outstanding entry wins because it carries what is left.
         for (Finished done : finished) {
-            if (outstanding.contains(key(done.kind(), done.targetId()))) {
+            if (outstanding.contains(key(done.kind(), done.targetId(), done.partId()))) {
                 continue;
             }
-            nodes.add(new Node(done.kind(), DailyTaskStatus.COMPLETED, done.targetId(), done.title(), order++, 0,
-                    done.unitsDoneToday(), done.completionPercent(), 0));
+            nodes.add(new Node(done.kind(), DailyTaskStatus.COMPLETED, done.targetId(), done.partId(), done.title(),
+                    order++, 0, done.unitsDoneToday(), done.completionPercent(), 0));
         }
 
         for (int i = 0; i < ordered.size(); i++) {
             Candidate candidate = ordered.get(i);
             DailyTaskStatus status = i == 0 ? DailyTaskStatus.CURRENT : DailyTaskStatus.UPCOMING;
-            nodes.add(new Node(candidate.kind(), status, candidate.targetId(), candidate.title(), order++,
-                    candidate.unitsRemaining(), candidate.unitsDoneToday(), candidate.completionPercent(),
+            nodes.add(new Node(candidate.kind(), status, candidate.targetId(), candidate.partId(), candidate.title(),
+                    order++, candidate.unitsRemaining(), candidate.unitsDoneToday(), candidate.completionPercent(),
                     xpFor(candidate.kind(), candidate.unitsRemaining())));
         }
 
@@ -124,7 +135,7 @@ public final class DailyPlan {
         };
     }
 
-    private static String key(DailyTaskKind kind, UUID targetId) {
-        return kind.name() + ":" + targetId;
+    private static String key(DailyTaskKind kind, UUID targetId, UUID partId) {
+        return kind.name() + ":" + targetId + ":" + partId;
     }
 }
