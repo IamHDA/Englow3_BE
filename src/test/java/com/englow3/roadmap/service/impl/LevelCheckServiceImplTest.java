@@ -25,7 +25,9 @@ import com.englow3.exam.api.ScoredExamAttemptReader.Sitting;
 import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.query.ContentCatalogQuery;
 import com.englow3.roadmap.query.LevelBandQuery;
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.api.UserDirectory;
 
 class LevelCheckServiceImplTest {
@@ -36,9 +38,10 @@ class LevelCheckServiceImplTest {
     private final FullAttemptStarter starter = mock(FullAttemptStarter.class);
     private final ContentCatalogQuery catalog = mock(ContentCatalogQuery.class);
     private final LevelBandQuery bands = mock(LevelBandQuery.class);
+    private final LearnerGoalReader goalReader = mock(LearnerGoalReader.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final LevelCheckServiceImpl service = new LevelCheckServiceImpl(sittings, starter, catalog, bands,
-            userDirectory, Clock.fixed(NOW, ZoneOffset.UTC));
+            goalReader, userDirectory, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID learner = UUID.randomUUID();
     private final UUID paper = UUID.randomUUID();
@@ -182,5 +185,36 @@ class LevelCheckServiceImplTest {
 
         assertThat(view.speakingSkipped()).isTrue();
         assertThat(view.resultLevel()).isEqualTo(CefrLevel.B1);
+    }
+
+    private static LearnerGoalReader.Goal goal(boolean certificateLearner) {
+        return new LearnerGoalReader.Goal(UUID.randomUUID(), "B1", certificateLearner,
+                certificateLearner ? "IELTS" : null, null, null, certificateLearner ? null : "B2", null, 60, List.of(),
+                List.of());
+    }
+
+    @Test
+    void aCertificateLearnerIsRefusedAndNoAttemptIsStarted() {
+        when(userDirectory.requireCurrentUserId()).thenReturn(learner);
+        when(goalReader.read(learner)).thenReturn(Optional.of(goal(true)));
+
+        assertThatThrownBy(service::start).isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("code",
+                "LEVEL_CHECK_NOT_FOR_CERTIFICATE");
+        verify(starter, never()).start(any());
+    }
+
+    @Test
+    void aLevelLearnerAndALearnerWithoutAGoalMayStart() {
+        when(userDirectory.requireCurrentUserId()).thenReturn(learner);
+        when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
+        when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
+        when(catalog.levelCheckPaper(List.of())).thenReturn(Optional.of(paper));
+        when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
+
+        when(goalReader.read(learner)).thenReturn(Optional.of(goal(false)));
+        assertThat(service.start().examAttemptId()).isEqualTo(attempt);
+
+        when(goalReader.read(learner)).thenReturn(Optional.empty());
+        assertThat(service.start().examAttemptId()).isEqualTo(attempt);
     }
 }

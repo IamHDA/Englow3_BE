@@ -16,7 +16,9 @@ import com.englow3.roadmap.helper.LevelCheckReading;
 import com.englow3.roadmap.query.ContentCatalogQuery;
 import com.englow3.roadmap.query.LevelBandQuery;
 import com.englow3.roadmap.service.LevelCheckService;
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
+import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class LevelCheckServiceImpl implements LevelCheckService {
     private final FullAttemptStarter starter;
     private final ContentCatalogQuery catalog;
     private final LevelBandQuery bands;
+    private final LearnerGoalReader goalReader;
     private final UserDirectory userDirectory;
     private final Clock clock;
 
@@ -36,6 +39,13 @@ public class LevelCheckServiceImpl implements LevelCheckService {
     @Transactional
     public StartedLevelCheckResult start() {
         UUID userId = userDirectory.requireCurrentUserId();
+        // LEVEL_CHECK papers are not in the learner catalogue, so this is the only way in; a level check would set the
+        // profile level of a certificate learner, who is measured by the placement test. Milestone level checks only
+        // exist on level roadmaps, whose learners are not certificate learners.
+        if (goalReader.read(userId).map(LearnerGoalReader.Goal::certificateLearner).orElse(false)) {
+            throw new BadRequestException("LEVEL_CHECK_NOT_FOR_CERTIFICATE",
+                    "Certificate learners take the placement test instead");
+        }
         Optional<Sitting> latest = sittings.latestFull(userId, LevelCheckRecorderImpl.LEVEL_CHECK_PAPER);
         if (latest.isPresent() && "AWAITING_GRADES".equals(latest.get().status())) {
             // Every section is in; a new attempt would only be a second one before the first has a result.
