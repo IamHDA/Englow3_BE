@@ -27,6 +27,9 @@ public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> 
     @Query("delete from ExamSection s where s.examId = :examId")
     void deleteAllForExam(@Param("examId") UUID examId);
 
+    /** The paper's sections in the order the learner meets them. */
+    java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
+
     Optional<ExamSection> findFirstByExamIdAndSectionTypeOrderByOrderNo(UUID examId, SectionType sectionType);
 
     @org.springframework.data.jpa.repository.Query("select distinct s.sectionType from ExamSection s where s.examId = :examId")

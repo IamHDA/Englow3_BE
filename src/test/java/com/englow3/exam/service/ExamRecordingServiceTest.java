@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,11 +26,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -38,6 +42,7 @@ import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.ExamGradingQuery;
@@ -62,7 +67,7 @@ class ExamRecordingServiceTest {
     private static final String BUCKET = "speaking";
     private static final Duration TTL = Duration.ofMinutes(15);
     private static final int SECTION_SECONDS = 1800;
-    private static final long RECORDING_BYTES = 480_000;
+    private static final long RECORDING_BYTES = 44 + 5 * 32_000;
 
     private final ExamAttemptRepository attemptRepo = mock(ExamAttemptRepository.class);
     private final AttemptSectionResultRepository sectionResultRepo = mock(AttemptSectionResultRepository.class);
@@ -86,7 +91,7 @@ class ExamRecordingServiceTest {
         attempt = ExamAttempt.start(exam, userId, 2, NOW);
         sections.add(AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING, BigDecimal.TEN, 1));
         sections.add(AttemptSectionResult.notStarted(attempt.getId(), SectionType.SPEAKING, BigDecimal.TEN, 1));
-        spoken = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
+        spoken = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_1);
         when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
         when(sectionResultRepo.findByExamAttemptId(attempt.getId())).thenReturn(sections);
         when(gradingQuery.load(attempt)).thenReturn(List.of(question(SectionType.LISTENING, QuestionType.SINGLE_CHOICE),
@@ -96,8 +101,12 @@ class ExamRecordingServiceTest {
     }
 
     private static GradingQuestion question(SectionType sectionType, QuestionType type) {
+        return question(sectionType, type, null);
+    }
+
+    private static GradingQuestion question(SectionType sectionType, QuestionType type, ResponseTaskType taskType) {
         return new GradingQuestion(UUID.randomUUID(), type, BigDecimal.ONE, null, List.of(), UUID.randomUUID(),
-                sectionType, List.of(), null, null, null, null);
+                sectionType, List.of(), null, null, null, taskType);
     }
 
     private void speakingOpened() {
@@ -109,12 +118,16 @@ class ExamRecordingServiceTest {
                 .orElseThrow();
     }
 
-    private RecordingTicketResult ticket(String contentType, long contentLength) {
-        return service.issueTicket(attempt.getId(), spoken.id(), contentType, contentLength);
+    private RecordingTicketResult ticket(long contentLength) {
+        return service.issueTicket(attempt.getId(), spoken.id(), contentLength);
     }
 
     private void assertRefused(ThrowingCallable call, Class<? extends DomainException> type, String code) {
         assertThatThrownBy(call).isInstanceOf(type).extracting(e -> ((DomainException) e).getCode()).isEqualTo(code);
+    }
+
+    private void assertNoTicket(ThrowingCallable call, Class<? extends DomainException> type, String code) {
+        assertRefused(call, type, code);
         verify(storage, never()).presignPut(anyString(), anyString(), anyString(), anyLong(), any());
     }
 
@@ -122,22 +135,36 @@ class ExamRecordingServiceTest {
     void theTicketStopsWorkingWhenTheSectionsClockDoes() {
         attempt.openSection(speakingSection(), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS - 120));
 
-        RecordingTicketResult result = ticket("audio/wav", RECORDING_BYTES);
+        RecordingTicketResult result = ticket(RECORDING_BYTES);
 
-        assertThat(result.expiresInSeconds()).isEqualTo(120);
+        assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(120));
         verify(storage).presignPut(eq(BUCKET), eq(uploadKey(spoken)), eq("audio/wav"), eq(RECORDING_BYTES),
                 eq(Duration.ofSeconds(120)));
     }
 
     @Test
-    void signsAnUploadOfTheDeclaredTypeAndSizeForTheTicketsLifetime() {
+    void signsAnUploadOfTheDeclaredTypeAndSizeForTheConfiguredLifetime() {
         speakingOpened();
 
-        RecordingTicketResult result = ticket("audio/wav", RECORDING_BYTES);
+        RecordingTicketResult result = ticket(RECORDING_BYTES);
 
         assertThat(result.uploadUrl()).isEqualTo("https://storage.example/put");
-        assertThat(result.expiresInSeconds()).isEqualTo(TTL.getSeconds());
+        assertThat(result.uploadId()).isEqualTo(spoken.id());
+        assertThat(result.contentType()).isEqualTo("audio/wav");
+        assertThat(result.contentLength()).isEqualTo(RECORDING_BYTES);
+        assertThat(result.expiresAt()).isEqualTo(NOW.plus(TTL));
         verify(storage).presignPut(eq(BUCKET), eq(uploadKey(spoken)), eq("audio/wav"), eq(RECORDING_BYTES), eq(TTL));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "PART_1,180", "PART_2,120", "PART_3,180" })
+    void theMaximumDurationFollowsTheQuestionsTaskType(ResponseTaskType taskType, int seconds) {
+        speakingOpened();
+        GradingQuestion part = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE, taskType);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(part));
+
+        assertThat(service.issueTicket(attempt.getId(), part.id(), RECORDING_BYTES).maximumSeconds())
+                .isEqualTo(seconds);
     }
 
     @Test
@@ -146,9 +173,9 @@ class ExamRecordingServiceTest {
         GradingQuestion other = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
         when(gradingQuery.load(attempt)).thenReturn(List.of(spoken, other));
 
-        ticket("audio/wav", RECORDING_BYTES);
-        ticket("audio/wav", RECORDING_BYTES + 1);
-        service.issueTicket(attempt.getId(), other.id(), "audio/wav", RECORDING_BYTES);
+        ticket(RECORDING_BYTES);
+        ticket(RECORDING_BYTES + 1);
+        service.issueTicket(attempt.getId(), other.id(), RECORDING_BYTES);
 
         var keys = ArgumentCaptor.forClass(String.class);
         verify(storage, times(3)).presignPut(eq(BUCKET), keys.capture(), anyString(), anyLong(), any());
@@ -161,13 +188,13 @@ class ExamRecordingServiceTest {
         speakingOpened();
         when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
 
-        assertRefused(() -> ticket("audio/wav", RECORDING_BYTES), NotFoundException.class, "EXAM_ATTEMPT_NOT_FOUND");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "ATTEMPT_NOT_FOUND");
     }
 
     @Test
     void refusesAnAttemptThatDoesNotExist() {
-        assertRefused(() -> service.issueTicket(UUID.randomUUID(), spoken.id(), "audio/wav", RECORDING_BYTES),
-                NotFoundException.class, "EXAM_ATTEMPT_NOT_FOUND");
+        assertNoTicket(() -> service.issueTicket(UUID.randomUUID(), spoken.id(), RECORDING_BYTES),
+                NotFoundException.class, "ATTEMPT_NOT_FOUND");
     }
 
     @Test
@@ -175,26 +202,26 @@ class ExamRecordingServiceTest {
         speakingOpened();
         attempt.score(new BigDecimal("8"), 8, NOW);
 
-        assertRefused(() -> ticket("audio/wav", RECORDING_BYTES), ConflictException.class, "ATTEMPT_NOT_OPEN");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), ConflictException.class, "ATTEMPT_NOT_OPEN");
     }
 
     @Test
     void refusesATicketForASectionNobodyOpened() {
-        assertRefused(() -> ticket("audio/wav", RECORDING_BYTES), ConflictException.class, "SECTION_NOT_OPEN");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), ConflictException.class, "SECTION_NOT_OPEN");
     }
 
     @Test
     void refusesATicketOnceTheSectionsClockHasRunOut() {
         attempt.openSection(speakingSection(), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS));
 
-        assertRefused(() -> ticket("audio/wav", RECORDING_BYTES), ConflictException.class, "SECTION_TIME_UP");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), ConflictException.class, "SECTION_TIME_UP");
     }
 
     @Test
     void refusesATicketForAnAttemptThatHasNoSectionStateForTheQuestion() {
         sections.clear();
 
-        assertRefused(() -> ticket("audio/wav", RECORDING_BYTES), NotFoundException.class, "ATTEMPT_SECTION_NOT_FOUND");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "SECTION_NOT_FOUND");
     }
 
     @Test
@@ -203,7 +230,7 @@ class ExamRecordingServiceTest {
         GradingQuestion written = question(SectionType.SPEAKING, QuestionType.WRITTEN_RESPONSE);
         when(gradingQuery.load(attempt)).thenReturn(List.of(written));
 
-        assertRefused(() -> service.issueTicket(attempt.getId(), written.id(), "audio/wav", RECORDING_BYTES),
+        assertNoTicket(() -> service.issueTicket(attempt.getId(), written.id(), RECORDING_BYTES),
                 BadRequestException.class, "QUESTION_NOT_SPOKEN");
     }
 
@@ -228,10 +255,10 @@ class ExamRecordingServiceTest {
         ExamAttempt practice = speakingPractice(300);
         when(gradingQuery.load(practice)).thenReturn(List.of(spoken));
 
-        RecordingTicketResult result = service.issueTicket(practice.getId(), spoken.id(), "audio/wav", RECORDING_BYTES);
+        RecordingTicketResult result = service.issueTicket(practice.getId(), spoken.id(), RECORDING_BYTES);
 
         // The practice ends 240 seconds from now, well inside the section's own clock.
-        assertThat(result.expiresInSeconds()).isEqualTo(240);
+        assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(240));
         verify(storage).presignPut(eq(BUCKET),
                 eq("exam-recordings/%s/%s/upload.wav".formatted(practice.getId(), spoken.id())), eq("audio/wav"),
                 eq(RECORDING_BYTES), eq(Duration.ofSeconds(240)));
@@ -245,7 +272,7 @@ class ExamRecordingServiceTest {
         GradingQuestion notChosen = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE);
         when(gradingQuery.load(practice)).thenReturn(List.of(chosen));
 
-        assertRefused(() -> service.issueTicket(practice.getId(), notChosen.id(), "audio/wav", RECORDING_BYTES),
+        assertNoTicket(() -> service.issueTicket(practice.getId(), notChosen.id(), RECORDING_BYTES),
                 BadRequestException.class, "QUESTION_NOT_IN_EXAM");
     }
 
@@ -253,159 +280,269 @@ class ExamRecordingServiceTest {
     void refusesATicketForAQuestionOfAnotherPaper() {
         speakingOpened();
 
-        assertRefused(() -> service.issueTicket(attempt.getId(), UUID.randomUUID(), "audio/wav", RECORDING_BYTES),
+        assertNoTicket(() -> service.issueTicket(attempt.getId(), UUID.randomUUID(), RECORDING_BYTES),
                 BadRequestException.class, "QUESTION_NOT_IN_EXAM");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "audio/mpeg", "audio/x-wav", "AUDIO/WAV", "" })
-    void refusesARecordingThatIsNotWav(String contentType) {
-        speakingOpened();
-
-        assertRefused(() -> ticket(contentType, RECORDING_BYTES), BadRequestException.class, "RECORDING_INVALID");
-    }
-
-    @ParameterizedTest
-    @ValueSource(longs = { Long.MIN_VALUE, -1, 0, 44, 10_485_761, Long.MAX_VALUE })
+    @ValueSource(longs = { Long.MIN_VALUE, -1, 0, 44, 32_043, 10_485_761, Long.MAX_VALUE })
     void refusesARecordingOutsideTheSizeLimits(long contentLength) {
         speakingOpened();
 
-        assertRefused(() -> ticket("audio/wav", contentLength), BadRequestException.class, "RECORDING_INVALID");
+        assertNoTicket(() -> ticket(contentLength), BadRequestException.class, "RECORDING_INVALID");
     }
 
     @ParameterizedTest
-    @ValueSource(longs = { 45, 10_485_760 })
+    @ValueSource(longs = { 32_044, 10_485_760 })
     void acceptsARecordingAtEitherLimit(long contentLength) {
         speakingOpened();
 
-        assertThat(ticket("audio/wav", contentLength).uploadUrl()).isNotNull();
+        assertThat(ticket(contentLength).uploadUrl()).isNotNull();
+    }
+
+    // --- sealing from the screen
+
+    private void seal() {
+        service.seal(attempt.getId(), spoken.id());
     }
 
     @Test
-    void sealsTheUploadTheTicketWasSignedForUnderAKeyNoTicketSigns() {
+    void sealsAValidUploadUnderAKeyNoTicketSignsAndRemovesTheUpload() {
         speakingOpened();
-        ticket("audio/wav", RECORDING_BYTES);
-        var signed = ArgumentCaptor.forClass(String.class);
-        verify(storage).presignPut(eq(BUCKET), signed.capture(), anyString(), anyLong(), any());
         uploaded("audio/wav", RECORDING_BYTES);
-        sealedCopyIs(wav((int) RECORDING_BYTES));
+        sealedCopyIs(wav(5));
 
-        String sealedKey = service.sealRecording(attempt.getId(), spoken.id());
+        seal();
 
-        assertThat(sealedKey).isEqualTo(sealedKey(spoken)).isNotEqualTo(signed.getValue());
-        verify(storage).copy(BUCKET, signed.getValue(), sealedKey);
-    }
-
-    @Test
-    void removesTheUploadOnceItIsSealedAndKeepsTheSealedCopy() {
-        uploaded("audio/wav", RECORDING_BYTES);
-        sealedCopyIs(wav((int) RECORDING_BYTES));
-
-        service.sealRecording(attempt.getId(), spoken.id());
-
+        verify(storage).copy(BUCKET, uploadKey(spoken), sealedKey(spoken));
         verify(storage).delete(BUCKET, uploadKey(spoken));
         verify(storage, never()).delete(BUCKET, sealedKey(spoken));
     }
 
     @Test
-    void sealsAgainAfterTheUploadWasRemovedAndReturnsTheSameKeyWithoutCopyingAgain() {
+    void sealingAgainOnceSealedChangesNothingAndNeedsNoOpenSection() {
+        speakingOpened();
         when(storage.metadata(BUCKET, uploadKey(spoken)))
                 .thenReturn(new StoredObjectMetadata(RECORDING_BYTES, "audio/wav")).thenThrow(notFound());
         when(storage.metadata(BUCKET, sealedKey(spoken)))
                 .thenReturn(new StoredObjectMetadata(RECORDING_BYTES, "audio/wav"));
-        sealedCopyIs(wav((int) RECORDING_BYTES));
+        sealedCopyIs(wav(5));
 
-        String first = service.sealRecording(attempt.getId(), spoken.id());
-        String second = service.sealRecording(attempt.getId(), spoken.id());
+        seal();
+        // The section is handed in meanwhile: the repeat still answers, because there is nothing left to seal.
+        attempt.submitSection(speakingSection(), NOW);
+        seal();
 
-        assertThat(second).isEqualTo(first);
         verify(storage, times(1)).copy(anyString(), anyString(), anyString());
     }
 
     @Test
-    void anUploadMadeAfterASealIsSealedOverItBecauseTheLatestRecordingWins() {
+    void aNewUploadAfterASealIsSealedOverItBecauseTheLatestRecordingWins() {
+        speakingOpened();
         uploaded("audio/wav", RECORDING_BYTES);
-        sealedCopyIs(wav((int) RECORDING_BYTES));
+        sealedCopyIs(wav(5));
 
-        service.sealRecording(attempt.getId(), spoken.id());
-        service.sealRecording(attempt.getId(), spoken.id());
+        seal();
+        seal();
 
         verify(storage, times(2)).copy(BUCKET, uploadKey(spoken), sealedKey(spoken));
     }
 
     @Test
-    void refusesToSealWhenNothingWasUploadedAndNothingWasSealed() {
+    void nothingUploadedAndNothingSealedIsRecordingNotFound() {
+        speakingOpened();
         when(storage.metadata(eq(BUCKET), anyString())).thenThrow(notFound());
 
-        assertThatThrownBy(() -> service.sealRecording(attempt.getId(), spoken.id()))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("RECORDING_MISSING");
+        assertRefused(this::seal, NotFoundException.class, "RECORDING_NOT_FOUND");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
     }
 
     @Test
-    void doesNotTakeAStorageOutageForAMissingRecording() {
-        when(storage.metadata(eq(BUCKET), anyString()))
-                .thenThrow(S3Exception.builder().statusCode(503).message("slow down").build());
+    void anIdThatIsNoSpokenQuestionOfTheAttemptIsRecordingNotFound() {
+        speakingOpened();
+        GradingQuestion written = question(SectionType.WRITING, QuestionType.WRITTEN_RESPONSE);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(spoken, written));
 
-        assertThatThrownBy(() -> service.sealRecording(attempt.getId(), spoken.id())).isInstanceOf(S3Exception.class);
+        assertRefused(() -> service.seal(attempt.getId(), written.id()), NotFoundException.class,
+                "RECORDING_NOT_FOUND");
+        assertRefused(() -> service.seal(attempt.getId(), UUID.randomUUID()), NotFoundException.class,
+                "RECORDING_NOT_FOUND");
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void hidesAnotherLearnersAttemptWhenSealing() {
+        speakingOpened();
+        when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
+
+        assertRefused(this::seal, NotFoundException.class, "ATTEMPT_NOT_FOUND");
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void doesNotSealAnUploadOnceTheSectionIsNoLongerOpen() {
+        uploaded("audio/wav", RECORDING_BYTES);
+
+        assertRefused(this::seal, ConflictException.class, "SECTION_NOT_OPEN");
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void doesNotSealAnUploadOnceTheSectionsClockHasRunOut() {
+        attempt.openSection(speakingSection(), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS));
+        uploaded("audio/wav", RECORDING_BYTES);
+
+        assertRefused(this::seal, ConflictException.class, "SECTION_TIME_UP");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "audio/mpeg", "application/octet-stream" })
     void refusesToSealAnUploadOfTheWrongType(String contentType) {
+        speakingOpened();
         uploaded(contentType, RECORDING_BYTES);
 
-        assertInvalidAndNothingSealed();
+        assertInvalidAndNothingSealed(this::seal);
     }
 
     @ParameterizedTest
-    @ValueSource(longs = { 44, 10_485_761 })
+    @ValueSource(longs = { 44, 32_043, 10_485_761 })
     void refusesToSealAnUploadOutsideTheSizeLimits(long contentLength) {
+        speakingOpened();
         uploaded("audio/wav", contentLength);
 
-        assertInvalidAndNothingSealed();
+        assertInvalidAndNothingSealed(this::seal);
+    }
+
+    private static byte[] changed(int seconds, Consumer<ByteBuffer> change) {
+        byte[] bytes = wav(seconds);
+        change.accept(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN));
+        return bytes;
     }
 
     @Test
-    void refusesToSealAFileThatIsNotWavAndDiscardsTheCopyButKeepsTheUpload() {
+    void refusesToSealAFileThatIsNotAPcmWavAndDiscardsTheCopyButKeepsTheUpload() {
+        speakingOpened();
+        uploaded("audio/wav", RECORDING_BYTES);
+        // Right size, RIFF/WAVE tags, but 44.1 kHz.
+        sealedCopyIs(changed(5, b -> b.putInt(24, 44_100)));
+
+        assertRefused(this::seal, BadRequestException.class, "RECORDING_INVALID");
+        verify(storage).delete(BUCKET, sealedKey(spoken));
+        verify(storage, never()).delete(BUCKET, uploadKey(spoken));
+    }
+
+    @Test
+    void refusesToSealRandomBytesOfTheRightSize() {
+        speakingOpened();
         uploaded("audio/wav", RECORDING_BYTES);
         sealedCopyIs(new byte[(int) RECORDING_BYTES]);
 
-        assertThatThrownBy(() -> service.sealRecording(attempt.getId(), spoken.id()))
-                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                .isEqualTo("RECORDING_INVALID");
+        assertRefused(this::seal, BadRequestException.class, "RECORDING_INVALID");
         verify(storage).delete(BUCKET, sealedKey(spoken));
-        verify(storage, never()).delete(BUCKET, uploadKey(spoken));
+    }
+
+    @Test
+    void refusesToSealARecordingLongerThanItsQuestionsLimitButAcceptsItForALongerOne() {
+        speakingOpened();
+        GradingQuestion partTwo = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_2);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(spoken, partTwo));
+        long length = 44 + 150L * 32_000;
+        when(storage.metadata(BUCKET, uploadKey(partTwo))).thenReturn(new StoredObjectMetadata(length, "audio/wav"));
+        when(storage.metadata(BUCKET, uploadKey(spoken))).thenReturn(new StoredObjectMetadata(length, "audio/wav"));
+        when(storage.download(BUCKET, sealedKey(partTwo))).thenReturn(wav(150));
+        when(storage.download(BUCKET, sealedKey(spoken))).thenReturn(wav(150));
+
+        assertRefused(() -> service.seal(attempt.getId(), partTwo.id()), BadRequestException.class,
+                "RECORDING_INVALID");
+        service.seal(attempt.getId(), spoken.id());
+
+        verify(storage).delete(BUCKET, uploadKey(spoken));
     }
 
     @Test
     void refusesToSealAnUploadThatChangedWhileItWasCopiedAndDiscardsTheCopy() {
+        speakingOpened();
         uploaded("audio/wav", RECORDING_BYTES);
-        sealedCopyIs(wav((int) RECORDING_BYTES + 100));
+        sealedCopyIs(wav(6));
 
-        assertThatThrownBy(() -> service.sealRecording(attempt.getId(), spoken.id()))
-                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                .isEqualTo("RECORDING_INVALID");
+        assertRefused(this::seal, BadRequestException.class, "RECORDING_INVALID");
         verify(storage).delete(BUCKET, sealedKey(spoken));
         verify(storage, never()).delete(BUCKET, uploadKey(spoken));
     }
 
     @Test
+    void doesNotTakeAStorageOutageForAMissingRecording() {
+        speakingOpened();
+        when(storage.metadata(eq(BUCKET), anyString()))
+                .thenThrow(S3Exception.builder().statusCode(503).message("slow down").build());
+
+        assertThatThrownBy(this::seal).isInstanceOf(S3Exception.class);
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
     void aSealSucceedsEvenWhenTheUploadCannotBeRemoved() {
+        speakingOpened();
         uploaded("audio/wav", RECORDING_BYTES);
-        sealedCopyIs(wav((int) RECORDING_BYTES));
+        sealedCopyIs(wav(5));
         doThrow(S3Exception.builder().statusCode(503).message("slow down").build()).when(storage).delete(BUCKET,
                 uploadKey(spoken));
 
-        assertThat(service.sealRecording(attempt.getId(), spoken.id())).isEqualTo(sealedKey(spoken));
+        seal();
+
+        verify(storage).copy(BUCKET, uploadKey(spoken), sealedKey(spoken));
     }
 
-    private void assertInvalidAndNothingSealed() {
-        assertThatThrownBy(() -> service.sealRecording(attempt.getId(), spoken.id()))
-                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                .isEqualTo("RECORDING_INVALID");
+    // --- sealing at hand-in
+
+    @Test
+    void theHandInSealsTheUploadAndReturnsTheSealedKeyWithoutAnyStateCheck() {
+        uploaded("audio/wav", RECORDING_BYTES);
+        sealedCopyIs(wav(5));
+
+        assertThat(service.sealRecording(attempt.getId(), spoken)).isEqualTo(sealedKey(spoken));
+        verify(storage).copy(BUCKET, uploadKey(spoken), sealedKey(spoken));
+    }
+
+    @Test
+    void theHandInReturnsTheSameKeyForARecordingTheLearnerAlreadySealed() {
+        when(storage.metadata(BUCKET, uploadKey(spoken))).thenThrow(notFound());
+        when(storage.metadata(BUCKET, sealedKey(spoken)))
+                .thenReturn(new StoredObjectMetadata(RECORDING_BYTES, "audio/wav"));
+
+        assertThat(service.sealRecording(attempt.getId(), spoken)).isEqualTo(sealedKey(spoken));
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void theHandInRefusesWhenNothingWasUploadedAndNothingWasSealed() {
+        when(storage.metadata(eq(BUCKET), anyString())).thenThrow(notFound());
+
+        assertRefused(() -> service.sealRecording(attempt.getId(), spoken), ConflictException.class,
+                "RECORDING_MISSING");
+        verify(storage, never()).copy(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void theHandInRefusesAnUnusableFile() {
+        uploaded("audio/wav", RECORDING_BYTES);
+        sealedCopyIs(new byte[(int) RECORDING_BYTES]);
+
+        assertRefused(() -> service.sealRecording(attempt.getId(), spoken), BadRequestException.class,
+                "RECORDING_INVALID");
+    }
+
+    @Test
+    void theLinkToPlayARecordingBackIsPresignedForTheSpeakingBucket() throws Exception {
+        when(storage.presignGet(eq(BUCKET), eq("key"), any()))
+                .thenReturn(URI.create("https://storage.example/get").toURL());
+
+        assertThat(service.playbackUrl("key")).isEqualTo("https://storage.example/get");
+    }
+
+    private void assertInvalidAndNothingSealed(ThrowingCallable call) {
+        assertRefused(call, BadRequestException.class, "RECORDING_INVALID");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
         verify(storage, never()).delete(anyString(), anyString());
     }
@@ -419,11 +556,15 @@ class ExamRecordingServiceTest {
         when(storage.download(BUCKET, sealedKey(spoken))).thenReturn(bytes);
     }
 
-    private static byte[] wav(int length) {
-        byte[] bytes = new byte[length];
-        System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII), 0, bytes, 0, 4);
-        System.arraycopy("WAVE".getBytes(StandardCharsets.US_ASCII), 0, bytes, 8, 4);
-        return bytes;
+    /** A valid 16 kHz mono PCM WAV of {@code seconds} of audio. */
+    private static byte[] wav(int seconds) {
+        var b = ByteBuffer.allocate(44 + seconds * 32000).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(b.capacity() - 8)
+                .put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII));
+        b.putInt(16).putShort((short) 1).putShort((short) 1).putInt(16000).putInt(32000).putShort((short) 2)
+                .putShort((short) 16);
+        b.put("data".getBytes(StandardCharsets.US_ASCII)).putInt(seconds * 32000);
+        return b.array();
     }
 
     private static RuntimeException notFound() {

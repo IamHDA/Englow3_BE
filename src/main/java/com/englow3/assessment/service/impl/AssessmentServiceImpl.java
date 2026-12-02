@@ -180,7 +180,7 @@ public class AssessmentServiceImpl implements AssessmentService {
                     throw new BadRequestException("RECORDING_INVALID", "The recording changed during submission");
                 }
                 if (candidate.getRecordingLimitSeconds() != null)
-                    com.englow3.assessment.helper.FullTestRecording.validate(storage.download(bucket, sealedKey),
+                    com.englow3.shared.storage.PcmWav.validate(storage.download(bucket, sealedKey),
                             candidate.getRecordingLimitSeconds());
             } catch (RuntimeException failure) {
                 removeUnusedRecording(sealedKey);
