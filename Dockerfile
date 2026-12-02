@@ -24,7 +24,7 @@ ENV RELEASE_SHA=${RELEASE_SHA} \
 WORKDIR /app
 
 # Create non-root user for security
-RUN addgroup -S spring && adduser -S spring -G spring
+RUN apk add --no-cache curl && addgroup -S spring && adduser -S spring -G spring
 USER spring:spring
 
 # Copy built jar from builder stage

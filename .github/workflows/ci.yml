@@ -20,6 +20,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check deployment scripts and failure handling
+        run: |
+          for script in deploy/vps/*.sh; do bash -n "$script"; done
+          bash deploy/vps/deploy.test.sh
+      - name: Validate VPS Compose with placeholder configuration
+        run: |
+          export ENGLOW_ENV_DIR="$RUNNER_TEMP/englow-env"
+          mkdir -p "$ENGLOW_ENV_DIR"
+          cp deploy/vps/backend.env.example "$ENGLOW_ENV_DIR/backend.env"
+          cp deploy/vps/ai.env.example "$ENGLOW_ENV_DIR/ai.env"
+          BACKEND_IMAGE=ghcr.io/example/backend:test AI_IMAGE=ghcr.io/example/ai:test \
+            docker compose -f deploy/vps/compose.yaml config --quiet
+
   java:
     runs-on: ubuntu-latest
     # The suite starts a PostgreSQL container. A container that never becomes
@@ -34,7 +51,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
           cache: maven
 
       - name: Check format
@@ -57,7 +74,7 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: ai_service/requirements-dev.txt
 
@@ -87,7 +104,7 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: data_pipeline/requirements.txt
 

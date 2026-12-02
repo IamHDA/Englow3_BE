@@ -1,0 +1,1427 @@
+{
+  "fixtureVersion": 1,
+  "fixtureId": "englow-knowledge-check-b1-100-v1",
+  "description": "Bộ câu hỏi tự biên soạn để luyện tiếng Anh tổng hợp; không phải đề thi TOEIC chính thức.",
+  "metadata": {
+    "slug": "englow-knowledge-check-b1-100-v1",
+    "title": "Kiểm tra kiến thức tổng hợp B1 — Bài mẫu 100 câu",
+    "description": "Bài luyện tiếng Anh tự biên soạn gồm từ vựng, ngữ pháp và đọc hiểu ngắn. Không phải đề thi TOEIC chính thức hay đề quy đổi điểm chứng chỉ.",
+    "category": "MIXED",
+    "targetLevel": "B1",
+    "timeLimitSeconds": 3600,
+    "passingScorePercent": 70,
+    "certificateType": null
+  },
+  "distribution": {
+    "VOCABULARY": 40,
+    "GRAMMAR": 40,
+    "READING": 20,
+    "contexts": {
+      "WORK": 14,
+      "TRAVEL": 13,
+      "EVERYDAY": 13
+    }
+  },
+  "questions": [
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Kiểm tra hóa đơn",
+      "prompt": "Before the finance team pays the supplier, Mai must ____ the invoice against the purchase order.",
+      "choices": {
+        "A": "decorate",
+        "B": "verify",
+        "C": "postpone",
+        "D": "borrow"
+      },
+      "answer": "B",
+      "explanation": "Verify nghĩa là xác minh hoặc đối chiếu thông tin. Mai cần kiểm tra hóa đơn với đơn đặt hàng trước khi thanh toán."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Điều hành cuộc họp",
+      "prompt": "Because the director is away, Lan will ____ the Monday planning meeting.",
+      "choices": {
+        "A": "chair",
+        "B": "attend",
+        "C": "cancel",
+        "D": "print"
+      },
+      "answer": "A",
+      "explanation": "Chair a meeting nghĩa là chủ trì cuộc họp. Lan sẽ thay giám đốc điều hành buổi họp."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Tài liệu bảo mật",
+      "prompt": "The salary spreadsheet contains private details, so mark it as ____.",
+      "choices": {
+        "A": "crowded",
+        "B": "confidential",
+        "C": "temporary",
+        "D": "ordinary"
+      },
+      "answer": "B",
+      "explanation": "Confidential mô tả thông tin cần được giữ kín. Bảng lương có dữ liệu riêng tư nên cần được đánh dấu bảo mật."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Hoàn lại chi phí",
+      "prompt": "The company will ____ reasonable taxi costs after employees submit their receipts.",
+      "choices": {
+        "A": "reimburse",
+        "B": "inspect",
+        "C": "compare",
+        "D": "deliver"
+      },
+      "answer": "A",
+      "explanation": "Reimburse là hoàn lại khoản tiền ai đó đã chi. Nhân viên nộp hóa đơn để được hoàn chi phí taxi."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Hạn nộp đề xuất",
+      "prompt": "The ____ for sending the project proposal is 12 May.",
+      "choices": {
+        "A": "schedule",
+        "B": "deadline",
+        "C": "receipt",
+        "D": "department"
+      },
+      "answer": "B",
+      "explanation": "Deadline là hạn cuối phải hoàn thành hoặc nộp việc gì. Ngày 12 tháng 5 là hạn gửi đề xuất."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Nhà cung cấp mới",
+      "prompt": "We chose a local ____ that can deliver the office chairs within two days.",
+      "choices": {
+        "A": "supplier",
+        "B": "passenger",
+        "C": "audience",
+        "D": "tenant"
+      },
+      "answer": "A",
+      "explanation": "Supplier là nhà cung cấp hàng hóa hoặc dịch vụ. Đơn vị này giao ghế văn phòng nên phù hợp với ngữ cảnh."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Kiểm kê thiết bị",
+      "prompt": "Please update the equipment ____ after the three laptops are moved to Room 5.",
+      "choices": {
+        "A": "inventory",
+        "B": "interview",
+        "C": "invention",
+        "D": "invitation"
+      },
+      "answer": "A",
+      "explanation": "Inventory là danh mục thiết bị được kiểm kê. Chuyển laptop sang phòng khác thì cần cập nhật danh mục."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Lịch tư vấn",
+      "prompt": "A conference room is ____ at 2 p.m., so we can meet with the client then.",
+      "choices": {
+        "A": "available",
+        "B": "similar",
+        "C": "expensive",
+        "D": "silent"
+      },
+      "answer": "A",
+      "explanation": "Available nghĩa là có sẵn hoặc đang trống để sử dụng. Phòng họp trống lúc 2 giờ nên có thể đặt lịch."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Đề xuất ngân sách",
+      "prompt": "The director asked for a written ____ before approving the new training program.",
+      "choices": {
+        "A": "proposal",
+        "B": "passenger",
+        "C": "appliance",
+        "D": "landmark"
+      },
+      "answer": "A",
+      "explanation": "Proposal là bản đề xuất kế hoạch hoặc ý tưởng. Giám đốc muốn xem kế hoạch bằng văn bản trước khi duyệt."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Quy trình hiệu quả",
+      "prompt": "The revised filing system is more ____; staff can find a document in seconds.",
+      "choices": {
+        "A": "efficient",
+        "B": "fragile",
+        "C": "remote",
+        "D": "generous"
+      },
+      "answer": "A",
+      "explanation": "Efficient nghĩa là đạt kết quả tốt mà ít tốn thời gian hoặc công sức. Hệ thống mới giúp tìm tài liệu nhanh hơn."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Tuân thủ quy định",
+      "prompt": "All visitors must ____ with the building's safety rules.",
+      "choices": {
+        "A": "comply",
+        "B": "succeed",
+        "C": "belong",
+        "D": "repeat"
+      },
+      "answer": "A",
+      "explanation": "Comply with nghĩa là tuân thủ một quy định. Khách đến thăm phải làm theo quy tắc an toàn."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Dời lịch phỏng vấn",
+      "prompt": "The candidate is ill, so we need to ____ the interview until next week.",
+      "choices": {
+        "A": "postpone",
+        "B": "approve",
+        "C": "measure",
+        "D": "repair"
+      },
+      "answer": "A",
+      "explanation": "Postpone là hoãn một việc sang thời điểm muộn hơn. Buổi phỏng vấn được chuyển sang tuần tới."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Bảo trì thang máy",
+      "prompt": "The elevators will be unavailable during routine ____ on Saturday morning.",
+      "choices": {
+        "A": "maintenance",
+        "B": "admission",
+        "C": "instruction",
+        "D": "agreement"
+      },
+      "answer": "A",
+      "explanation": "Maintenance là công việc bảo trì để thiết bị hoạt động tốt. Thang máy tạm ngừng khi được bảo trì."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "WORK",
+      "title": "Phối hợp lịch nhóm",
+      "prompt": "Tuan will ____ the delivery time with the warehouse and the installation team.",
+      "choices": {
+        "A": "coordinate",
+        "B": "complain",
+        "C": "translate",
+        "D": "advertise"
+      },
+      "answer": "A",
+      "explanation": "Coordinate nghĩa là phối hợp sắp xếp hoạt động giữa nhiều bên. Tuan liên hệ kho và nhóm lắp đặt để thống nhất giờ giao."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Kế hoạch tham quan",
+      "prompt": "Our travel ____ includes two nights in Hue and a day trip to the lagoon.",
+      "choices": {
+        "A": "itinerary",
+        "B": "receipt",
+        "C": "warranty",
+        "D": "salary"
+      },
+      "answer": "A",
+      "explanation": "Itinerary là lịch trình chuyến đi, thường nêu điểm đến và hoạt động. Câu mô tả kế hoạch ở Huế."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Thẻ lên máy bay",
+      "prompt": "Keep your ____ ready; the airline staff will scan it at the gate.",
+      "choices": {
+        "A": "boarding pass",
+        "B": "shopping list",
+        "C": "library card",
+        "D": "parking ticket"
+      },
+      "answer": "A",
+      "explanation": "Boarding pass là thẻ lên máy bay, được kiểm tra tại cửa khởi hành. Nhân viên sẽ quét thẻ ở cổng."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Chờ nối chuyến",
+      "prompt": "We have a three-hour ____ in Singapore before our flight to Hanoi.",
+      "choices": {
+        "A": "layover",
+        "B": "farewell",
+        "C": "commute",
+        "D": "detour"
+      },
+      "answer": "A",
+      "explanation": "Layover là khoảng thời gian chờ giữa hai chuyến bay. Nhóm khách chờ ba giờ ở Singapore rồi bay tiếp."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Tìm sân ga",
+      "prompt": "The train to Nha Trang leaves from ____ 4, not the bus terminal.",
+      "choices": {
+        "A": "platform",
+        "B": "aisle",
+        "C": "ceiling",
+        "D": "counter"
+      },
+      "answer": "A",
+      "explanation": "Platform là sân ga nơi hành khách lên tàu. Tàu đi Nha Trang khởi hành từ sân ga số 4."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Điều kiện hoàn vé",
+      "prompt": "This bus ticket is ____; you can get your money back if you cancel before noon.",
+      "choices": {
+        "A": "refundable",
+        "B": "regional",
+        "C": "furnished",
+        "D": "delayed"
+      },
+      "answer": "A",
+      "explanation": "Refundable nghĩa là có thể được hoàn tiền. Điều kiện cho phép nhận lại tiền khi hủy vé đúng hạn."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Nhận hành lý",
+      "prompt": "After landing, we went to the ____ to collect our suitcases.",
+      "choices": {
+        "A": "baggage claim",
+        "B": "check-in desk",
+        "C": "information booth",
+        "D": "departure lounge"
+      },
+      "answer": "A",
+      "explanation": "Baggage claim là khu vực nhận hành lý ký gửi sau chuyến bay. Hai người đến đó để lấy va-li."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Giờ khởi hành",
+      "prompt": "Passengers should arrive at the station 20 minutes before the train's ____.",
+      "choices": {
+        "A": "departure",
+        "B": "arrival",
+        "C": "refund",
+        "D": "transfer"
+      },
+      "answer": "A",
+      "explanation": "Departure là sự khởi hành hoặc giờ phương tiện rời đi. Hành khách cần có mặt trước khi tàu chạy."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Điểm đến cuối",
+      "prompt": "The overnight bus makes several stops, but Da Lat is our final ____.",
+      "choices": {
+        "A": "destination",
+        "B": "direction",
+        "C": "platform",
+        "D": "luggage"
+      },
+      "answer": "A",
+      "explanation": "Destination là điểm đến của chuyến đi. Đà Lạt là nơi nhóm khách sẽ kết thúc hành trình."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Đặt chỗ trước",
+      "prompt": "I made a ____ for two at the riverside restaurant for 7 p.m.",
+      "choices": {
+        "A": "reservation",
+        "B": "translation",
+        "C": "instruction",
+        "D": "departure"
+      },
+      "answer": "A",
+      "explanation": "Reservation là việc đặt chỗ trước. Người nói đã đặt bàn cho hai người vào lúc 7 giờ."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Đổi tiền trước chuyến đi",
+      "prompt": "We checked the ____ rate before exchanging dollars for local cash.",
+      "choices": {
+        "A": "currency",
+        "B": "traffic",
+        "C": "luggage",
+        "D": "weather"
+      },
+      "answer": "A",
+      "explanation": "Currency là đơn vị tiền tệ của một quốc gia. Tỷ giá tiền tệ được kiểm tra trước khi đổi tiền."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Xe đưa đón sân bay",
+      "prompt": "A free ____ runs between the airport and the hotel every 30 minutes.",
+      "choices": {
+        "A": "shuttle",
+        "B": "ferry",
+        "C": "cabinet",
+        "D": "trail"
+      },
+      "answer": "A",
+      "explanation": "Shuttle là phương tiện chạy theo tuyến ngắn giữa hai địa điểm. Khách sạn có xe đưa đón sân bay."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Cung đường ven biển",
+      "prompt": "The coastal road is especially ____ at sunrise, with cliffs on one side and the sea on the other.",
+      "choices": {
+        "A": "scenic",
+        "B": "urgent",
+        "C": "private",
+        "D": "ordinary"
+      },
+      "answer": "A",
+      "explanation": "Scenic nghĩa là có phong cảnh đẹp. Vách đá và biển khiến cung đường trở nên đáng ngắm."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "TRAVEL",
+      "title": "Giờ cao điểm ở bảo tàng",
+      "prompt": "The old town gets very ____ during the spring festival, so we will visit early.",
+      "choices": {
+        "A": "crowded",
+        "B": "peaceful",
+        "C": "empty",
+        "D": "narrow"
+      },
+      "answer": "A",
+      "explanation": "Crowded nghĩa là đông người. Lễ hội mùa xuân thu hút khách nên phố cổ đông đúc."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Giữ lại hóa đơn",
+      "prompt": "Please keep the ____ in case you need to exchange the shoes.",
+      "choices": {
+        "A": "receipt",
+        "B": "recipe",
+        "C": "schedule",
+        "D": "label"
+      },
+      "answer": "A",
+      "explanation": "Receipt là hóa đơn hoặc biên lai chứng minh giao dịch. Cửa hàng có thể yêu cầu nó khi đổi giày."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Sửa máy giặt",
+      "prompt": "The washing machine is a large household ____ that needs regular cleaning.",
+      "choices": {
+        "A": "appliance",
+        "B": "ingredient",
+        "C": "appointment",
+        "D": "neighborhood"
+      },
+      "answer": "A",
+      "explanation": "Appliance là thiết bị điện dùng trong gia đình. Máy giặt là một thiết bị gia dụng."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Chuẩn bị bữa tối",
+      "prompt": "The recipe lists fresh ____ such as tomatoes, garlic, and basil.",
+      "choices": {
+        "A": "ingredients",
+        "B": "passengers",
+        "C": "documents",
+        "D": "directions"
+      },
+      "answer": "A",
+      "explanation": "Ingredients là các nguyên liệu dùng để nấu món ăn. Cà chua, tỏi và húng quế đều là nguyên liệu."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Lịch khám định kỳ",
+      "prompt": "I have a dentist's ____ at 10 a.m., so I will leave home early.",
+      "choices": {
+        "A": "appointment",
+        "B": "appliance",
+        "C": "announcement",
+        "D": "investment"
+      },
+      "answer": "A",
+      "explanation": "Appointment là cuộc hẹn đã được sắp xếp trước. Người nói có lịch hẹn với nha sĩ lúc 10 giờ."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Mua thuốc cảm",
+      "prompt": "The doctor sent the prescription to the ____ across the street.",
+      "choices": {
+        "A": "pharmacy",
+        "B": "bakery",
+        "C": "laundry",
+        "D": "gallery"
+      },
+      "answer": "A",
+      "explanation": "Pharmacy là hiệu thuốc, nơi bán thuốc theo đơn hoặc thuốc thông thường. Bác sĩ gửi đơn đến hiệu thuốc."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Tìm quán cà phê gần nhà",
+      "prompt": "There is a small park in our ____; it is only a five-minute walk away.",
+      "choices": {
+        "A": "neighborhood",
+        "B": "passport",
+        "C": "platform",
+        "D": "headline"
+      },
+      "answer": "A",
+      "explanation": "Neighborhood là khu vực dân cư hoặc khu phố nơi một người sống. Công viên nằm gần nhà trong khu vực đó."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Mượn chiếc ô",
+      "prompt": "May I ____ your umbrella until the rain stops?",
+      "choices": {
+        "A": "borrow",
+        "B": "lend",
+        "C": "owe",
+        "D": "replace"
+      },
+      "answer": "A",
+      "explanation": "Borrow là mượn thứ gì từ người khác để dùng rồi trả lại. Người nói xin dùng ô của người nghe."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Cất thức ăn thừa",
+      "prompt": "We put the ____ in a sealed container and ate it for lunch the next day.",
+      "choices": {
+        "A": "leftovers",
+        "B": "ingredients",
+        "C": "receipts",
+        "D": "shelves"
+      },
+      "answer": "A",
+      "explanation": "Leftovers là thức ăn còn thừa sau bữa ăn. Mọi người cất phần đó để ăn vào ngày hôm sau."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Bảo hành nồi cơm",
+      "prompt": "The kettle has a two-year ____ that covers electrical faults.",
+      "choices": {
+        "A": "warranty",
+        "B": "subscription",
+        "C": "appointment",
+        "D": "delivery"
+      },
+      "answer": "A",
+      "explanation": "Warranty là bảo hành của nhà sản xuất hoặc người bán. Ấm được bảo hành hai năm cho lỗi điện."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Hủy dịch vụ xem phim",
+      "prompt": "I canceled my monthly video ____ because I rarely use the service now.",
+      "choices": {
+        "A": "subscription",
+        "B": "reservation",
+        "C": "instruction",
+        "D": "permission"
+      },
+      "answer": "A",
+      "explanation": "Subscription là gói đăng ký dịch vụ định kỳ. Người nói hủy gói xem video trả phí hàng tháng."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Phân loại chai nhựa",
+      "prompt": "Rinse the bottles before you ____ them in the blue recycling bin.",
+      "choices": {
+        "A": "recycle",
+        "B": "repair",
+        "C": "replace",
+        "D": "reserve"
+      },
+      "answer": "A",
+      "explanation": "Recycle là tái chế vật liệu đã qua sử dụng. Chai được rửa rồi bỏ vào thùng tái chế."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Giao hàng tận nhà",
+      "prompt": "The furniture ____ is scheduled for Thursday afternoon.",
+      "choices": {
+        "A": "delivery",
+        "B": "departure",
+        "C": "interview",
+        "D": "rehearsal"
+      },
+      "answer": "A",
+      "explanation": "Delivery là việc giao hàng đến nơi nhận. Đồ nội thất sẽ được giao vào chiều thứ Năm."
+    },
+    {
+      "area": "VOCABULARY",
+      "context": "EVERYDAY",
+      "title": "Chọn tuyến xe buýt",
+      "prompt": "Taking the bus is more ____ than driving downtown because parking is difficult.",
+      "choices": {
+        "A": "convenient",
+        "B": "fragile",
+        "C": "nervous",
+        "D": "distant"
+      },
+      "answer": "A",
+      "explanation": "Convenient nghĩa là thuận tiện hoặc phù hợp với nhu cầu. Đi xe buýt giúp tránh khó khăn khi tìm chỗ đậu xe."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Việc xảy ra trước",
+      "prompt": "By the time the guests arrived, we ____ the room.",
+      "choices": {
+        "A": "decorate",
+        "B": "had decorated",
+        "C": "will decorate",
+        "D": "are decorating"
+      },
+      "answer": "B",
+      "explanation": "Past perfect diễn tả việc hoàn thành trước một mốc trong quá khứ. Phòng được trang trí xong trước lúc khách đến."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Chủ ngữ each",
+      "prompt": "Each of the application forms ____ a signature at the bottom.",
+      "choices": {
+        "A": "require",
+        "B": "requires",
+        "C": "have required",
+        "D": "are requiring"
+      },
+      "answer": "B",
+      "explanation": "Each đi với động từ số ít dù theo sau là cụm danh từ số nhiều. Vì vậy dùng requires."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Mốc bắt đầu kéo dài",
+      "prompt": "Nora has worked at the clinic ____ 2022.",
+      "choices": {
+        "A": "for",
+        "B": "since",
+        "C": "during",
+        "D": "until"
+      },
+      "answer": "B",
+      "explanation": "Since đi với mốc thời gian bắt đầu. Năm 2022 là thời điểm Nora bắt đầu làm việc ở đó."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Danh từ không đếm được",
+      "prompt": "We have ____ information to finish the report without another interview.",
+      "choices": {
+        "A": "many",
+        "B": "enough",
+        "C": "a few",
+        "D": "several"
+      },
+      "answer": "B",
+      "explanation": "Enough đứng trước danh từ không đếm được information để chỉ lượng đủ. Các lựa chọn khác dùng với danh từ đếm được số nhiều."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Lý do chuyến bay bị hủy",
+      "prompt": "The flight was canceled ____ thick fog at the airport.",
+      "choices": {
+        "A": "because",
+        "B": "because of",
+        "C": "although",
+        "D": "unless"
+      },
+      "answer": "B",
+      "explanation": "Because of đứng trước cụm danh từ thick fog. Because thường cần theo sau là mệnh đề có chủ ngữ và động từ."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Neither nor với chủ ngữ gần",
+      "prompt": "Neither the manager nor the assistants ____ available to answer the phone right now.",
+      "choices": {
+        "A": "is",
+        "B": "are",
+        "C": "was",
+        "D": "be"
+      },
+      "answer": "B",
+      "explanation": "Với neither...nor, động từ thường hòa hợp với chủ ngữ gần nhất. Assistants là số nhiều nên dùng are."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Điều kiện có thể xảy ra",
+      "prompt": "If it ____ tomorrow, the outdoor event will move indoors.",
+      "choices": {
+        "A": "rained",
+        "B": "rains",
+        "C": "will rain",
+        "D": "would rain"
+      },
+      "answer": "B",
+      "explanation": "Câu điều kiện loại một dùng hiện tại đơn trong mệnh đề if và will ở mệnh đề chính. Vì vậy dùng rains."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Câu bị động hiện tại",
+      "prompt": "The meal kits ____ to customers every morning at eight.",
+      "choices": {
+        "A": "deliver",
+        "B": "are delivered",
+        "C": "delivered",
+        "D": "have delivering"
+      },
+      "answer": "B",
+      "explanation": "Meal kits nhận hành động giao hàng nên dùng bị động. Hiện tại đơn bị động có dạng are cộng quá khứ phân từ."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Cụm look forward to",
+      "prompt": "I look forward to ____ your proposal next week.",
+      "choices": {
+        "A": "review",
+        "B": "reviewed",
+        "C": "reviewing",
+        "D": "be reviewed"
+      },
+      "answer": "C",
+      "explanation": "Trong look forward to, to là giới từ nên theo sau bằng danh từ hoặc V-ing. Do đó dùng reviewing."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "So sánh số lượng",
+      "prompt": "There are fewer chairs ____ people in this room.",
+      "choices": {
+        "A": "as",
+        "B": "than",
+        "C": "then",
+        "D": "from"
+      },
+      "answer": "B",
+      "explanation": "Fewer...than dùng để so sánh hai số lượng danh từ đếm được. Câu so sánh số ghế với số người."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Đại từ quan hệ sở hữu",
+      "prompt": "The book ____ cover is blue belongs to Ken.",
+      "choices": {
+        "A": "who",
+        "B": "whose",
+        "C": "which",
+        "D": "where"
+      },
+      "answer": "B",
+      "explanation": "Whose diễn tả quan hệ sở hữu giữa vật với danh từ theo sau. Bìa màu xanh là bìa của cuốn sách."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Trạng từ chỉ cách thức",
+      "prompt": "Please speak ____ so that everyone in the back row can hear you.",
+      "choices": {
+        "A": "clear",
+        "B": "clearly",
+        "C": "clearness",
+        "D": "clearest"
+      },
+      "answer": "B",
+      "explanation": "Trạng từ clearly bổ nghĩa cho speak, cho biết cách nói. Tính từ clear không bổ nghĩa trực tiếp cho động từ này."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Lùi thì trong câu gián tiếp",
+      "prompt": "At yesterday's appointment, the doctor asked whether I ____ raise my arm at that moment.",
+      "choices": {
+        "A": "can",
+        "B": "could",
+        "C": "will",
+        "D": "am"
+      },
+      "answer": "B",
+      "explanation": "Could diễn tả khả năng trong quá khứ. Bác sĩ hỏi liệu người nói có thể nâng cánh tay vào thời điểm đó hay không."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Hành động đang diễn ra",
+      "prompt": "They ____ dinner when the lights suddenly went out.",
+      "choices": {
+        "A": "prepare",
+        "B": "were preparing",
+        "C": "have prepared",
+        "D": "will prepare"
+      },
+      "answer": "B",
+      "explanation": "Quá khứ tiếp diễn mô tả hành động đang diễn ra thì việc khác xen vào. Họ đang chuẩn bị bữa tối khi mất điện."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Mạo từ xác định",
+      "prompt": "This is ____ most useful guide in the office library.",
+      "choices": {
+        "A": "a",
+        "B": "an",
+        "C": "the",
+        "D": "no article"
+      },
+      "answer": "C",
+      "explanation": "So sánh nhất thường đi với mạo từ the. Cụm most useful guide chỉ cuốn sách hữu ích nhất trong nhóm."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Giới từ trước hành động",
+      "prompt": "Employees must wear identification badges ____ entering the laboratory.",
+      "choices": {
+        "A": "before",
+        "B": "among",
+        "C": "across",
+        "D": "beside"
+      },
+      "answer": "A",
+      "explanation": "Before có nghĩa là trước khi và có thể đứng trước V-ing. Nhân viên phải đeo thẻ trước lúc vào phòng thí nghiệm."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Động từ decide",
+      "prompt": "We decided ____ the early train to avoid the afternoon traffic.",
+      "choices": {
+        "A": "take",
+        "B": "taking",
+        "C": "to take",
+        "D": "taken"
+      },
+      "answer": "C",
+      "explanation": "Decide thường được theo sau bởi động từ nguyên mẫu có to. Cấu trúc đúng là decided to take."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "So sánh cách chạy",
+      "prompt": "The new printer runs ____ than the old one.",
+      "choices": {
+        "A": "quiet",
+        "B": "more quietly",
+        "C": "most quietly",
+        "D": "quietness"
+      },
+      "answer": "B",
+      "explanation": "Cần trạng từ quietly để bổ nghĩa cho runs; dạng so sánh hơn là more quietly. Than báo hiệu phép so sánh."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "One of với danh từ số nhiều",
+      "prompt": "One of my colleagues ____ in Da Nang and visits the main office monthly.",
+      "choices": {
+        "A": "live",
+        "B": "lives",
+        "C": "are living",
+        "D": "have lived"
+      },
+      "answer": "B",
+      "explanation": "Chủ ngữ chính là one nên động từ chia số ít. Cụm of my colleagues chỉ nhóm chứa người đó."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Giới từ với thứ trong tuần",
+      "prompt": "The neighborhood museum remains closed ____ Mondays.",
+      "choices": {
+        "A": "at",
+        "B": "on",
+        "C": "in",
+        "D": "by"
+      },
+      "answer": "B",
+      "explanation": "On được dùng với các ngày trong tuần. Bảo tàng đóng cửa vào các ngày thứ Hai."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Tính từ sau keep",
+      "prompt": "Please keep the door ____ while the air conditioner is running.",
+      "choices": {
+        "A": "close",
+        "B": "closed",
+        "C": "closely",
+        "D": "closing"
+      },
+      "answer": "B",
+      "explanation": "Keep + tân ngữ + tính từ diễn tả trạng thái cần duy trì. Closed nghĩa là đang đóng và phù hợp với cánh cửa."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Động từ giả định sau suggest",
+      "prompt": "The coach suggested that Linh ____ more water during practice.",
+      "choices": {
+        "A": "drinks",
+        "B": "drink",
+        "C": "drank",
+        "D": "to drink"
+      },
+      "answer": "B",
+      "explanation": "Sau suggest that, tiếng Anh trang trọng dùng động từ nguyên mẫu không to. Vì vậy động từ là drink."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Mệnh đề thời gian",
+      "prompt": "I will call you as soon as the train ____.",
+      "choices": {
+        "A": "arrives",
+        "B": "will arrive",
+        "C": "arrived",
+        "D": "would arrive"
+      },
+      "answer": "A",
+      "explanation": "Mệnh đề thời gian nói về tương lai thường dùng hiện tại đơn dù mệnh đề chính có will. Do đó dùng arrives."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Giới từ despite",
+      "prompt": "Despite ____ tired, the driver stopped for a short break before continuing.",
+      "choices": {
+        "A": "be",
+        "B": "being",
+        "C": "was",
+        "D": "to be"
+      },
+      "answer": "B",
+      "explanation": "Despite là giới từ nên theo sau bởi danh từ hoặc V-ing. Being tired nêu tình trạng của tài xế."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Lượng từ với sugar",
+      "prompt": "We do not have ____ sugar left, so please add it to the shopping list.",
+      "choices": {
+        "A": "many",
+        "B": "much",
+        "C": "a few",
+        "D": "several"
+      },
+      "answer": "B",
+      "explanation": "Sugar là danh từ không đếm được nên dùng much trong câu phủ định. Những lựa chọn kia dùng với danh từ đếm được."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Câu hỏi đuôi",
+      "prompt": "The report is due on Friday, ____?",
+      "choices": {
+        "A": "is it",
+        "B": "isn't it",
+        "C": "does it",
+        "D": "wasn't it"
+      },
+      "answer": "B",
+      "explanation": "Mệnh đề chính khẳng định với be hiện tại đơn nên câu hỏi đuôi dùng be phủ định; report được thay bằng it."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Tương lai hoàn thành",
+      "prompt": "By next June, they ____ this branch for ten years.",
+      "choices": {
+        "A": "manage",
+        "B": "managed",
+        "C": "will have managed",
+        "D": "are managing"
+      },
+      "answer": "C",
+      "explanation": "By next June là mốc tương lai; dùng tương lai hoàn thành để nói thời lượng đến mốc đó."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Cấu trúc be accustomed to",
+      "prompt": "My aunt is accustomed to ____ early for her morning walk.",
+      "choices": {
+        "A": "wake",
+        "B": "waking",
+        "C": "woke",
+        "D": "have woken"
+      },
+      "answer": "B",
+      "explanation": "Trong be accustomed to, to là giới từ nên động từ theo sau ở dạng V-ing. Vì vậy dùng waking."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Nhu cầu ở dạng bị động",
+      "prompt": "The application forms ____ by the supervisor before they are filed.",
+      "choices": {
+        "A": "need signed",
+        "B": "need to be signed",
+        "C": "need to signing",
+        "D": "needs to sign"
+      },
+      "answer": "B",
+      "explanation": "Biểu mẫu nhận hành động ký nên cần dạng bị động. Need to be signed nghĩa là cần được ký."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Either or và chủ ngữ gần",
+      "prompt": "Either the blue folder or the red folders ____ missing from the cabinet.",
+      "choices": {
+        "A": "is",
+        "B": "are",
+        "C": "was",
+        "D": "has"
+      },
+      "answer": "B",
+      "explanation": "Với either...or, động từ thường hòa hợp với chủ ngữ gần nhất. Red folders là số nhiều nên dùng are."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Giới từ interested in",
+      "prompt": "He is interested ____ learning Japanese and practices each evening.",
+      "choices": {
+        "A": "at",
+        "B": "on",
+        "C": "in",
+        "D": "for"
+      },
+      "answer": "C",
+      "explanation": "Cụm cố định là be interested in. Sau giới từ in, learning ở dạng V-ing."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Điều ước về quá khứ",
+      "prompt": "I wish I ____ more time to practice before last week's performance.",
+      "choices": {
+        "A": "have",
+        "B": "had",
+        "C": "had had",
+        "D": "will have"
+      },
+      "answer": "C",
+      "explanation": "Wish diễn tả điều trái thực tế trong quá khứ dùng quá khứ hoàn thành. Người nói tiếc vì đã thiếu thời gian tập."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Hồ sơ của ứng viên",
+      "prompt": "The candidate ____ application was strongest has accepted the position.",
+      "choices": {
+        "A": "who",
+        "B": "whose",
+        "C": "which",
+        "D": "where"
+      },
+      "answer": "B",
+      "explanation": "Whose đứng trước danh từ để chỉ hồ sơ thuộc về ứng viên. Mệnh đề quan hệ dùng whose application."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Cấu trúc enough to",
+      "prompt": "This meeting room is large enough ____ twenty people comfortably.",
+      "choices": {
+        "A": "hold",
+        "B": "holding",
+        "C": "to hold",
+        "D": "held"
+      },
+      "answer": "C",
+      "explanation": "Tính từ + enough + to-infinitive diễn tả đủ khả năng làm việc gì. Do đó dùng to hold."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Đảo ngữ no sooner",
+      "prompt": "No sooner ____ we sat down than the fire alarm rang.",
+      "choices": {
+        "A": "did",
+        "B": "had",
+        "C": "have",
+        "D": "were"
+      },
+      "answer": "B",
+      "explanation": "No sooner đầu câu tạo đảo ngữ với quá khứ hoàn thành: No sooner had + chủ ngữ + phân từ."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Liên từ chỉ cách thức",
+      "prompt": "She completed the task ____ she had promised in the meeting.",
+      "choices": {
+        "A": "as",
+        "B": "unless",
+        "C": "whereas",
+        "D": "despite"
+      },
+      "answer": "A",
+      "explanation": "As ở đây có nghĩa là theo đúng điều đã nói. Cô ấy hoàn thành nhiệm vụ như đã hứa."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Cấu trúc ask someone to",
+      "prompt": "The manager asked us ____ the figures twice before sending the invoice.",
+      "choices": {
+        "A": "check",
+        "B": "checking",
+        "C": "to check",
+        "D": "checked"
+      },
+      "answer": "C",
+      "explanation": "Ask + tân ngữ + to-infinitive diễn tả yêu cầu ai làm gì. Vì vậy dùng to check."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Điều kiện giả định hiện tại",
+      "prompt": "If I ____ the correct address, I would send the package today.",
+      "choices": {
+        "A": "know",
+        "B": "knew",
+        "C": "will know",
+        "D": "had known"
+      },
+      "answer": "B",
+      "explanation": "Câu điều kiện loại hai dùng quá khứ đơn ở mệnh đề if và would ở mệnh đề chính."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Thói quen theo lịch",
+      "prompt": "The train ____ at 6:45 every weekday, according to the station timetable.",
+      "choices": {
+        "A": "leave",
+        "B": "leaves",
+        "C": "is leaving",
+        "D": "left"
+      },
+      "answer": "B",
+      "explanation": "Lịch trình cố định thường dùng hiện tại đơn. Chủ ngữ train số ít nên động từ thêm -s: leaves."
+    },
+    {
+      "area": "GRAMMAR",
+      "context": "GENERAL",
+      "title": "Chủ ngữ chính của all",
+      "prompt": "All applicants, including Mei, ____ required to bring a photo ID.",
+      "choices": {
+        "A": "is",
+        "B": "are",
+        "C": "was",
+        "D": "has"
+      },
+      "answer": "B",
+      "explanation": "Applicants là danh từ số nhiều nên động từ be chia are. Including Mei không đổi số của chủ ngữ."
+    },
+    {
+      "area": "READING",
+      "context": "WORK",
+      "title": "Email đổi phòng đào tạo",
+      "prompt": "Read the email. “Hello team, Wednesday’s customer-service workshop has moved from Room 3B to Room 2A. It will still begin at 9:30 a.m. Please bring a laptop; printed handouts will be provided. — Mai” Where will the workshop take place?",
+      "choices": {
+        "A": "Room 2A",
+        "B": "Room 3B",
+        "C": "The reception area",
+        "D": "The training café"
+      },
+      "answer": "A",
+      "explanation": "Email nêu rõ buổi học được chuyển từ phòng 3B sang phòng 2A. Vì vậy địa điểm mới là Room 2A."
+    },
+    {
+      "area": "READING",
+      "context": "WORK",
+      "title": "Email nộp đơn nghỉ phép",
+      "prompt": "Read the email. “Hi An, I can approve your three-day leave in June. Please send the signed request form by 20 April so payroll can update the schedule. You do not need to change the handover notes. — Huy” What should An send by 20 April?",
+      "choices": {
+        "A": "A travel receipt",
+        "B": "A signed request form",
+        "C": "The handover notes",
+        "D": "A new work schedule"
+      },
+      "answer": "B",
+      "explanation": "Huy yêu cầu An gửi mẫu yêu cầu nghỉ phép đã ký trước ngày 20 tháng 4. Ghi chú bàn giao không cần chỉnh sửa."
+    },
+    {
+      "area": "READING",
+      "context": "WORK",
+      "title": "Thông báo máy in",
+      "prompt": "Read the notice. “On Thursday, the second-floor printer will be unavailable from 1:00 to 3:00 p.m. for maintenance. Use the first-floor printer for urgent documents. Scanning will remain available.” What can staff still do on the second floor during that time?",
+      "choices": {
+        "A": "Print urgent documents",
+        "B": "Replace the printer",
+        "C": "Scan documents",
+        "D": "Collect new toner"
+      },
+      "answer": "C",
+      "explanation": "Thông báo nói chức năng quét vẫn hoạt động. Máy in tầng hai tạm ngừng in, còn tài liệu gấp nên in ở tầng một."
+    },
+    {
+      "area": "READING",
+      "context": "WORK",
+      "title": "Lịch giao hàng văn phòng",
+      "prompt": "Read the message. “The new desks will arrive Friday between 10 a.m. and noon. Please keep the east loading bay clear and ask one team member to sign the delivery sheet. The chairs are coming next Tuesday.” When are the desks expected?",
+      "choices": {
+        "A": "Thursday morning",
+        "B": "Friday before noon",
+        "C": "Friday evening",
+        "D": "Next Tuesday"
+      },
+      "answer": "B",
+      "explanation": "Bàn mới sẽ được giao thứ Sáu trong khoảng 10 giờ đến 12 giờ trưa. Ghế mới đến vào thứ Ba tuần sau."
+    },
+    {
+      "area": "READING",
+      "context": "WORK",
+      "title": "Email đổi lịch họp",
+      "prompt": "Read the email. “The budget meeting has moved to 3:00 p.m. on Monday because the finance team is visiting a client in the morning. Please review the draft before the meeting. The room remains Cedar.” Why was the meeting moved?",
+      "choices": {
+        "A": "The meeting room is being repaired",
+        "B": "The finance team has a morning client visit",
+        "C": "The draft is not ready",
+        "D": "The manager is on leave"
+      },
+      "answer": "B",
+      "explanation": "Email cho biết nhóm tài chính đi gặp khách hàng vào buổi sáng. Vì vậy cuộc họp được chuyển sang 3 giờ chiều."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Thông báo nhà ga",
+      "prompt": "Read the notice. “Platform 2 is closed until 11:00 a.m. for track inspection. Trains to Bien Hoa will leave from Platform 4. The ticket office and waiting room are open as usual.” Where should passengers for Bien Hoa go?",
+      "choices": {
+        "A": "Platform 2",
+        "B": "Platform 4",
+        "C": "The ticket office",
+        "D": "The bus station"
+      },
+      "answer": "B",
+      "explanation": "Thông báo chỉ rõ tàu đi Biên Hòa sẽ khởi hành từ sân ga số 4 trong lúc sân ga 2 đóng cửa."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Email xác nhận khách sạn",
+      "prompt": "Read the email. “Your room at Riverside Hotel is reserved for 14–16 August. Breakfast is included, but airport transport is not. Check-in starts at 2 p.m.; please reply if you need a late arrival.” What is included in the reservation?",
+      "choices": {
+        "A": "Airport transport",
+        "B": "Breakfast",
+        "C": "A city tour",
+        "D": "Late checkout"
+      },
+      "answer": "B",
+      "explanation": "Email xác nhận bữa sáng đã nằm trong đặt phòng. Di chuyển từ sân bay không được bao gồm."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Thông báo phà",
+      "prompt": "Read the notice. “Due to strong winds, the 4:30 p.m. ferry to Con Dao is canceled. Passengers may exchange their tickets for Saturday's 8:00 a.m. sailing or request a full refund at the harbor office.” What can affected passengers do?",
+      "choices": {
+        "A": "Board the 4:30 ferry at another pier",
+        "B": "Exchange the ticket for Saturday's sailing",
+        "C": "Use the ticket on any bus",
+        "D": "Request a refund from the hotel"
+      },
+      "answer": "B",
+      "explanation": "Hành khách có thể đổi vé sang chuyến 8 giờ sáng thứ Bảy hoặc nhận hoàn tiền tại văn phòng cảng."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Tin nhắn về hành lý",
+      "prompt": "Read the message. “Our flight lands at 6:10 p.m. I will wait beside the information desk after collecting my blue suitcase. If baggage claim is busy, text me before you leave the arrivals hall.” Where will the writer wait?",
+      "choices": {
+        "A": "Beside the information desk",
+        "B": "At the check-in counter",
+        "C": "Outside the departure lounge",
+        "D": "On the airport shuttle"
+      },
+      "answer": "A",
+      "explanation": "Người viết sẽ đợi cạnh quầy thông tin sau khi nhận va-li. Tin nhắn không nói họ đợi ở quầy làm thủ tục."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Giờ mở cửa vườn thực vật",
+      "prompt": "Read the notice. “The botanical garden opens at 7:00 a.m. on weekdays and 8:00 a.m. on weekends. The orchid house closes for cleaning at noon each Tuesday. Last entry is one hour before closing.” When does the orchid house close for cleaning?",
+      "choices": {
+        "A": "Every weekday morning",
+        "B": "At noon on Tuesdays",
+        "C": "At 8:00 a.m. on weekends",
+        "D": "One hour before the garden opens"
+      },
+      "answer": "B",
+      "explanation": "Thông báo nói nhà lan đóng cửa để vệ sinh vào buổi trưa mỗi thứ Ba. Giờ mở cửa chung không thay đổi thông tin này."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Email đổi vé xe",
+      "prompt": "Read the email. “Your coach ticket can be changed once without a fee if you contact us at least six hours before departure. A later change costs 50,000 dong. Your current coach leaves at 8:00 p.m. today.” By what time must the passenger contact the company to avoid a fee?",
+      "choices": {
+        "A": "2:00 p.m.",
+        "B": "6:00 p.m.",
+        "C": "8:00 p.m.",
+        "D": "Tomorrow morning"
+      },
+      "answer": "A",
+      "explanation": "Cần liên hệ trước giờ khởi hành ít nhất sáu tiếng. Từ 8 giờ tối lùi sáu tiếng là 2 giờ chiều."
+    },
+    {
+      "area": "READING",
+      "context": "TRAVEL",
+      "title": "Bản tin xe buýt sân bay",
+      "prompt": "Read the notice. “Airport Bus 12 runs every 20 minutes from 5:00 a.m. to 11:00 p.m. on weekdays. On Sundays, service begins at 6:00 a.m. Bicycles are not allowed on board.” When does Sunday service begin?",
+      "choices": {
+        "A": "5:00 a.m.",
+        "B": "6:00 a.m.",
+        "C": "11:00 p.m.",
+        "D": "Every 20 minutes"
+      },
+      "answer": "B",
+      "explanation": "Lịch ghi rõ vào Chủ nhật dịch vụ bắt đầu lúc 6 giờ sáng. Mốc 5 giờ áp dụng cho ngày trong tuần."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Thông báo thư viện khu phố",
+      "prompt": "Read the notice. “The community library will open late at 10:30 a.m. this Saturday because staff are attending a safety briefing. Book returns can be placed in the outdoor box at any time.” What can readers do before the library opens?",
+      "choices": {
+        "A": "Borrow a new book",
+        "B": "Attend the staff briefing",
+        "C": "Return books in the outdoor box",
+        "D": "Use the study room"
+      },
+      "answer": "C",
+      "explanation": "Hộp trả sách ngoài trời sử dụng được bất cứ lúc nào. Thư viện chưa mở cửa để mượn sách hay dùng phòng học."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Tin nhắn về chợ nông sản",
+      "prompt": "Read the message. “The farmers' market is moving to the covered hall this Sunday because rain is expected. It will keep its usual hours, 7 a.m. to 1 p.m. The flower stall will be absent this week.” Where will the market be held?",
+      "choices": {
+        "A": "At the riverside park",
+        "B": "In the covered hall",
+        "C": "Inside the flower shop",
+        "D": "At the bus terminal"
+      },
+      "answer": "B",
+      "explanation": "Tin nhắn nói chợ chuyển vào nhà mái che do dự báo mưa. Giờ mở cửa vẫn giữ như thường lệ."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Email bảo hành thiết bị",
+      "prompt": "Read the email. “Thank you for registering your rice cooker. The two-year warranty begins on the purchase date shown on your receipt. Keep the receipt; damage caused by dropping the appliance is not covered.” When does the warranty begin?",
+      "choices": {
+        "A": "When the product is registered",
+        "B": "On the purchase date",
+        "C": "When the first repair is made",
+        "D": "Two years after delivery"
+      },
+      "answer": "B",
+      "explanation": "Email nêu bảo hành bắt đầu từ ngày mua ghi trên hóa đơn. Đăng ký thiết bị không làm thay đổi mốc đó."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Lịch thu gom rác tái chế",
+      "prompt": "Read the notice. “Recyclable glass is collected on the first and third Wednesday of each month. Place clean bottles in the green bin by 7:00 a.m. Broken glass must be wrapped and taken to the service center.” What should residents do with broken glass?",
+      "choices": {
+        "A": "Put it loose in the green bin",
+        "B": "Leave it beside the door",
+        "C": "Wrap it and take it to the service center",
+        "D": "Wait for the next collection day"
+      },
+      "answer": "C",
+      "explanation": "Thông báo yêu cầu bọc thủy tinh vỡ rồi mang đến trung tâm dịch vụ. Thùng xanh dành cho chai lọ sạch."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Tin nhắn lớp nấu ăn",
+      "prompt": "Read the message. “Saturday's cooking class will start at 4 p.m. instead of 3 p.m. Bring a clean apron and one medium mixing bowl. The instructor will provide all ingredients.” What should each student bring?",
+      "choices": {
+        "A": "An apron and a mixing bowl",
+        "B": "Ingredients for the recipe",
+        "C": "A large cooking pot",
+        "D": "A printed recipe book"
+      },
+      "answer": "A",
+      "explanation": "Học viên cần mang tạp dề sạch và một bát trộn cỡ vừa. Nguyên liệu do người hướng dẫn chuẩn bị."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Bảng tin phòng khám",
+      "prompt": "Read the notice. “The walk-in clinic accepts patients from 8 a.m. to 5 p.m. Monday through Friday. On Wednesday, vaccinations are available only by appointment. Emergency care is not provided here.” When can a patient get a Wednesday vaccination?",
+      "choices": {
+        "A": "Only with an appointment",
+        "B": "At any time after 5 p.m.",
+        "C": "Only on weekends",
+        "D": "Without registering"
+      },
+      "answer": "A",
+      "explanation": "Vắc-xin vào thứ Tư chỉ dành cho người đã đặt lịch. Phòng khám không cung cấp dịch vụ cấp cứu."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Email nhóm chạy bộ",
+      "prompt": "Read the email. “We will meet at the east entrance of Green Park at 6:15 a.m. on Sunday. The 5-kilometer route is unchanged, but beginners may take the shorter path beside the lake. Bring water; the club has no cups.” Where should the group meet?",
+      "choices": {
+        "A": "At the west parking lot",
+        "B": "At the east entrance of Green Park",
+        "C": "Beside the lake after the run",
+        "D": "At the sports shop"
+      },
+      "answer": "B",
+      "explanation": "Địa điểm hẹn là lối vào phía đông của công viên Green Park. Đường cạnh hồ là lựa chọn ngắn cho người mới."
+    },
+    {
+      "area": "READING",
+      "context": "EVERYDAY",
+      "title": "Thông báo sửa đường",
+      "prompt": "Read the notice. “Water service on Maple Street will stop from 9 a.m. to 1 p.m. on Tuesday while crews replace a pipe. Residents should store enough water for the morning. Nearby streets are not affected.” Which area will lose water temporarily?",
+      "choices": {
+        "A": "All streets in the district",
+        "B": "Maple Street",
+        "C": "The repair depot",
+        "D": "Only the nearby streets"
+      },
+      "answer": "B",
+      "explanation": "Việc ngừng cấp nước chỉ áp dụng trên phố Maple. Các phố lân cận không bị ảnh hưởng."
+    }
+  ]
+}

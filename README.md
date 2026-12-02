@@ -81,7 +81,7 @@ Push code / Merge PR
        │
        ├──► Nhánh `dev` ──► Build Docker Image (:dev)  ──► Trigger Render Dev Hook  ──► Deploy https://englow3-backend-dev.onrender.com
        │
-       ├──► Nhánh `testing` ► Build Docker Image (:testing) ► Trigger Render Testing Hook ► Deploy https://englow3-backend-testing.onrender.com
+       ├──► Nhánh `testing` ► CI ► Build Docker Images ► Deploy backend + AI lên VPS
        │
        └──► Nhánh `main` ─► Build Docker Image (:main) ──► Trigger Render Prod Hook ──► Deploy https://englow3-backend-main.onrender.com
 ```
@@ -89,7 +89,7 @@ Push code / Merge PR
 ### GitHub Secrets cần thiết:
 * `RENDER_DEPLOY_HOOK_URL_DEV`: Webhook URL của Web Service Dev trên Render.
 * `RENDER_DEPLOY_HOOK_URL_PROD`: Webhook URL của Web Service Prod trên Render.
-* `RENDER_BACKEND_TESTING_DEPLOY_HOOK_URL`: Webhook URL của Web Service Testing trên Render. Nhánh `testing` chỉ gọi hook này, không bao giờ gọi hook của dev/prod hay deploy lên VPS.
+* Nhánh `testing` dùng Repository secrets/variables với SSH secrets, không gọi Render hook. Xem [hướng dẫn VPS](deploy/vps/README.md) để cấu hình Supabase, secrets và lần deploy đầu tiên.
 
 ---
 

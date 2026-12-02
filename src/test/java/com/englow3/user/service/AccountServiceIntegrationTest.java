@@ -116,8 +116,17 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
                 """).param("u", userId).update();
         jdbc.sql("update users set avatar_object_key = 'me.png' where id = :u").param("u", userId).update();
 
+        jdbc.sql(
+                """
+                        insert into support_tickets (id, reporter_id, title, description, image_key, status, created_at, updated_at)
+                        values (gen_random_uuid(), :u, 'Bug', 'Steps', 'tickets/erase-test/screenshot', 'OPEN', now(), now())
+                        """)
+                .param("u", userId).update();
+
         account.erase(email);
 
+        assertThat(count("support_tickets", "reporter_id", userId)).isZero();
+        verify(storage).delete(anyString(), eq("tickets/erase-test/screenshot"));
         assertThat(count("users", "id", userId)).isZero();
         assertThat(count("auth.users", "id", authId)).isZero();
         assertThat(count("exam_attempts", "user_id", userId)).isZero();
