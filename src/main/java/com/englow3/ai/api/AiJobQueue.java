@@ -42,6 +42,13 @@ public interface AiJobQueue {
 
     boolean hasDailyAllowance(UUID userId);
 
+    /**
+     * How many more provider calls this learner may cause today: their ceiling minus what was counted since the start
+     * of their day, never below zero, and zero while the platform's own ceiling is reached. {@link #hasDailyAllowance}
+     * is whether this is above zero.
+     */
+    int remainingDailyAllowance(UUID userId);
+
     int dailyRequestLimit();
 
     /** The same ceiling for one learner - higher while a paid plan is in force. */
@@ -76,8 +83,9 @@ public interface AiJobQueue {
             UUID requestedByUserId);
 
     /**
-     * Asks for an exam's Writing or Speaking answer to be marked. Outside the learner's daily allowance - neither
-     * refused when it is spent nor counted against it - because marking is part of taking the exam.
+     * Asks for an exam's Writing or Speaking answer to be marked. Counted against the learner's daily allowance like
+     * any other call, but never refused here: the caller checks {@link #remainingDailyAllowance} under
+     * {@link #lockBudget} and sends the answer to a person when it is spent, because a hand-in cannot be turned away.
      */
     void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);

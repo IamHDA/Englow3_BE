@@ -70,13 +70,25 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
         AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
                 request.promptAuthorId(), skill, request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
-        if (automatic(skill)) {
+        if (automatic(skill) && allowanceLeft(request.submittedBy())) {
             queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
                     request.submittedBy());
         } else {
             grading.sendToReview();
         }
         answerGradingRepo.save(grading);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canAfford(UUID userId, String skill, int answers) {
+        return !automatic(GradingSkill.valueOf(skill)) || queue.remainingDailyAllowance(userId) >= answers;
+    }
+
+    /** Under the learner's budget lock, so two hand-ins or another AI feature cannot both take the last call. */
+    private boolean allowanceLeft(UUID userId) {
+        queue.lockBudget(userId);
+        return queue.hasDailyAllowance(userId);
     }
 
     @Override

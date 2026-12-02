@@ -101,8 +101,12 @@ answers, and section results.
   stored GRADED with 0 and not sent. An answered row is `AWAITING_MARKS` with no score; the section is SUBMITTED with no
   raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
-  only); the sample answer is not sent. The AI marks it outside the learner's daily AI allowance, so a spent allowance
-  never affects the hand-in.
+  only); the sample answer is not sent. The AI's marking counts against the learner's daily AI allowance (one call per
+  answered question): `openSection` of a WRITING or SPEAKING section refuses with `GRADING_DAILY_LIMIT_REACHED` (409) when
+  `AnswerGrader.canAfford` says the remaining allowance is smaller than the productive questions the attempt covers in it
+  (`ExamGradingQuery.load(attempt)`, so a practice counts only its chosen parts), a local read before anything changes;
+  Listening/Reading are unaffected. The hand-in and the sweep are never refused for the allowance: `grading` sends an
+  answer that finds it spent to the teacher queue.
   `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade`
   is never reached with one.
 - **Practising Writing and Speaking (D-EXAM-1, slice practice):** a practice whose chosen parts include a WRITING or
@@ -643,9 +647,12 @@ and nothing about what any of those mean.
 
 - **Tables:** `ai_jobs`.
 - **Allowance:** every job counts against the requesting learner's daily allowance
-  except `ROADMAP_GENERATION`, which has its own per-learner daily limit, `CONTENT_GENERATION`, which
-  staff ask for, and `ANSWER_GRADING`: marking an exam's Writing and Speaking answers is part of
-  taking the exam, so it is neither counted nor refused when the allowance is spent.
+  except `ROADMAP_GENERATION`, which has its own per-learner daily limit and `CONTENT_GENERATION`, which
+  staff ask for. `ANSWER_GRADING` (marking an exam's Writing and Speaking answers) is counted, but `enqueueAnswerGrading`
+  never refuses: `grading` checks `remainingDailyAllowance` under `lockBudget` and routes the answer to a teacher when it
+  is spent, since a hand-in cannot be turned away. `remainingDailyAllowance(userId)` is the limit (paid plan aware) less
+  the requests counted since the start of the learner's day, zero while the platform ceiling is reached;
+  `hasDailyAllowance` is whether it is above zero. The per-minute guard of the tutor counts the same set of jobs.
 - **Entry points:** none. Other modules enqueue; nothing outside the worker reads.
 - **Public API:** `ai.api.AiJobQueue` exposes enqueue/quota capabilities and
   `ai.api.AiJobHandler` is the handler contract. `AiJob`, `AiJobType`, and
@@ -771,10 +778,12 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
   `current`. `grading` không phụ thuộc `exam`.
 - **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
-  kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ); tắt thì dòng chấm
-  vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING` nằm ngoài hạn mức AI hằng ngày của người học: `ai` không
-  kiểm tra và không tính nó vào hạn mức, nên nộp section Writing/Speaking của `exam` không bao giờ lỗi hay đổi đường vì
-  hạn mức.
+  kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ) **và** người học còn
+  hạn mức AI hằng ngày; tắt hoặc hết hạn mức thì dòng chấm vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING`
+  tính vào hạn mức chung (`ai` đếm nó như mọi job khác); `request` khóa ngân sách của người học (`lockBudget`) rồi hỏi
+  `hasDailyAllowance` trước khi xếp job, nên nộp section (kể cả job quét) không bao giờ bị từ chối vì hạn mức.
+  `AnswerGrader.canAfford(userId, skill, n)` là phép đọc cho `exam` (không giữ chỗ): đúng khi kỹ năng do người chấm
+  (chấm tự động tắt) hoặc hạn mức còn lại không ít hơn `n`; `exam` dùng nó để chặn mở section.
   `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
   Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` chuyển dòng chấm sang `NEEDS_REVIEW` để
