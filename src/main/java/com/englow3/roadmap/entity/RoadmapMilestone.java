@@ -18,9 +18,9 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 
 /**
- * The test that closes a stage: a mock paper at a score, or the level check at a band. A result is taken once per
- * sitting and only from a sitting that is finished and scored - the service establishes that the sitting is the
- * learner's own before it gets here.
+ * The test that closes a stage: a mock paper at a score, or the level check - a sitting of the LEVEL_CHECK paper - at a
+ * band. A result is taken once per sitting and only from a sitting that is finished and scored - the service
+ * establishes that the sitting is the learner's own before it gets here.
  */
 @Entity
 @Table(name = "roadmap_milestones")
@@ -36,7 +36,6 @@ public class RoadmapMilestone extends BasePersistedEntity {
     @Enumerated(EnumType.STRING)
     private CefrLevel requiredLevel;
     private UUID resultExamAttemptId;
-    private UUID resultLevelCheckId;
     private BigDecimal resultScore;
     @Enumerated(EnumType.STRING)
     private CefrLevel resultLevel;
@@ -106,14 +105,14 @@ public class RoadmapMilestone extends BasePersistedEntity {
         settle(score.compareTo(requiredScore) >= 0, now);
     }
 
-    /** A completed level check. */
-    public void recordLevelCheck(UUID levelCheckId, CefrLevel level, Instant now) {
+    /** A scored sitting of the level-check paper, kept as the milestone's result attempt. */
+    public void recordLevelCheck(UUID examAttemptId, CefrLevel level, Instant now) {
         requireKind(MilestoneKind.LEVEL_CHECK);
-        requireOpenFor(levelCheckId.equals(resultLevelCheckId));
+        requireOpenFor(examAttemptId.equals(resultExamAttemptId));
         if (level == null) {
             throw new BadRequestException("MILESTONE_RESULT_NOT_SCORED", "The level check is not complete");
         }
-        resultLevelCheckId = levelCheckId;
+        resultExamAttemptId = examAttemptId;
         resultLevel = level;
         settle(level.compareTo(requiredLevel) >= 0, now);
     }

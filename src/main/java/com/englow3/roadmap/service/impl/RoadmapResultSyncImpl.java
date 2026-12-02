@@ -10,11 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.englow3.roadmap.entity.LevelCheckStatus;
+import com.englow3.exam.api.ScoredExamAttemptReader;
+import com.englow3.exam.api.ScoredExamAttemptReader.SittingRef;
 import com.englow3.roadmap.entity.RoadmapStatus;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
-import com.englow3.roadmap.repository.LevelCheckRepository;
-import com.englow3.roadmap.service.LevelCheckRefresher;
+import com.englow3.roadmap.service.LevelCheckRecorder;
 import com.englow3.roadmap.service.RoadmapProgression;
 import com.englow3.roadmap.service.RoadmapResultSync;
 
@@ -24,35 +24,27 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RoadmapResultSyncImpl implements RoadmapResultSync {
 
-    /** A level check left unfinished longer than this is abandoned; the sweep stops looking at it. */
+    /** A level-check sitting scored longer ago than this is left alone by the sweep. */
     static final Duration SWEEP_WINDOW = Duration.ofDays(14);
 
-    private final LevelCheckRepository checkRepo;
     private final LearningRoadmapRepository roadmapRepo;
-    private final LevelCheckRefresher refresher;
+    private final LevelCheckRecorder levelCheckRecorder;
     private final RoadmapProgression progression;
+    private final ScoredExamAttemptReader sittings;
     private final Clock clock;
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void examSittingScored(UUID userId, UUID examId) {
-        checkRepo.findByUserIdAndExamIdAndStatusNot(userId, examId, LevelCheckStatus.COMPLETED)
-                .forEach(check -> refreshLocked(check.getId()));
+    public void examSittingScored(UUID userId, UUID examAttemptId) {
+        levelCheckRecorder.record(userId, examAttemptId);
         roadmapRepo.findOpen(userId).filter(roadmap -> roadmap.getStatus() == RoadmapStatus.ACTIVE)
                 .ifPresent(progression::recordLatestMockSitting);
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void speakingAnswerGraded(UUID userId, UUID taskId) {
-        checkRepo.findByUserIdAndSpeakingTaskIdAndStatusNot(userId, taskId, LevelCheckStatus.COMPLETED)
-                .forEach(check -> refreshLocked(check.getId()));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void refreshLevelCheck(UUID levelCheckId) {
-        refreshLocked(levelCheckId);
+    public void refreshLevelCheck(UUID userId, UUID examAttemptId) {
+        levelCheckRecorder.record(userId, examAttemptId);
     }
 
     @Override
@@ -64,18 +56,14 @@ public class RoadmapResultSyncImpl implements RoadmapResultSync {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UUID> unfinishedLevelCheckIds(int page, int size) {
-        return checkRepo.findUnfinishedSince(clock.instant().minus(SWEEP_WINDOW), PageRequest.of(page, size));
+    public List<SittingRef> recentLevelCheckSittings(int page, int size) {
+        return sittings.scoredFullSince(LevelCheckRecorderImpl.LEVEL_CHECK_PAPER, clock.instant().minus(SWEEP_WINDOW),
+                page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<UUID> activeRoadmapIds(int page, int size) {
         return roadmapRepo.findActiveIds(PageRequest.of(page, size));
-    }
-
-    private void refreshLocked(UUID levelCheckId) {
-        checkRepo.findByIdForUpdate(levelCheckId).filter(check -> check.getStatus() != LevelCheckStatus.COMPLETED)
-                .ifPresent(refresher::refresh);
     }
 }

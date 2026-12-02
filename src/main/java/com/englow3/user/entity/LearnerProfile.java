@@ -57,8 +57,8 @@ public class LearnerProfile extends BasePersistedEntity {
     private Integer dailyStudyMinutes;
 
     /**
-     * The roadmap level check the level came from, when it was measured that way rather than by the placement paper. A
-     * plain id: level checks belong to the roadmap module.
+     * The exam attempt of the roadmap's level check the level came from, when it was measured that way rather than by
+     * the placement paper. A plain id: the attempt belongs to the exam module.
      */
     @Column(name = "level_check_id")
     private UUID levelCheckId;
@@ -129,10 +129,10 @@ public class LearnerProfile extends BasePersistedEntity {
         this.currentScore = score;
     }
 
-    /** A level measured by the roadmap's level check; the counterpart of {@link #recordPlacement}. */
-    public void recordLevelCheck(CertificateLevel level, UUID levelCheckId) {
+    /** A level measured by the roadmap's level check attempt; the counterpart of {@link #recordPlacement}. */
+    public void recordLevelCheck(CertificateLevel level, UUID examAttemptId) {
         this.currentLevel = level;
-        this.levelCheckId = levelCheckId;
+        this.levelCheckId = examAttemptId;
         this.placementAttemptId = null;
     }
 

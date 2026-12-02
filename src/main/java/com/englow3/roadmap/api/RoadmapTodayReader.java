@@ -34,7 +34,7 @@ public interface RoadmapTodayReader {
 
     /**
      * @param kind
-     *            CERTIFICATE_MOCK (sit {@code examId}) or LEVEL_CHECK (start a level check for {@code milestoneId})
+     *            CERTIFICATE_MOCK (sit {@code examId}) or LEVEL_CHECK (start a level check)
      */
     record TodayMilestone(UUID milestoneId, String kind, UUID examId) {
     }

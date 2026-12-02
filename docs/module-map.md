@@ -38,13 +38,15 @@ skills, and onboarding.
   Older results cannot replace newer measurements, and provisional callbacks cannot
   replace a final result of the same sitting. Learner profiles use optimistic versions.
 - **Account export:** declared read-only joins include full-test sittings, roadmap
-  stages/items/milestones/adjustments, level checks, exam selections, quiz answers and
+  stages/items/milestones/adjustments, level checks (old rows of `level_checks`, which nothing writes any more), exam selections, quiz answers and
   pronunciation words, friendships involving the caller (sent, received or accepted), and
   blocks placed by the caller. Blocks placed by other accounts are never exported.
   The export uses one repeatable-read snapshot and reports its
   per-kind row limit and possibly truncated sections in `exportMetadata`.
 - **Cross-module reference:** `learner_profiles.placement_attempt_id` stores an exam
-  attempt UUID. It is not a JPA relationship to the exam module.
+  attempt UUID. It is not a JPA relationship to the exam module. So does
+  `learner_profiles.level_check_id` (kept name, no foreign key): since D-EXAM-1 step 5b it holds the
+  exam attempt of the level check the level was measured by, not a `level_checks` row.
 - **Public API:** `user.api.UserDirectory` and `user.api.PlacementRecorder` are the
   contracts for cross-module identity lookup and placement recording.
   `user.api.PublicProfileReader` hands other modules what other learners may see of an
@@ -53,7 +55,7 @@ skills, and onboarding.
   `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
-  level check; `user.api.LearnerGoalReader` hands the roadmap and `blog` (for recommendations) the goal,
+  level check, keyed by the level-check exam attempt (recording it again changes nothing); `user.api.LearnerGoalReader` hands the roadmap and `blog` (for recommendations) the goal,
   level, certificate, target skills, daily study minutes and purposes as plain values, as strings: the
   reader maps them to its own enums. User entities,
   repositories, and service implementations remain internal.
@@ -182,8 +184,8 @@ answers, and section results.
     windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
     and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which
     needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name such a paper and are
-    passed on that band like any certificate's (D-EXAM-1 step 5a). A level check reads its Reading and Listening bands
-    from the attempt's sections and still takes its spoken part from `assessment`.
+    passed on that band like any certificate's (D-EXAM-1 step 5a). A level check is such an attempt of a `LEVEL_CHECK`
+    paper: the roadmap reads its three sections (D-EXAM-1 step 5b, see `roadmap`).
 - **Speaking recordings (D-EXAM-1 step 3, slice c1; routes in "Learner routes"):** `ExamRecordingService` issues the
   upload ticket for a SPOKEN_RESPONSE question of the learner's own attempt while its section is open and on its clock
   (`ExamAttempt.requireSectionOpen`), and seals the recording. No table: **the upload id is the question id**, and both
@@ -277,10 +279,14 @@ answers, and section results.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
   Active-attempt previews are read-only and do not start or reset a clock.
-- **Level checks:** `exam_type = LEVEL_CHECK` papers are full-sitting only and
-  stay out of the learner catalogue. `exam.api.ScoredExamAttemptReader` reports a
-  learner's sitting as per-section points for the roadmap's milestones and level
-  checks, without exposing exam entities.
+- **Level checks:** `exam_type = LEVEL_CHECK` papers (Reading for vocabulary and grammar, Listening, Speaking) are
+  full-sitting only and stay out of the learner catalogue; the learner may skip Speaking
+  (`ExamAttempt.skipSection`). `exam.api.ScoredExamAttemptReader` reports a learner's sitting as per-section
+  points and status for the roadmap's milestones and level check, without exposing exam entities: a section with
+  no marks yet (not handed in, skipped, or Speaking awaiting marks) has `awarded` null, and `latestFull` /
+  `examIdsOfFullSittings` / `scoredFullSince` give the roadmap the learner's latest attempt of a paper type, the
+  papers already sat, and a page of recently scored ones for its sweep. `exam.api.FullAttemptStarter` starts
+  (or returns the open) full attempt of a published paper for the signed-in learner on the roadmap's behalf.
 - **Answer shapes:** `SINGLE_CHOICE`, `MULTIPLE_CHOICE` ("choose N", a share per
   correct option, never more than N chosen) and `TEXT_ENTRY` (typed, graded against
   `question_accepted_answers` with only case and whitespace forgiven). The rules live in
@@ -310,7 +316,15 @@ answers, and section results.
 - **Bands:** each scored attempt writes one `attempt_section_results` row per section.
   A full section whose points the certificate's `score_conversions` table covers gets
   a band (`helper.BandConversion`); a practice never does. `score_conversions` is
-  reference data. IELTS is supplied by migration. Admin may append a complete TOEIC
+  reference data. Rows **without a certificate** (V114, `certificate_type` null) are the roadmap's
+  percentage-to-CEFR conversions for the level check and are never used for a certificate: `section_type` is
+  READING (vocabulary and grammar), LISTENING or SPEAKING, `raw_score_from..raw_score_to` are the whole
+  percentages of the section's points the band covers (lookup: the highest `raw_score_from` at or below the
+  percentage, in the newest `effective_from` set in force on the scoring date), `converted_score` is the band
+  as a number (A1 = 1 .. C2 = 6) and `cefr_level` the band. A Speaking section's points are its graded band over
+  9, so its rows are the old `speaking_level_conversions` as band / 9 * 100. A check constraint requires a
+  section and a band on such a row; `uq_score_conversions` (nulls not distinct) keeps them unique. `roadmap`
+  reads them through `LevelBandQuery`. IELTS is supplied by migration. Admin may append a complete TOEIC
   Listening/Reading reference through `/api/admin/exam-score-conversions/toeic` with
   source and effective date. Every correct count 0..100 must be covered exactly once
   per skill, with monotonic scores 5..495 in steps of five. Rows are inserted in one
@@ -528,7 +542,7 @@ by the existing connection pool through `ParallelReads`.
 
 ## `roadmap`
 
-> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - level check thành một đề `LEVEL_CHECK` ba section trong `exam`; bỏ `level_checks` và `level_check_conversions`, giữ `level_check_weights`.
+> **Đã làm một phần:** [D-EXAM-1](decisions.md) bước 5b - level check là lượt thi đề `LEVEL_CHECK` ba section trong `exam`; `roadmap` không còn đọc/ghi `level_checks`, `level_check_conversions`, `level_check_weights` (bảng bỏ ở bước 7).
 
 Each sitting can pass at most one milestone of a roadmap, for every mock paper,
 IELTS included. Settlement checks consumed result IDs under the roadmap
@@ -536,15 +550,19 @@ lock; timestamp equality never allows reuse. Explicit mock attachment also check
 the sitting's start time, rather than its later grading time.
 
 Owns each learner's plan towards their goal: stages, the content scheduled in each,
-the milestone that closes each stage, the three-part level check, and the history
+the milestone that closes each stage, the level check, and the history
 of how the plan changed.
 
 - **Tables:** `learning_roadmaps`, `roadmap_stages`, `roadmap_items`,
-  `roadmap_milestones`, `level_checks`, `roadmap_adjustments`,
-  `level_check_conversions`, `level_check_weights`. Only this module writes them.
+  `roadmap_milestones`, `roadmap_adjustments`. Only this module writes them. `level_checks`,
+  `level_check_conversions` and `level_check_weights` are no longer read or written (step 7 drops them);
+  `roadmap_milestones.result_level_check_id` is no longer mapped either: a level-check milestone keeps its
+  result attempt in `result_exam_attempt_id`.
 - **Entry points:** `GET/POST/DELETE /api/roadmap`,
   `POST /api/roadmap/milestones/{id}/sittings`, and `/api/roadmap/level-checks`
-  (start, latest, read, attach the exam sitting or spoken answer, skip speaking).
+  (`POST` starts, or returns the open, attempt of the published `LEVEL_CHECK` paper and answers with the attempt
+  and exam ids; `GET /latest` is the learner's latest such attempt as a level-check view). Skipping Speaking is
+  the exam route `POST /api/exam-attempts/{id}/sections/SPEAKING/skip`.
 - **Generation:** `ROADMAP_GENERATION` jobs on the `ai` queue, outside the
   learner's daily allowance but limited to five a day each. The payload carries the
   goal and the candidate content; `RoadmapGenerationHandler` asks the LLM and
@@ -556,18 +574,23 @@ of how the plan changed.
 - **Adjustment:** a failed milestone, falling a week behind a stage's planned end,
   or a changed goal of the same kind replaces the stages not yet passed. Passed
   stages are never replaced. A different goal supersedes the plan.
-- **Level check:** a `LEVEL_CHECK` exam paper (READING section for vocabulary and
-  grammar, plus LISTENING) and a `LEVEL_CHECK` speaking task. Section shares map to
-  bands through `level_check_conversions`; speaking through
-  `assessment.api.SpeakingLevelReader`. The parts combine as a weighted mean,
-  rounded down; without a spoken part the written weights make the whole.
-  Weights come from `level_check_weights` (highest-priority row among the
-  learner's purposes, else DEFAULT, as in force at the time); tune them by inserting
-  rows with a later `effective_from` - from the admin screen
-  (`GET/PUT /api/admin/roadmap/level-check-weights`, ADMIN only) or SQL. Each completed
-  check keeps the weights it used. The screen lists purposes through a declared
-  read-only read of `learning_purposes`. The result is recorded on the
-  learner profile through `user.api.PlacementRecorder`.
+- **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
+  not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
+  learner has not sat where there is one, else the open attempt; a certificate learner is refused with
+  `LEVEL_CHECK_NOT_FOR_CERTIFICATE`, since the level would overwrite their placement) and `latest` shows the learner's newest attempt:
+  its own status, each section's band so far, the written parts alone as a provisional level while Speaking
+  awaits marks, the final level once scored, and whether Speaking was skipped. `LevelCheckRecorder` runs when
+  the attempt is scored (`ExamSittingScored`, full) and in the sweep: each section's percentage of points
+  becomes a band through `LevelBandQuery` (certificate-less `score_conversions` rows, see `exam`), and
+  `helper.LevelCombiner` combines them as a weighted mean on A1 = 1 .. C2 = 6, rounded down, with **fixed
+  weights: vocabulary 40, listening 30, speaking 30**; without a Speaking section marked (skipped, or none on the
+  paper) the written weights are scaled up. The level goes to the learner profile through
+  `user.api.PlacementRecorder.recordLevelCheck` keyed by the attempt id, and, when the learner's active roadmap's
+  current stage has a `LEVEL_CHECK` milestone not yet passed and the attempt began at or after the stage opened
+  (`RoadmapProgression.openedAt`, as for a mock), `RoadmapProgression.recordLevelCheck` records level and
+  attempt on the milestone and settles it. A sitting counts once: the profile ignores a measurement it has
+  already taken or an older one, and the milestone refuses an attempt it already holds or one that passed a
+  milestone of the roadmap. `assessment.api.SpeakingLevelReader` is no longer used here.
 - **IELTS mock milestones:** milestones point at exam papers for every certificate (`exam_id`). An IELTS
   roadmap's mocks are published `MOCK` papers with all four sections, passed on the overall band
   (`converted_score` of the latest scored full attempt since the stage opened; D-IELTS-6, D-EXAM-1 step 5a),
@@ -576,18 +599,18 @@ of how the plan changed.
   only `full_test_id` is ignored by progression and replaced by the next replan.
 - **Cross-module read:** `ContentCatalogQuery` reads published
   `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`,
-  `assessment_tasks`, `exams` and `exam_sections`; `ItemProgressQuery` reads `flashcards`,
+  `assessment_tasks`, `exams` and `exam_sections`; `LevelBandQuery` reads the certificate-less rows of
+  `score_conversions`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
   `quiz_attempts`, `speaking_attempts` and `assessment_attempts`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
-  (for an attempt with a submission window, when it reaches SCORED) and `assessment` publishes
-  `assessment.api.AssessmentAnswerGraded` inside the
-  grading transaction. `RoadmapResultListener` hears them after commit and moves
-  level checks and mock milestones on at once. `RoadmapResultSweeper` (every 10
-  minutes, `app.roadmap.sweep.*`) re-checks unfinished level checks and active
+  (when an attempt reaches SCORED). `RoadmapResultListener` hears it after commit and
+  records a level check and moves mock milestones on at once. `RoadmapResultSweeper` (every 10
+  minutes, `app.roadmap.sweep.*`) re-offers level-check attempts scored in the last 14 days
+  (`ScoredExamAttemptReader.scoredFullSince`) and re-checks active
   roadmaps, catching lost announcements and roadmaps a week behind. Reading the
-  roadmap or a level check catches up too. Neither publisher depends on `roadmap`.
+  roadmap catches mock milestones up too. `exam` does not depend on `roadmap`.
 - **Derived, not stored:** item progress is computed from activity on every read.
 
 ## `ai`
@@ -673,7 +696,8 @@ exercise and retain their existing percentage scores.
 - **Level checks:** a `LEVEL_CHECK` task (Speaking only) is the spoken part of the
   roadmap's level check and stays out of the learner catalogue.
   `assessment.api.SpeakingLevelReader` turns a graded answer's four-criterion mean
-  into a CEFR band using the conversion in force when it was graded.
+  into a CEFR band using the conversion in force when it was graded. Since D-EXAM-1 step 5b the roadmap's level
+  check is an exam attempt and nothing calls this reader or reads these tasks for it; step 7 removes both.
 - **Task 1 charts:** a Writing Task 1 may carry a chart (`image_object_key`, V084) in
   the learning bucket, uploaded by its author while it is editable. `helper.TaskImages`
   checks the bytes, stores it, and signs a fresh URL whenever a task is shown; a

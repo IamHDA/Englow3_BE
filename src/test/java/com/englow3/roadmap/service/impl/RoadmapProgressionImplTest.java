@@ -40,7 +40,10 @@ import com.englow3.roadmap.repository.RoadmapStageRepository;
 import com.englow3.roadmap.service.RoadmapPlanner;
 import com.englow3.shared.time.StudyCalendar;
 
-/** An IELTS mock milestone moves on like any certificate's: the latest scored full sitting's converted score. */
+/**
+ * An IELTS mock milestone moves on like any certificate's: the latest scored full sitting's converted score. A
+ * level-check milestone takes a level-check sitting begun since its stage opened, once.
+ */
 class RoadmapProgressionImplTest {
 
     private static final Instant NOW = Instant.parse("2026-12-02T03:00:00Z");
@@ -87,7 +90,7 @@ class RoadmapProgressionImplTest {
     /** A scored sitting of the four-section paper, as the exam module reports it: the overall band is the score. */
     private Sitting scored(UUID attempt, String band) {
         return new Sitting(attempt, paper, "MOCK", "IELTS", "ACADEMIC", true, true, new BigDecimal("70"),
-                band == null ? null : new BigDecimal(band), NOW, List.of(), NOW.minusSeconds(600));
+                band == null ? null : new BigDecimal(band), NOW, List.of(), NOW.minusSeconds(600), "SCORED");
     }
 
     @Test
@@ -159,5 +162,79 @@ class RoadmapProgressionImplTest {
         verifyNoInteractions(sittings);
         verify(milestoneRepo, never()).findByIdForUpdate(any());
         assertThat(legacy.getStatus()).isEqualTo(MilestoneStatus.PENDING);
+    }
+
+    private RoadmapMilestone levelCheckMilestone() {
+        RoadmapMilestone milestone = RoadmapMilestone.levelCheck(UUID.randomUUID(), stage.getId(), CefrLevel.B1);
+        when(roadmapRepo.findOpen(learner)).thenReturn(Optional.of(roadmap));
+        when(milestoneRepo.findByStageId(stage.getId())).thenReturn(Optional.of(milestone));
+        when(milestoneRepo.findById(milestone.getId())).thenReturn(Optional.of(milestone));
+        when(milestoneRepo.findByIdForUpdate(milestone.getId())).thenReturn(Optional.of(milestone));
+        return milestone;
+    }
+
+    @Test
+    void aLevelCheckBegunAfterTheStageOpenedPassesItsMilestoneAtTheRequiredBand() {
+        RoadmapMilestone milestone = levelCheckMilestone();
+        UUID attempt = UUID.randomUUID();
+
+        var recorded = progression.recordLevelCheck(learner, attempt, NOW.minusSeconds(60), CefrLevel.B2);
+
+        assertThat(recorded).isPresent();
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PASSED);
+        assertThat(milestone.getResultLevel()).isEqualTo(CefrLevel.B2);
+        assertThat(milestone.getResultExamAttemptId()).isEqualTo(attempt);
+        assertThat(stage.getStatus()).isEqualTo(RoadmapStageStatus.PASSED);
+    }
+
+    @Test
+    void aLevelCheckBelowTheRequiredBandFailsTheMilestoneAndAsksForAReplan() {
+        RoadmapMilestone milestone = levelCheckMilestone();
+
+        progression.recordLevelCheck(learner, UUID.randomUUID(), NOW.minusSeconds(60), CefrLevel.A2);
+
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.FAILED);
+        verify(planner).tryRequestAdjustment(roadmap, AdjustmentReason.MILESTONE_FAILED);
+    }
+
+    @Test
+    void aLevelCheckBegunBeforeTheStageOpenedIsNotTheMilestonesResult() {
+        RoadmapMilestone milestone = levelCheckMilestone();
+
+        // The stage opened an hour before NOW.
+        assertThat(progression.recordLevelCheck(learner, UUID.randomUUID(), NOW.minusSeconds(3601), CefrLevel.C1))
+                .isEmpty();
+
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PENDING);
+        verify(milestoneRepo, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void theSameLevelCheckIsNotRecordedTwice() {
+        RoadmapMilestone milestone = levelCheckMilestone();
+        UUID attempt = UUID.randomUUID();
+        progression.recordLevelCheck(learner, attempt, NOW.minusSeconds(60), CefrLevel.A2);
+
+        assertThat(progression.recordLevelCheck(learner, attempt, NOW.minusSeconds(60), CefrLevel.A2)).isEmpty();
+
+        assertThat(milestone.getAttemptCount()).isEqualTo(1);
+        verify(planner).tryRequestAdjustment(roadmap, AdjustmentReason.MILESTONE_FAILED);
+    }
+
+    @Test
+    void aMockMilestoneIsNotAnsweredByALevelCheck() {
+        RoadmapMilestone milestone = ieltsMilestone();
+        when(roadmapRepo.findOpen(learner)).thenReturn(Optional.of(roadmap));
+
+        assertThat(progression.recordLevelCheck(learner, UUID.randomUUID(), NOW.minusSeconds(60), CefrLevel.C2))
+                .isEmpty();
+        assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PENDING);
+    }
+
+    @Test
+    void aLearnerWithoutAnActiveRoadmapHasNoMilestoneToSettle() {
+        when(roadmapRepo.findOpen(learner)).thenReturn(Optional.empty());
+
+        assertThat(progression.recordLevelCheck(learner, UUID.randomUUID(), NOW, CefrLevel.B2)).isEmpty();
     }
 }

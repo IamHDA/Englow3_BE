@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,8 +23,10 @@ import com.englow3.ai.api.AiJobHandler.Outcome;
 import com.englow3.ai.client.LlmClient;
 import com.englow3.roadmap.dto.result.RoadmapResult;
 import com.englow3.exam.api.ExamSittingScored;
+import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
+import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
+import com.englow3.exam.service.ExamAttemptService;
 import com.englow3.roadmap.api.RoadmapTodayReader;
-import com.englow3.roadmap.entity.LevelCheckPurpose;
 import com.englow3.roadmap.worker.RoadmapGenerationHandler;
 import com.englow3.shared.time.StudyCalendar;
 import com.englow3.support.ExamFixture;
@@ -45,6 +48,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     private RoadmapService roadmapService;
     @Autowired
     private LevelCheckService levelCheckService;
+    @Autowired
+    private ExamAttemptService attempts;
     @Autowired
     private RoadmapPlanWriter writer;
     @Autowired
@@ -126,27 +131,36 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(todayAfter.milestone().milestoneId()).isEqualTo(stage.milestone().id());
 
         UUID paper = levelCheckPaper();
-        var check = levelCheckService.start(LevelCheckPurpose.MILESTONE, stage.milestone().id());
-        assertThat(check.examId()).isEqualTo(paper);
-        assertThat(levelCheckService.start(LevelCheckPurpose.MILESTONE, stage.milestone().id()).id())
-                .isEqualTo(check.id());
+        var started = levelCheckService.start();
+        assertThat(started.examId()).isEqualTo(paper);
+        assertThat(started.resumed()).isFalse();
+        var again = levelCheckService.start();
+        assertThat(again.examAttemptId()).as("the open attempt is returned, not a second one")
+                .isEqualTo(started.examAttemptId());
+        assertThat(again.resumed()).isTrue();
+        assertThat(levelCheckService.latest().orElseThrow().status()).isEqualTo("IN_PROGRESS");
 
-        // No microphone: the written parts make the whole result.
-        assertThat(levelCheckService.skipSpeaking(check.id()).speakingSkipped()).isTrue();
-        // Reading 2/2 is C2 and listening 1/2 is B1: (6x40 + 3x30) / 70 = 4.7, rounded down to B2.
-        UUID sitting = sitting(paper, 2, 1);
-        // The exam module announces the score; the check completes and the stage closes with nobody on the page.
-        events.publishEvent(new ExamSittingScored(sitting, learner, paper, true));
-        assertThat(jdbc.sql("select status from level_checks where id = :id").param("id", check.id())
-                .query(String.class).single()).isEqualTo("COMPLETED");
+        // The paper has no Speaking section, so the written parts make the whole. Reading 2/2 is C2 and listening
+        // 1/2 is B1: (6x40 + 3x30) / 70 = 4.7, rounded down to B2. Submitting scores it, and the exam module's
+        // announcement records the level and closes the stage with nobody on the page.
+        attempts.submit(new SubmitExamAttemptCommand(started.examAttemptId(), rightAnswers(paper, 2, 1)));
+
         assertThat(jdbc.sql("select status from learning_roadmaps where id = :id").param("id", requested.id())
                 .query(String.class).single()).isEqualTo("COMPLETED");
-        var done = levelCheckService.get(check.id());
-        assertThat(done.examAttemptId()).isEqualTo(sitting);
-        assertThat(done.status()).hasToString("COMPLETED");
+        var done = levelCheckService.latest().orElseThrow();
+        assertThat(done.examAttemptId()).isEqualTo(started.examAttemptId());
+        assertThat(done.status()).isEqualTo("SCORED");
         assertThat(done.vocabLevel()).hasToString("C2");
         assertThat(done.listeningLevel()).hasToString("B1");
         assertThat(done.resultLevel()).hasToString("B2");
+        assertThat(jdbc.sql("select result_exam_attempt_id from roadmap_milestones where id = :id")
+                .param("id", stage.milestone().id()).query(UUID.class).single()).isEqualTo(started.examAttemptId());
+        assertThat(jdbc.sql("select level_check_id from learner_profiles where user_id = :id").param("id", learner)
+                .query(UUID.class).single()).isEqualTo(started.examAttemptId());
+        // The sweep offers the same attempt again; nothing is applied twice.
+        sync.refreshLevelCheck(learner, started.examAttemptId());
+        assertThat(jdbc.sql("select attempt_count from roadmap_milestones where id = :id")
+                .param("id", stage.milestone().id()).query(Integer.class).single()).isEqualTo(1);
 
         RoadmapResult finished = roadmapService.current().orElseThrow();
         assertThat(finished.status()).hasToString("COMPLETED");
@@ -244,12 +258,10 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         var milestone = roadmapService.current().orElseThrow().stages().getFirst().milestone();
         assertThat(milestone.examId()).isEqualTo(paper);
 
-        mockSitting(paper, "6.0");
-        sync.examSittingScored(learner, paper);
+        sync.examSittingScored(learner, mockSitting(paper, "6.0"));
         assertThat(milestoneStatus(milestone.id())).as("band 6.0 is below 6.5").isEqualTo("FAILED");
 
-        mockSitting(paper, "7.0");
-        sync.examSittingScored(learner, paper);
+        sync.examSittingScored(learner, mockSitting(paper, "7.0"));
         assertThat(milestoneStatus(milestone.id())).isEqualTo("PASSED");
         assertThat(jdbc.sql("select result_score from roadmap_milestones where id = :id").param("id", milestone.id())
                 .query(BigDecimal.class).single()).isEqualByComparingTo("7.0");
@@ -374,32 +386,34 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
                 .update();
         UUID reading = exams.questionSet(exams.part(exams.section(paper, 1, "READING"), 1, "Grammar"), 1);
         UUID listening = exams.questionSet(exams.part(exams.section(paper, 2, "LISTENING"), 1, "Listening"), 1);
-        exams.question(reading, 1, "r1");
-        exams.question(reading, 2, "r2");
-        exams.question(listening, 1, "l1");
-        exams.question(listening, 2, "l2");
+        for (UUID question : List.of(exams.question(reading, 1, "r1"), exams.question(reading, 2, "r2"),
+                exams.question(listening, 1, "l1"), exams.question(listening, 2, "l2"))) {
+            exams.option(question, 1, "Right", true);
+            exams.option(question, 2, "Wrong", false);
+        }
         return paper;
     }
 
     /**
-     * A scored sitting with the first {@code readingRight} reading and {@code listeningRight} listening answers right.
+     * The first {@code readingRight} reading and {@code listeningRight} listening questions answered with their right
+     * option, the others with the wrong one.
      */
-    private UUID sitting(UUID paper, int readingRight, int listeningRight) {
-        UUID attempt = insertAttempt(paper, null);
-        jdbc.sql("""
-                insert into attempt_answers (id, exam_attempt_id, question_id, is_correct, awarded_raw_score,
-                                             grading_status, answered_at, graded_at)
-                select gen_random_uuid(), :attempt, q.id, true, 1, 'GRADED', now(), now()
+    private List<SubmittedAnswer> rightAnswers(UUID paper, int readingRight, int listeningRight) {
+        return jdbc.sql("""
+                select q.id as question_id, es.section_type, q.order_no,
+                       (select o.id from question_options o where o.question_id = q.id and o.is_correct) as right_id,
+                       (select o.id from question_options o where o.question_id = q.id and not o.is_correct) as wrong_id
                   from questions q
                   join question_sets qs on qs.id = q.question_set_id
                   join section_parts sp on sp.id = qs.section_part_id
                   join exam_sections es on es.id = sp.exam_section_id
                  where es.exam_id = :paper
-                   and ((es.section_type = 'READING' and q.order_no <= :reading)
-                     or (es.section_type = 'LISTENING' and q.order_no <= :listening))
-                """).param("attempt", attempt).param("paper", paper).param("reading", readingRight)
-                .param("listening", listeningRight).update();
-        return attempt;
+                """).param("paper", paper).query((rs, row) -> {
+            int limit = "READING".equals(rs.getString("section_type")) ? readingRight : listeningRight;
+            UUID option = rs.getInt("order_no") <= limit ? rs.getObject("right_id", UUID.class)
+                    : rs.getObject("wrong_id", UUID.class);
+            return new SubmittedAnswer(rs.getObject("question_id", UUID.class), List.of(option));
+        }).list();
     }
 
     private UUID mockSitting(UUID paper, String band) {
