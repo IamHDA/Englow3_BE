@@ -7,6 +7,7 @@ target-bugfix/
 HELP.md
 .env
 .env.*
+deploy/vps/*.env
 env
 env.local
 .mcp.json
