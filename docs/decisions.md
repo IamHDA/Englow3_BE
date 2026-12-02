@@ -476,6 +476,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa); level check còn lại ở bước 5b.
 - **Luyện viết/nói được cộng XP và tính chuỗi ngày học** (chốt 2026-12-02): nộp một section Writing/Speaking trong lượt luyện
   part được tính như bài `assessment` trước đây; các lượt luyện khác giữ luật cũ.
+  **Đã làm 2026-12-02:** mỗi section Writing/Speaking đã nộp (`SUBMITTED`) của lượt `PRACTICE` được 20 XP (bằng bài `assessment`) và tính ngày theo `submitted_at` vào chuỗi; section mới mở chưa nộp, luyện Listening/Reading và lượt FULL không đổi (`DailyPathQuery`).
 - **Mục viết/nói của lộ trình** (chốt 2026-12-02, bước 5d): lấy từ các part Writing/Speaking của đề IELTS, chỉ cho người học
   IELTS; lộ trình của người học khác không có mục viết/nói.
 - **Đề tiếng Anh chung** cũng là đề trong `exam`. Một đề không

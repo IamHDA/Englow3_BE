@@ -38,7 +38,10 @@ public final class ExperiencePoints {
     private ExperiencePoints() {
     }
 
-    /** Units of work done, as counted from the activity tables. */
+    /**
+     * Units of work done, as counted from the activity tables. Productive: Writing/Speaking hand-ins, paid at the quiz
+     * rate.
+     */
     public record Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
             long productiveAttempts) {
         public Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts) {
