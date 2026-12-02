@@ -38,8 +38,9 @@ public record RoadmapResult(UUID id, RoadmapStatus status, RoadmapGoalType goalT
             int percentDone, List<Item> items, Milestone milestone) {
     }
 
-    public record Item(UUID id, RoadmapContentKind kind, UUID contentId, String title, String skill, boolean required,
-            int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
+    /** {@code examId} is the paper of an {@code EXAM_PART} item ({@code contentId} is its part), else null. */
+    public record Item(UUID id, RoadmapContentKind kind, UUID contentId, UUID examId, String title, String skill,
+            boolean required, int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
     }
 
     /**

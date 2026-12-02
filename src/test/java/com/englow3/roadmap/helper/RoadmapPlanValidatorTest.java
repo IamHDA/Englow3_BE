@@ -32,7 +32,7 @@ class RoadmapPlanValidatorTest {
     private final List<Candidate> candidates = List.of(
             new Candidate(RoadmapContentKind.QUIZ, quiz, "Thì hiện tại", CefrLevel.A2, "GRAMMAR", 15),
             new Candidate(RoadmapContentKind.DICTATION_LESSON, lesson, "Ở sân bay", CefrLevel.B1, "LISTENING", 20),
-            new Candidate(RoadmapContentKind.ASSESSMENT_TASK, heavy, "Bài viết", CefrLevel.B1, "WRITING", 200));
+            new Candidate(RoadmapContentKind.EXAM_PART, heavy, "IELTS Mock - Task 2", null, "WRITING", 200));
 
     private Context levelGoal() {
         return new Context(RoadmapGoalType.LEVEL, CefrLevel.A2, CefrLevel.B2, null, null, BigDecimal.ZERO, TODAY,
@@ -106,8 +106,35 @@ class RoadmapPlanValidatorTest {
     @Test
     void refusesAWeekThatAsksForMoreTimeThanTheLearnerHas() throws Exception {
         String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-12-13",
-                item(quiz, "QUIZ", 1) + "," + item(heavy, "ASSESSMENT_TASK", 1), "{}") + "]}";
+                item(quiz, "QUIZ", 1) + "," + item(heavy, "EXAM_PART", 1), "{}") + "]}";
         assertRefused(plan, levelGoal(), "more than 210 available");
+    }
+
+    @Test
+    void acceptsAnExamPartThatWasOffered() throws Exception {
+        String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-12-13", item(heavy, "EXAM_PART", 1), "{}")
+                + "]}";
+
+        var item = RoadmapPlanValidator.validate(json(plan), levelGoal()).getFirst().items().getFirst();
+
+        assertThat(item.kind()).isEqualTo(RoadmapContentKind.EXAM_PART);
+        assertThat(item.contentId()).isEqualTo(heavy);
+        assertThat(item.skill()).isEqualTo("WRITING");
+    }
+
+    /** The legacy kind is refused for a new plan even if a candidate of that kind were somehow sent. */
+    @Test
+    void refusesALegacyAssessmentTaskItem() throws Exception {
+        UUID task = UUID.randomUUID();
+        var offered = new java.util.ArrayList<>(candidates);
+        offered.add(new Candidate(RoadmapContentKind.ASSESSMENT_TASK, task, "Bài viết", CefrLevel.B1, "WRITING", 30));
+        Context context = new Context(RoadmapGoalType.LEVEL, CefrLevel.A2, CefrLevel.B2, null, null, BigDecimal.ZERO,
+                TODAY, LocalDate.parse("2027-06-01"), 30, 1, offered, List.of());
+        String plan = "{'stages':["
+                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(task, "ASSESSMENT_TASK", 1), "{}") + "]}";
+
+        assertRefused(plan, context, "not offered");
+        assertRefused(plan.replace("ASSESSMENT_TASK", "EXAM_PART"), levelGoal(), "not offered");
     }
 
     @Test

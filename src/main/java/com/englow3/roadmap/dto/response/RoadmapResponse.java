@@ -41,8 +41,8 @@ public record RoadmapResponse(UUID id, RoadmapStatus status, RoadmapGoalType goa
             return new StageResponse(s.id(), s.orderNo(), s.title(), s.summary(), s.fromLevel(), s.toLevel(),
                     s.focusSkills(), s.plannedStart(), s.plannedEnd(), s.status(), s.percentDone(),
                     s.items().stream()
-                            .map(i -> new ItemResponse(i.id(), i.kind(), i.contentId(), i.title(), i.skill(),
-                                    i.required(), i.targetPercent(), i.plannedWeek(), i.estimatedMinutes(),
+                            .map(i -> new ItemResponse(i.id(), i.kind(), i.contentId(), i.examId(), i.title(),
+                                    i.skill(), i.required(), i.targetPercent(), i.plannedWeek(), i.estimatedMinutes(),
                                     i.percentDone(), i.done()))
                             .toList(),
                     m == null ? null
@@ -54,9 +54,12 @@ public record RoadmapResponse(UUID id, RoadmapStatus status, RoadmapGoalType goa
 
     /**
      * @param contentId
-     *            the set, lesson, quiz, prompt or task to open - the client links it by kind
+     *            the set, lesson, quiz, prompt or exam part to open - the client links it by kind
+     * @param examId
+     *            for an {@code EXAM_PART} item, the paper whose part {@code contentId} is; null for every other kind
      */
-    public record ItemResponse(UUID id, RoadmapContentKind kind, UUID contentId, String title, String skill,
+    public record ItemResponse(UUID id, RoadmapContentKind kind, UUID contentId,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true) UUID examId, String title, String skill,
             boolean required, int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
     }
 

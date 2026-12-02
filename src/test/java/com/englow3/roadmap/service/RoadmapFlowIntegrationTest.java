@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.englow3.ai.api.AiJobHandler.Outcome;
 import com.englow3.ai.client.LlmClient;
 import com.englow3.roadmap.dto.result.RoadmapResult;
+import com.englow3.roadmap.entity.RoadmapContentKind;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
@@ -266,6 +267,123 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(jdbc.sql("select result_score from roadmap_milestones where id = :id").param("id", milestone.id())
                 .query(BigDecimal.class).single()).isEqualByComparingTo("7.0");
         assertThat(roadmapService.current().orElseThrow().status()).hasToString("COMPLETED");
+    }
+
+    /**
+     * D-EXAM-1 step 5d: an IELTS roadmap schedules Writing/Speaking parts of the paper (not assessment tasks), shows
+     * them with their paper, and counts one done once a submitted practice section covers it.
+     */
+    @Test
+    void anIeltsRoadmapSchedulesWritingAndSpeakingPartsAndTheyCompleteOnASubmittedPractice() throws Exception {
+        profile("B1", "IELTS", new BigDecimal("6.5"), null);
+        purpose("CERTIFICATE");
+        UUID paper = ieltsPaper("IELTS ws paper ", "READING", "LISTENING");
+        ExamFixture exams = new ExamFixture(jdbc);
+        UUID writing = exams.section(paper, 3, "WRITING");
+        UUID speakingSection = exams.section(paper, 4, "SPEAKING");
+        UUID task1 = exams.part(writing, 1, "Task 1");
+        exams.responseQuestion(exams.questionSet(task1, 1), 1, "WRITTEN_RESPONSE", "TASK_1");
+        UUID speaking = exams.part(speakingSection, 1, "Part 1");
+        exams.responseQuestion(exams.questionSet(speaking, 1), 1, "SPOKEN_RESPONSE", "PART_1");
+        RoadmapResult requested = roadmapService.create();
+        assertThat(payload(requested.id())).contains(task1.toString(), speaking.toString()).contains("EXAM_PART");
+
+        LocalDate today = calendar.today();
+        answerWith("""
+                {"stages": [{"fromLevel": "B1", "toLevel": "B2", "plannedStart": "%s", "plannedEnd": "%s",
+                   "items": [{"kind": "EXAM_PART", "contentId": "%s", "plannedWeek": 1, "targetPercent": 100},
+                             {"kind": "EXAM_PART", "contentId": "%s", "plannedWeek": 1, "targetPercent": 100}],
+                   "milestone": {"examId": "%s", "requiredScore": 6.5}}]}
+                """.formatted(today, today.plusWeeks(4), task1, speaking, paper));
+        runJob(requested.id());
+
+        var items = roadmapService.current().orElseThrow().stages().getFirst().items();
+        assertThat(items).extracting(RoadmapResult.Item::kind).containsOnly(RoadmapContentKind.EXAM_PART);
+        assertThat(items).extracting(RoadmapResult.Item::examId).containsOnly(paper);
+        assertThat(items).extracting(RoadmapResult.Item::done).containsOnly(false);
+        assertThat(items.getFirst().title()).endsWith(" - Task 1");
+        var todayItems = todayReader.today(learner).orElseThrow().items();
+        assertThat(todayItems).extracting(RoadmapTodayReader.TodayItem::examId).containsOnly(paper);
+        assertThat(todayItems).extracting(RoadmapTodayReader.TodayItem::contentId).containsExactly(task1, speaking);
+
+        UUID attempt = UUID.randomUUID();
+        jdbc.sql("""
+                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                                           deadline_at, submitted_at, max_raw_score, question_count, mode)
+                values (:id, :exam, 1, :user, 'AWAITING_GRADES', now() - interval '1 hour', now() + interval '1 day',
+                        now() + interval '1 day', now(), 9, 1, 'PRACTICE')
+                """).param("id", attempt).param("exam", paper).param("user", learner).update();
+        jdbc.sql("insert into exam_attempt_parts (exam_attempt_id, section_part_id) values (:attempt, :part)")
+                .param("attempt", attempt).param("part", task1).update();
+        jdbc.sql("""
+                insert into attempt_section_results (id, exam_attempt_id, section_type, max_raw_score, question_count,
+                                                     status, submitted_at, started_at, expires_at)
+                values (gen_random_uuid(), :attempt, 'WRITING', 9, 1, 'SUBMITTED', now(), now() - interval '1 hour',
+                        now() + interval '1 hour')
+                """).param("attempt", attempt).update();
+
+        var after = roadmapService.current().orElseThrow().stages().getFirst().items();
+        assertThat(after).filteredOn(item -> item.contentId().equals(task1)).singleElement()
+                .satisfies(item -> assertThat(item.done()).isTrue());
+        assertThat(after).filteredOn(item -> item.contentId().equals(speaking)).singleElement()
+                .satisfies(item -> assertThat(item.percentDone()).isZero());
+        assertThat(todayReader.today(learner).orElseThrow().items()).extracting(RoadmapTodayReader.TodayItem::contentId)
+                .containsExactly(speaking);
+    }
+
+    /** A learner whose goal is not IELTS is offered no Writing or Speaking. */
+    @Test
+    void aLevelGoalLearnerIsOfferedNoExamParts() {
+        profile("A2", null, null, "B1");
+        UUID paper = ieltsPaper("IELTS ws other ", "READING");
+        ExamFixture exams = new ExamFixture(jdbc);
+        UUID part = exams.part(exams.section(paper, 2, "WRITING"), 1, "Task 1");
+        exams.responseQuestion(exams.questionSet(part, 1), 1, "WRITTEN_RESPONSE", "TASK_1");
+
+        RoadmapResult requested = roadmapService.create();
+
+        assertThat(payload(requested.id())).doesNotContain(part.toString()).doesNotContain("EXAM_PART");
+    }
+
+    /**
+     * Rows from before step 5d may still hold ASSESSMENT_TASK items. They are read, summed up, swept and put on the
+     * daily path without failing, and count for nothing: not required of the learner, not listed.
+     */
+    @Test
+    void legacyAssessmentTaskItemsAreSkippedEverywhere() {
+        profile("B1", "IELTS", new BigDecimal("6.5"), null);
+        UUID roadmap = UUID.randomUUID();
+        UUID stage = UUID.randomUUID();
+        UUID legacy = UUID.randomUUID();
+        jdbc.sql("""
+                insert into learning_roadmaps (id, user_id, status, goal_type, target_certificate, target_score,
+                                               start_level)
+                values (:id, :user, 'ACTIVE', 'CERTIFICATE', 'IELTS', 6.5, 'B1')
+                """).param("id", roadmap).param("user", learner).update();
+        jdbc.sql("""
+                insert into roadmap_stages (id, roadmap_id, order_no, title, from_level, to_level, planned_start,
+                                            planned_end, status, created_at)
+                values (:id, :roadmap, 1, 'Stage 1', 'B1', 'B2', current_date, current_date + 30, 'CURRENT',
+                        now() - interval '1 hour')
+                """).param("id", stage).param("roadmap", roadmap).update();
+        jdbc.sql("""
+                insert into roadmap_items (id, stage_id, order_no, content_kind, content_id, title, skill, required,
+                                           target_percent, planned_week, estimated_minutes)
+                values (gen_random_uuid(), :stage, 1, 'ASSESSMENT_TASK', :task, 'Bài viết cũ', 'WRITING', true, 100,
+                        1, 30),
+                       (gen_random_uuid(), :stage, 2, 'QUIZ', :quiz, 'Thì hiện tại', 'GRAMMAR', true, 80, 1, 15)
+                """).param("stage", stage).param("task", legacy).param("quiz", quiz).update();
+
+        var stageRead = roadmapService.current().orElseThrow().stages().getFirst();
+        var today = todayReader.today(learner).orElseThrow();
+        sync.refreshRoadmap(roadmap);
+
+        assertThat(stageRead.items()).extracting(RoadmapResult.Item::contentId).containsExactly(quiz);
+        assertThat(today.items()).extracting(RoadmapTodayReader.TodayItem::contentId).containsExactly(quiz);
+        assertThat(stageStatuses(roadmap)).containsExactly("CURRENT");
+        fixture.quizAttempt(learner, quiz, 90, true, Instant.now());
+        assertThat(roadmapService.current().orElseThrow().stages().getFirst().percentDone()).isEqualTo(100);
+        assertThat(todayReader.today(learner).orElseThrow().items()).isEmpty();
     }
 
     /** A row from before D-EXAM-1 names a full test and no paper: it is read and swept without failing, and stays. */
