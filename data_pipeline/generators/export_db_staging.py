@@ -27,9 +27,7 @@ OUT = ROOT / "output" / "_db"
 
 LOAD_ORDER = [
     "concepts",
-    "rubrics",
     "concept_prerequisites",
-    "rubric_dimensions",
     "flashcards",
     "grammar_points",
     "exam_groups",
@@ -37,9 +35,6 @@ LOAD_ORDER = [
     "passages",
     "audio_assets",
     "exam_items",
-    "speaking_tasks",
-    "writing_tasks",
-    "assessment_prompts",
     "shadowing_clips",
     "options",
     "flashcard_concepts",
@@ -47,10 +42,8 @@ LOAD_ORDER = [
     "flashcard_collocations",
     "exam_item_concepts",
     "grammar_point_concepts",
-    "task_concepts",
     "shadowing_segments",
     "shadowing_clip_concepts",
-    "assessment_calibration_cases",
     "exam_set_items",
 ]
 
@@ -205,69 +198,6 @@ def export_grammar() -> tuple[list[dict], list[dict], list[dict], list[dict], li
     return gps, gp_concepts, items, options, item_concepts
 
 
-def export_speaking_writing() -> tuple[list[dict], list[dict], list[dict],
-                                       list[dict], list[dict]]:
-    """Rubric, speaking task, writing task và bảng nối concept.
-
-    Rubric nằm TRONG cả hai batch nên phải khử trùng theo rubric_id — nạp hai
-    lần vào Postgres là vi phạm khoá chính ngay lệnh COPY thứ hai.
-    """
-    d = ROOT / "output" / "speaking_writing"
-    rubrics, dims, sp_tasks, wr_tasks, task_concepts = [], [], [], [], []
-    seen_rubrics: set[str] = set()
-
-    if not d.exists():
-        return rubrics, dims, sp_tasks, wr_tasks, task_concepts
-
-    for p in sorted(d.glob("*.json")):
-        if p.name.startswith("."):
-            continue
-        data = json.loads(p.read_text(encoding="utf-8"))
-
-        for r in data.get("rubrics", []):
-            rid = r["rubric_id"]
-            if rid in seen_rubrics:
-                continue
-            seen_rubrics.add(rid)
-            rubrics.append({"rubric_id": rid, "name": r["name"],
-                            "version": r["version"]})
-            for dim in r["dimensions"]:
-                dims.append({
-                    "rubric_id": rid,
-                    "name": dim["name"],
-                    "weight": dim["weight"],
-                    "concept_id": dim["concept_id"],
-                    "band_descriptors": dim["band_descriptors"],
-                })
-
-        kind = "speaking" if "part_number" in (data.get("tasks") or [{}])[0] else "writing"
-        for t in data.get("tasks", []):
-            base = {
-                "task_id": t["task_id"], "prompt": t["prompt"],
-                "sample_answer_c1": t["sample_answer_c1"],
-                "rubric_ref": t["rubric_ref"],
-                "difficulty_prior": t["difficulty_prior"],
-                "review_status": t["review_status"],
-                "image_url": t.get("image_url"),
-                "stimulus_text": t.get("stimulus_text"),
-            }
-            if kind == "speaking":
-                sp_tasks.append({**base, "part_number": t["part_number"],
-                                  "prep_time_sec": t["prep_time_sec"],
-                                  "response_time_sec": t["response_time_sec"],
-                                  "prompt_audio": t.get("audio")})
-            else:
-                wr_tasks.append({**base, "task_type": t["task_type"],
-                                 "min_words": t.get("min_words"),
-                                 "max_words": t.get("max_words"),
-                                 "high_scoring_vocab": t.get("high_scoring_vocab", [])})
-            for cid in t["concept_ids"]:
-                task_concepts.append({"task_id": t["task_id"],
-                                      "task_kind": kind, "concept_id": cid})
-
-    return rubrics, dims, sp_tasks, wr_tasks, task_concepts
-
-
 def export_shadowing() -> tuple[list[dict], list[dict], list[dict]]:
     path = ROOT / "output" / "shadowing" / "shadowing_batch_001.json"
     clips, segments, concepts = [], [], []
@@ -287,27 +217,6 @@ def export_shadowing() -> tuple[list[dict], list[dict], list[dict]]:
         for cid in clip.get("concept_ids", []):
             concepts.append({"clip_id": clip["clip_id"], "concept_id": cid})
     return clips, segments, concepts
-
-
-def export_assessment() -> tuple[list[dict], list[dict]]:
-    directory = ROOT / "output" / "prompts"
-    prompts, cases = [], []
-    batch = directory / "assessment_prompts_batch_001.json"
-    if batch.exists():
-        data = json.loads(batch.read_text(encoding="utf-8"))
-        prompts.extend(data.get("prompts", []))
-    fixture = directory / "assessment_calibration_cases.json"
-    if fixture.exists():
-        data = json.loads(fixture.read_text(encoding="utf-8"))
-        for case in data.get("cases", []):
-            cases.append({
-                "case_id": case["case_id"], "target": case["target"],
-                "prompt_id": case["prompt_id"], "task": case["task"],
-                "learner_response": case["learner_response"],
-                "delivery_observations": case.get("delivery_observations"),
-                "expected_result": case["expected_result"],
-            })
-    return prompts, cases
 
 
 def export_exams() -> tuple[list[dict], list[dict], list[dict], list[dict], list[dict], list[dict], list[dict], list[dict]]:
@@ -442,21 +351,10 @@ def main() -> int:
     tables["exam_sets"] = sets
     tables["exam_set_items"] = set_items
 
-    rubrics, rdims, sp_tasks, wr_tasks, task_concepts = export_speaking_writing()
-    tables["rubrics"] = rubrics
-    tables["rubric_dimensions"] = rdims
-    tables["speaking_tasks"] = sp_tasks
-    tables["writing_tasks"] = wr_tasks
-    tables["task_concepts"] = task_concepts
-
     shadowing, shadow_segments, shadow_concepts = export_shadowing()
     tables["shadowing_clips"] = shadowing
     tables["shadowing_segments"] = shadow_segments
     tables["shadowing_clip_concepts"] = shadow_concepts
-
-    prompts, calibration_cases = export_assessment()
-    tables["assessment_prompts"] = prompts
-    tables["assessment_calibration_cases"] = calibration_cases
 
     tables["exam_items"] = g_items + e_items
     tables["options"] = g_options + e_options

@@ -334,16 +334,13 @@
       "type": "object"
     },
     "ModuleType": {
-      "description": "8 loại batch — §2.2.",
+      "description": "5 loại batch — §2.2.",
       "enum": [
         "FLASHCARD",
         "GRAMMAR",
         "COLLOCATION",
         "EXAM",
-        "SPEAKING",
-        "WRITING",
-        "SHADOWING",
-        "ASSESSMENT_PROMPT"
+        "SHADOWING"
       ],
       "title": "ModuleType",
       "type": "string"

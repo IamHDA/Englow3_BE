@@ -1,4 +1,4 @@
-"""Chấm bài AI và shadowing — §Phase 10 và §Phase 8C."""
+"""Shadowing — §Phase 8C."""
 
 from __future__ import annotations
 
@@ -9,56 +9,7 @@ from pydantic import Field, model_validator
 from .common import StrictModel
 from .enums import Accent, CEFRLevel, ReviewStatus
 
-__all__ = [
-    "DimensionScore", "ErrorFinding", "AssessmentResult",
-    "AssessmentPrompt", "ShadowingSegment", "ShadowingClip",
-]
-
-
-class DimensionScore(StrictModel):
-    dimension: str = Field(min_length=2)
-    score: float = Field(ge=0.0, le=5.0)
-    # Bắt trích dẫn từ bài làm — chống chấm cảm tính và chấm theo độ dài
-    evidence_quote: str = Field(min_length=1)
-    feedback_vi: str = Field(min_length=10)
-
-
-class ErrorFinding(StrictModel):
-    type: str = Field(min_length=2)
-    span: str = Field(min_length=1)
-    correction: str = Field(min_length=1)
-    # §Phase 10: BẮT BUỘC. Đây là đường đưa kết quả chấm ngược về BKT.
-    # Không có nó thì chấm xong mastery không cập nhật được.
-    concept_id: str = Field(min_length=2)
-
-
-class AssessmentResult(StrictModel):
-    """Output bắt buộc của prompt chấm bài — §Phase 10."""
-    overall_band: float = Field(ge=0.0, le=5.0)
-    dimension_scores: list[DimensionScore] = Field(min_length=1)
-    errors: list[ErrorFinding] = Field(default_factory=list)
-    next_concepts: list[str] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def overall_consistent_with_dimensions(self):
-        """Chống nịnh điểm: điểm tổng không được vượt điểm cao nhất của từng chiều."""
-        if self.dimension_scores:
-            top = max(d.score for d in self.dimension_scores)
-            if self.overall_band > top + 0.5:
-                raise ValueError(
-                    f"overall_band {self.overall_band} vượt quá điểm chiều cao nhất {top}")
-        return self
-
-
-class AssessmentPrompt(StrictModel):
-    """System prompt chấm bài, lưu như dữ liệu để version được."""
-    prompt_id: str = Field(min_length=1)
-    target: str = Field(pattern=r"^(speaking|writing)$")
-    rubric_ref: str = Field(min_length=1)
-    system_prompt: str = Field(min_length=100)
-    output_schema_ref: str = Field(default="AssessmentResult")
-    version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
-    review_status: ReviewStatus = ReviewStatus.DRAFT
+__all__ = ["ShadowingSegment", "ShadowingClip"]
 
 
 class ShadowingSegment(StrictModel):

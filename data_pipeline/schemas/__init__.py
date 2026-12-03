@@ -9,19 +9,15 @@
 
 from __future__ import annotations
 
-from .assessment import (
-    AssessmentPrompt, AssessmentResult, DimensionScore, ErrorFinding,
-    ShadowingClip, ShadowingSegment,
-)
 from .batch import (
-    BATCH_MODELS, AssessmentPromptBatch, CollocationBatch, ExamBatch,
-    FlashcardBatch, GrammarBatch, ShadowingBatch, SpeakingBatch, WritingBatch,
+    BATCH_MODELS, CollocationBatch, ExamBatch, FlashcardBatch, GrammarBatch,
+    ShadowingBatch,
 )
 from .common import SCHEMA_VERSION, BatchMetadata, Definition, Example, StrictModel
 from .enums import (
     Accent, AlignmentStatus, CalibrationStatus, CEFRLevel, CEFRSource,
     CollocationPattern, ModuleType, OptionLabel, PartOfSpeech, PassageType,
-    QuestionType, ReviewStatus, SourceType, WritingTaskType,
+    QuestionType, ReviewStatus, SourceType,
 )
 from .exam import (
     AudioAsset, EvidenceSpan, ExamGroup, ExamItem, ExamSet, IRTParams, Option,
@@ -31,21 +27,19 @@ from .flashcard import Collocation, Flashcard
 from .grammar import CommonMistake, GrammarPoint
 from .ids import (
     exam_group_id, exam_item_id, flashcard_id, grammar_point_id, passage_hash,
-    rubric_id, stable_id, task_id,
+    stable_id,
 )
-from .speaking_writing import (
-    BandDescriptor, Rubric, RubricDimension, SpeakingTask, WritingTask,
-)
+from .shadowing import ShadowingClip, ShadowingSegment
 
 __all__ = [
     "SCHEMA_VERSION",
     # ids
     "stable_id", "flashcard_id", "exam_item_id", "exam_group_id",
-    "grammar_point_id", "task_id", "rubric_id", "passage_hash",
+    "grammar_point_id", "passage_hash",
     # enums
     "CEFRLevel", "ModuleType", "ReviewStatus", "CEFRSource", "PartOfSpeech",
     "CollocationPattern", "PassageType", "Accent", "AlignmentStatus",
-    "CalibrationStatus", "QuestionType", "OptionLabel", "WritingTaskType",
+    "CalibrationStatus", "QuestionType", "OptionLabel",
     "SourceType",
     # common
     "StrictModel", "Definition", "Example", "BatchMetadata",
@@ -56,13 +50,9 @@ __all__ = [
     "ExamGroup", "ExamSet", "SetItemRef",
     # grammar
     "CommonMistake", "GrammarPoint",
-    # speaking / writing
-    "BandDescriptor", "RubricDimension", "Rubric", "SpeakingTask", "WritingTask",
-    # assessment / shadowing
-    "DimensionScore", "ErrorFinding", "AssessmentResult", "AssessmentPrompt",
+    # shadowing
     "ShadowingSegment", "ShadowingClip",
     # batches
     "FlashcardBatch", "GrammarBatch", "CollocationBatch", "ExamBatch",
-    "SpeakingBatch", "WritingBatch", "ShadowingBatch", "AssessmentPromptBatch",
-    "BATCH_MODELS",
+    "ShadowingBatch", "BATCH_MODELS",
 ]

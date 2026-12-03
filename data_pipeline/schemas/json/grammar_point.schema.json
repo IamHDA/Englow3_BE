@@ -481,6 +481,7 @@
       "items": {
         "$ref": "#/$defs/ExamItem"
       },
+      "minItems": 5,
       "title": "Quick Exercises",
       "type": "array"
     },
@@ -518,7 +519,8 @@
     "theory_en_summary",
     "form_patterns",
     "examples",
-    "common_mistakes"
+    "common_mistakes",
+    "quick_exercises"
   ],
   "title": "GrammarPoint",
   "type": "object"
