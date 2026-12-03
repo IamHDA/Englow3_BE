@@ -65,9 +65,6 @@ public class TutorMessage {
     @Column(name = "reported_at")
     private Instant reportedAt;
 
-    @Column(name = "report_note")
-    private String reportNote;
-
     @Column(name = "created_at", insertable = false, updatable = false)
     @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
     private Instant createdAt;
@@ -191,7 +188,7 @@ public class TutorMessage {
      * Only an assistant turn can be reported: reporting your own message means nothing, and allowing it would put rows
      * in the review queue that no reviewer can act on.
      */
-    public void report(String note, Instant now) {
+    public void report(Instant now) {
         if (role != TutorMessageRole.ASSISTANT) {
             throw new ConflictException("TUTOR_MESSAGE_NOT_REPORTABLE", "Only the tutor's own answers can be reported");
         }
@@ -200,7 +197,6 @@ public class TutorMessage {
                     "There is no answer here to report; this turn is %s".formatted(status));
         }
         this.reportedAt = now;
-        this.reportNote = note == null || note.isBlank() ? null : note.strip();
         this.reportStatus = "OPEN";
     }
 
@@ -223,7 +219,6 @@ public class TutorMessage {
         outputTokens = null;
         answeredAt = null;
         reportedAt = null;
-        reportNote = null;
         reportStatus = null;
         correction = null;
         sourcesJson = "[]";
@@ -250,7 +245,6 @@ public class TutorMessage {
         this.correction = correction;
         reportStatus = correction == null ? null : "RESOLVED";
         reportedAt = null;
-        reportNote = null;
         errorCode = null;
         streamEpoch = null;
         answeredAt = now;

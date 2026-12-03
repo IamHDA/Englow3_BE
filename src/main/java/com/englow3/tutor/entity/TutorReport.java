@@ -37,7 +37,7 @@ public class TutorReport {
         report.reporterId = user;
         report.questionSnapshot = question;
         report.answerSnapshot = answer.getContent();
-        report.learnerNote = note;
+        report.learnerNote = note == null || note.isBlank() ? null : note.strip();
         report.status = "OPEN";
         return report;
     }

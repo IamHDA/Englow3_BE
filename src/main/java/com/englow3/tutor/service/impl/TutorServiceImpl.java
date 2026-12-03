@@ -462,7 +462,7 @@ public class TutorServiceImpl implements TutorService {
         if (reportRepo.findByMessageIdAndRevisionAndReporterId(messageId, message.getRevision(),
                 userDirectory.requireCurrentUserId()).isPresent())
             return TutorMessageResult.of(message);
-        message.report(command == null ? null : command.note(), clock.instant());
+        message.report(clock.instant());
         String question = messageRepo.findByTutorConversationIdAndOrderNo(conversationId, message.getOrderNo() - 1)
                 .map(TutorMessage::getContent).orElse("");
         try {

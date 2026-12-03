@@ -117,24 +117,14 @@ class TutorMessageTest {
     class Reporting {
 
         @Test
-        void keepsTheLearnersReasonInTheirOwnWords() {
+        void marksTheAnswerAsReported() {
             TutorMessage message = answeredReply();
+            Instant now = Instant.now();
 
-            message.report("  That rule is wrong.  ", Instant.now());
+            message.report(now);
 
-            assertThat(message.getReportedAt()).isNotNull();
-            assertThat(message.getReportNote()).isEqualTo("That rule is wrong.");
-        }
-
-        /** A learner who can see the answer is wrong should not have to explain why in order to say so. */
-        @Test
-        void acceptsAReportWithNoNote() {
-            TutorMessage message = answeredReply();
-
-            message.report(null, Instant.now());
-
-            assertThat(message.getReportedAt()).isNotNull();
-            assertThat(message.getReportNote()).isNull();
+            assertThat(message.getReportedAt()).isEqualTo(now);
+            assertThat(message.getReportStatus()).isEqualTo("OPEN");
         }
 
         /** The answer stays visible. Hiding it on report would lose the exact thing being reported. */
@@ -142,7 +132,7 @@ class TutorMessageTest {
         void leavesTheAnswerWhereItIs() {
             TutorMessage message = answeredReply();
 
-            message.report("wrong", Instant.now());
+            message.report(Instant.now());
 
             assertThat(message.getStatus()).isEqualTo(TutorMessageStatus.READY);
             assertThat(message.getContent()).isEqualTo("A gerund is a verb used as a noun.");
@@ -153,15 +143,14 @@ class TutorMessageTest {
         void refusesToReportTheLearnersOwnMessage() {
             TutorMessage own = TutorMessage.fromLearner(CONVERSATION_ID, 1, "What is a gerund?");
 
-            assertThatThrownBy(() -> own.report("oops", Instant.now())).isInstanceOf(ConflictException.class)
+            assertThatThrownBy(() -> own.report(Instant.now())).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("TUTOR_MESSAGE_NOT_REPORTABLE");
         }
 
         @Test
         void refusesToReportATurnThatNeverAnswered() {
-            assertThatThrownBy(() -> pendingReply().report("wrong", Instant.now()))
-                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                    .isEqualTo("TUTOR_MESSAGE_NOT_ANSWERED");
+            assertThatThrownBy(() -> pendingReply().report(Instant.now())).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("TUTOR_MESSAGE_NOT_ANSWERED");
         }
     }
 }
