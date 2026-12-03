@@ -736,6 +736,12 @@ Owns the AI tutor conversation.
 - **Entry points:** `/api/tutor`, every route scoped to the caller; `/api/admin/tutor`
   for assigned report review and approved learning materials. Staff never receive
   an unfiltered learner conversation list.
+- **Reports:** `tutor_reports` is the record of a report - the learner's note, the
+  question/answer snapshot, assignment and resolution. `tutor_messages` keeps only
+  `reported_at` (the "reported" flag for the current revision) and `report_status`
+  (a copy the chat screen shows without a join, written back when staff resolve).
+  `tutor_messages.report_note` duplicated `learner_note` and was read by nothing;
+  V118 dropped it.
 - **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
   active and archived threads. The old unpaged `GET /api/tutor/conversations` has been removed;
   detail and message routes under `/conversations/{id}` remain.
