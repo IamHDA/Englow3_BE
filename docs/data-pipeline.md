@@ -128,16 +128,33 @@ file này được commit (như `seeds/ielts/topics.json`) để lần sau, ở 
 **Nạp đề** (lệnh in ra ở cuối lượt chạy):
 
 ```bash
-export ENGLOW_TOKEN=<access token của tài khoản STAFF hoặc ADMIN>
 python scripts/load_level_check.py --base-url https://<backend> \
   --set-dir data_pipeline/output/level_check/<set-1> data_pipeline/output/level_check/<set-2>
 ```
 
+Script hỏi email và mật khẩu của tài khoản STAFF hoặc ADMIN rồi tự đăng nhập Supabase (cùng cách đăng nhập bằng mật
+khẩu của web app). Mật khẩu gõ không hiện trên màn hình, không bị lưu, in hay ghi log; gõ sai được thử lại tối đa 3 lần.
+`--email <email>` bỏ câu hỏi email (mật khẩu luôn được hỏi, không có cờ). Đăng nhập xong script gọi `GET /api/user/me`: tài
+khoản không phải STAFF/ADMIN thì dừng trước khi tạo bất cứ thứ gì. Token hết hạn sau 1 giờ nhưng được tự làm mới (khi còn
+dưới 5 phút) trước mỗi request, nên một lượt nạp nhiều đề kèm audio không bị đứt giữa chừng.
+
+Để chỉ phải gõ email và mật khẩu, thêm hai biến vào `.env` ở gốc repo (mẫu có trong `.env.example`; chưa có thì script hỏi):
+
+```bash
+SUPABASE_URL=https://<project-ref>.supabase.co   # bỏ qua được: lấy từ SUPABASE_ISSUER_URI (bỏ /auth/v1) đã có trong .env
+SUPABASE_PUBLISHABLE_KEY=<publishable key>       # key công khai: Supabase -> Project Settings -> API (không phải secret key)
+```
+
+`--supabase-url` chọn project khác cho một lần chạy. Tài khoản tạo bằng Google không có mật khẩu (Supabase trả lời giống
+hệt khi sai mật khẩu): đặt mật khẩu bằng "Quên mật khẩu" ở trang đăng nhập, hoặc đặt `ENGLOW_TOKEN` (access token của tài
+khoản STAFF/ADMIN, lấy từ tab Network của trình duyệt); khi `ENGLOW_TOKEN` có giá trị, script dùng nó và không hỏi gì.
+
 Với mỗi thư mục, script tạo bản nháp từ `paper.json`, tải `audio/part-N.mp3` lên và gắn vào Listening part N, lưu lại
-rồi gửi duyệt. Tất cả thư mục được kiểm tra trước (không tạo gì nếu thiếu audio hay không phải đề level check); một đề
-lỗi không chặn các đề còn lại, và script in `--exam-id <id>` để chạy tiếp bản nháp đó thay vì tạo bản sao. Chỉ dùng
-thư viện chuẩn; `--direct-upload` đẩy audio thẳng vào bucket (cần `S3_*` trong `.env`) khi backend quá chậm. Phần dùng
-chung với `load_ielts_trial.py` nằm ở `scripts/admin_api.py`.
+rồi gửi duyệt. Tất cả thư mục được kiểm tra trước (không tạo gì nếu thiếu audio hay không phải đề level check, và chưa hỏi
+mật khẩu); một đề lỗi không chặn các đề còn lại, và script in `--exam-id <id>` để chạy tiếp bản nháp đó thay vì tạo bản
+sao. Chỉ dùng thư viện chuẩn; `--direct-upload` đẩy audio thẳng vào bucket (cần `S3_*` trong `.env`) khi backend quá
+chậm. Phần dùng chung với `load_ielts_trial.py` nằm ở `scripts/admin_api.py` (gọi API admin) và `scripts/admin_login.py`
+(đăng nhập).
 
 **Admin duyệt**: mở từng đề ở màn duyệt, đọc từng câu (mức CEFR ở category), nghe từng đoạn ghi âm, đọc ba đề nói rồi
 mới duyệt. Rule chỉ kiểm được số câu, độ dài, trích dẫn và cách viết; chúng không biết một câu có thật sự đúng mức CEFR

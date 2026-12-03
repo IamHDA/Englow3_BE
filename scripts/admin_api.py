@@ -4,8 +4,9 @@ Everything goes in through the admin API exactly as the admin editor would save 
 paper file, media is uploaded for it, the paper is saved again with the media keys attached, and it is sent for
 review. Nothing here publishes.
 
-The token is the Supabase access token of a STAFF or ADMIN account (for example copied from the browser's network
-tab while signed in to the admin site).
+The token is the Supabase access token of a STAFF or ADMIN account: ENGLOW_TOKEN, or the one admin_login.py signs in
+for from the terminal. call() takes the token itself or a function returning the current one, so that a long run keeps
+sending a valid token after an hour.
 """
 
 import json
@@ -21,13 +22,16 @@ TIMEOUT = 300  # seconds; uploading a part's audio to a small instance can take 
 
 def call(base, token, method, path, body=None, content_type="application/json", retries=0):
     """One request. Requests that are safe to repeat (reading, uploading a file) pass retries: a busy
-    instance can time out, or answer 401 when it cannot fetch the keys to check the token in time."""
+    instance can time out, or answer 401 when it cannot fetch the keys to check the token in time.
+
+    token is the access token, or a function returning it (AdminSession.token), asked for before every attempt so
+    a signed-in session can renew it in the middle of a run."""
     data = None
     if body is not None:
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
     for attempt in range(retries + 1):
         request = urllib.request.Request(base + path, data=data, method=method)
-        request.add_header("Authorization", "Bearer " + token)
+        request.add_header("Authorization", "Bearer " + (token() if callable(token) else token))
         if data is not None:
             request.add_header("Content-Type", content_type)
         try:

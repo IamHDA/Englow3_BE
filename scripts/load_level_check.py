@@ -14,8 +14,14 @@ published paper they have not sat), so read every question and listen to every r
 
 Usage (standard library only):
 
-    ENGLOW_TOKEN=<a staff or admin access token> python scripts/load_level_check.py \\
-        --base-url https://api.example.com --set-dir data_pipeline/output/level_check/<set> [<set> ...]
+    python scripts/load_level_check.py --base-url https://api.example.com \\
+        --set-dir data_pipeline/output/level_check/<set> [<set> ...]
+
+It asks for the email and password of a STAFF or ADMIN account and signs in itself (the password is typed hidden and
+is never stored or printed; --email skips the email question). Put SUPABASE_PUBLISHABLE_KEY, and SUPABASE_URL unless
+SUPABASE_ISSUER_URI is already there, in the repository's .env and those are not asked either (see
+scripts/admin_login.py). The account's role is checked before anything is created, and the sign-in is renewed
+during a long run.
 
 --set-dir takes one or several folders; they are checked first (nothing is created if one is not a valid level
 check or lacks audio), then loaded one after another. A folder that fails does not stop the others; the run
@@ -25,15 +31,15 @@ reports it at the end and exits with an error.
 for review): the audio is attached to that draft instead of creating another copy. It takes exactly one --set-dir.
 A paper sent for review cannot be edited, so audio added later means loading a new copy.
 
-The token is the Supabase access token of a STAFF or ADMIN account (for example copied from the browser's network
-tab while signed in to the admin site). Run it once per paper: a second run creates a second copy.
+ENGLOW_TOKEN, the Supabase access token of a STAFF or ADMIN account, skips the sign-in when it is set. Run it once
+per paper: a second run creates a second copy.
 
-The shared admin API calls are in scripts/admin_api.py (load_ielts_trial.py uses them too).
+The shared admin API calls are in scripts/admin_api.py and the terminal sign-in in scripts/admin_login.py
+(load_ielts_trial.py uses both).
 """
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -41,6 +47,7 @@ HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from admin_api import attach_audio, call, listening_parts, upload_audio  # noqa: E402
+from admin_login import add_login_arguments, admin_token  # noqa: E402
 
 SECTIONS = ["READING", "LISTENING", "SPEAKING"]
 SPEAKING_TASKS = ["PART_1", "PART_2", "PART_3"]
@@ -89,6 +96,7 @@ def read_set(set_dir):
 
 def load_set(base, token, paper, audio, exam_id=None, direct=False, state=None):
     """One paper: draft (or the draft carried on with) -> audio uploaded and attached -> sent for review.
+    token is the access token or a function returning it (see admin_api.call).
     state["exam_id"] is set as soon as there is a draft, so a caller that sees the run stop can resume it."""
     state = {} if state is None else state
     if exam_id:
@@ -116,12 +124,10 @@ def main(argv=None):
     parser.add_argument("--exam-id", help="finish this draft from an earlier, interrupted run (one --set-dir)")
     parser.add_argument("--direct-upload", action="store_true",
                         help="put the audio straight into the bucket (S3_* in .env) when the backend is too slow")
+    add_login_arguments(parser)
     args = parser.parse_args(argv)
     if args.exam_id and len(args.set_dir) != 1:
         parser.error("--exam-id carries on with one draft, so it takes exactly one --set-dir")
-    token = os.environ.get("ENGLOW_TOKEN")
-    if not token:
-        sys.exit("Set ENGLOW_TOKEN to a STAFF or ADMIN access token.")
     base = args.base_url.rstrip("/")
 
     papers = []
@@ -130,6 +136,7 @@ def main(argv=None):
             papers.append((set_dir, *read_set(set_dir)))
         except ValueError as error:
             sys.exit(f"{set_dir}: {error}")
+    token = admin_token(base, args)  # after the folders: no password is asked for papers that cannot be loaded
 
     sent, failed = [], []
     for set_dir, paper, audio in papers:

@@ -10,7 +10,13 @@ administrator then approves the paper on the admin screen. Nothing is published 
 
 Usage (standard library only):
 
-    ENGLOW_TOKEN=<a staff or admin access token> python scripts/load_ielts_trial.py --base-url https://api.example.com
+    python scripts/load_ielts_trial.py --base-url https://api.example.com
+
+It asks for the email and password of a STAFF or ADMIN account and signs in itself (the password is typed hidden and
+is never stored or printed; --email skips the email question). Put SUPABASE_PUBLISHABLE_KEY, and SUPABASE_URL unless
+SUPABASE_ISSUER_URI is already there, in the repository's .env and those are not asked either (see
+scripts/admin_login.py). The account's role is checked before anything is created, and the sign-in is renewed
+during a long run.
 
 Listening audio: record it first with data_pipeline/generators/synthesize_ielts_trial_audio.py. When
 the four part files are there, the paper is created as a draft, the files are uploaded and attached to
@@ -26,14 +32,12 @@ its folder holds paper.json, task1-chart.png and audio/part-N.mp3.
 paper was sent for review): the media is attached to that draft instead of creating another copy.
 A published paper cannot be edited, so adding audio to one already loaded means loading a new copy.
 
-The token is the Supabase access token of a STAFF or ADMIN account (for example copied from the
-browser's network tab while signed in to the admin site). Run it once: a second run creates a second
-copy.
+ENGLOW_TOKEN, the Supabase access token of a STAFF or ADMIN account, skips the sign-in when it is set. Run it once:
+a second run creates a second copy.
 """
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -43,6 +47,7 @@ HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from admin_api import TIMEOUT, attach_audio, call, multipart, upload_audio, upload_direct  # noqa: E402,F401
+from admin_login import add_login_arguments, admin_token  # noqa: E402
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src" / "test" / "resources" / "ielts"
 PAPER = RESOURCES / "academic-trial-mock-test-1.json"
@@ -75,7 +80,7 @@ def attach_chart(paper, object_key):
     task1_question_set(paper)["imageObjectKey"] = object_key
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base-url", required=True, help="backend root, e.g. https://api.example.com")
     parser.add_argument("--audio-dir", type=Path, default=AUDIO, help="where the part MP3s are")
@@ -83,14 +88,12 @@ def main():
     parser.add_argument("--exam-id", help="finish this draft from an earlier, interrupted run instead of creating one")
     parser.add_argument("--direct-upload", action="store_true",
                         help="put the audio straight into the bucket (S3_* in .env) when the backend is too slow")
-    args = parser.parse_args()
+    add_login_arguments(parser)
+    args = parser.parse_args(argv)
     paper_file, chart_path, audio_dir, audio_stem = PAPER, CHART, args.audio_dir, AUDIO_STEM
     if args.set_dir:
         paper_file, chart_path = args.set_dir / "paper.json", args.set_dir / "task1-chart.png"
         audio_dir, audio_stem = args.set_dir / "audio", "part-{}.mp3"
-    token = os.environ.get("ENGLOW_TOKEN")
-    if not token:
-        sys.exit("Set ENGLOW_TOKEN to a STAFF or ADMIN access token.")
     base = args.base_url.rstrip("/")
 
     paper = json.loads(paper_file.read_text(encoding="utf-8"))
@@ -107,6 +110,7 @@ def main():
     if missing:
         print(f"No audio for {', '.join(missing)}: the Listening section goes in silent.")
 
+    token = admin_token(base, args)  # after the paper is checked: no password is asked for one that cannot be loaded
     if args.exam_id:
         exam = call(base, token, "GET", f"/api/admin/exams/{args.exam_id}/authoring", retries=3)
         print(f"Carrying on with draft {exam['id']}")

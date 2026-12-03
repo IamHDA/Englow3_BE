@@ -2,13 +2,16 @@
 
 `urllib.request.urlopen` is replaced, so the real request code (headers, JSON, multipart) runs but nothing leaves
 the machine. The pretend backend keeps drafts the way the admin API does: a draft has a version, the paper is saved
-again with that version, and a paper sent for review cannot be saved again."""
+again with that version, and a paper sent for review cannot be saved again. A run with no ENGLOW_TOKEN signs in to a
+pretend Supabase (supabase_fake.py) with canned answers at the prompts."""
 
 from __future__ import annotations
 
+import getpass
 import importlib.util
 import io
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -16,6 +19,7 @@ from pathlib import Path
 
 import level_check_samples as sample
 import pytest
+from supabase_fake import EMAIL, KEY, PASSWORD, SUPABASE, FakeSupabase, Router, Terminal
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -29,6 +33,7 @@ def load_script(name):
 
 loader = load_script("load_level_check")
 admin_api = sys.modules["admin_api"]  # the module both loaders import their calls from
+admin_login = sys.modules["admin_login"]  # and the one they sign in with
 
 BASE = "https://api.test"
 TOKEN = "staff-token"
@@ -42,6 +47,7 @@ class Backend:
         self.drafts: dict[str, dict] = {}
         self.submitted: list[str] = []
         self.failures: dict[tuple[str, str], list] = {}  # (method, path-ending) -> errors to raise, first to last
+        self.role = "STAFF"  # what GET /api/user/me says the signed-in account is
 
     def __call__(self, request, timeout=None):
         method, path = request.get_method(), request.full_url.removeprefix(BASE)
@@ -56,6 +62,8 @@ class Backend:
         return io.BytesIO(b"" if payload is None else json.dumps(payload).encode())
 
     def answer(self, method, path, body, entry):
+        if (method, path) == ("GET", "/api/user/me"):
+            return {"id": "user-1", "email": EMAIL, "role": self.role}
         if (method, path) == ("POST", "/api/admin/exams/authoring"):
             paper = json.loads(body)
             exam_id = f"exam-{len(self.drafts) + 1}"
@@ -87,6 +95,15 @@ class Backend:
 
     def steps(self):
         return [(e["method"], e["path"]) for e in self.log]
+
+
+@pytest.fixture(autouse=True)
+def no_login_settings_from_this_machine(monkeypatch, tmp_path):
+    """No Supabase setting in the environment or in a real .env: a run only knows what the test gives it."""
+    for name in ("SUPABASE_URL", "SUPABASE_ISSUER_URI", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY",
+                 "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(admin_login, "ENV_FILE", tmp_path / "no-such.env")
 
 
 @pytest.fixture
@@ -313,10 +330,18 @@ def test_exam_id_takes_exactly_one_set_dir(backend, tmp_path):
 # --- What it refuses -----------------------------------------------------------------------------------
 
 
-def test_a_token_is_required(backend, tmp_path, monkeypatch):
+def test_without_a_token_and_without_a_terminal_the_run_says_to_set_the_token(backend, tmp_path, monkeypatch):
     monkeypatch.delenv("ENGLOW_TOKEN")
+    monkeypatch.setenv("SUPABASE_ISSUER_URI", SUPABASE + "/auth/v1")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", KEY)
 
-    with pytest.raises(SystemExit, match="Set ENGLOW_TOKEN"):
+    def closed(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed)
+    monkeypatch.setattr(getpass, "getpass", closed)
+
+    with pytest.raises(SystemExit, match="no terminal.*ENGLOW_TOKEN"):
         run("--set-dir", str(make_set(tmp_path)))
 
     assert backend.log == []
@@ -387,10 +412,156 @@ def test_the_two_loaders_share_the_admin_api_calls_rather_than_copying_them():
         assert getattr(ielts, name) is getattr(admin_api, name), name
     assert loader.call is admin_api.call and loader.upload_audio is admin_api.upload_audio
     assert loader.attach_audio is admin_api.attach_audio and loader.listening_parts is admin_api.listening_parts
+    assert loader.admin_token is admin_login.admin_token and ielts.admin_token is admin_login.admin_token
 
 
 def test_the_loader_is_standard_library_only():
     source = (REPO / "scripts" / "load_level_check.py").read_text(encoding="utf-8")
     imports = {line.split()[1].split(".")[0] for line in source.splitlines() if line.startswith(("import ", "from "))}
 
-    assert imports <= set(sys.stdlib_module_names) | {"admin_api"}
+    assert imports <= set(sys.stdlib_module_names) | {"admin_api", "admin_login"}
+
+
+# --- Signing in from the terminal ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def signed_out(backend, monkeypatch):
+    """No ENGLOW_TOKEN: the loader signs in to a pretend Supabase, the password typed at a pretend prompt."""
+    monkeypatch.delenv("ENGLOW_TOKEN")
+    monkeypatch.setenv("SUPABASE_ISSUER_URI", SUPABASE + "/auth/v1")  # as the backend's .env has it
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", KEY)
+    supabase = FakeSupabase()
+    monkeypatch.setattr(urllib.request, "urlopen", Router(supabase, backend))
+    supabase.terminal = Terminal(monkeypatch, passwords=[PASSWORD])
+    return supabase
+
+
+def test_without_a_token_the_loader_signs_in_checks_the_role_then_loads_as_before(signed_out, backend, tmp_path,
+                                                                                capsys):
+    status = run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    assert status == 0 and backend.submitted == ["exam-1"]
+    assert backend.steps() == [
+        ("GET", "/api/user/me"),
+        ("POST", "/api/admin/exams/authoring"),
+        *[("POST", "/api/admin/exams/exam-1/media")] * 5,
+        ("PUT", "/api/admin/exams/exam-1/authoring"),
+        ("POST", "/api/admin/exams/exam-1/submit-for-review"),
+    ]
+    assert signed_out.terminal.prompts == ["Password: "]  # the email came from --email
+    assert f"Signed in as {EMAIL} (STAFF)." in capsys.readouterr().out
+
+
+def test_the_email_is_asked_for_when_there_is_no_flag(signed_out, backend, tmp_path, monkeypatch):
+    terminal = Terminal(monkeypatch, typed=[EMAIL], passwords=[PASSWORD])
+
+    assert run("--set-dir", str(make_set(tmp_path))) == 0
+
+    assert terminal.prompts == ["Email: ", "Password: "]
+    assert signed_out.log[0]["body"] == {"email": EMAIL, "password": PASSWORD}
+
+
+def test_the_supabase_url_flag_picks_the_project(signed_out, backend, tmp_path):
+    run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL, "--supabase-url", SUPABASE + "/")
+
+    assert signed_out.log[0]["url"] == f"{SUPABASE}/auth/v1/token?grant_type=password"
+
+
+def test_every_request_of_a_signed_in_run_carries_the_token_current_at_that_moment(signed_out, backend, tmp_path):
+    signed_out.expires_in = 100  # under the five minutes: the token is renewed before each request
+    folder_one, folder_two = make_set(tmp_path, "lc-one", 0), make_set(tmp_path, "lc-two", 1)
+
+    status = run("--set-dir", str(folder_one), str(folder_two), "--email", EMAIL)
+
+    requests = len(backend.log)  # the role check, then two papers: draft, five uploads, save, submit
+    assert status == 0 and requests == 1 + 2 * 8
+    # access-1 came with the password and is never sent: each request goes out with the token renewed just before it
+    assert [e["auth"] for e in backend.log] == [f"Bearer access-{n}" for n in range(2, requests + 2)]
+    assert signed_out.grants() == ["password"] + ["refresh_token"] * requests
+    assert [e["body"]["refresh_token"] for e in signed_out.log[1:]] == [f"refresh-{n}" for n in range(1, requests + 1)]
+
+
+def test_the_uploads_of_one_paper_each_get_a_fresh_token_so_a_long_run_outlives_the_first_hour(signed_out, backend,
+                                                                                               tmp_path):
+    signed_out.expires_in = 100
+
+    run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    uploads = [e["auth"] for e in backend.log if e["path"].endswith("/media")]
+    assert len(uploads) == 5 and len(set(uploads)) == 5
+
+
+def test_a_token_with_plenty_of_time_is_not_renewed_during_the_run(signed_out, backend, tmp_path):
+    run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    assert {e["auth"] for e in backend.log} == {"Bearer access-1"} and signed_out.grants() == ["password"]
+
+
+def test_a_sign_in_that_cannot_be_renewed_and_has_run_out_stops_before_anything_is_created(signed_out, backend,
+                                                                                         tmp_path):
+    signed_out.expires_in = 5  # as good as gone, and the renewal is refused
+    signed_out.refuse_refresh = urllib.error.HTTPError(
+        SUPABASE, 400, "Bad Request", {},
+        io.BytesIO(b'{"error_code": "refresh_token_not_found", "msg": "Invalid Refresh Token"}'))
+
+    with pytest.raises(SystemExit, match="could not be renewed.*Run the script again to sign in"):
+        run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    assert backend.log == []
+
+
+def test_an_account_that_is_not_staff_or_admin_is_stopped_before_anything_is_created(signed_out, backend, tmp_path):
+    backend.role = "LEARNER"
+
+    with pytest.raises(SystemExit, match="role is LEARNER.*Nothing was created"):
+        run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    assert backend.steps() == [("GET", "/api/user/me")] and backend.drafts == {}
+
+
+def test_a_wrong_password_is_asked_for_again_and_the_run_then_goes_on(signed_out, backend, tmp_path, monkeypatch):
+    Terminal(monkeypatch, typed=[""], passwords=["not-it", PASSWORD])
+
+    assert run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL) == 0
+
+    assert signed_out.grants()[:2] == ["password", "password"] and backend.submitted == ["exam-1"]
+
+
+def test_three_wrong_passwords_end_the_run_before_anything_is_called(signed_out, backend, tmp_path, monkeypatch):
+    Terminal(monkeypatch, typed=["", ""], passwords=["a", "b", "c"])
+
+    with pytest.raises(SystemExit, match="Not signed in: 3 attempts failed"):
+        run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    assert backend.log == []
+
+
+def test_papers_that_cannot_be_loaded_are_refused_before_any_password_is_asked(signed_out, backend, tmp_path):
+    with pytest.raises(SystemExit, match="paper.json does not exist"):
+        run("--set-dir", str(tmp_path))
+
+    assert signed_out.terminal.prompts == [] and signed_out.log == [] and backend.log == []
+
+
+def test_the_token_in_the_environment_still_wins_and_nothing_is_asked_or_signed_in(signed_out, backend, tmp_path,
+                                                                                 monkeypatch):
+    monkeypatch.setenv("ENGLOW_TOKEN", TOKEN)
+    terminal = Terminal(monkeypatch)  # any prompt fails the test
+
+    assert run("--set-dir", str(make_set(tmp_path))) == 0
+
+    assert terminal.prompts == [] and signed_out.log == []
+    assert ("GET", "/api/user/me") not in backend.steps()
+    assert {e["auth"] for e in backend.log} == {f"Bearer {TOKEN}"}
+
+
+def test_a_signed_in_run_prints_neither_the_password_nor_a_token(signed_out, backend, tmp_path, capsys, monkeypatch):
+    signed_out.expires_in = 100
+    Terminal(monkeypatch, typed=[""], passwords=["wrong-" + PASSWORD, PASSWORD])
+
+    run("--set-dir", str(make_set(tmp_path)), "--email", EMAIL)
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert PASSWORD not in text and not re.search(r"(access|refresh)-\d", text)
