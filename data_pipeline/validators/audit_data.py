@@ -33,8 +33,7 @@ from rapidfuzz import fuzz
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from schemas import (  # noqa: E402
-    AssessmentPromptBatch, AssessmentResult, ExamBatch, FlashcardBatch,
-    GrammarBatch, ShadowingBatch, SpeakingBatch, WritingBatch,
+    ExamBatch, FlashcardBatch, GrammarBatch, ShadowingBatch,
 )
 from validators.exam_set_rules import check_exam_collection, check_exam_set  # noqa: E402
 from validators.part_rules import check_groups  # noqa: E402
@@ -137,20 +136,9 @@ def main() -> int:
     exams, e_err = load_batches("exams", ExamBatch, {"individual_sets"})
     cards, c_err = load_batches("flashcards", FlashcardBatch)
     gram, g_err = load_batches("grammar", GrammarBatch)
-    spk, s_err = load_batches("speaking_writing", SpeakingBatch)
-    wrt, w_err = load_batches("speaking_writing", WritingBatch)
     shadow, sh_err = load_batches("shadowing", ShadowingBatch)
-    prompt_path = OUTPUT / "prompts" / "assessment_prompts_batch_001.json"
-    prompts, p_err = [], []
-    if prompt_path.exists():
-        try:
-            prompts.append((prompt_path.name, AssessmentPromptBatch.model_validate(
-                json.loads(prompt_path.read_text(encoding="utf-8")))))
-        except Exception as exc:
-            p_err.append((prompt_path.name, str(exc)[:160]))
     for name, batches, errs in [("exam", exams, e_err), ("flashcard", cards, c_err),
-                                ("grammar", gram, g_err), ("shadowing", shadow, sh_err),
-                                ("assessment", prompts, p_err)]:
+                                ("grammar", gram, g_err), ("shadowing", shadow, sh_err)]:
         print(f"  {name:10} {len(batches):3d} batch OK, {len(errs)} lỗi")
         for f, msg in errs[:3]:
             print(f"      ✗ {f}: {msg}")
@@ -160,15 +148,11 @@ def main() -> int:
     items = [q for g in groups for q in g.questions]
     flashcards = [f for _, b in cards for f in b.flashcards]
     gpoints = [p for _, b in gram for p in b.grammar_points]
-    sp_tasks = [t for _, b in spk for t in b.tasks]
-    wr_tasks = [t for _, b in wrt for t in b.tasks]
     sets_ = [s for _, b in exams for s in b.sets]
     shadow_clips = [c for _, b in shadow for c in b.clips]
-    assessment_prompts = [p for _, b in prompts for p in b.prompts]
     print(f"\n  Tổng: {len(groups)} group, {len(items)} câu hỏi, "
           f"{len(flashcards)} flashcard, {len(gpoints)} grammar point, {len(sets_)} bộ đề, "
-          f"{len(sp_tasks)} speaking + {len(wr_tasks)} writing task, "
-          f"{len(shadow_clips)} shadowing/dictation clip, {len(assessment_prompts)} prompt")
+          f"{len(shadow_clips)} shadowing/dictation clip")
 
     # ---------- B. Part rules ----------
     hdr("B. RÀNG BUỘC PART 1–7")
@@ -249,8 +233,6 @@ def main() -> int:
         used.update(f.concept_ids)
     for p in gpoints:
         used.update(p.concept_ids)
-    for t in sp_tasks + wr_tasks:
-        used.update(t.concept_ids)
     for clip in shadow_clips:
         used.update(clip.concept_ids)
     zero = sorted(leaves - set(used))
@@ -377,10 +359,9 @@ def main() -> int:
         if duration_mismatches:
             flag("LỖI", f"{duration_mismatches} audio có duration_ms lệch ffprobe quá 250 ms")
 
-    # ---------- I.2 Media used by exam and Speaking/Writing ----------
+    # ---------- I.2 Media used by exam ----------
     hdr("I.2 MEDIA FILES")
     image_urls = [str(g.image_url) for g in groups if g.image_url]
-    image_urls += [str(t.image_url) for t in sp_tasks + wr_tasks if t.image_url]
     missing_images = []
     for url in image_urls:
         relative = urlparse(url).path.removeprefix("/images/")
@@ -391,23 +372,12 @@ def main() -> int:
             with local_file.open("rb") as stream:
                 if stream.read(3) != b"\xff\xd8\xff":
                     missing_images.append(f"{relative} (not JPEG content)")
-    speaking_audio = [t.audio for t in sp_tasks if t.audio]
-    missing_speaking_audio = []
-    for audio in speaking_audio:
-        filename = Path(urlparse(str(audio.audio_url)).path).name if audio.audio_url else ""
-        local_file = OUTPUT / "media" / "audio" / "toeic" / "speaking" / filename
-        if not filename or not local_file.is_file() or local_file.stat().st_size == 0:
-            missing_speaking_audio.append(filename or "<no URL>")
     print(f"  image_url có tệp cục bộ: {len(image_urls) - len(missing_images)}/{len(image_urls)}")
-    print(f"  Speaking prompt audio: {len(speaking_audio) - len(missing_speaking_audio)}/"
-          f"{len(speaking_audio)}")
     if missing_images:
         flag("LỖI", f"{len(missing_images)} image_url không có tệp media cục bộ")
-    if missing_speaking_audio:
-        flag("LỖI", f"{len(missing_speaking_audio)} Speaking audio thiếu tệp cục bộ")
 
-    # ---------- I.3 Shadowing / dictation + assessment prompts ----------
-    hdr("I.3 SHADOWING / DICTATION / ASSESSMENT")
+    # ---------- I.3 Shadowing / dictation ----------
+    hdr("I.3 SHADOWING / DICTATION")
     shadow_media = OUTPUT / "media" / "audio" / "shadowing"
     bad_shadow = []
     for clip in shadow_clips:
@@ -423,24 +393,6 @@ def main() -> int:
           f"{len(shadow_clips) - len(bad_shadow)}/{len(shadow_clips)}")
     if len(shadow_clips) != 30 or bad_shadow:
         flag("LỖI", f"Shadowing/dictation không đạt blueprint: total={len(shadow_clips)}, bad={len(bad_shadow)}")
-
-    fixture_path = OUTPUT / "prompts" / "assessment_calibration_cases.json"
-    bad_cases, case_count = [], 0
-    prompt_ids = {p.prompt_id for p in assessment_prompts}
-    if fixture_path.exists():
-        fixture_data = json.loads(fixture_path.read_text(encoding="utf-8"))
-        for case in fixture_data.get("cases", []):
-            case_count += 1
-            try:
-                AssessmentResult.model_validate(case["expected_result"])
-                if case["prompt_id"] not in prompt_ids:
-                    raise ValueError("prompt_id not found")
-            except Exception as exc:
-                bad_cases.append(f"{case.get('case_id')}: {exc}")
-    print(f"  assessment prompt: {len(assessment_prompts)}/2; "
-          f"fixture hợp schema: {case_count - len(bad_cases)}/{case_count}")
-    if len(assessment_prompts) != 2 or case_count != 10 or bad_cases:
-        flag("LỖI", "Assessment prompt/calibration fixture chưa đủ hoặc sai schema")
 
     # ---------- J. Bộ đề ----------
     if sets_:

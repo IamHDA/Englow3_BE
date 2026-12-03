@@ -14,6 +14,9 @@ import lombok.Getter;
 /**
  * One row of a certificate's reference conversion. Migrations supply IELTS; administrators may append a reviewed TOEIC
  * version with provenance through ScoreConfigurationService. Existing rows and scored results are never edited.
+ * <p>
+ * A row without a certificate converts a section's percentage of points to a CEFR band for the roadmap's level check:
+ * the raw score range is whole percentages and {@code convertedScore} the band as a number, A1 = 1 ... C2 = 6 (V115).
  */
 @Entity
 @Table(name = "score_conversions")
@@ -23,8 +26,9 @@ public class ScoreConversion {
     @Id
     private Integer id;
 
+    /** Null for a percentage-to-CEFR row of the level check. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "certificate_type", nullable = false)
+    @Column(name = "certificate_type")
     private CertificateType certificateType;
 
     /** Null when the row holds for every variant (IELTS Listening). */

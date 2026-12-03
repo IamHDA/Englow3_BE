@@ -13,9 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from conftest import make_item  # noqa: E402
 from schemas import (  # noqa: E402
-    BATCH_MODELS, AssessmentResult, BatchMetadata, CEFRLevel, Collocation,
-    Definition, Example, Flashcard, FlashcardBatch, IRTParams, ModuleType,
-    Rubric, WritingTask,
+    BATCH_MODELS, BatchMetadata, CEFRLevel, Collocation, Definition, Example,
+    Flashcard, FlashcardBatch, IRTParams, ModuleType,
 )
 
 
@@ -134,55 +133,9 @@ def test_module_type_must_match_batch_class():
         FlashcardBatch(batch_metadata=_meta(module_type=ModuleType.EXAM, total=0))
 
 
-def test_all_eight_module_types_have_a_batch_model():
+def test_every_module_type_has_a_batch_model():
     assert set(BATCH_MODELS) == set(ModuleType)
-    assert len(BATCH_MODELS) == 8
-
-
-# --- Rubric / Writing --------------------------------------------------------
-
-def _dimension(name="fluency", weight=1.0):
-    return {
-        "name": name, "weight": weight, "concept_id": "sp_fluency",
-        "band_descriptors": [
-            {"band": b, "descriptor_en": f"Band {b} descriptor text.",
-             "descriptor_vi": f"Mô tả band {b} bằng tiếng Việt."}
-            for b in range(6)
-        ],
-    }
-
-
-def test_rubric_weights_must_sum_to_one():
-    with pytest.raises(ValidationError, match="tổng weight"):
-        Rubric(name="Speaking", dimensions=[_dimension(weight=0.5)])
-
-
-def test_rubric_dimension_needs_all_six_bands():
-    d = _dimension()
-    d["band_descriptors"] = d["band_descriptors"][:5]
-    with pytest.raises(ValidationError):
-        Rubric(name="Speaking", dimensions=[d])
-
-
-def test_writing_sample_must_meet_min_words():
-    """DoD Phase 9: đếm bằng code, không tin lời khai."""
-    with pytest.raises(ValidationError, match="dưới min_words"):
-        WritingTask(task_type="opinion_essay", prompt="Discuss remote work policy.",
-                    sample_answer_c1="Too short an answer for this task.",
-                    rubric_ref="rub_x", concept_ids=["wr_task_response"],
-                    difficulty_prior=0.6, min_words=300)
-
-
-# --- Assessment --------------------------------------------------------------
-
-def test_overall_band_cannot_exceed_dimension_scores():
-    """Chống nịnh điểm (§Phase 10)."""
-    with pytest.raises(ValidationError, match="vượt quá điểm chiều cao nhất"):
-        AssessmentResult(
-            overall_band=5.0,
-            dimension_scores=[{"dimension": "fluency", "score": 2.0,
-                               "evidence_quote": "um... uh...",
-                               "feedback_vi": "Còn ngập ngừng nhiều."}])
+    assert len(BATCH_MODELS) == 5
 
 
 # --- Exam set ----------------------------------------------------------------

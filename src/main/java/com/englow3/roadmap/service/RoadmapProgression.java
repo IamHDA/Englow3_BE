@@ -3,6 +3,7 @@ package com.englow3.roadmap.service;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.entity.LearningRoadmap;
 import com.englow3.roadmap.entity.RoadmapMilestone;
 import com.englow3.roadmap.entity.RoadmapStage;
@@ -27,6 +28,16 @@ public interface RoadmapProgression {
      * @return the milestone, locked and settled, when a sitting was recorded
      */
     Optional<MilestoneContext> recordLatestMockSitting(LearningRoadmap roadmap);
+
+    /**
+     * The learner's level check - a scored full sitting of the LEVEL_CHECK paper - counted as the result of the current
+     * stage's level-check milestone and acted on. Only a sitting begun since the stage opened counts, as for a mock,
+     * and a sitting is taken once; anything else changes nothing.
+     *
+     * @return the milestone, locked and settled, when the result was recorded
+     */
+    Optional<MilestoneContext> recordLevelCheck(UUID userId, UUID examAttemptId, java.time.Instant startedAt,
+            CefrLevel level);
 
     /**
      * Brings an active roadmap up to date with the learner's activity: counts a new sitting of the current mock paper,

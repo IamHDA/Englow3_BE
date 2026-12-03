@@ -84,7 +84,8 @@ public class LearnerExamPaperQuery {
                 Question::getQuestionSetId,
                 mapping(q -> new LearnerExamPaperProjection.Question(q.getId(), q.getQuestionType(), q.getContent(),
                         q.getDifficultyLevel(), q.getSkillType(), q.getQuestionCategory(), q.getOrderNo(),
-                        q.getMaxRawScore(), optionsByQuestion.getOrDefault(q.getId(), List.of())), toList())));
+                        q.getMaxRawScore(), optionsByQuestion.getOrDefault(q.getId(), List.of()), q.getTaskType()),
+                        toList())));
         Map<UUID, List<LearnerExamPaperProjection.QuestionSet>> setsByPart = sets.stream()
                 .collect(groupingBy(QuestionSet::getSectionPartId,
                         mapping(set -> new LearnerExamPaperProjection.QuestionSet(set.getId(), set.getTitle(),

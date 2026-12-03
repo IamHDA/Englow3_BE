@@ -93,11 +93,12 @@ app:
       api-key: ${PAYOS_API_KEY:}
       checksum-key: ${PAYOS_CHECKSUM_KEY:}
       base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
+  # AI marks a learner's Writing/Speaking answer by default; a teacher marks it when this is off, when the AI fails or
+  # when the learner's daily AI allowance is spent. The ASSESSMENT_* names are the old ones, read while an environment
+  # still sets them.
   grading:
-    automatic-enabled: ${GRADING_AUTOMATIC_ENABLED:false}
-  assessment:
-    automatic-writing: ${ASSESSMENT_AUTOMATIC_WRITING:false}
-    automatic-speaking: ${ASSESSMENT_AUTOMATIC_SPEAKING:false}
+    automatic-writing: ${GRADING_AUTOMATIC_WRITING:${ASSESSMENT_AUTOMATIC_WRITING:true}}
+    automatic-speaking: ${GRADING_AUTOMATIC_SPEAKING:${ASSESSMENT_AUTOMATIC_SPEAKING:true}}
   # The day every daily figure is counted in - streaks, today's tasks and quests, per-day charts, the AI allowance.
   # The learners' zone, not UTC: see StudyCalendar.
   calendar:

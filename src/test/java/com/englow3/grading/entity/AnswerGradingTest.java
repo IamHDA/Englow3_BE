@@ -19,11 +19,12 @@ class AnswerGradingTest {
     private static final BigDecimal SIX_AND_A_HALF = new BigDecimal("6.5");
 
     private final UUID learner = UUID.randomUUID();
+    private final UUID author = UUID.randomUUID();
     private final UUID reviewer = UUID.randomUUID();
 
     private AnswerGrading queued() {
-        return AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{\"title\":\"Opinion\"}",
-                "My essay", null, NOW);
+        return AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.WRITING,
+                "{\"title\":\"Opinion\"}", "My essay", null, NOW);
     }
 
     private AnswerGrading needsReview() {
@@ -46,12 +47,13 @@ class AnswerGradingTest {
     void aRequestedWritingWaitsForTheAi() {
         UUID answer = UUID.randomUUID();
 
-        AnswerGrading grading = AnswerGrading.request(answer, learner, GradingSkill.WRITING, "{\"title\":\"Opinion\"}",
-                "My essay", null, NOW);
+        AnswerGrading grading = AnswerGrading.request(answer, learner, author, GradingSkill.WRITING,
+                "{\"title\":\"Opinion\"}", "My essay", null, NOW);
 
         assertThat(grading.getId()).isNotNull();
         assertThat(grading.getAnswerId()).isEqualTo(answer);
         assertThat(grading.getSubmittedBy()).isEqualTo(learner);
+        assertThat(grading.getPromptAuthorId()).isEqualTo(author);
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
         assertThat(grading.getRevision()).isEqualTo(1);
         assertThat(grading.getAnswerText()).isEqualTo("My essay");
@@ -60,9 +62,17 @@ class AnswerGradingTest {
     }
 
     @Test
+    void thePromptAuthorMayBeUnknown() {
+        AnswerGrading grading = AnswerGrading.request(UUID.randomUUID(), learner, null, GradingSkill.WRITING, "{}",
+                "My essay", null, NOW);
+
+        assertThat(grading.getPromptAuthorId()).isNull();
+    }
+
+    @Test
     void aRequestedSpeakingCarriesItsRecording() {
-        AnswerGrading grading = AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.SPEAKING, "{}", null,
-                "recordings/a.wav", NOW);
+        AnswerGrading grading = AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.SPEAKING, "{}",
+                null, "recordings/a.wav", NOW);
 
         assertThat(grading.getAudioObjectKey()).isEqualTo("recordings/a.wav");
         assertThat(grading.getAnswerText()).isNull();
@@ -70,34 +80,32 @@ class AnswerGradingTest {
 
     @Test
     void writingCarriesNoRecording() {
-        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{}", "text",
-                "a.wav", NOW)).isInstanceOf(BadRequestException.class)
+        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.WRITING, "{}",
+                "text", "a.wav", NOW)).isInstanceOf(BadRequestException.class)
                         .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_REQUEST_INVALID"));
     }
 
     @Test
     void aWritingAnswerMustHaveSomethingToMark() {
         for (String empty : new String[] { null, "", "  \n " }) {
-            assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, "{}",
-                    empty, null, NOW)).isInstanceOf(BadRequestException.class)
+            assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.WRITING,
+                    "{}", empty, null, NOW)).isInstanceOf(BadRequestException.class)
                             .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_ANSWER_EMPTY"));
         }
     }
 
     @Test
     void speakingCarriesARecordingAndNoText() {
-        assertThatThrownBy(
-                () -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.SPEAKING, "{}", null, null, NOW))
-                        .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.SPEAKING, "{}", "text",
-                "a.wav", NOW)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.SPEAKING, "{}",
+                null, null, NOW)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.SPEAKING, "{}",
+                "text", "a.wav", NOW)).isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void aGradingNeedsThePromptItIsMarkedAgainst() {
-        assertThatThrownBy(
-                () -> AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.WRITING, " ", "text", null, NOW))
-                        .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.WRITING, " ",
+                "text", null, NOW)).isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -137,33 +145,31 @@ class AnswerGradingTest {
     }
 
     @Test
-    void anAiResultIsIgnoredAfterTheAiGaveUp() {
+    void theAiGivingUpSendsAWaitingGradingToAPerson() {
         AnswerGrading grading = queued();
-        grading.fail("PROVIDER_DOWN");
 
-        assertThat(grading.completeByAi("{}", SIX_AND_A_HALF, null, NOW)).isFalse();
+        grading.fail();
 
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.FAILED);
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
     }
 
     @Test
-    void theAiGivingUpIsRecordedWhileItIsStillWaiting() {
+    void aRepeatedGiveUpChangesNothing() {
         AnswerGrading grading = queued();
+        grading.fail();
 
-        grading.fail("PROVIDER_DOWN");
+        grading.fail();
 
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.FAILED);
-        assertThat(grading.getErrorCode()).isEqualTo("PROVIDER_DOWN");
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
     }
 
     @Test
-    void aCompletedGradingIsNotFailedByALateGiveUp() {
+    void aCompletedGradingIsNotChangedByALateGiveUp() {
         AnswerGrading grading = completed();
 
-        grading.fail("PROVIDER_DOWN");
+        grading.fail();
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
-        assertThat(grading.getErrorCode()).isNull();
     }
 
     @Test
@@ -173,17 +179,6 @@ class AnswerGradingTest {
         grading.sendToReview();
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
-    }
-
-    @Test
-    void aFailedGradingCanGoToAPersonAndForgetsTheFailure() {
-        AnswerGrading grading = queued();
-        grading.fail("PROVIDER_DOWN");
-
-        grading.sendToReview();
-
-        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
-        assertThat(grading.getErrorCode()).isNull();
     }
 
     @Test
@@ -239,7 +234,7 @@ class AnswerGradingTest {
 
     @Test
     void aCorrectionIsANewRowWithTheNextRevision() {
-        AnswerGrading original = AnswerGrading.request(UUID.randomUUID(), learner, GradingSkill.SPEAKING,
+        AnswerGrading original = AnswerGrading.request(UUID.randomUUID(), learner, author, GradingSkill.SPEAKING,
                 "{\"title\":\"Talk\"}", null, "a.wav", NOW);
         original.completeByAi("{\"overall\":6.5}", SIX_AND_A_HALF, "heard", NOW);
 
@@ -256,6 +251,7 @@ class AnswerGradingTest {
         assertThat(correction.getNote()).isEqualTo("Too harsh.");
         assertThat(correction.getGradedAt()).isEqualTo(NOW.plusSeconds(60));
         assertThat(correction.getSubmittedBy()).isEqualTo(learner);
+        assertThat(correction.getPromptAuthorId()).isEqualTo(author);
         assertThat(correction.getPromptSnapshot()).isEqualTo("{\"title\":\"Talk\"}");
         assertThat(correction.getAudioObjectKey()).isEqualTo("a.wav");
         assertThat(correction.getTranscript()).isEqualTo("heard");

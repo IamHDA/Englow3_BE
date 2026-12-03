@@ -23,14 +23,19 @@ public class AttemptAnswer extends BasePersistedEntity {
     @Column(name = "question_id", nullable = false, updatable = false)
     private UUID questionId;
 
-    /** What the learner typed on a TEXT_ENTRY question, as submitted; null on a choice question. */
+    /** What the learner typed on a TEXT_ENTRY question or wrote on a WRITTEN_RESPONSE one, as submitted; else null. */
     @Column(name = "text_answer", updatable = false)
     private String textAnswer;
+
+    /** The sealed recording of a SPOKEN_RESPONSE answer in the speaking bucket; null on any other question. */
+    @Column(name = "audio_object_key", updatable = false)
+    private String audioObjectKey;
 
     @Column(name = "is_correct", nullable = false)
     private boolean correct;
 
-    @Column(name = "awarded_raw_score", nullable = false)
+    /** Null while the answer awaits its marks. */
+    @Column(name = "awarded_raw_score")
     private BigDecimal awardedRawScore;
 
     @Enumerated(EnumType.STRING)
@@ -42,41 +47,12 @@ public class AttemptAnswer extends BasePersistedEntity {
 
     @Column(name = "graded_at")
     private Instant gradedAt;
-    private String audioObjectKey;
+
+    /** The revision of the grading whose marks are held; 0 until one is, and on an answer graded on the spot. */
+    @Column(name = "grading_revision", nullable = false)
     private int gradingRevision;
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private String promptSnapshot;
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private String gradingReport;
 
     protected AttemptAnswer() {
-    }
-
-    public static AttemptAnswer pending(UUID attemptId, UUID questionId, String text, String audioKey, String snapshot,
-            Instant now) {
-        if ((text == null || text.isBlank()) && (audioKey == null || audioKey.isBlank()))
-            throw new IllegalArgumentException("A pending answer must have a response");
-        AttemptAnswer answer = graded(attemptId, questionId, text, false, BigDecimal.ZERO, now);
-        answer.audioObjectKey = audioKey;
-        answer.promptSnapshot = java.util.Objects.requireNonNull(snapshot);
-        answer.gradingStatus = AnswerGradingStatus.PENDING;
-        answer.gradedAt = null;
-        return answer;
-    }
-
-    public boolean applyGrading(int revision, BigDecimal band, BigDecimal maximum, String report, Instant at) {
-        if (revision <= gradingRevision)
-            return false;
-        if (band == null || band.signum() < 0 || band.compareTo(BigDecimal.valueOf(9)) > 0)
-            throw new IllegalArgumentException("Invalid grading band");
-        awardedRawScore = maximum.multiply(band).divide(BigDecimal.valueOf(9), 2, java.math.RoundingMode.HALF_UP);
-        gradingRevision = revision;
-        gradingReport = report;
-        gradingStatus = AnswerGradingStatus.GRADED;
-        gradedAt = at;
-        return true;
     }
 
     public static AttemptAnswer graded(UUID attemptId, UUID questionId, boolean correct, BigDecimal awardedRawScore,
@@ -96,6 +72,54 @@ public class AttemptAnswer extends BasePersistedEntity {
         answer.gradingStatus = AnswerGradingStatus.GRADED;
         answer.answeredAt = now;
         answer.gradedAt = now;
+        return answer;
+    }
+
+    /** A written answer handed in, with nothing awarded until {@code grading} marks it. */
+    public static AttemptAnswer written(UUID attemptId, UUID questionId, String textAnswer, Instant now) {
+        if (textAnswer == null || textAnswer.isBlank()) {
+            throw new IllegalArgumentException("A written answer carries its text");
+        }
+        return awaitingMarks(attemptId, questionId, textAnswer, null, now);
+    }
+
+    /** A spoken answer handed in, with nothing awarded until {@code grading} marks it. */
+    public static AttemptAnswer spoken(UUID attemptId, UUID questionId, String audioObjectKey, Instant now) {
+        if (audioObjectKey == null || audioObjectKey.isBlank()) {
+            throw new IllegalArgumentException("A spoken answer carries its recording");
+        }
+        return awaitingMarks(attemptId, questionId, null, audioObjectKey, now);
+    }
+
+    /**
+     * Takes the marks of a grading. An answer awaiting marks takes any; a marked one takes only a higher revision than
+     * the one it holds - an administrator's correction. The same revision again, or a lower one, changes nothing.
+     * {@code gradedAt} is kept as data, not compared.
+     */
+    public void mark(BigDecimal awardedRawScore, Instant gradedAt, int revision) {
+        if (gradingStatus == AnswerGradingStatus.GRADED && revision <= this.gradingRevision) {
+            return;
+        }
+        this.awardedRawScore = awardedRawScore;
+        this.gradedAt = gradedAt;
+        this.gradingRevision = revision;
+        this.gradingStatus = AnswerGradingStatus.GRADED;
+    }
+
+    public boolean isAwaitingMarks() {
+        return gradingStatus == AnswerGradingStatus.AWAITING_MARKS;
+    }
+
+    private static AttemptAnswer awaitingMarks(UUID attemptId, UUID questionId, String textAnswer,
+            String audioObjectKey, Instant now) {
+        AttemptAnswer answer = new AttemptAnswer();
+        answer.id = UUID.randomUUID();
+        answer.examAttemptId = attemptId;
+        answer.questionId = questionId;
+        answer.textAnswer = textAnswer;
+        answer.audioObjectKey = audioObjectKey;
+        answer.gradingStatus = AnswerGradingStatus.AWAITING_MARKS;
+        answer.answeredAt = now;
         return answer;
     }
 }

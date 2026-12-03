@@ -1,43 +1,67 @@
 package com.englow3.shared.storage;
 
-import java.nio.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+
 import com.englow3.shared.error.BadRequestException;
 
-/** Full-test audio uses the browser recorder's bounded 16 kHz mono PCM format. */
+/**
+ * The browser recorder's format: 16 kHz mono 16-bit PCM in a WAV file of at least one second. Used by every module that
+ * takes a Speaking recording, so there is one definition of a usable file.
+ */
 public final class PcmWav {
+
+    public static final long MIN_FILE_BYTES = 32_044;
+    public static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+    private static final int BYTES_PER_SECOND = 32_000;
+
     private PcmWav() {
     }
 
-    public static void validate(byte[] audio, int seconds) {
-        if (audio == null || audio.length < 44 || audio.length > 10485760 || !tag(audio, 0).equals("RIFF")
-                || !tag(audio, 8).equals("WAVE"))
+    /**
+     * Checks the whole file: RIFF/WAVE with a RIFF size that matches the length, exactly one {@code fmt } chunk of PCM,
+     * mono, 16000 Hz, 16-bit, and exactly one {@code data} chunk of whole samples that lasts from one second to
+     * {@code maximumSeconds} plus one second of slack.
+     *
+     * @throws BadRequestException
+     *             RECORDING_INVALID for any rule broken
+     */
+    public static void validate(byte[] audio, int maximumSeconds) {
+        if (audio == null || audio.length < MIN_FILE_BYTES || audio.length > MAX_FILE_BYTES
+                || !tag(audio, 0).equals("RIFF") || !tag(audio, 8).equals("WAVE")) {
             invalid();
-        var b = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN);
-        if (Integer.toUnsignedLong(b.getInt(4)) != audio.length - 8)
+        }
+        var buffer = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN);
+        if (Integer.toUnsignedLong(buffer.getInt(4)) != audio.length - 8) {
             invalid();
+        }
         boolean format = false;
-        long size = -1;
+        long dataBytes = -1;
         for (int offset = 12; offset + 8 <= audio.length;) {
-            long length = Integer.toUnsignedLong(b.getInt(offset + 4));
-            if (length > audio.length - offset - 8)
+            long length = Integer.toUnsignedLong(buffer.getInt(offset + 4));
+            if (length > audio.length - offset - 8) {
                 invalid();
+            }
             if (tag(audio, offset).equals("fmt ")) {
-                if (format || length < 16 || b.getShort(offset + 8) != 1 || b.getShort(offset + 10) != 1
-                        || b.getInt(offset + 12) != 16000 || b.getInt(offset + 16) != 32000
-                        || b.getShort(offset + 20) != 2 || b.getShort(offset + 22) != 16)
+                if (format || length < 16 || buffer.getShort(offset + 8) != 1 || buffer.getShort(offset + 10) != 1
+                        || buffer.getInt(offset + 12) != 16_000 || buffer.getInt(offset + 16) != BYTES_PER_SECOND
+                        || buffer.getShort(offset + 20) != 2 || buffer.getShort(offset + 22) != 16) {
                     invalid();
+                }
                 format = true;
             }
             if (tag(audio, offset).equals("data")) {
-                if (size >= 0 || length % 2 != 0)
+                if (dataBytes >= 0 || length % 2 != 0) {
                     invalid();
-                size = length;
+                }
+                dataBytes = length;
             }
-            offset += 8 + (int) length + ((int) length % 2);
+            offset += 8 + (int) length + (int) (length % 2);
         }
-        if (!format || size < 32000 || size > (seconds + 1L) * 32000)
+        if (!format || dataBytes < BYTES_PER_SECOND || dataBytes > (maximumSeconds + 1L) * BYTES_PER_SECOND) {
             invalid();
+        }
     }
 
     private static String tag(byte[] audio, int offset) {
@@ -45,6 +69,7 @@ public final class PcmWav {
     }
 
     private static void invalid() {
-        throw new BadRequestException("RECORDING_INVALID", "Record PCM WAV audio within the permitted time limit");
+        throw new BadRequestException("RECORDING_INVALID",
+                "Record PCM WAV audio (16 kHz, mono, 16-bit) within the time limit of the question");
     }
 }

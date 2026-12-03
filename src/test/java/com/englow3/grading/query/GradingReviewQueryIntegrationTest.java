@@ -1,0 +1,245 @@
+package com.englow3.grading.query;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.query.GradingReviewQuery.Row;
+import com.englow3.shared.persistence.SqlTime;
+import com.englow3.support.LearnerFixture;
+import com.englow3.support.PostgresIntegrationTest;
+
+/**
+ * The suite shares one database, so every assertion is about a reviewer created for the test: what they may see cannot
+ * include another test's rows. The administrator case is the exception and sorts its own rows first by their age.
+ */
+class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
+    private static final Instant BASE = Instant.parse("2026-01-01T00:00:00Z");
+    private static final String REPORT = """
+            {"criteria":[{"key":"TASK_RESPONSE","score":6,"feedback":"a"},{"key":"COHERENCE_COHESION","score":6,"feedback":"b"},
+            {"key":"LEXICAL_RESOURCE","score":6,"feedback":"c"},{"key":"GRAMMATICAL_RANGE","score":6,"feedback":"d"}]}
+            """;
+
+    @Autowired
+    private GradingReviewQuery query;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    private UUID learner;
+    private UUID me;
+    private UUID other;
+
+    @BeforeEach
+    void setUp() {
+        LearnerFixture fixture = new LearnerFixture(jdbc);
+        learner = fixture.learner();
+        me = fixture.staff("Me");
+        other = fixture.staff("Other");
+    }
+
+    /** Deleting the users takes their gradings and assignments with them, so a rerun starts clean. */
+    @AfterEach
+    void removeUsers() {
+        jdbc.sql("delete from users where id in (:ids)").param("ids", java.util.List.of(learner, me, other)).update();
+    }
+
+    private UUID grading(UUID answer, int revision, String status, UUID submittedBy, UUID author, Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        boolean completed = status.equals("COMPLETED");
+        jdbc.sql(
+                """
+                        insert into answer_gradings (id, answer_id, revision, submitted_by, prompt_author_id, skill,
+                            prompt_snapshot, answer_text, status, overall, report, created_at, graded_at)
+                        values (:id, :answer, :revision, :submittedBy, :author, 'WRITING', cast('{}' as jsonb), 'essay', :status,
+                            :overall, cast(:report as jsonb), :createdAt, :gradedAt)
+                        """)
+                .param("id", id).param("answer", answer).param("revision", revision).param("submittedBy", submittedBy)
+                .param("author", author).param("status", status)
+                .param("overall", completed ? new java.math.BigDecimal("6.0") : null)
+                .param("report", completed ? REPORT : null).param("createdAt", SqlTime.at(createdAt))
+                .param("gradedAt", completed ? SqlTime.at(createdAt) : null).update();
+        return id;
+    }
+
+    private UUID waiting(UUID author, Instant createdAt) {
+        return grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", learner, author, createdAt);
+    }
+
+    private void completedBy(UUID grading, UUID reviewer) {
+        jdbc.sql("update answer_gradings set reviewer_id = :reviewer, note = 'ok' where id = :id")
+                .param("reviewer", reviewer).param("id", grading).update();
+    }
+
+    private void assign(UUID grading, UUID reviewer, boolean active) {
+        jdbc.sql(
+                """
+                        insert into answer_review_assignments (id, grading_id, reviewer_id, assigned_by, note, created_at, ended_at)
+                        values (:id, :grading, :reviewer, :reviewer, 'note', :at, :endedAt)
+                        """)
+                .param("id", UUID.randomUUID()).param("grading", grading).param("reviewer", reviewer)
+                .param("at", SqlTime.at(BASE)).param("endedAt", active ? null : SqlTime.at(BASE.plusSeconds(1)))
+                .update();
+    }
+
+    private Page<Row> mine(AnswerGradingStatus status) {
+        return query.page(me, false, status, 0, 100);
+    }
+
+    @Test
+    void aCorrectedAnswerShowsOnlyItsLatestRevision() {
+        UUID answer = UUID.randomUUID();
+        completedBy(grading(answer, 1, "COMPLETED", learner, other, BASE), me);
+        UUID latest = grading(answer, 2, "COMPLETED", learner, other, BASE.plusSeconds(60));
+        completedBy(latest, me);
+
+        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).containsExactly(latest);
+    }
+
+    @Test
+    void aCorrectionOfAWaitingRowCannotLeaveTheOlderOneInTheQueue() {
+        UUID answer = UUID.randomUUID();
+        UUID older = grading(answer, 1, "COMPLETED", learner, me, BASE);
+        UUID latest = grading(answer, 2, "NEEDS_REVIEW", learner, me, BASE.plusSeconds(60));
+
+        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).doesNotContain(older);
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).containsExactly(latest);
+    }
+
+    @Test
+    void staffSeeAWaitingGradingNobodyHoldsOnlyWhenTheyWroteThePrompt() {
+        UUID wroteIt = waiting(me, BASE);
+        waiting(other, BASE);
+        waiting(null, BASE);
+
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).containsExactly(wroteIt);
+    }
+
+    @Test
+    void staffSeeTheGradingTheyHoldWhoeverWroteThePrompt() {
+        UUID held = waiting(other, BASE);
+        assign(held, me, true);
+
+        Page<Row> page = mine(AnswerGradingStatus.NEEDS_REVIEW);
+
+        assertThat(page.getContent()).extracting(Row::id).containsExactly(held);
+        assertThat(page.getContent().get(0).assignedTo()).isEqualTo(me);
+    }
+
+    @Test
+    void theAuthorLosesAGradingOnceSomeoneElseHoldsIt() {
+        UUID moved = waiting(me, BASE);
+        assign(moved, other, true);
+
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).isEmpty();
+    }
+
+    @Test
+    void anEndedAssignmentDoesNotHoldTheGrading() {
+        UUID back = waiting(me, BASE);
+        assign(back, other, false);
+        UUID stillNotMine = waiting(other, BASE);
+        assign(stillNotMine, me, false);
+
+        Page<Row> page = mine(AnswerGradingStatus.NEEDS_REVIEW);
+
+        assertThat(page.getContent()).extracting(Row::id).containsExactly(back);
+        assertThat(page.getContent().get(0).assignedTo()).isNull();
+    }
+
+    @Test
+    void staffNeverSeeTheirOwnAnswerEvenAsTheAuthorOrTheHolder() {
+        UUID own = grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", me, me, BASE);
+        UUID held = grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", me, other, BASE);
+        jdbc.sql("""
+                insert into answer_review_assignments (id, grading_id, reviewer_id, assigned_by, note, created_at)
+                values (:id, :grading, :reviewer, :reviewer, 'note', :at)
+                """).param("id", UUID.randomUUID()).param("grading", held).param("reviewer", me)
+                .param("at", SqlTime.at(BASE)).update();
+
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).doesNotContain(own, held);
+        assertThat(query.find(own, me, false)).get().extracting(Row::visible).isEqualTo(false);
+    }
+
+    @Test
+    void staffSeeCompletedGradingsOnlyWhenTheyMarkedThem() {
+        UUID marked = grading(UUID.randomUUID(), 1, "COMPLETED", learner, other, BASE);
+        completedBy(marked, me);
+        UUID byOther = grading(UUID.randomUUID(), 1, "COMPLETED", learner, me, BASE);
+        completedBy(byOther, other);
+        grading(UUID.randomUUID(), 1, "COMPLETED", learner, me, BASE);
+
+        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).containsExactly(marked);
+    }
+
+    @Test
+    void anAdministratorSeesGradingsStaffDoNot() {
+        UUID early = waiting(null, Instant.parse("2000-01-01T00:00:00Z"));
+        UUID held = waiting(other, Instant.parse("2000-01-01T00:00:01Z"));
+        assign(held, other, true);
+
+        Page<Row> page = query.page(me, true, AnswerGradingStatus.NEEDS_REVIEW, 0, 100);
+
+        assertThat(page.getContent()).extracting(Row::id).startsWith(early, held);
+        assertThat(page.getContent().get(1).assignedTo()).isEqualTo(other);
+        assertThat(query.find(held, me, false)).get().extracting(Row::visible).isEqualTo(false);
+        assertThat(query.find(held, me, true)).get().extracting(Row::visible).isEqualTo(true);
+    }
+
+    @Test
+    void pagesFollowCreationTimeThenIdAndCountEverythingTheCallerMaySee() {
+        UUID oldest = waiting(me, BASE);
+        UUID tieA = waiting(me, BASE.plusSeconds(60));
+        UUID tieB = waiting(me, BASE.plusSeconds(60));
+        UUID newer = waiting(me, BASE.plusSeconds(120));
+        UUID newest = waiting(me, BASE.plusSeconds(180));
+        var tied = java.util.stream.Stream.of(tieA, tieB)
+                // Postgres orders uuids as unsigned bytes, which is the order of their hex text, not UUID.compareTo.
+                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+
+        Page<Row> first = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 2);
+        Page<Row> second = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 1, 2);
+        Page<Row> third = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 2, 2);
+
+        assertThat(first.getTotalElements()).isEqualTo(5);
+        assertThat(first.getTotalPages()).isEqualTo(3);
+        assertThat(first.getContent()).extracting(Row::id).containsExactly(oldest, tied.get(0));
+        assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(1), newer);
+        assertThat(third.getContent()).extracting(Row::id).containsExactly(newest);
+        assertThat(query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 3, 2).getContent()).isEmpty();
+    }
+
+    @Test
+    void aSingleGradingCarriesEveryFieldAndOlderRevisionsCanBeOpened() {
+        UUID answer = UUID.randomUUID();
+        UUID older = grading(answer, 1, "COMPLETED", learner, other, BASE);
+        completedBy(older, me);
+        grading(answer, 2, "COMPLETED", learner, other, BASE.plusSeconds(60));
+
+        Row row = query.find(older, me, false).orElseThrow();
+
+        assertThat(row.visible()).isTrue();
+        assertThat(row.answerId()).isEqualTo(answer);
+        assertThat(row.submittedBy()).isEqualTo(learner);
+        assertThat(row.skill()).isEqualTo("WRITING");
+        assertThat(row.revision()).isEqualTo(1);
+        assertThat(row.status()).isEqualTo("COMPLETED");
+        assertThat(row.answerText()).isEqualTo("essay");
+        assertThat(row.overall()).isEqualByComparingTo("6.0");
+        assertThat(row.report()).contains("TASK_RESPONSE");
+        assertThat(row.reviewerId()).isEqualTo(me);
+        assertThat(row.note()).isEqualTo("ok");
+        assertThat(row.createdAt()).isEqualTo(BASE);
+        assertThat(row.gradedAt()).isEqualTo(BASE);
+        assertThat(query.find(UUID.randomUUID(), me, false)).isEmpty();
+    }
+}

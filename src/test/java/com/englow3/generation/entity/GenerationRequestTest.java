@@ -80,8 +80,8 @@ class GenerationRequestTest {
         GenerationRequest request = fresh();
         for (String step : GenerationRequest.STEPS) {
             switch (step) {
-                case "assemble" -> request.recordAssembled(UUID.randomUUID(), "[]", "{}", NOW);
-                case "finish" -> request.complete(UUID.randomUUID(), NOW);
+                case "assemble" -> request.recordAssembled(UUID.randomUUID(), "{}", NOW);
+                case "finish" -> request.complete(NOW);
                 default -> {
                     if (step.startsWith("chart") || step.startsWith("audio")) {
                         request.recordDone(step, NOW);
@@ -93,7 +93,6 @@ class GenerationRequestTest {
         }
 
         assertThat(request.getStatus()).isEqualTo(GenerationStatus.COMPLETED);
-        assertThat(request.getFullTestId()).isNotNull();
         assertThat(request.getCompletedAt()).isEqualTo(NOW);
     }
 

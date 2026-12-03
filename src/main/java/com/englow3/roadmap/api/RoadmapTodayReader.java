@@ -25,18 +25,22 @@ public interface RoadmapTodayReader {
 
     /**
      * @param kind
-     *            FLASHCARD_SET, DICTATION_LESSON, QUIZ, SPEAKING_PROMPT or ASSESSMENT_TASK
+     *            FLASHCARD_SET, DICTATION_LESSON, QUIZ, SPEAKING_PROMPT or EXAM_PART
+     * @param contentId
+     *            the set, lesson, quiz or prompt; for EXAM_PART the part of the paper to practise
+     * @param examId
+     *            for EXAM_PART the paper that part belongs to, else null
      * @param skill
-     *            what it trains; for a writing/speaking task, WRITING or SPEAKING
+     *            what it trains; for an exam part, WRITING or SPEAKING
      */
-    record TodayItem(String kind, UUID contentId, String title, String skill, int percentDone, int targetPercent) {
+    record TodayItem(String kind, UUID contentId, UUID examId, String title, String skill, int percentDone,
+            int targetPercent) {
     }
 
     /**
      * @param kind
-     *            CERTIFICATE_MOCK (sit {@code examId}, or for IELTS the full test {@code fullTestId}) or LEVEL_CHECK
-     *            (start a level check for {@code milestoneId})
+     *            CERTIFICATE_MOCK (sit {@code examId}) or LEVEL_CHECK (start a level check)
      */
-    record TodayMilestone(UUID milestoneId, String kind, UUID examId, UUID fullTestId) {
+    record TodayMilestone(UUID milestoneId, String kind, UUID examId) {
     }
 }

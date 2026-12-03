@@ -24,6 +24,10 @@ import lombok.Getter;
  * sample answer and a choice question never does; only a written response has a minimum word count. The factory refuses
  * the other combinations, and the table's CHECK constraints back it up. That such a question has no options, accepted
  * answers or matching answers spans other tables and is checked where the tree is saved.
+ * <p>
+ * A productive question also names its {@link ResponseTaskType task type} - Task 1 or 2 for a written response, Part 1,
+ * 2 or 3 for a spoken one - and a choice question has none. The column is nullable for productive rows because drafts
+ * saved before it existed have no value; the factory requires it on every new save.
  */
 @Entity
 @Table(name = "questions")
@@ -74,13 +78,18 @@ public class Question extends BasePersistedEntity {
     @Column(name = "minimum_words")
     private Integer minimumWords;
 
+    /** Productive types only: Task 1 or 2 for a written response, Part 1, 2 or 3 for a spoken one. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_type")
+    private ResponseTaskType taskType;
+
     protected Question() {
     }
 
     public static Question create(UUID questionSetId, QuestionType questionType, String content,
             DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, int orderNo,
             BigDecimal maxRawScore, String explanation, UUID sourceQuestionId, String rubricNotes, String sampleAnswer,
-            Integer minimumWords) {
+            Integer minimumWords, ResponseTaskType taskType) {
         if (!questionType.isProductive() && (rubricNotes != null || sampleAnswer != null || minimumWords != null)) {
             throw new BadRequestException("QUESTION_PRODUCTIVE_FIELDS_NOT_ALLOWED",
                     "Rubric notes, a sample answer and a minimum word count belong only to a written or spoken response question");
@@ -92,6 +101,14 @@ public class Question extends BasePersistedEntity {
         if (minimumWords != null && (minimumWords < 1 || minimumWords > 1000)) {
             throw new BadRequestException("QUESTION_MINIMUM_WORDS_INVALID",
                     "The minimum word count must be between 1 and 1000");
+        }
+        if (!questionType.isProductive() && taskType != null) {
+            throw new BadRequestException("QUESTION_TASK_TYPE_NOT_ALLOWED",
+                    "Only a written or spoken response question has a task type");
+        }
+        if (questionType.isProductive() && (taskType == null || !taskType.fits(questionType))) {
+            throw new BadRequestException("QUESTION_TASK_TYPE_INVALID",
+                    "A written response question is TASK_1 or TASK_2 and a spoken response question is PART_1, PART_2 or PART_3");
         }
         Question question = new Question();
         question.id = UUID.randomUUID();
@@ -108,6 +125,7 @@ public class Question extends BasePersistedEntity {
         question.rubricNotes = rubricNotes;
         question.sampleAnswer = sampleAnswer;
         question.minimumWords = minimumWords;
+        question.taskType = taskType;
         return question;
     }
 }

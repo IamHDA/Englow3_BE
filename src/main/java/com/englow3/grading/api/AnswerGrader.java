@@ -15,9 +15,18 @@ public interface AnswerGrader {
     /**
      * Asks for the answer to be marked. Asking again for an answer that already has a grading changes nothing, so a
      * caller can repeat the request after a failure without marking twice. Grading publishes {@link AnswerGraded} when
-     * the result is in.
+     * the result is in. The AI marks it whenever automatic marking is on for the skill and the learner's daily AI
+     * allowance has a call left, and the call is counted against it; otherwise a person does. Never refused for the
+     * allowance: a hand-in has to go through, so an answer that finds it spent goes to the teacher queue.
      */
     void request(Request request);
+
+    /**
+     * Whether the AI could mark {@code answers} more answers of this skill today: true when a person marks the skill
+     * anyway (automatic marking is off), else when the learner's remaining daily AI allowance covers them. A read for
+     * exam to refuse opening a section the learner could not have marked; it reserves nothing.
+     */
+    boolean canAfford(UUID userId, String skill, int answers);
 
     /**
      * The latest grading of each answer, one call for the whole set. An answer that was never requested is absent.
@@ -30,6 +39,8 @@ public interface AnswerGrader {
      *            the caller's own reference to the answer
      * @param submittedBy
      *            the learner who wrote or recorded it; nobody may grade their own answer
+     * @param promptAuthorId
+     *            who wrote the prompt, the default reviewer while nobody is assigned; null when unknown
      * @param skill
      *            WRITING or SPEAKING
      * @param promptSnapshot
@@ -39,8 +50,8 @@ public interface AnswerGrader {
      * @param audioObjectKey
      *            the recording for SPEAKING, null for WRITING
      */
-    record Request(UUID answerId, UUID submittedBy, String skill, String promptSnapshot, String answerText,
-            String audioObjectKey) {
+    record Request(UUID answerId, UUID submittedBy, UUID promptAuthorId, String skill, String promptSnapshot,
+            String answerText, String audioObjectKey) {
     }
 
     /**

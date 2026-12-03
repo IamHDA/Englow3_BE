@@ -29,6 +29,7 @@ import com.englow3.roadmap.entity.RoadmapSchedule;
 import com.englow3.roadmap.entity.RoadmapStage;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
+import com.englow3.roadmap.query.ContentCatalogQuery;
 import com.englow3.roadmap.query.ItemProgressQuery;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
 import com.englow3.roadmap.repository.RoadmapAdjustmentRepository;
@@ -61,6 +62,7 @@ public class RoadmapServiceImpl implements RoadmapService {
     private final RoadmapPlanner planner;
     private final RoadmapProgression progression;
     private final ItemProgressQuery itemProgress;
+    private final ContentCatalogQuery catalog;
     private final LearnerGoalReader goalReader;
     private final ScoredExamAttemptReader sittings;
     private final UserDirectory userDirectory;
@@ -189,13 +191,15 @@ public class RoadmapServiceImpl implements RoadmapService {
         itemsByStage.values().stream().flatMap(List::stream).forEach(item -> byKind
                 .computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>()).add(item.getContentId()));
         Map<UUID, Integer> done = itemProgress.percentDone(roadmap.getUserId(), byKind);
+        Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
         LocalDate today = calendar.today();
         RoadmapSchedule schedule = stages.stream().filter(stage -> stage.getStatus() == RoadmapStageStatus.CURRENT)
                 .anyMatch(stage -> stage.getPlannedEnd().isBefore(today)) ? RoadmapSchedule.BEHIND
                         : RoadmapSchedule.ON_TRACK;
         List<RoadmapResult.Stage> stageResults = stages.stream().map(stage -> stage(stage,
-                itemsByStage.getOrDefault(stage.getId(), List.of()), milestones.get(stage.getId()), done)).toList();
+                itemsByStage.getOrDefault(stage.getId(), List.of()), milestones.get(stage.getId()), done, examIds))
+                .toList();
         List<RoadmapResult.Adjustment> adjustments = adjustmentRepo
                 .findTop10ByRoadmapIdOrderByCreatedAtDesc(roadmap.getId()).stream()
                 .map(adjustment -> new RoadmapResult.Adjustment(adjustment.getReason(), adjustment.getCreatedAt()))
@@ -208,12 +212,13 @@ public class RoadmapServiceImpl implements RoadmapService {
     }
 
     private static RoadmapResult.Stage stage(RoadmapStage stage, List<RoadmapItem> items, RoadmapMilestone milestone,
-            Map<UUID, Integer> done) {
+            Map<UUID, Integer> done, Map<UUID, UUID> examIds) {
         List<RoadmapResult.Item> itemResults = items.stream().map(item -> {
             int percent = done.getOrDefault(item.getContentId(), 0);
-            return new RoadmapResult.Item(item.getId(), item.getContentKind(), item.getContentId(), item.getTitle(),
-                    item.getSkill(), item.isRequired(), item.getTargetPercent(), item.getPlannedWeek(),
-                    item.getEstimatedMinutes(), percent, percent >= item.getTargetPercent());
+            return new RoadmapResult.Item(item.getId(), item.getContentKind(), item.getContentId(),
+                    examIds.get(item.getContentId()), item.getTitle(), item.getSkill(), item.isRequired(),
+                    item.getTargetPercent(), item.getPlannedWeek(), item.getEstimatedMinutes(), percent,
+                    percent >= item.getTargetPercent());
         }).toList();
         List<RoadmapResult.Item> required = itemResults.stream().filter(RoadmapResult.Item::required).toList();
         int percentDone = required.isEmpty() ? 100
@@ -225,7 +230,7 @@ public class RoadmapServiceImpl implements RoadmapService {
                 : new RoadmapResult.Milestone(milestone.getId(), milestone.getKind(), milestone.getExamId(),
                         milestone.getRequiredScore(), milestone.getRequiredLevel(), milestone.getStatus(),
                         milestone.getResultScore(), milestone.getResultLevel(), milestone.getAttemptCount(),
-                        milestone.getAchievedAt(), ready, milestone.getFullTestId());
+                        milestone.getAchievedAt(), ready);
         List<String> skills = stage.getFocusSkills().isBlank() ? List.of()
                 : Arrays.asList(stage.getFocusSkills().split(","));
         return new RoadmapResult.Stage(stage.getId(), stage.getOrderNo(), stage.getTitle(), stage.getSummary(),

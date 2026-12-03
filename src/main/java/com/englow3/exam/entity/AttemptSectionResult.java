@@ -44,7 +44,10 @@ public class AttemptSectionResult extends BasePersistedEntity {
     @Column(name = "max_raw_score", nullable = false)
     private BigDecimal maxRawScore;
 
-    /** The configured section score, or null when no complete conversion applies (including every practice). */
+    /**
+     * The section's band: from the certificate's conversion for Listening and Reading, from the marks of its answers
+     * for Writing and Speaking. Null where neither applies (including every practice).
+     */
     @Column(name = "converted_score")
     private BigDecimal convertedScore;
 
@@ -72,12 +75,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
     }
 
     public static AttemptSectionResult of(UUID attemptId, SectionType sectionType, BigDecimal rawScore,
-            BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount) {
-        return of(attemptId, sectionType, rawScore, maxRawScore, convertedScore, correctAnswerCount, questionCount,
-                Instant.now());
-    }
-
-    public static AttemptSectionResult of(UUID attemptId, SectionType sectionType, BigDecimal rawScore,
             BigDecimal maxRawScore, BigDecimal convertedScore, int correctAnswerCount, int questionCount,
             Instant submittedAt) {
         AttemptSectionResult result = new AttemptSectionResult();
@@ -90,8 +87,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
         result.correctAnswerCount = correctAnswerCount;
         result.questionCount = questionCount;
         result.status = AttemptSectionStatus.SUBMITTED;
-        // Use the service's submission instant, consistently with the attempt and its grading window.
-        result.submittedAt = java.util.Objects.requireNonNull(submittedAt, "submittedAt");
+        result.submittedAt = submittedAt;
         return result;
     }
 
@@ -118,16 +114,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.expiresAt = expiresAt;
     }
 
-    public void recordMarks(BigDecimal raw, int correct, BigDecimal band) {
-        if (status != AttemptSectionStatus.SUBMITTED)
-            throw new ConflictException("SECTION_NOT_SUBMITTED", "A section must be submitted before marking");
-        if (raw != null && (raw.signum() < 0 || raw.compareTo(maxRawScore) > 0))
-            throw new IllegalArgumentException("Section marks exceed its scale");
-        rawScore = raw;
-        correctAnswerCount = correct;
-        convertedScore = band;
-    }
-
     /**
      * Not tied to the clock: when time runs out the last accepted draft is what gets submitted, which is the service's
      * call, as it is for a single sitting today.
@@ -141,9 +127,30 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.submittedAt = now;
     }
 
+    /** The section is open and its clock has not run out; changes nothing. */
+    void requireOpen(Instant now) {
+        if (status != AttemptSectionStatus.IN_PROGRESS) {
+            throw new ConflictException("SECTION_NOT_OPEN", "This section is %s, not open".formatted(status));
+        }
+        if (!now.isBefore(expiresAt)) {
+            throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
+        }
+    }
+
+    void mark(BigDecimal rawScore, int correctAnswerCount, BigDecimal convertedScore) {
+        this.rawScore = rawScore;
+        this.correctAnswerCount = correctAnswerCount;
+        this.convertedScore = convertedScore;
+    }
+
+    /** Open, with its clock run out: the learner can no longer hand it in, and it is still to be closed. */
+    public boolean isOverdue(Instant now) {
+        return status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt);
+    }
+
     /** Closes an open section whose clock has run out; any other call changes nothing, so a sweep can repeat it. */
     void expire(Instant now) {
-        if (status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt)) {
+        if (isOverdue(now)) {
             status = AttemptSectionStatus.EXPIRED;
         }
     }
@@ -157,7 +164,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
     }
 
     /** Nothing more is needed from the learner: the section was handed in, or the paper let it be left out. */
-    boolean isComplete() {
+    public boolean isComplete() {
         return status == AttemptSectionStatus.SUBMITTED || status == AttemptSectionStatus.SKIPPED;
     }
 

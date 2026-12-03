@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -130,12 +131,10 @@ public class DailyPathServiceImpl implements DailyPathService {
         dueSets.forEach(set -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.FLASHCARD_REVIEW, set.setId(),
                 set.name(), set.dueCount(), cardsPerSetToday.getOrDefault(set.setId(), 0L), set.completionPercent())));
         if (roadmap != null) {
-            productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday).forEach(task -> finished
-                    .add(new DailyPlan.Finished(productiveKind(task.skill()), task.id(), task.title(), 1, null)));
-            for (RoadmapTodayReader.TodayItem item : roadmap.items()) {
-                candidates.add(new DailyPlan.Candidate(kindOf(item), item.contentId(), item.title(), 1, 0,
-                        item.percentDone() == 0 ? null : item.percentDone()));
-            }
+            productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday)
+                    .forEach(task -> finished.add(new DailyPlan.Finished(productiveKind(task.skill()), task.examId(),
+                            task.title(), 1, null, task.partId())));
+            roadmap.items().forEach(item -> roadmapCandidate(item).ifPresent(candidates::add));
             if (roadmap.milestone() != null) {
                 candidates.add(new DailyPlan.Candidate(DailyTaskKind.MILESTONE, roadmap.milestone().milestoneId(),
                         "Bài kiểm tra cuối giai đoạn: " + roadmap.stageTitle(), 1, 0, null));
@@ -151,9 +150,9 @@ public class DailyPathServiceImpl implements DailyPathService {
         productiveTasks.forEach(task -> {
             var kind = productiveKind(task.skill());
             if (task.submittedToday()) {
-                finished.add(new DailyPlan.Finished(kind, task.id(), task.title(), 1, null));
+                finished.add(new DailyPlan.Finished(kind, task.examId(), task.title(), 1, null, task.partId()));
             } else if (task.unsubmitted()) {
-                candidates.add(new DailyPlan.Candidate(kind, task.id(), task.title(), 1, 0, null));
+                candidates.add(new DailyPlan.Candidate(kind, task.examId(), task.title(), 1, 0, null, task.partId()));
             }
         });
         return DailyPlan.build(finished, candidates);
@@ -163,14 +162,27 @@ public class DailyPathServiceImpl implements DailyPathService {
         return "WRITING".equals(skill) ? DailyTaskKind.WRITING : DailyTaskKind.SPEAKING;
     }
 
-    private static DailyTaskKind kindOf(RoadmapTodayReader.TodayItem item) {
-        return switch (item.kind()) {
+    /**
+     * A roadmap item as a daily-path candidate. An exam part is a Writing/Speaking node of its paper, keyed as the
+     * suggestions of {@code productiveTasks} are (paper in {@code targetId}, part in {@code partId}), so the two never
+     * list the same part twice. A kind this does not know yields no node.
+     */
+    static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
+        Integer percent = item.percentDone() == 0 ? null : item.percentDone();
+        DailyTaskKind kind = switch (item.kind()) {
             case "FLASHCARD_SET" -> DailyTaskKind.FLASHCARD_REVIEW;
             case "DICTATION_LESSON" -> DailyTaskKind.DICTATION;
             case "QUIZ" -> DailyTaskKind.QUIZ;
             case "SPEAKING_PROMPT" -> DailyTaskKind.PRONUNCIATION;
-            default -> productiveKind(item.skill());
+            case "EXAM_PART" -> productiveKind(item.skill());
+            default -> null;
         };
+        if (kind == null || ("EXAM_PART".equals(item.kind()) && item.examId() == null)) {
+            return Optional.empty();
+        }
+        return Optional.of("EXAM_PART".equals(item.kind())
+                ? new DailyPlan.Candidate(kind, item.examId(), item.title(), 1, 0, percent, item.contentId())
+                : new DailyPlan.Candidate(kind, item.contentId(), item.title(), 1, 0, percent));
     }
 
     private static List<DailyQuests.Quest> quests(DailyPathQuery.QuestCounts counts, List<LocalDate> studyDays,

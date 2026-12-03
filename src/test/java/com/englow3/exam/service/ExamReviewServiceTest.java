@@ -24,6 +24,9 @@ import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamStatus;
+import com.englow3.exam.entity.ExamType;
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.exam.service.impl.ExamReviewServiceImpl;
@@ -40,7 +43,7 @@ class ExamReviewServiceTest {
     private final com.englow3.exam.query.ExamBlueprintQuery blueprint = mock(
             com.englow3.exam.query.ExamBlueprintQuery.class);
     private final ExamReviewService service = new ExamReviewServiceImpl(examRepo, questionRepo,
-            mock(UserDirectory.class), CLOCK, mock(com.englow3.exam.repository.FullTestRepository.class), blueprint);
+            mock(UserDirectory.class), CLOCK, blueprint);
 
     @BeforeEach
     void completeQuestions() {
@@ -68,22 +71,142 @@ class ExamReviewServiceTest {
         assertThat(result.status()).isEqualTo(ExamStatus.PUBLISHED);
     }
 
+    private static Exam productiveDraft() {
+        return Exam.draft("English Writing 1", "General English", ExamType.PLACEMENT, null, null, TargetLevel.B1, 3600,
+                new BigDecimal("200.00"), null, UUID.randomUUID());
+    }
+
+    /** The author sets a Writing or Speaking clock; a section without one is refused at every step, never filled in. */
     @Test
-    void productivePapersReceiveAWindowAndStillRequireACompletePaper() {
-        Exam exam = AdminExamServiceTest.draft();
+    void refusesEveryStepWhileAWritingOrSpeakingSectionHasNoClockOfItsOwn() {
+        Exam draft = productiveDraft();
+        draft.allowSittingsOver(7 * 24 * 3600);
+        Exam pending = productiveDraft();
+        pending.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
+        for (Exam exam : List.of(draft, pending)) {
+            when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+            when(examRepo.countSections(exam.getId())).thenReturn(2L);
+            when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+            when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+            when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
+            when(examRepo.findProductiveSectionTypesWithoutClock(exam.getId()))
+                    .thenReturn(List.of(SectionType.WRITING, SectionType.SPEAKING));
+        }
+
+        for (var step : List.<org.junit.jupiter.api.function.Executable> of(
+                () -> service.submitForReview(new SubmitExamForReviewCommand(draft.getId())),
+                () -> service.publish(new PublishExamCommand(draft.getId())),
+                () -> service.approve(new ApproveExamCommand(pending.getId())))) {
+            assertThatThrownBy(step::execute).isInstanceOf(ConflictException.class)
+                    .hasMessageContaining("WRITING, SPEAKING").extracting(e -> ((ConflictException) e).getCode())
+                    .isEqualTo("EXAM_SECTION_TIME_REQUIRED");
+        }
+        assertThat(draft.getStatus()).isEqualTo(ExamStatus.DRAFT);
+        assertThat(pending.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
+    }
+
+    /** No certificate, or not a mock: the section clocks are the author's, and the IELTS blueprint is not consulted. */
+    @Test
+    void aPaperOutsideTheIeltsBlueprintPublishesOnceItsProductiveSectionsHaveClocks() {
+        Exam exam = productiveDraft();
+        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(1L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(2L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
         when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+        when(examRepo.findProductiveSectionTypesWithoutClock(exam.getId())).thenReturn(List.of());
+
+        assertThat(service.publish(new PublishExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.PUBLISHED);
+        org.mockito.Mockito.verifyNoInteractions(blueprint);
+    }
+
+    /** A TOEIC paper with a Writing or Speaking section is refused even with a clock and a window. */
+    @Test
+    void refusesAToeicPaperWithAWritingOrSpeakingSection() {
+        Exam exam = AdminExamServiceTest.draft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(3L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+
         assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_HAS_NO_SECTION");
-        assertThat(exam.getSubmissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
+                .isEqualTo("EXAM_TOEIC_LISTENING_READING_ONLY");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+    }
+
+    @Test
+    void refusesToSendForReviewOrPublishAPaperWithAWritingOrSpeakingSectionAndNoSubmissionWindow() {
+        Exam exam = productiveDraft();
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
-        assertThat(service.submitForReview(new SubmitExamForReviewCommand(exam.getId())).status())
-                .isEqualTo(ExamStatus.PENDING_REVIEW);
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+        assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
     }
 
+    /** The sections are read again at approval; one added since the paper was sent without a window is refused. */
+    @Test
+    void refusesToApproveAPaperThatHasSinceGainedAWritingOrSpeakingSectionWithoutASubmissionWindow() {
+        Exam exam = productiveDraft();
+        exam.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
+    }
+
+    @Test
+    void takesAPaperWithAWritingOrSpeakingSectionAndASubmissionWindowThroughReviewAndPublication() {
+        Exam exam = productiveDraft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
+
+        assertThat(service.submitForReview(new SubmitExamForReviewCommand(exam.getId())).status())
+                .isEqualTo(ExamStatus.PENDING_REVIEW);
+        assertThat(service.approve(new ApproveExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.PUBLISHED);
+    }
+
+    /** A written or spoken question with no task type is reported by the repository as incomplete, like any other. */
+    @Test
+    void refusesAPaperWhoseProductiveQuestionHasNoTaskTypeEvenWithAWindow() {
+        Exam exam = productiveDraft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
+        when(questionRepo.findIncompleteQuestionOrderNos(exam.getId())).thenReturn(List.of(41));
+
+        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
+        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+    }
+
+    /** A section that declares 100 points over questions worth 20 would score every learner at a fifth of the truth. */
     @Test
     void refusesEveryStepOfPublicationWhileASectionIsOffItsScale() {
         Exam exam = AdminExamServiceTest.draft();

@@ -55,18 +55,12 @@ def main() -> int:
                   for card in doc.get("flashcards", [])]
     grammar = [point for doc in load_json_files(OUTPUT / "grammar")
                for point in doc.get("grammar_points", [])]
-    speaking_docs = load_json_files(OUTPUT / "speaking_writing")
-    speaking = [task for doc in speaking_docs for task in doc.get("tasks", []) if "part_number" in task]
-    writing = [task for doc in speaking_docs for task in doc.get("tasks", []) if "task_type" in task]
     shadowing = [clip for doc in load_json_files(OUTPUT / "shadowing")
                  for clip in doc.get("clips", [])]
-    prompt_docs = load_json_files(OUTPUT / "prompts")
-    prompts = [prompt for doc in prompt_docs for prompt in doc.get("prompts", [])]
-    calibration_cases = [case for doc in prompt_docs for case in doc.get("cases", [])]
     taxonomy = yaml.safe_load((ROOT / "taxonomy" / "concepts.yaml").read_text(encoding="utf-8"))
 
     concept_counts = collections.Counter()
-    for record in items + flashcards + speaking + writing + shadowing:
+    for record in items + flashcards + shadowing:
         concept_counts.update(record.get("concept_ids", []))
     for point in grammar:
         concept_counts.update(point.get("concept_ids", []))
@@ -87,7 +81,6 @@ def main() -> int:
         and audio.get("alignment_status") == "aligned"
     )
     image_urls = [group["image_url"] for group in groups if group.get("image_url")]
-    image_urls.extend(task["image_url"] for task in speaking + writing if task.get("image_url"))
     image_root = OUTPUT / "media" / "images" / "toeic"
     image_files_present = sum(
         1 for url in image_urls
@@ -95,7 +88,7 @@ def main() -> int:
     )
     review_counts = collections.Counter(record.get("review_status", "draft")
                                         for record in items + flashcards + grammar
-                                        + speaking + writing + shadowing + prompts)
+                                        + shadowing)
     calibrated = sum(1 for item in items
                      if item.get("irt_params", {}).get("calibration_status") == "calibrated")
     part_counts = collections.Counter(question["part_number"] for question in items)
@@ -118,14 +111,6 @@ def main() -> int:
         and all(segment.get("start_ms") is not None and segment.get("end_ms") is not None
                 for segment in clip.get("segments", []))
     )
-    speaking_audio = [task["audio"] for task in speaking if task.get("audio")]
-    speaking_audio_root = OUTPUT / "media" / "audio" / "toeic" / "speaking"
-    speaking_audio_complete = sum(
-        1 for audio in speaking_audio
-        if audio.get("audio_url") and audio.get("duration_ms") and audio.get("cues")
-        and audio.get("alignment_status") == "aligned"
-        and (speaking_audio_root / audio["audio_url"].rsplit("/", 1)[-1]).is_file()
-    )
 
     report = f"""# FINAL QA — English/TOEIC data
 
@@ -135,8 +120,8 @@ Generated from the current source-of-truth output by `generators/build_qa_report
 
 - Exam sets currently present: **{len(sets)}/10**. Structural readiness: **{'READY' if release_ready else 'NOT READY'}**.
 - Bank: **{len(items)} exam questions** ({len(listening)} Listening, {len(reading)} Reading).
-- Supporting content: **{len(flashcards)} flashcards**, **{len(grammar)} grammar points / {grammar_exercises} exercises**, **{len(speaking)} Speaking tasks**, **{len(writing)} Writing tasks**.
-- Practice/evaluation: **{len(shadowing)} shadowing+dictation clips**, **{len(prompts)} versioned assessment prompts**, **{len(calibration_cases)} offline calibration fixtures**.
+- Supporting content: **{len(flashcards)} flashcards**, **{len(grammar)} grammar points / {grammar_exercises} exercises**.
+- Practice/evaluation: **{len(shadowing)} shadowing+dictation clips**.
 - Media: **{media['file_count']} files**, {media['total_bytes'] / 1_048_576:.1f} MiB, each recorded with SHA-256.
 - Collection QA requires all 10 sets to pass blueprint and cross-set no-reuse checks.
 - Exact test totals must be taken from the current CI run; this report does not hard-code them.
@@ -159,8 +144,7 @@ not-true, and cross-reference items.
 
 - Listening: {audio_complete}/{len(audio_assets)} groups have real MP3 URLs,
   measured durations, and measured utterance cues.
-- Exam/Speaking/Writing images: {image_files_present}/{len(image_urls)} referenced files exist locally.
-- Speaking recorded prompts: {speaking_audio_complete}/{len(speaking_audio)} files exist with duration and cue data.
+- Exam images: {image_files_present}/{len(image_urls)} referenced files exist locally.
 - Flashcard pronunciation: {pronunciation_complete}/{len(flashcards)} cards have both local US and UK MP3 files.
 - Shadowing/dictation: {shadowing_complete}/{len(shadowing)} clips have local audio metadata and measured sentence timestamps in the 30–60 second target.
 - Public object-store upload is reproducible with
@@ -255,13 +239,6 @@ not-true, and cross-reference items.
             f"## Shadowing/dictation — `{clip['clip_id']}`", "",
             f"{clip['cefr_level']} / {clip['accent']} / {clip.get('duration_ms')} ms", "",
             clip["script"], "",
-            "**Decision:** __________  **Reason:** ________________________________________", "",
-        ])
-    for prompt in prompts:
-        support_lines.extend([
-            f"## Assessment prompt — `{prompt['prompt_id']}`", "",
-            f"Target: {prompt['target']} / rubric: `{prompt['rubric_ref']}`", "",
-            "Check rubric fidelity, evidence constraints, JSON-only output, and refusal to infer missing evidence.", "",
             "**Decision:** __________  **Reason:** ________________________________________", "",
         ])
     (REPORTS / "human_review_packet_supporting.md").write_text(

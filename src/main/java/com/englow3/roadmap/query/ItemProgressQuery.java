@@ -22,7 +22,9 @@ import lombok.RequiredArgsConstructor;
  * <li>Dictation lesson: share of its sentences attempted.</li>
  * <li>Quiz: best scored percentage.</li>
  * <li>Speaking prompt: best pronunciation score.</li>
- * <li>Writing/speaking task: 100 once an answer is submitted and not failed.</li>
+ * <li>Exam part (Writing/Speaking): 100 once a {@code PRACTICE} attempt of the learner covers the part and that
+ * attempt's section for the part's skill is {@code SUBMITTED} (the daily path's rule for a practised part), else
+ * 0.</li>
  * </ul>
  */
 @Component
@@ -80,11 +82,18 @@ public class ItemProgressQuery {
                      where user_id = :userId and status = 'ASSESSED' and speaking_prompt_id in (:ids)
                      group by speaking_prompt_id
                     """;
-            case ASSESSMENT_TASK -> """
-                    select task_id as id, 100 as percent from assessment_attempts
-                     where user_id = :userId and status in ('QUEUED', 'NEEDS_REVIEW', 'COMPLETED')
-                       and task_id in (:ids)
-                     group by task_id
+            case EXAM_PART -> """
+                    select p.id as id, 100 as percent
+                      from section_parts p
+                      join exam_sections s on s.id = p.exam_section_id
+                     where p.id in (:ids)
+                       and exists (select 1
+                                     from exam_attempt_parts ap
+                                     join exam_attempts a on a.id = ap.exam_attempt_id and a.user_id = :userId
+                                          and a.mode = 'PRACTICE'
+                                     join attempt_section_results r on r.exam_attempt_id = a.id
+                                          and r.section_type = s.section_type and r.status = 'SUBMITTED'
+                                    where ap.section_part_id = p.id)
                     """;
         };
     }

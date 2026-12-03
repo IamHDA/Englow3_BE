@@ -19,7 +19,8 @@ import lombok.RequiredArgsConstructor;
  * This is a declared cross-module reporting read. {@link #studyDays} and {@link #activityTotals} reach into
  * {@code exam_attempts}, which the exam module owns, because a streak that ignores exams would tell a learner who spent
  * two hours on a mock paper that they had not studied. Both are read-only and both are recorded in
- * {@code docs/module-map.md}; nothing here writes outside {@code learning}.
+ * {@code docs/module-map.md}; nothing here writes outside {@code learning}. {@link #productiveTasks} likewise reads the
+ * exam paper tree and the learner's profile and purposes.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,9 +52,11 @@ public class DailyPathQuery {
                     from exam_attempts
                    where user_id = :userId and submitted_at >= :from and status = 'SCORED' and mode = 'FULL'
                   union all
-                  select cast(submitted_at at time zone :zone as date)
-                    from assessment_attempts
-                   where user_id = :userId and submitted_at >= :from and status <> 'DRAFT'
+                  select cast(r.submitted_at at time zone :zone as date)
+                    from attempt_section_results r
+                    join exam_attempts a on a.id = r.exam_attempt_id
+                   where a.user_id = :userId and a.mode = 'PRACTICE' and r.status = 'SUBMITTED'
+                     and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from
                 ) activity
                  order by day desc
                 """).param("zone", calendar.zoneId()).param("userId", userId).param("from", SqlTime.at(from))
@@ -77,8 +80,10 @@ public class DailyPathQuery {
                       from quiz_attempts where user_id=:userId and status='SCORED') q
                 cross join (select count(*) as total from exam_attempts
                       where user_id=:userId and status='SCORED' and mode='FULL' and submitted_at>=:epoch) e
-                cross join (select count(*) as total from assessment_attempts
-                      where user_id=:userId and status<>'DRAFT' and submitted_at>=:epoch) a
+                cross join (select count(*) as total from attempt_section_results r
+                          join exam_attempts pa on pa.id=r.exam_attempt_id
+                        where pa.user_id=:userId and pa.mode='PRACTICE' and r.status='SUBMITTED'
+                          and r.section_type in ('WRITING','SPEAKING') and r.submitted_at>=:epoch) a
                 cross join (select count(*) as due from flashcard_reviews where user_id=:userId and due_at<=:now) r
                 """).param("userId", userId).param("epoch", SqlTime.at(Instant.EPOCH))
                 .param("today", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
@@ -110,8 +115,10 @@ public class DailyPathQuery {
                   (select count(*) from exam_attempts
                     where user_id = :userId and submitted_at >= :from and status = 'SCORED'
                       and mode = 'FULL') as exam_attempts,
-                  (select count(*) from assessment_attempts
-                    where user_id = :userId and submitted_at >= :from and status <> 'DRAFT') as productive_attempts
+                  (select count(*) from attempt_section_results r
+                      join exam_attempts pa on pa.id = r.exam_attempt_id
+                    where pa.user_id = :userId and pa.mode = 'PRACTICE' and r.status = 'SUBMITTED'
+                      and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from) as productive_attempts
                 """).param("userId", userId).param("from", SqlTime.at(from))
                 .query((rs, rowNum) -> new ActivityTotals(rs.getLong("flashcard_reviews"),
                         rs.getLong("dictation_sentences"), rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
@@ -277,26 +284,56 @@ public class DailyPathQuery {
                 .list();
     }
 
+    /**
+     * Writing and Speaking parts of published IELTS mock papers for a learner whose goal is IELTS (certificate purpose
+     * and an IELTS target, as {@code LearnerGoalReader} reads it); nobody else gets any. A part is practised once a
+     * practice attempt of the learner covers it and that attempt's section for the part's skill is handed in. Shows the
+     * parts not yet practised and those practised since {@code from}, practised today first, then newest paper.
+     */
     public List<ProductiveTask> productiveTasks(UUID userId, Instant from, int limit) {
-        return jdbcClient
-                .sql("""
-                        select t.id,t.title,t.skill,
-                          exists(select 1 from assessment_attempts a where a.task_id=t.id and a.user_id=:userId and a.submitted_at>=:from and a.status<>'DRAFT') as submitted_today,
-                          not exists(select 1 from assessment_attempts a where a.task_id=t.id and a.user_id=:userId and a.submitted_at is not null) as unsubmitted
-                        from assessment_tasks t
-                        where t.status='PUBLISHED' and (not exists(select 1 from assessment_attempts a where a.task_id=t.id and a.user_id=:userId and a.submitted_at is not null)
-                          or exists(select 1 from assessment_attempts a where a.task_id=t.id and a.user_id=:userId and a.submitted_at>=:from and a.status<>'DRAFT'))
-                        order by submitted_today desc,t.created_at desc,t.id limit :limit
-                        """)
-                .param("userId", userId).param("from", SqlTime.at(from)).param("limit", limit)
-                .query((rs, n) -> new ProductiveTask(rs.getObject("id", UUID.class), rs.getString("title"),
-                        rs.getString("skill"), rs.getBoolean("submitted_today"), rs.getBoolean("unsubmitted")))
+        return jdbcClient.sql("""
+                select e.id as exam_id, p.id as part_id, e.title || ' - ' || p.title as title, s.section_type,
+                       done.today as submitted_today, not done.ever as unsubmitted
+                  from section_parts p
+                  join exam_sections s on s.id = p.exam_section_id and s.section_type in ('WRITING', 'SPEAKING')
+                  join exams e on e.id = s.exam_id and e.status = 'PUBLISHED' and e.exam_type = 'MOCK'
+                       and e.certificate_type = 'IELTS'
+                  cross join lateral (
+                      select count(*) > 0 as ever, coalesce(bool_or(r.submitted_at >= :from), false) as today
+                        from exam_attempt_parts ap
+                        join exam_attempts a on a.id = ap.exam_attempt_id and a.user_id = :userId
+                             and a.mode = 'PRACTICE'
+                        join attempt_section_results r on r.exam_attempt_id = a.id and r.section_type = s.section_type
+                             and r.status = 'SUBMITTED'
+                       where ap.section_part_id = p.id
+                  ) done
+                 where (not done.ever or done.today)
+                   and exists (select 1 from learner_profiles lp
+                                where lp.user_id = :userId and lp.target_certificate_type = 'IELTS')
+                   and exists (select 1 from user_learning_purposes ulp
+                                 join learning_purposes lpu on lpu.id = ulp.learning_purpose_id
+                                where ulp.user_id = :userId and lpu.purpose_code = 'CERTIFICATE')
+                   and exists (select 1 from question_sets qs join questions q on q.question_set_id = qs.id
+                                where qs.section_part_id = p.id
+                                  and q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE'))
+                 order by done.today desc, e.created_at desc, e.id, s.order_no, p.order_no
+                 limit :limit
+                """).param("userId", userId).param("from", SqlTime.at(from)).param("limit", limit)
+                .query((rs, n) -> new ProductiveTask(rs.getObject("exam_id", UUID.class),
+                        rs.getObject("part_id", UUID.class), rs.getString("title"), rs.getString("section_type"),
+                        rs.getBoolean("submitted_today"), rs.getBoolean("unsubmitted")))
                 .list();
     }
 
-    public record ProductiveTask(UUID id, String title, String skill, boolean submittedToday, boolean unsubmitted) {
+    /** One part of a published IELTS paper to practise: open the exam {@code examId}, practise {@code partId}. */
+    public record ProductiveTask(UUID examId, UUID partId, String title, String skill, boolean submittedToday,
+            boolean unsubmitted) {
     }
 
+    /**
+     * {@code productiveAttempts} is Writing/Speaking work handed in: a SUBMITTED Writing/Speaking section of a PRACTICE
+     * attempt (D-EXAM-1).
+     */
     public record ActivityTotals(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
             long productiveAttempts) {
         public ActivityTotals(long a, long b, long c, long d) {

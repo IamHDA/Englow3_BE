@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
@@ -40,6 +42,12 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private QuestionRepository questions;
+
+    @Autowired
+    private ExamRepository examRepo;
+
+    @Autowired
+    private ExamBlueprintQuery blueprint;
 
     private ExamFixture exams;
     private UUID examId;
@@ -113,6 +121,31 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
                     .satisfies(part -> assertThat(part.questionSets()).isEmpty());
         }
 
+        /**
+         * The label travels with a written or spoken question and is null on a choice question; no rubric comes along.
+         */
+        @Test
+        void carriesTheTaskTypeOfAProductiveQuestionOnly() {
+            UUID writing = exams.questionSet(exams.part(exams.section(examId, 3, "WRITING"), 1, "Task 2"), 1);
+            jdbc.sql("""
+                    insert into questions (id, question_set_id, question_type, content, difficulty_level, skill_type,
+                                           order_no, max_raw_score, explanation, rubric_notes, task_type)
+                    values (:id, :set, 'WRITTEN_RESPONSE', 'Give your opinion', 'MEDIUM', 'WRITING', 1, 9, 'None',
+                            'Band 7 needs a position', 'TASK_2')
+                    """).param("id", UUID.randomUUID()).param("set", writing).update();
+
+            var paper = learnerPaper.load(examId).orElseThrow();
+
+            assertThat(paper.sections().stream().flatMap(section -> section.parts().stream())
+                    .flatMap(part -> part.questionSets().stream()).flatMap(set -> set.questions().stream())
+                    .collect(java.util.stream.Collectors.toMap(LearnerExamPaperProjection.Question::content,
+                            question -> java.util.Optional.ofNullable(question.taskType()))))
+                                    .containsEntry("Give your opinion",
+                                            java.util.Optional.of(com.englow3.exam.entity.ResponseTaskType.TASK_2))
+                                    .containsEntry("What did the speaker say?", java.util.Optional.empty())
+                                    .containsEntry("Where are they?", java.util.Optional.empty());
+        }
+
         @Test
         void answersEmptyForAPaperThatDoesNotExist() {
             assertThat(learnerPaper.load(UUID.randomUUID())).isEmpty();
@@ -181,6 +214,70 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
             exams.option(lonely, 1, "The only one", true);
 
             assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2, 3);
+        }
+
+        private void productiveQuestion(UUID writingSet, int orderNo, String type, String taskType) {
+            jdbc.sql("""
+                    insert into questions (id, question_set_id, question_type, content, difficulty_level, skill_type,
+                                           order_no, max_raw_score, explanation, rubric_notes, task_type)
+                    values (:id, :set, :type, 'Describe the chart', 'MEDIUM', 'WRITING', :orderNo, 9, 'None',
+                            'Band 7 needs a position', :taskType)
+                    """).param("id", UUID.randomUUID()).param("set", writingSet).param("type", type)
+                    .param("orderNo", orderNo).param("taskType", taskType).update();
+        }
+
+        private UUID productiveSet() {
+            return exams.questionSet(exams.part(exams.section(examId, 3, "WRITING"), 1, "Task 1"), 1);
+        }
+
+        /** An essay has no options and no accepted answers: it is complete once it says which task it is. */
+        @Test
+        void doesNotFlagAWrittenOrSpokenResponseThatHasItsTaskType() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", "TASK_1");
+            productiveQuestion(writing, 11, "SPOKEN_RESPONSE", "PART_2");
+
+            assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2);
+        }
+
+        /** The column allows null for drafts saved before the task type was required, so the paper must refuse them. */
+        @Test
+        void flagsAWrittenOrSpokenResponseThatHasNoTaskType() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", null);
+            productiveQuestion(writing, 11, "SPOKEN_RESPONSE", null);
+            productiveQuestion(writing, 12, "WRITTEN_RESPONSE", "TASK_2");
+
+            assertThat(questions.findIncompleteQuestionOrderNos(examId)).containsExactly(2, 10, 11);
+        }
+
+        /** The blueprint reads each question's task type per part; a part with none reads as empty, not as null. */
+        @Test
+        void theBlueprintReadsTheTaskTypesOfEachPart() {
+            UUID writing = productiveSet();
+            productiveQuestion(writing, 10, "WRITTEN_RESPONSE", "TASK_1");
+            productiveQuestion(writing, 11, "WRITTEN_RESPONSE", "TASK_2");
+
+            var parts = blueprint.load(examId);
+
+            assertThat(parts).filteredOn(p -> "WRITING".equals(p.skill())).singleElement()
+                    .satisfies(p -> assertThat(p.taskTypes()).containsExactlyInAnyOrder("TASK_1", "TASK_2"));
+            assertThat(parts).filteredOn(p -> "LISTENING".equals(p.skill())).singleElement()
+                    .satisfies(p -> assertThat(p.taskTypes()).isEmpty());
+        }
+
+        /** Null and zero both mean no clock; a Listening or Reading section without one is not this rule's business. */
+        @Test
+        void listsTheWritingAndSpeakingSectionsWithoutAClockInPaperOrder() {
+            exams.section(examId, 3, "WRITING");
+            UUID timed = exams.section(examId, 4, "SPEAKING");
+            exams.section(examId, 5, "SPEAKING");
+            jdbc.sql("update exam_sections set time_limit_seconds = 840 where id = :id").param("id", timed).update();
+            jdbc.sql("update exam_sections set time_limit_seconds = 0 where exam_id = :id and order_no = 5")
+                    .param("id", examId).update();
+
+            assertThat(examRepo.findProductiveSectionTypesWithoutClock(examId)).containsExactly(SectionType.WRITING,
+                    SectionType.SPEAKING);
         }
     }
 }

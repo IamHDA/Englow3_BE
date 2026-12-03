@@ -9,17 +9,12 @@ from urllib.parse import urlparse
 
 import pytest
 
-from schemas import (
-    AssessmentPromptBatch, AssessmentResult, FlashcardBatch, GrammarBatch,
-    ShadowingBatch,
-)
+from schemas import FlashcardBatch, GrammarBatch, ShadowingBatch
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_ARTIFACTS = (
     ROOT / "output" / "grammar" / "grammar_batch_001.json",
     ROOT / "output" / "shadowing" / "shadowing_batch_001.json",
-    ROOT / "output" / "prompts" / "assessment_prompts_batch_001.json",
-    ROOT / "output" / "prompts" / "assessment_calibration_cases.json",
     ROOT / "output" / "_db" / "_manifest.json",
 )
 
@@ -72,20 +67,8 @@ def test_shadowing_and_dictation_bank_is_complete():
         assert local.is_file() and local.stat().st_size > 0
 
 
-def test_assessment_prompts_and_fixtures_validate():
-    prompt_path = ROOT / "output" / "prompts" / "assessment_prompts_batch_001.json"
-    prompts = AssessmentPromptBatch.model_validate_json(
-        prompt_path.read_text(encoding="utf-8"))
-    assert {prompt.target for prompt in prompts.prompts} == {"speaking", "writing"}
-    fixture_path = ROOT / "output" / "prompts" / "assessment_calibration_cases.json"
-    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
-    assert fixture["total_cases"] == len(fixture["cases"]) == 10
-    for case in fixture["cases"]:
-        AssessmentResult.model_validate(case["expected_result"])
-
-
 def test_staging_contains_every_declared_table():
     path = ROOT / "output" / "_db" / "_manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    assert len(manifest["load_order"]) == 26
+    assert len(manifest["load_order"]) == 19
     assert all(manifest["row_counts"][table] > 0 for table in manifest["load_order"])

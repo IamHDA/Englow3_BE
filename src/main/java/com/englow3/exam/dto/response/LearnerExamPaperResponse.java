@@ -10,6 +10,7 @@ import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
@@ -72,12 +73,13 @@ public record LearnerExamPaperResponse(UUID id, String title, String description
             List<QuestionOptionResponse> options,
             @Schema(description = "The number shown to the learner, computed over the whole paper") int numberFrom,
             @Schema(description = "Equals numberFrom except on a choose-N question, which takes N numbers") int numberTo,
-            @Schema(description = "How many options may be chosen; 0 on a TEXT_ENTRY question") int choiceLimit) {
+            @Schema(description = "How many options may be chosen; 0 on a TEXT_ENTRY question") int choiceLimit,
+            @Schema(nullable = true, description = "TASK_1 or TASK_2 on a WRITTEN_RESPONSE question, PART_1, PART_2 or PART_3 on a SPOKEN_RESPONSE question; null on any other question") ResponseTaskType taskType) {
         static QuestionResponse from(LearnerExamPaperResult.QuestionResult result) {
             return new QuestionResponse(result.id(), result.questionType(), result.content(), result.difficultyLevel(),
                     result.skillType(), result.questionCategory(), result.orderNo(), result.maxRawScore(),
                     result.options().stream().map(QuestionOptionResponse::from).toList(), result.numberFrom(),
-                    result.numberTo(), result.choiceLimit());
+                    result.numberTo(), result.choiceLimit(), result.taskType());
         }
     }
 

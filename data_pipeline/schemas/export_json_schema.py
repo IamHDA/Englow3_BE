@@ -15,26 +15,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from schemas import BATCH_MODELS  # noqa: E402
-from schemas.assessment import AssessmentResult  # noqa: E402
+from schemas.enums import ModuleType  # noqa: E402
 from schemas.exam import ExamGroup, ExamItem, ExamSet  # noqa: E402
 from schemas.flashcard import Flashcard  # noqa: E402
 from schemas.grammar import GrammarPoint  # noqa: E402
-from schemas.speaking_writing import Rubric, SpeakingTask, WritingTask  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "schemas" / "json"
 
-# Ngoài 8 batch, xuất thêm schema của từng record để validator dùng lẻ được
+# Ngoài các batch, xuất thêm schema của từng record để validator dùng lẻ được
 EXTRA = {
     "flashcard": Flashcard,
     "exam_item": ExamItem,
     "exam_group": ExamGroup,
     "exam_set": ExamSet,
     "grammar_point": GrammarPoint,
-    "speaking_task": SpeakingTask,
-    "writing_task": WritingTask,
-    "rubric": Rubric,
-    "assessment_result": AssessmentResult,
 }
 
 
@@ -70,9 +65,9 @@ def main() -> int:
         print(f"{name:40}{lines:>7}")
 
     n_batch = len(BATCH_MODELS)
-    print(f"\n{n_batch}/8 module_type có schema, cộng {len(EXTRA)} schema record lẻ")
-    if n_batch != 8:
-        print(f"FAIL — thiếu {8 - n_batch} module_type")
+    print(f"\n{n_batch}/{len(ModuleType)} module_type có schema, cộng {len(EXTRA)} schema record lẻ")
+    if n_batch != len(ModuleType):
+        print(f"FAIL — thiếu {len(ModuleType) - n_batch} module_type")
         return 1
     return 0
 

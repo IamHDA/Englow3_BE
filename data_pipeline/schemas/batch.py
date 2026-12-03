@@ -1,4 +1,4 @@
-"""Batch bao ngoài — 8 loại, mỗi loại một file JSON trong output/<module>/.
+"""Batch bao ngoài — 5 loại, mỗi loại một file JSON trong output/<module>/.
 
 `total_records` do pipeline đếm lại chứ không tin LLM khai (lỗi P0-5): validator
 `records_match_total` dưới đây là chỗ cưỡng chế.
@@ -8,18 +8,16 @@ from __future__ import annotations
 
 from pydantic import Field, model_validator
 
-from .assessment import AssessmentPrompt, ShadowingClip
 from .common import BatchMetadata, StrictModel
 from .enums import ModuleType
 from .exam import ExamGroup, ExamSet
 from .flashcard import Collocation, Flashcard
 from .grammar import GrammarPoint
-from .speaking_writing import Rubric, SpeakingTask, WritingTask
+from .shadowing import ShadowingClip
 
 __all__ = [
     "FlashcardBatch", "GrammarBatch", "CollocationBatch", "ExamBatch",
-    "SpeakingBatch", "WritingBatch", "ShadowingBatch", "AssessmentPromptBatch",
-    "BATCH_MODELS",
+    "ShadowingBatch", "BATCH_MODELS",
 ]
 
 
@@ -82,24 +80,6 @@ class ExamBatch(_Batch):
     def _records(self): return self.groups
 
 
-class SpeakingBatch(_Batch):
-    __module_type__ = ModuleType.SPEAKING
-    tasks: list[SpeakingTask] = Field(default_factory=list)
-    rubrics: list[Rubric] = Field(default_factory=list)
-
-    @property
-    def _records(self): return self.tasks
-
-
-class WritingBatch(_Batch):
-    __module_type__ = ModuleType.WRITING
-    tasks: list[WritingTask] = Field(default_factory=list)
-    rubrics: list[Rubric] = Field(default_factory=list)
-
-    @property
-    def _records(self): return self.tasks
-
-
 class ShadowingBatch(_Batch):
     __module_type__ = ModuleType.SHADOWING
     clips: list[ShadowingClip] = Field(default_factory=list)
@@ -108,21 +88,10 @@ class ShadowingBatch(_Batch):
     def _records(self): return self.clips
 
 
-class AssessmentPromptBatch(_Batch):
-    __module_type__ = ModuleType.ASSESSMENT_PROMPT
-    prompts: list[AssessmentPrompt] = Field(default_factory=list)
-
-    @property
-    def _records(self): return self.prompts
-
-
 BATCH_MODELS: dict[ModuleType, type[_Batch]] = {
     ModuleType.FLASHCARD: FlashcardBatch,
     ModuleType.GRAMMAR: GrammarBatch,
     ModuleType.COLLOCATION: CollocationBatch,
     ModuleType.EXAM: ExamBatch,
-    ModuleType.SPEAKING: SpeakingBatch,
-    ModuleType.WRITING: WritingBatch,
     ModuleType.SHADOWING: ShadowingBatch,
-    ModuleType.ASSESSMENT_PROMPT: AssessmentPromptBatch,
 }

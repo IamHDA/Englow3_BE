@@ -28,12 +28,13 @@ import lombok.Getter;
  * <li>{@code QUEUED} - the AI has been asked and has not answered.</li>
  * <li>{@code NEEDS_REVIEW} - a person must mark it.</li>
  * <li>{@code COMPLETED} - it has a report. Final.</li>
- * <li>{@code FAILED} - the AI gave up. Waits for someone to send it to a person.</li>
+ * <li>{@code FAILED} - no longer entered: when the AI gives up the grading goes straight to a person. Only a row stored
+ * before that can be here, and it waits for someone to send it to a person.</li>
  * </ul>
- * Transitions: {@code QUEUED -> COMPLETED} ({@link #completeByAi}), {@code QUEUED -> FAILED} ({@link #fail}),
- * {@code QUEUED | FAILED -> NEEDS_REVIEW} ({@link #sendToReview}), {@code NEEDS_REVIEW -> COMPLETED}
- * ({@link #completeByReviewer}). {@link #correct} leaves this row as it is and returns the {@code COMPLETED} row of the
- * next revision.
+ * Transitions: {@code QUEUED -> COMPLETED} ({@link #completeByAi}), {@code QUEUED -> NEEDS_REVIEW} ({@link #fail}, or
+ * {@link #sendToReview} when someone decides), {@code FAILED -> NEEDS_REVIEW} ({@link #sendToReview}),
+ * {@code NEEDS_REVIEW -> COMPLETED} ({@link #completeByReviewer}). {@link #correct} leaves this row as it is and
+ * returns the {@code COMPLETED} row of the next revision.
  * <p>
  * The report's shape and the mean of its four criteria are checked by {@code GradingRubric} before they get here.
  */
@@ -44,6 +45,7 @@ public class AnswerGrading extends BasePersistedEntity {
     private UUID answerId;
     private int revision;
     private UUID submittedBy;
+    private UUID promptAuthorId;
     @Enumerated(EnumType.STRING)
     private GradingSkill skill;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -70,9 +72,12 @@ public class AnswerGrading extends BasePersistedEntity {
     protected AnswerGrading() {
     }
 
-    /** The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. */
-    public static AnswerGrading request(UUID answerId, UUID submittedBy, GradingSkill skill, String promptSnapshot,
-            String answerText, String audioObjectKey, Instant now) {
+    /**
+     * The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. The
+     * prompt's author, when known, is who marks it if nobody is assigned.
+     */
+    public static AnswerGrading request(UUID answerId, UUID submittedBy, UUID promptAuthorId, GradingSkill skill,
+            String promptSnapshot, String answerText, String audioObjectKey, Instant now) {
         if (skill == GradingSkill.WRITING && (answerText == null || answerText.isBlank())) {
             throw new BadRequestException("GRADING_ANSWER_EMPTY", "There is no writing to mark");
         }
@@ -87,6 +92,7 @@ public class AnswerGrading extends BasePersistedEntity {
         grading.answerId = answerId;
         grading.revision = 1;
         grading.submittedBy = submittedBy;
+        grading.promptAuthorId = promptAuthorId;
         grading.skill = skill;
         grading.promptSnapshot = promptSnapshot;
         grading.answerText = answerText;
@@ -110,10 +116,12 @@ public class AnswerGrading extends BasePersistedEntity {
         return true;
     }
 
-    public void fail(String errorCode) {
+    /**
+     * The AI gave up, so a person marks it. Anything but a waiting {@code QUEUED} row is ignored: delivery may repeat.
+     */
+    public void fail() {
         if (status == AnswerGradingStatus.QUEUED) {
-            status = AnswerGradingStatus.FAILED;
-            this.errorCode = errorCode;
+            sendToReview();
         }
     }
 
@@ -147,6 +155,7 @@ public class AnswerGrading extends BasePersistedEntity {
         correction.answerId = answerId;
         correction.revision = revision + 1;
         correction.submittedBy = submittedBy;
+        correction.promptAuthorId = promptAuthorId;
         correction.skill = skill;
         correction.promptSnapshot = promptSnapshot;
         correction.answerText = answerText;

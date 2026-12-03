@@ -14,8 +14,23 @@ import com.englow3.shared.error.BadRequestException;
 class QuestionTest {
 
     private static Question question(QuestionType type, String rubricNotes, String sampleAnswer, Integer minimumWords) {
+        ResponseTaskType taskType = switch (type) {
+            case WRITTEN_RESPONSE -> ResponseTaskType.TASK_1;
+            case SPOKEN_RESPONSE -> ResponseTaskType.PART_1;
+            default -> null;
+        };
+        return question(type, taskType, rubricNotes, sampleAnswer, minimumWords);
+    }
+
+    private static Question question(QuestionType type, ResponseTaskType taskType) {
+        return question(type, taskType, null, null, null);
+    }
+
+    private static Question question(QuestionType type, ResponseTaskType taskType, String rubricNotes,
+            String sampleAnswer, Integer minimumWords) {
         return Question.create(UUID.randomUUID(), type, "Describe the chart.", DifficultyLevel.MEDIUM,
-                SkillType.WRITING, null, 1, BigDecimal.ONE, null, null, rubricNotes, sampleAnswer, minimumWords);
+                SkillType.WRITING, null, 1, BigDecimal.ONE, null, null, rubricNotes, sampleAnswer, minimumWords,
+                taskType);
     }
 
     @Nested
@@ -53,6 +68,29 @@ class QuestionTest {
             assertThat(question.getSampleAnswer()).isEqualTo("Well, I live in...");
             assertThat(question.getMinimumWords()).isNull();
         }
+
+        @Test
+        void aChoiceQuestionHasNoTaskType() {
+            assertThat(question(QuestionType.SINGLE_CHOICE, null).getTaskType()).isNull();
+        }
+
+        @Test
+        void aWrittenResponseIsTaskOneOrTaskTwo() {
+            assertThat(question(QuestionType.WRITTEN_RESPONSE, ResponseTaskType.TASK_1).getTaskType())
+                    .isEqualTo(ResponseTaskType.TASK_1);
+            assertThat(question(QuestionType.WRITTEN_RESPONSE, ResponseTaskType.TASK_2).getTaskType())
+                    .isEqualTo(ResponseTaskType.TASK_2);
+        }
+
+        @Test
+        void aSpokenResponseIsPartOneTwoOrThree() {
+            assertThat(question(QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_1).getTaskType())
+                    .isEqualTo(ResponseTaskType.PART_1);
+            assertThat(question(QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_2).getTaskType())
+                    .isEqualTo(ResponseTaskType.PART_2);
+            assertThat(question(QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_3).getTaskType())
+                    .isEqualTo(ResponseTaskType.PART_3);
+        }
     }
 
     @Nested
@@ -87,6 +125,37 @@ class QuestionTest {
             assertThatThrownBy(() -> question(QuestionType.WRITTEN_RESPONSE, null, null, 1001))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
                     .isEqualTo("QUESTION_MINIMUM_WORDS_INVALID");
+        }
+
+        @Test
+        void refusesAWrittenOrSpokenResponseWithoutATaskType() {
+            assertThatThrownBy(() -> question(QuestionType.WRITTEN_RESPONSE, null))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("QUESTION_TASK_TYPE_INVALID");
+            assertThatThrownBy(() -> question(QuestionType.SPOKEN_RESPONSE, null))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("QUESTION_TASK_TYPE_INVALID");
+        }
+
+        @Test
+        void refusesAPartOnAWrittenResponse() {
+            assertThatThrownBy(() -> question(QuestionType.WRITTEN_RESPONSE, ResponseTaskType.PART_2))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("QUESTION_TASK_TYPE_INVALID");
+        }
+
+        @Test
+        void refusesATaskOnASpokenResponse() {
+            assertThatThrownBy(() -> question(QuestionType.SPOKEN_RESPONSE, ResponseTaskType.TASK_1))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("QUESTION_TASK_TYPE_INVALID");
+        }
+
+        @Test
+        void refusesATaskTypeOnAChoiceQuestion() {
+            assertThatThrownBy(() -> question(QuestionType.SINGLE_CHOICE, ResponseTaskType.TASK_1))
+                    .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                    .isEqualTo("QUESTION_TASK_TYPE_NOT_ALLOWED");
         }
     }
 }

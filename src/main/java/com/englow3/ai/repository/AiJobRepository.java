@@ -148,7 +148,7 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
     /**
      * Jobs a learner has caused since {@code from}, across every feature. Retries are not counted - a retry is the same
      * job again, not a new request - and neither is a second submit of the same work, which idempotency collapses into
-     * the first job.
+     * the first job. Marking an exam's Writing and Speaking answers is counted like any other call.
      */
     @Query("""
             select count(j) from AiJob j

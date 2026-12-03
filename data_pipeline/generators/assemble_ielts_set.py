@@ -18,7 +18,8 @@ Sources are authored material, not output: keep them in data_pipeline/sources/ie
         --title "IELTS Academic Mock Test 01"
 
 The built set lands in data_pipeline/output/ielts/<set>/ like a generated one, so recording the audio
-and loading it as drafts work the same way (the commands are printed at the end).
+and loading it work the same way (the commands are printed at the end). paper.json is the one four-section
+paper (Listening, Reading, Writing, Speaking); the loader creates it as it is.
 """
 from __future__ import annotations
 
@@ -35,8 +36,8 @@ from generate_ielts_set import OUTPUT, save_set, split  # noqa: E402
 from ielts import rules, steps, topics  # noqa: E402
 
 DESCRIPTION = (
-    "IELTS Academic Listening and Reading practice paper in the format of the real test: "
-    "four Listening parts (40 questions) and three Reading passages (40 questions)."
+    "IELTS Academic mock test in the format of the real test: four Listening parts (40 questions), "
+    "three Reading passages (40 questions), Writing Task 1 and Task 2, and Speaking Part 1-3."
 )
 
 
