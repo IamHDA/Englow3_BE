@@ -454,6 +454,8 @@ và trường của `assessment`/full test (xem bước 7).
 - **Bài làm Writing/Speaking nằm trong `attempt_answers`** (đã có sẵn `text_answer`,
   `audio_object_key`, `grading_status`, `feedback`); `exam` chỉ lưu band của mỗi bài để tính band
   section và band tổng. File ghi âm là media riêng của lượt thi, nên `exam` cấp vé tải lên.
+- **Đề của người học (`GET /api/exam-attempts/{id}/paper`) mang `taskType`** của câu Writing/Speaking (null ở câu khác) để màn kết quả
+  gọi đúng tên tiêu chí đầu ("Task Achievement" cho TASK_1, "Task Response" cho TASK_2); vẫn không có ghi chú chấm hay bài mẫu.
 - **Tiêu chí chấm nằm ở `grading`** (chốt 2026-11-29, thay cho việc dùng lại `grading_criteria` và
   `attempt_answer_criterion_scores`): định nghĩa bốn tiêu chí của mỗi kỹ năng nằm trong code
   (`grading.helper.GradingRubric` và prompt gửi AI) vì tiêu chí IELTS gần như không đổi; điểm và nhận
@@ -721,6 +723,9 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   section có thể lỗi; chưa có đường chuyển sang giáo viên khi hàng đợi đầy. Việc chấm bài không bị chặn
   bởi trần toàn hệ thống (`platformCeilingReached`) nhưng vẫn được tính vào trần đó, như việc sinh lộ
   trình và sinh nội dung.
+
+- Các bản ghi âm cũ dưới `productive/...` và `productive-sealed/...` trong bucket speaking không còn được tham chiếu (đã bỏ
+  `assessment`); ops có thể dọn.
 
 - Khóa tiêu chí đầu của Writing là `TASK_RESPONSE` cho cả Task 1, trong khi IELTS gọi tiêu chí đó ở Task
   1 là Task Achievement. Điểm không sai (prompt xét theo loại task); sửa tên hiển thị khi làm màn kết quả.

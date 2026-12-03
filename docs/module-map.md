@@ -321,7 +321,9 @@ answers, and section results.
   question has no options or answers to be incomplete in). TOEIC is Listening and Reading only: a TOEIC paper with a Writing or
   Speaking section is refused (`EXAM_TOEIC_LISTENING_READING_ONLY`, in `Exam.requireSittable`). The IELTS Writing and Speaking rules
   are in `ExamBlueprint` (see below). All of these are checked at send-for-review, approve and publish; `validateAuthoring`'s dry run
-  does not run the publish rules. Learner paper DTOs never carry the rubric, sample or task type.
+  does not run the publish rules. Learner paper DTOs never carry the rubric or the sample answer; since the result screen labels the first Writing
+  criterion from it, `LearnerExamPaperResult.QuestionResult` / `LearnerExamPaperResponse.QuestionResponse` carry the nullable `taskType`
+  (TASK_1/TASK_2/PART_1/PART_2/PART_3; null on a non-productive question) and nothing else of the question's productive fields.
 - **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
   paper and sent with the paper and the review; screens do not count. IELTS restarts
   at 1 in each section, TOEIC counts on.

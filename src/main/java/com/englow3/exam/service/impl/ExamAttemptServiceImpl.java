@@ -615,9 +615,11 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
         return new LearnerExamPaperResult.QuestionResult(question.id(), question.questionType(), question.content(),
                 question.difficultyLevel(), question.skillType(), question.questionCategory(), question.orderNo(),
                 question.maxRawScore(),
-                question.options().stream().map(option -> new LearnerExamPaperResult.QuestionOptionResult(option.id(),
-                        option.content(), option.orderNo())).toList(),
-                number.from(), number.to(), choiceLimit);
+                question.options().stream()
+                        .map(option -> new LearnerExamPaperResult.QuestionOptionResult(option.id(), option.content(),
+                                option.orderNo()))
+                        .toList(),
+                number.from(), number.to(), choiceLimit, question.taskType());
     }
 
     private List<QuestionReviewResult> buildReview(Exam exam, List<GradingQuestion> questions,

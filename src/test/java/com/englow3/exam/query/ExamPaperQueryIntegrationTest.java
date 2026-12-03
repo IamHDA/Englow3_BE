@@ -121,6 +121,31 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
                     .satisfies(part -> assertThat(part.questionSets()).isEmpty());
         }
 
+        /**
+         * The label travels with a written or spoken question and is null on a choice question; no rubric comes along.
+         */
+        @Test
+        void carriesTheTaskTypeOfAProductiveQuestionOnly() {
+            UUID writing = exams.questionSet(exams.part(exams.section(examId, 3, "WRITING"), 1, "Task 2"), 1);
+            jdbc.sql("""
+                    insert into questions (id, question_set_id, question_type, content, difficulty_level, skill_type,
+                                           order_no, max_raw_score, explanation, rubric_notes, task_type)
+                    values (:id, :set, 'WRITTEN_RESPONSE', 'Give your opinion', 'MEDIUM', 'WRITING', 1, 9, 'None',
+                            'Band 7 needs a position', 'TASK_2')
+                    """).param("id", UUID.randomUUID()).param("set", writing).update();
+
+            var paper = learnerPaper.load(examId).orElseThrow();
+
+            assertThat(paper.sections().stream().flatMap(section -> section.parts().stream())
+                    .flatMap(part -> part.questionSets().stream()).flatMap(set -> set.questions().stream())
+                    .collect(java.util.stream.Collectors.toMap(LearnerExamPaperProjection.Question::content,
+                            question -> java.util.Optional.ofNullable(question.taskType()))))
+                                    .containsEntry("Give your opinion",
+                                            java.util.Optional.of(com.englow3.exam.entity.ResponseTaskType.TASK_2))
+                                    .containsEntry("What did the speaker say?", java.util.Optional.empty())
+                                    .containsEntry("Where are they?", java.util.Optional.empty());
+        }
+
         @Test
         void answersEmptyForAPaperThatDoesNotExist() {
             assertThat(learnerPaper.load(UUID.randomUUID())).isEmpty();
