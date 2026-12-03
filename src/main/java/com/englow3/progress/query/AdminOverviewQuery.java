@@ -87,7 +87,9 @@ public class AdminOverviewQuery {
                       union select user_id from dictation_attempts where attempted_at >= :from
                       union select user_id from quiz_attempts where submitted_at >= :from
                       union select user_id from exam_attempts where submitted_at >= :from
-                      union select user_id from assessment_attempts where submitted_at >= :from
+                      union select a.user_id from attempt_section_results r
+                        join exam_attempts a on a.id = r.exam_attempt_id
+                       where r.status = 'SUBMITTED' and r.submitted_at >= :from
                    ) active) as active_learners,
                   (select count(*) from flashcard_review_logs where reviewed_at >= :from) as card_reviews,
                   (select count(*) from dictation_attempts where attempted_at >= :from) as dictation_sentences,

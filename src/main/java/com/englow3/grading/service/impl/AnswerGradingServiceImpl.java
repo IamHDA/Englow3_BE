@@ -55,9 +55,9 @@ public class AnswerGradingServiceImpl implements AnswerGrader, AnswerGradingServ
 
     @Value("${app.ai.enabled:false}")
     private boolean aiEnabled;
-    @Value("${app.assessment.automatic-writing:false}")
+    @Value("${app.grading.automatic-writing:true}")
     private boolean automaticWriting;
-    @Value("${app.assessment.automatic-speaking:false}")
+    @Value("${app.grading.automatic-speaking:true}")
     private boolean automaticSpeaking;
 
     @Override

@@ -587,11 +587,10 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
     }
 
     /**
-     * An IELTS learner's placement, as the full test made it: a full attempt over the four skills records the
-     * provisional band (lower of Listening and Reading) once both are handed in, the overall band when SCORED, and the
-     * overall band again when a correction changes it. Only an IELTS paper's sections have bands, so any other paper
-     * records nothing; a practice never does. The profile ignores an older attempt and a provisional band after a final
-     * one.
+     * An IELTS learner's placement: a full attempt over the four skills records the provisional band (lower of
+     * Listening and Reading) once both are handed in, the overall band when SCORED, and the overall band again when a
+     * correction changes it. Only an IELTS paper's sections have bands, so any other paper records nothing; a practice
+     * never does. The profile ignores an older attempt and a provisional band after a final one.
      */
     private void recordIeltsBand(ExamAttempt attempt, List<AttemptSectionResult> sections, BigDecimal provisionalBefore,
             BigDecimal overallBefore) {

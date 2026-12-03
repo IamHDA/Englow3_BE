@@ -134,29 +134,48 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
         verify(storage).delete(anyString(), eq("me.png"));
     }
 
-    /** Submitting seals a copy of the recording; the upload it was copied from is the learner's voice too. */
+    /**
+     * A spoken exam answer keeps the key of its sealed recording, and so does its grading. Erasure removes the file
+     * and, with the user, every grading of the learner's answers and the review assignments hanging off them.
+     */
     @Test
-    void removesBothTheSealedRecordingAndTheUploadItWasCopiedFrom() {
-        UUID task = UUID.randomUUID(), attempt = UUID.randomUUID();
+    void removesTheRecordingOfASpokenExamAnswerAndItsGradings() {
+        ExamFixture papers = new ExamFixture(jdbc);
+        UUID section = papers.section(examId, 1, "SPEAKING");
+        UUID set = papers.questionSet(papers.part(section, 1, "Part 2"), 1);
+        UUID question = papers.responseQuestion(set, 1, "SPOKEN_RESPONSE", "PART_2");
+        UUID attempt = sit(userId), answer = UUID.randomUUID(), grading = UUID.randomUUID();
+        String recording = "exam-recordings/%s/%s.wav".formatted(attempt, question);
         jdbc.sql("""
-                insert into assessment_tasks (id, skill, title, task_type, instructions, time_limit_seconds, status,
-                                              created_by_user_id)
-                values (:id, 'SPEAKING', 'Erase test', 'PART_2', 'Speak.', 120, 'PUBLISHED', :author)
-                """).param("id", task).param("author", new LearnerFixture(jdbc).learner()).update();
+                insert into attempt_answers (id, exam_attempt_id, question_id, audio_object_key, is_correct,
+                                             grading_status, answered_at)
+                values (:id, :attempt, :question, :key, false, 'AWAITING_MARKS', now())
+                """).param("id", answer).param("attempt", attempt).param("question", question).param("key", recording)
+                .update();
         jdbc.sql("""
-                insert into assessment_attempts (id, user_id, task_id, client_key, skill, task_snapshot,
-                                                 audio_object_key, audio_content_type, audio_content_length, status)
-                values (:id, :u, :task, gen_random_uuid(), 'SPEAKING', '{}', :sealed, 'audio/wav', 100, 'NEEDS_REVIEW')
-                """).param("id", attempt).param("u", userId).param("task", task)
-                .param("sealed", "productive-sealed/%s/%s/copy.wav".formatted(userId, attempt)).update();
+                insert into answer_gradings (id, answer_id, revision, submitted_by, skill, prompt_snapshot,
+                                             audio_object_key, status, created_at)
+                values (:id, :answer, 1, :u, 'SPEAKING', '{}'::jsonb, :key, 'NEEDS_REVIEW', now())
+                """).param("id", grading).param("answer", answer).param("u", userId).param("key", recording).update();
+        jdbc.sql("""
+                insert into answer_review_assignments (id, grading_id, reviewer_id, assigned_by, note, created_at)
+                values (gen_random_uuid(), :grading, :reviewer, :reviewer, 'Queue balance', now())
+                """).param("grading", grading).param("reviewer", new LearnerFixture(jdbc).staff("Reviewer")).update();
         try {
+            assertThat(account.exportData().get("answerGradings")).hasSize(1);
+            assertThat(account.exportData().get("answerReviewAssignments")).hasSize(1);
+
             account.erase(email);
 
-            verify(storage).delete(anyString(), eq("productive-sealed/%s/%s/copy.wav".formatted(userId, attempt)));
-            verify(storage).delete(anyString(), eq("productive/%s/%s.wav".formatted(userId, attempt)));
+            verify(storage).delete(anyString(), eq(recording));
+            assertThat(count("answer_gradings", "id", grading)).isZero();
+            assertThat(count("answer_review_assignments", "grading_id", grading)).isZero();
+            assertThat(count("attempt_answers", "id", answer)).isZero();
         } finally {
-            jdbc.sql("delete from assessment_attempts where id = :id").param("id", attempt).update();
-            jdbc.sql("delete from assessment_tasks where id = :id").param("id", task).update();
+            jdbc.sql("delete from questions where id = :q").param("q", question).update();
+            jdbc.sql("delete from question_sets where id = :s").param("s", set).update();
+            jdbc.sql("delete from section_parts where exam_section_id = :s").param("s", section).update();
+            jdbc.sql("delete from exam_sections where id = :s").param("s", section).update();
         }
     }
 
@@ -220,7 +239,7 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     @Test
     void waitsForAnAiJobThatIsStillRunning() {
         UUID target = UUID.randomUUID();
-        queue.enqueueProductiveAssessment(target, "{}", "erase:" + target, "v1", userId);
+        queue.enqueueSpeechAssessment(target, "{}", "erase:" + target, "v1", userId);
 
         assertThatThrownBy(() -> account.erase(email)).isInstanceOf(ConflictException.class)
                 .hasMessageContaining("still running");
@@ -287,7 +306,8 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(data.get("examAttempts")).hasSize(2);
         data.get("examAttempts").forEach(row -> assertThat(row.get("user_id").asString()).isEqualTo(userId.toString()));
         assertThat(data.get("subscription")).isEmpty();
-        assertThat(data).containsKeys("flashcardReviews", "dictationAttempts", "tutorMessages", "assessmentAttempts");
+        assertThat(data).containsKeys("flashcardReviews", "dictationAttempts", "tutorMessages", "answerGradings",
+                "answerReviewAssignments");
     }
 
     @Test

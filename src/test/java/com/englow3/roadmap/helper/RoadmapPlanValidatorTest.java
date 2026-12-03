@@ -122,21 +122,6 @@ class RoadmapPlanValidatorTest {
         assertThat(item.skill()).isEqualTo("WRITING");
     }
 
-    /** The legacy kind is refused for a new plan even if a candidate of that kind were somehow sent. */
-    @Test
-    void refusesALegacyAssessmentTaskItem() throws Exception {
-        UUID task = UUID.randomUUID();
-        var offered = new java.util.ArrayList<>(candidates);
-        offered.add(new Candidate(RoadmapContentKind.ASSESSMENT_TASK, task, "Bài viết", CefrLevel.B1, "WRITING", 30));
-        Context context = new Context(RoadmapGoalType.LEVEL, CefrLevel.A2, CefrLevel.B2, null, null, BigDecimal.ZERO,
-                TODAY, LocalDate.parse("2027-06-01"), 30, 1, offered, List.of());
-        String plan = "{'stages':["
-                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(task, "ASSESSMENT_TASK", 1), "{}") + "]}";
-
-        assertRefused(plan, context, "not offered");
-        assertRefused(plan.replace("ASSESSMENT_TASK", "EXAM_PART"), levelGoal(), "not offered");
-    }
-
     @Test
     void refusesAnItemInAWeekTheStageDoesNotHave() throws Exception {
         String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-11-15", item(quiz, "QUIZ", 3), "{}") + "]}";

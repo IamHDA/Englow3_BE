@@ -82,18 +82,6 @@ class ItemProgressQueryIntegrationTest extends PostgresIntegrationTest {
         assertThat(read(other)).containsOnlyKeys(writing2);
     }
 
-    /** A legacy item is never asked about; the other kinds beside it are still read. */
-    @Test
-    void aLegacyKindIsLeftOut() {
-        setUpPaper();
-        practice(learner, "PRACTICE", List.of(writing1), "WRITING", "SUBMITTED");
-
-        var done = progress.percentDone(learner, Map.of(RoadmapContentKind.ASSESSMENT_TASK, List.of(UUID.randomUUID()),
-                RoadmapContentKind.EXAM_PART, List.of(writing1)));
-
-        assertThat(done).containsOnlyKeys(writing1);
-    }
-
     private void practice(UUID user, String mode, List<UUID> parts, String sectionType, String sectionStatus) {
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""

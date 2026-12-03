@@ -123,7 +123,7 @@ public final class RoadmapPlanValidator {
             UUID contentId = uuid(item.path("contentId"), "stage %d item contentId".formatted(position));
             Candidate candidate = candidates.get(contentId);
             RoadmapContentKind kind = kind(item.path("kind"));
-            if (kind.isLegacy() || candidate == null || candidate.kind() != kind) {
+            if (candidate == null || candidate.kind() != kind) {
                 throw invalid("stage %d schedules content that was not offered: %s".formatted(position, contentId));
             }
             if (!seen.add(contentId)) {

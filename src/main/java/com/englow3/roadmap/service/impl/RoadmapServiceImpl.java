@@ -183,8 +183,6 @@ public class RoadmapServiceImpl implements RoadmapService {
         List<UUID> stageIds = stages.stream().map(RoadmapStage::getId).toList();
         Map<UUID, List<RoadmapItem>> itemsByStage = stageIds.isEmpty() ? Map.of()
                 : itemRepo.findByStageIdInOrderByStageIdAscOrderNoAsc(stageIds).stream()
-                        // Legacy items (D-EXAM-1 step 5d) are skipped: no progress, never required of the learner.
-                        .filter(item -> !item.getContentKind().isLegacy())
                         .collect(Collectors.groupingBy(RoadmapItem::getStageId));
         Map<UUID, RoadmapMilestone> milestones = stageIds.isEmpty() ? Map.of()
                 : milestoneRepo.findByStageIdIn(stageIds).stream()

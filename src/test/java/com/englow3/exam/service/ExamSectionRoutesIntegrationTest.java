@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.englow3.exam.api.SubmittedExamContextReader;
 import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.StartExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
@@ -79,6 +80,9 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private AnswerGradingService grading;
+
+    @Autowired
+    private SubmittedExamContextReader contexts;
 
     @Autowired
     private JdbcClient jdbc;
@@ -260,6 +264,17 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
         assertThat(marked.answers()).filteredOn(answer -> answer.questionId().equals(essayQuestion)).singleElement()
                 .satisfies(answer -> assertThat(answer.report()).contains("Clear position"));
         assertThat(state(marked, SectionType.WRITING).rawScore()).isPositive();
+
+        // The tutor's context for a marked Writing or Speaking answer is what was written or said and its marking.
+        var writtenContext = contexts.read(attemptId, essayQuestion);
+        assertThat(writtenContext.selectedAnswers()).isEqualTo("My essay");
+        assertThat(writtenContext.explanation()).contains("Clear position", "TASK_RESPONSE: a");
+        assertThat(writtenContext.audioNotIncluded()).isFalse();
+        var spokenContext = contexts.read(attemptId, spokenQuestion);
+        assertThat(spokenContext.selectedAnswers()).isEqualTo("I went");
+        assertThat(spokenContext.explanation()).contains("Fluent enough", "PRONUNCIATION: d");
+        assertThat(spokenContext.audioNotIncluded()).isTrue();
+        assertThat(spokenContext.toString()).doesNotContain(sealedKey());
     }
 
     @Test

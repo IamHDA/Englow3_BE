@@ -60,8 +60,8 @@ public class LearnerProfile extends BasePersistedEntity {
      * The exam attempt of the roadmap's level check the level came from, when it was measured that way rather than by
      * the placement paper. A plain id: the attempt belongs to the exam module.
      */
-    @Column(name = "level_check_id")
-    private UUID levelCheckId;
+    @Column(name = "level_check_attempt_id")
+    private UUID levelCheckAttemptId;
     private Instant levelMeasuredAt;
     private boolean levelMeasurementFinal;
     @jakarta.persistence.Version
@@ -91,7 +91,7 @@ public class LearnerProfile extends BasePersistedEntity {
     public void declareCurrentLevel(CertificateLevel level, Instant declaredAt) {
         this.currentLevel = level;
         this.placementAttemptId = null;
-        this.levelCheckId = null;
+        this.levelCheckAttemptId = null;
         this.currentScore = null;
         this.levelMeasuredAt = declaredAt;
         this.levelMeasurementFinal = false;
@@ -104,7 +104,7 @@ public class LearnerProfile extends BasePersistedEntity {
             int order = measuredAt.compareTo(levelMeasuredAt);
             if (order < 0)
                 return false;
-            if (order == 0 && (!source.equals(placementAttemptId) && !source.equals(levelCheckId)
+            if (order == 0 && (!source.equals(placementAttemptId) && !source.equals(levelCheckAttemptId)
                     || levelMeasurementFinal && !finalResult))
                 return false;
         }
@@ -120,10 +120,10 @@ public class LearnerProfile extends BasePersistedEntity {
     public void recordPlacement(CertificateLevel level, UUID attemptId) {
         this.currentLevel = level;
         this.placementAttemptId = attemptId;
-        this.levelCheckId = null;
+        this.levelCheckAttemptId = null;
     }
 
-    /** A placement that also measured a certificate score - an IELTS band from the full test. */
+    /** A placement that also measured a certificate score - an IELTS band from a full IELTS attempt. */
     public void recordPlacement(CertificateLevel level, UUID attemptId, BigDecimal score) {
         recordPlacement(level, attemptId);
         this.currentScore = score;
@@ -132,7 +132,7 @@ public class LearnerProfile extends BasePersistedEntity {
     /** A level measured by the roadmap's level check attempt; the counterpart of {@link #recordPlacement}. */
     public void recordLevelCheck(CertificateLevel level, UUID examAttemptId) {
         this.currentLevel = level;
-        this.levelCheckId = examAttemptId;
+        this.levelCheckAttemptId = examAttemptId;
         this.placementAttemptId = null;
     }
 

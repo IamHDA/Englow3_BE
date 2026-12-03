@@ -37,25 +37,15 @@ public class TutorConversation {
     private boolean useLearningContext = true;
     private UUID quizAttemptId;
     private UUID quizQuestionId;
-    private UUID assessmentAttemptId;
     private UUID examAttemptId;
     private UUID examQuestionId;
-
-    public void linkSubmittedAssessment(UUID attemptId) {
-        if (attemptId == null)
-            return;
-        if (quizAttemptId != null || examAttemptId != null
-                || (assessmentAttemptId != null && !assessmentAttemptId.equals(attemptId)))
-            throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Start a new conversation for another submission");
-        assessmentAttemptId = attemptId;
-    }
 
     public void linkSubmittedExam(UUID attemptId, UUID questionId) {
         if ((attemptId == null) != (questionId == null))
             throw new BadRequestException("TUTOR_CONTEXT_INVALID", "Choose both exam attempt and question");
         if (attemptId == null)
             return;
-        if (quizAttemptId != null || assessmentAttemptId != null
+        if (quizAttemptId != null
                 || (examAttemptId != null && (!examAttemptId.equals(attemptId) || !examQuestionId.equals(questionId))))
             throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Start a new conversation for another exam question");
         examAttemptId = attemptId;
@@ -67,7 +57,7 @@ public class TutorConversation {
             throw new BadRequestException("TUTOR_CONTEXT_INVALID", "Choose both the attempt and question");
         if (quizAttemptId != null && (!quizAttemptId.equals(attemptId) || !quizQuestionId.equals(questionId)))
             throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Start a new conversation for another quiz question");
-        if (attemptId != null && (assessmentAttemptId != null || examAttemptId != null))
+        if (attemptId != null && examAttemptId != null)
             throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Choose only one source context");
         quizAttemptId = attemptId;
         quizQuestionId = questionId;

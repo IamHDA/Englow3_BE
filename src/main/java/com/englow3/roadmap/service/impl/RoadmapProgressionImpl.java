@@ -111,7 +111,7 @@ public class RoadmapProgressionImpl implements RoadmapProgression {
                 RoadmapStageStatus.CURRENT);
         Optional<RoadmapMilestone> milestone = current.flatMap(stage -> milestoneRepo.findByStageId(stage.getId()))
                 .filter(found -> found.getKind() == MilestoneKind.CERTIFICATE_MOCK)
-                // A row from before D-EXAM-1 names a full test, not a paper: nothing to look for; a replan replaces it.
+                // A row from before D-EXAM-1 names no paper: nothing to look for; a replan replaces it.
                 .filter(found -> found.getExamId() != null)
                 .filter(found -> found.getStatus() != MilestoneStatus.PASSED);
         if (milestone.isEmpty()) {

@@ -2,7 +2,7 @@ package com.englow3.exam.entity;
 
 /**
  * Which IELTS task a written or spoken response question is, so the grader marks a chart description differently from
- * an argument. The values are the ones {@code assessment_tasks.task_type} uses.
+ * an argument. TASK_1 and TASK_2 are the Writing tasks, PART_1 to PART_3 the Speaking parts.
  */
 public enum ResponseTaskType {
     TASK_1(QuestionType.WRITTEN_RESPONSE), TASK_2(QuestionType.WRITTEN_RESPONSE), PART_1(QuestionType.SPOKEN_RESPONSE),

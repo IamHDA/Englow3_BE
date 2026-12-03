@@ -114,10 +114,4 @@ class LevelBandQueryIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> jdbc.sql(insert).update()).isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void theOldTablesAreLeftInPlaceUntilStepSeven() {
-        assertThat(jdbc.sql("select count(*) from level_check_conversions").query(Integer.class).single()).isPositive();
-        assertThat(jdbc.sql("select count(*) from speaking_level_conversions").query(Integer.class).single())
-                .isPositive();
-    }
 }

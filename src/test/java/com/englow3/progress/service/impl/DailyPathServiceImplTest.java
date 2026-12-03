@@ -60,10 +60,7 @@ class DailyPathServiceImplTest {
     }
 
     @Test
-    void aLegacyTaskOrAPartWithoutAPaperGivesNoNode() {
-        assertThat(DailyPathServiceImpl
-                .roadmapCandidate(new TodayItem("ASSESSMENT_TASK", part, null, "Bài viết", "WRITING", 0, 100)))
-                        .isEmpty();
+    void aPartWithoutAPaperGivesNoNode() {
         assertThat(DailyPathServiceImpl
                 .roadmapCandidate(new TodayItem("EXAM_PART", part, null, "Mock - Task 1", "WRITING", 0, 100)))
                         .isEmpty();

@@ -160,10 +160,6 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
                 select string_agg(section_type, ',' order by order_no) from exam_sections where exam_id = :id
                 """).param("id", done.examId()).query(String.class).single())
                 .isEqualTo("LISTENING,READING,WRITING,SPEAKING");
-        assertThat(jdbc.sql("select count(*) from assessment_tasks where created_by_user_id = :u").param("u", staff)
-                .query(Long.class).single()).as("no separate task drafts").isZero();
-        assertThat(jdbc.sql("select count(*) from full_tests where created_by_user_id = :u").param("u", staff)
-                .query(Long.class).single()).as("no full test").isZero();
     }
 
     @Test
@@ -197,7 +193,7 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
     /**
      * The case seen on testing: the chart step stopped (AI_JOB_EXPIRED) after the model had written every part.
      * Resuming picks the request up at the chart, asks the model for nothing it already wrote, and finishes the set
-     * with one paper and one full test.
+     * with one paper.
      */
     @Test
     void aFailedRequestResumesAtItsStepWithoutAskingTheModelAgain() {
@@ -377,8 +373,6 @@ class GenerationFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(repeated.examId()).isEqualTo(first.examId());
         assertThat(jdbc.sql("select count(*) from exams where created_by_user_id=:u").param("u", staff)
                 .query(Long.class).single()).isEqualTo(1);
-        assertThat(jdbc.sql("select count(*) from assessment_tasks where created_by_user_id=:u").param("u", staff)
-                .query(Long.class).single()).isZero();
     }
 
     @Test
