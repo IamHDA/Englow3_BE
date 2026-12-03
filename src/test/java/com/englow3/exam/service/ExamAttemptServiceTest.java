@@ -340,7 +340,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, Instant.now());
         var option = new LearnerExamPaperProjection.Option(UUID.randomUUID(), "option", 1);
         var question = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE,
-                "question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(option));
+                "question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(option), null);
         var questionSet = new LearnerExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null,
                 "sets/audio.mp3", "sets/image.png", List.of(question), List.of());
         var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, "parts/audio.mp3",
@@ -364,6 +364,35 @@ class ExamAttemptServiceTest {
         assertThat(result.sections().get(0).parts().get(0).audioUrl()).isEqualTo("https://storage.example/parts-audio");
         assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).imageUrl())
                 .isEqualTo("https://storage.example/sets-image");
+    }
+
+    /** The result screen labels the first Writing criterion from the task type, so the paper carries it. */
+    @Test
+    void learnerPaperCarriesTheTaskTypeOfProductiveQuestionsOnly() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, Instant.now());
+        var choice = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, "choice",
+                DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(), null);
+        var writing = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, "essay",
+                DifficultyLevel.MEDIUM, SkillType.WRITING, null, 2, BigDecimal.ONE, List.of(), ResponseTaskType.TASK_2);
+        var speaking = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SPOKEN_RESPONSE, "talk",
+                DifficultyLevel.MEDIUM, SkillType.SPEAKING, null, 3, BigDecimal.ONE, List.of(),
+                ResponseTaskType.PART_2);
+        var questionSet = new LearnerExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null, null,
+                null, List.of(choice, writing, speaking), List.of());
+        var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, null, null,
+                List.of(questionSet));
+        var section = new LearnerExamPaperProjection.Section(UUID.randomUUID(), SectionType.WRITING, 1, BigDecimal.ONE,
+                true, null, List.of(part));
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(paperQuery.load(exam.getId()))
+                .thenReturn(Optional.of(new LearnerExamPaperProjection(exam, List.of(section))));
+
+        var result = service.paperForAttempt(attempt.getId());
+
+        assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).questions())
+                .extracting(question -> question.taskType())
+                .containsExactly(null, ResponseTaskType.TASK_2, ResponseTaskType.PART_2);
     }
 
     @Test
