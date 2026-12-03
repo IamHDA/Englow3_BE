@@ -18,8 +18,6 @@ __all__ = [
     "exam_item_id",
     "exam_group_id",
     "grammar_point_id",
-    "task_id",
-    "rubric_id",
     "passage_hash",
 ]
 
@@ -68,12 +66,3 @@ def exam_group_id(part_number: int, *passage_texts: str) -> str:
 
 def grammar_point_id(title_en: str, cefr_level: str) -> str:
     return stable_id("gram", title_en, cefr_level)
-
-
-def task_id(task_type: str, prompt: str) -> str:
-    """Dùng chung cho SpeakingTask và WritingTask."""
-    return stable_id("task", task_type, prompt)
-
-
-def rubric_id(name: str, version: str = "1.0.0") -> str:
-    return stable_id("rub", name, version)

@@ -221,81 +221,7 @@ CREATE TABLE IF NOT EXISTS grammar_points (
     review_status   TEXT NOT NULL DEFAULT 'draft'
 );
 
--- --- Speaking / Writing ------------------------------------------------------
-
-CREATE TABLE IF NOT EXISTS rubrics (
-    rubric_id       TEXT PRIMARY KEY,
-    name            TEXT NOT NULL,
-    version         TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS rubric_dimensions (
-    rubric_id       TEXT NOT NULL REFERENCES rubrics(rubric_id) ON DELETE CASCADE,
-    name            TEXT NOT NULL,
-    weight          REAL NOT NULL CHECK (weight > 0 AND weight <= 1),
-    concept_id      TEXT NOT NULL REFERENCES concepts(concept_id),
-    band_descriptors JSONB NOT NULL,
-    PRIMARY KEY (rubric_id, name)
-);
-
-CREATE TABLE IF NOT EXISTS speaking_tasks (
-    task_id         TEXT PRIMARY KEY,
-    part_number     INT  NOT NULL CHECK (part_number BETWEEN 1 AND 11),
-    prompt          TEXT NOT NULL,
-    prep_time_sec   INT  NOT NULL,
-    response_time_sec INT NOT NULL,
-    sample_answer_c1 TEXT NOT NULL,
-    rubric_ref      TEXT NOT NULL REFERENCES rubrics(rubric_id),
-    difficulty_prior REAL NOT NULL CHECK (difficulty_prior BETWEEN 0 AND 1),
-    review_status   TEXT NOT NULL DEFAULT 'draft',
-    image_url       TEXT,
-    stimulus_text   TEXT,
-    prompt_audio    JSONB CHECK (prompt_audio IS NULL OR jsonb_typeof(prompt_audio) = 'object')
-);
-
-CREATE TABLE IF NOT EXISTS writing_tasks (
-    task_id         TEXT PRIMARY KEY,
-    task_type       TEXT NOT NULL CHECK (task_type IN
-                        ('email','opinion_essay','picture_description')),
-    prompt          TEXT NOT NULL,
-    min_words       INT,
-    max_words       INT,
-    sample_answer_c1 TEXT NOT NULL,
-    high_scoring_vocab TEXT[] NOT NULL DEFAULT '{{}}',
-    rubric_ref      TEXT NOT NULL REFERENCES rubrics(rubric_id),
-    difficulty_prior REAL NOT NULL CHECK (difficulty_prior BETWEEN 0 AND 1),
-    review_status   TEXT NOT NULL DEFAULT 'draft',
-    image_url       TEXT,
-    stimulus_text   TEXT,
-    CHECK (max_words IS NULL OR min_words IS NULL OR max_words >= min_words)
-);
-
--- --- Shadowing / AI assessment ----------------------------------------------
-
-CREATE TABLE IF NOT EXISTS assessment_prompts (
-    prompt_id          TEXT PRIMARY KEY,
-    target             TEXT NOT NULL CHECK (target IN ('speaking','writing')),
-    rubric_ref         TEXT NOT NULL REFERENCES rubrics(rubric_id),
-    system_prompt      TEXT NOT NULL,
-    output_schema_ref  TEXT NOT NULL DEFAULT 'AssessmentResult',
-    version            TEXT NOT NULL,
-    review_status      TEXT NOT NULL DEFAULT 'draft'
-        CHECK (review_status IN ('draft','auto_validated','human_approved')),
-    CHECK (btrim(system_prompt) <> ''),
-    CHECK (version ~ '^\d+\.\d+\.\d+$')
-);
-
-CREATE TABLE IF NOT EXISTS assessment_calibration_cases (
-    case_id                TEXT PRIMARY KEY,
-    target                 TEXT NOT NULL CHECK (target IN ('speaking','writing')),
-    prompt_id              TEXT NOT NULL REFERENCES assessment_prompts(prompt_id),
-    task                   TEXT NOT NULL,
-    learner_response       TEXT NOT NULL,
-    delivery_observations  JSONB,
-    expected_result        JSONB NOT NULL CHECK (jsonb_typeof(expected_result) = 'object'),
-    CHECK (btrim(task) <> ''),
-    CHECK (btrim(learner_response) <> '')
-);
+-- --- Shadowing -------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS shadowing_clips (
     clip_id            TEXT PRIMARY KEY,
@@ -349,13 +275,6 @@ CREATE TABLE IF NOT EXISTS grammar_point_concepts (
     grammar_point_id TEXT NOT NULL REFERENCES grammar_points(id) ON DELETE CASCADE,
     concept_id      TEXT NOT NULL REFERENCES concepts(concept_id),
     PRIMARY KEY (grammar_point_id, concept_id)
-);
-
-CREATE TABLE IF NOT EXISTS task_concepts (
-    task_id         TEXT NOT NULL,
-    task_kind       TEXT NOT NULL CHECK (task_kind IN ('speaking','writing')),
-    concept_id      TEXT NOT NULL REFERENCES concepts(concept_id),
-    PRIMARY KEY (task_id, task_kind, concept_id)
 );
 
 -- --- Index -------------------------------------------------------------------
