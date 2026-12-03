@@ -34,7 +34,7 @@ class TranslationEntitiesTest {
             set.approve(REVIEWER, NOW);
             assertThat(set.isPublished()).isTrue();
             assertThat(set.getPublishedAt()).isEqualTo(NOW);
-            assertThat(set.getReviewedByUserId()).isEqualTo(REVIEWER);
+            assertThat(set.getReview().getReviewedByUserId()).isEqualTo(REVIEWER);
         }
 
         @Test
@@ -48,11 +48,13 @@ class TranslationEntitiesTest {
         void aRejectionMustSayWhy() {
             TranslationSet set = draft();
             set.submitForReview(1, NOW);
-            assertThatThrownBy(() -> set.reject(REVIEWER, " ", NOW)).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> set.reject(REVIEWER, " ", NOW)).isInstanceOf(BadRequestException.class)
+                    .extracting(e -> ((BadRequestException) e).getCode()).isEqualTo("REVIEW_NOTE_REQUIRED");
+            assertThat(set.getStatus()).isEqualTo(TranslationSetStatus.PENDING_REVIEW);
 
             set.reject(REVIEWER, "Câu 2 dịch mẫu sai thì.", NOW);
             assertThat(set.getStatus()).isEqualTo(TranslationSetStatus.REJECTED);
-            assertThat(set.getReviewNote()).isEqualTo("Câu 2 dịch mẫu sai thì.");
+            assertThat(set.getReview().getReviewNote()).isEqualTo("Câu 2 dịch mẫu sai thì.");
         }
 
         /** Learners' attempts point at the sentences, so a published set is never rewritten under them. */

@@ -29,7 +29,7 @@ public record ExamListItemResult(UUID id, String title, ExamType examType, Certi
     public static ExamListItemResult of(Exam exam) {
         return new ExamListItemResult(exam.getId(), exam.getTitle(), exam.getExamType(), exam.getCertificateType(),
                 exam.getCertificateVariant(), exam.getTargetLevel(), exam.getStatus(), exam.getVersionNumber(),
-                exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(), exam.getSubmittedForReviewAt(),
-                exam.getReviewNote());
+                exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(),
+                exam.getReview().getSubmittedForReviewAt(), exam.getReview().getReviewNote());
     }
 }

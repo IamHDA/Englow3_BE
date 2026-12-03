@@ -15,7 +15,8 @@ public record TranslationSetReviewResult(UUID id, String slug, String title, Tra
 
     public static TranslationSetReviewResult of(TranslationSet set, long itemCount) {
         return new TranslationSetReviewResult(set.getId(), set.getSlug(), set.getTitle(), set.getStatus(), itemCount,
-                set.getCreatedAt(), set.getPublishedAt(), set.getSubmittedForReviewAt(), set.getReviewedByUserId(),
-                set.getReviewedAt(), set.getReviewNote());
+                set.getCreatedAt(), set.getPublishedAt(), set.getReview().getSubmittedForReviewAt(),
+                set.getReview().getReviewedByUserId(), set.getReview().getReviewedAt(),
+                set.getReview().getReviewNote());
     }
 }

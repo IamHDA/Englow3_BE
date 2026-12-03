@@ -410,7 +410,7 @@ class ExamTest {
             exam.submitForReview(2, 200, DECLARED_SCORE, List.of(), 0, submittedAt);
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
-            assertThat(exam.getSubmittedForReviewAt()).isEqualTo(submittedAt);
+            assertThat(exam.getReview().getSubmittedForReviewAt()).isEqualTo(submittedAt);
             assertThat(exam.getPublishedAt()).isNull();
         }
 
@@ -443,8 +443,8 @@ class ExamTest {
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.PUBLISHED);
             assertThat(exam.getPublishedAt()).isEqualTo(approvedAt);
-            assertThat(exam.getReviewedByUserId()).isEqualTo(REVIEWER_ID);
-            assertThat(exam.getReviewedAt()).isEqualTo(approvedAt);
+            assertThat(exam.getReview().getReviewedByUserId()).isEqualTo(REVIEWER_ID);
+            assertThat(exam.getReview().getReviewedAt()).isEqualTo(approvedAt);
         }
 
         @Test
@@ -497,8 +497,8 @@ class ExamTest {
             exam.reject(REVIEWER_ID, "  Part 3 has no audio.  ", Instant.now());
 
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.REJECTED);
-            assertThat(exam.getReviewNote()).isEqualTo("Part 3 has no audio.");
-            assertThat(exam.getReviewedByUserId()).isEqualTo(REVIEWER_ID);
+            assertThat(exam.getReview().getReviewNote()).isEqualTo("Part 3 has no audio.");
+            assertThat(exam.getReview().getReviewedByUserId()).isEqualTo(REVIEWER_ID);
         }
 
         /** "Rejected" on its own gives the author nothing to change, so the next submission would be a guess. */
@@ -509,6 +509,17 @@ class ExamTest {
             assertThatThrownBy(() -> exam.reject(REVIEWER_ID, "   ", Instant.now()))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
                     .isEqualTo("EXAM_REVIEW_NOTE_REQUIRED");
+        }
+
+        /** A refused rejection must not half-apply: the paper stays in the queue instead of landing in REJECTED. */
+        @Test
+        void leavesAPaperInTheQueueWhenTheReasonIsMissing() {
+            Exam exam = buildPendingExam();
+
+            assertThatThrownBy(() -> exam.reject(REVIEWER_ID, null, Instant.now()))
+                    .isInstanceOf(BadRequestException.class);
+
+            assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
         }
 
         /**
@@ -537,7 +548,7 @@ class ExamTest {
 
             exam.approve(REVIEWER_ID, 2, 200, DECLARED_SCORE, List.of(), 0, Instant.now());
 
-            assertThat(exam.getReviewNote()).isNull();
+            assertThat(exam.getReview().getReviewNote()).isNull();
         }
 
         @Test

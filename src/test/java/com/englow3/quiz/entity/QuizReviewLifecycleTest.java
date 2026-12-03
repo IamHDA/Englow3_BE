@@ -36,6 +36,24 @@ class QuizReviewLifecycleTest {
     }
 
     @Test
+    void refusesToPublishAQuizWithNoQuestions() {
+        Quiz quiz = draftQuiz();
+
+        assertThatThrownBy(() -> quiz.publish(0, 0, Instant.now())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("QUIZ_EMPTY");
+        assertThat(quiz.getStatus()).isEqualTo(QuizStatus.DRAFT);
+    }
+
+    @Test
+    void refusesToPublishAQuizWorthNoPoints() {
+        Quiz quiz = draftQuiz();
+
+        assertThatThrownBy(() -> quiz.publish(10, 0, Instant.now())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("QUIZ_ZERO_POINTS");
+        assertThat(quiz.getStatus()).isEqualTo(QuizStatus.DRAFT);
+    }
+
+    @Test
     void publishesOnApproval() {
         Quiz quiz = pendingQuiz();
         Instant approvedAt = Instant.now();

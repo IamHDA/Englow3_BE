@@ -108,13 +108,7 @@ public class Quiz {
             throw new ConflictException("QUIZ_NOT_DRAFT",
                     "Only a draft quiz can be published; this one is %s".formatted(status));
         }
-        if (questionCount == 0) {
-            throw new ConflictException("QUIZ_EMPTY", "A quiz with no questions cannot be published");
-        }
-        if (totalPoints == 0) {
-            throw new ConflictException("QUIZ_ZERO_POINTS",
-                    "A quiz whose questions are all worth zero cannot be scored");
-        }
+        requireScoreable(questionCount, totalPoints);
         this.status = QuizStatus.PUBLISHED;
         this.publishedAt = now;
     }

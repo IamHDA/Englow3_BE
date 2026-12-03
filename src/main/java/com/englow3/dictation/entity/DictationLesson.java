@@ -92,9 +92,7 @@ public class DictationLesson {
             throw new ConflictException("DICTATION_LESSON_NOT_DRAFT",
                     "Only a draft lesson can be published; this one is %s".formatted(status));
         }
-        if (sentenceCount == 0) {
-            throw new ConflictException("DICTATION_LESSON_EMPTY", "A lesson with no sentences cannot be published");
-        }
+        requireNotEmpty(sentenceCount);
         this.status = DictationLessonStatus.PUBLISHED;
         this.publishedAt = now;
     }

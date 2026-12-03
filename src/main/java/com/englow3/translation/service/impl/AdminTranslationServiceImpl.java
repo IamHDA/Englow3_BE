@@ -103,7 +103,8 @@ public class AdminTranslationServiceImpl implements AdminTranslationService {
     @Transactional(readOnly = true)
     public TranslationAuthoringResult authoringDetail(UUID setId) {
         TranslationSet set = requireSet(setId);
-        return new TranslationAuthoringResult(setId, set.getVersion(), set.getStatus().name(), set.getReviewNote(),
+        return new TranslationAuthoringResult(setId, set.getVersion(), set.getStatus().name(),
+                set.getReview().getReviewNote(),
                 new SaveTranslationSetCommand.Metadata(set.getSlug(), set.getTitle(), set.getTopic(),
                         set.getTargetLevel(), set.getDescription()),
                 itemRepo.findByTranslationSetIdOrderByOrderNo(setId).stream()
