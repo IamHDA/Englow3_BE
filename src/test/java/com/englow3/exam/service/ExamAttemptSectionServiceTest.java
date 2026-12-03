@@ -1091,6 +1091,125 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getScoredAt()).isEqualTo(NOW);
     }
 
+    private void bothConversions() {
+        LocalDate effective = LocalDate.of(2020, 1, 1);
+        List<ScoreConversion> rows = new ArrayList<>();
+        for (SectionType type : List.of(SectionType.LISTENING, SectionType.READING)) {
+            rows.add(ScoreConversion.of(CertificateType.IELTS, null, type, 1, 1, new BigDecimal("5.0"), effective));
+            rows.add(ScoreConversion.of(CertificateType.IELTS, null, type, 2, 2, new BigDecimal("9.0"), effective));
+        }
+        when(conversionRepo.findByCertificateType(CertificateType.IELTS)).thenReturn(rows);
+    }
+
+    @Test
+    void recordsTheProvisionalBandOnceWhenListeningAndReadingAreBandedAndNothingAfterIt() {
+        ieltsSitting(SectionType.LISTENING, SectionType.READING, SectionType.WRITING, SectionType.SPEAKING);
+        bothConversions();
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion listening = choice(SectionType.LISTENING, right, wrong);
+        GradingQuestion listeningTwo = choice(SectionType.LISTENING, right, wrong);
+        GradingQuestion reading = choice(SectionType.READING, right, wrong);
+        GradingQuestion readingTwo = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(listening, listeningTwo, reading, readingTwo,
+                task(ResponseTaskType.TASK_1, "Chart"), task(ResponseTaskType.TASK_2, "Essay")));
+        for (SectionType type : List.of(SectionType.LISTENING, SectionType.READING, SectionType.WRITING)) {
+            attempt.openSection(section(type), SECTION_SECONDS, NOW.minusSeconds(600));
+        }
+
+        service.submitSection(handIn(new SubmittedAnswer(listening.id(), List.of(right)),
+                new SubmittedAnswer(listeningTwo.id(), List.of(wrong))), SectionType.LISTENING);
+        verifyNoInteractions(placementRecorder);
+        service.submitSection(handIn(new SubmittedAnswer(reading.id(), List.of(right)),
+                new SubmittedAnswer(readingTwo.id(), List.of(right))), SectionType.READING);
+
+        // 5.0 for Listening, 9.0 for Reading: the lower one
+        verify(placementRecorder).recordIeltsBand(userId, attempt.getId(), "B1", new BigDecimal("5.0"),
+                attempt.getStartedAt(), false);
+        service.submitSection(handIn(), SectionType.WRITING);
+
+        verify(placementRecorder, org.mockito.Mockito.times(1)).recordIeltsBand(any(), any(), any(), any(), any(),
+                org.mockito.Mockito.anyBoolean());
+    }
+
+    /** Listening and Reading banded 7.0, Writing and Speaking marked 6.0: overall 6.5, B2. */
+    private List<AttemptAnswer> scoredIeltsAttempt() {
+        ieltsSitting(SectionType.LISTENING, SectionType.READING, SectionType.WRITING, SectionType.SPEAKING);
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(7200));
+        attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, new BigDecimal("7.0"),
+                NOW.minusSeconds(7000));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(7200));
+        attempt.submitSection(section(SectionType.READING), new BigDecimal("2"), 2, new BigDecimal("7.0"),
+                NOW.minusSeconds(7000));
+        List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
+                task(ResponseTaskType.TASK_2, "Essay"));
+        List<AttemptAnswer> parts = handedIn(SectionType.SPEAKING, talk("Part 1", ResponseTaskType.PART_1),
+                talk("Part 2", ResponseTaskType.PART_2), talk("Part 3", ResponseTaskType.PART_3));
+        essays.forEach(essay -> graded(essay, "6.0"));
+        parts.forEach(part -> graded(part, "6.0"));
+        essays.forEach(essay -> service.markAnswer(essay.getId()));
+        parts.forEach(part -> service.markAnswer(part.getId()));
+        return essays;
+    }
+
+    @Test
+    void recordsTheOverallBandAsFinalWhenTheAttemptIsScored() {
+        scoredIeltsAttempt();
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        verify(placementRecorder).recordIeltsBand(userId, attempt.getId(), "B2", new BigDecimal("6.5"),
+                attempt.getStartedAt(), true);
+        verify(placementRecorder, org.mockito.Mockito.times(1)).recordIeltsBand(any(), any(), any(), any(), any(),
+                org.mockito.Mockito.anyBoolean());
+    }
+
+    @Test
+    void recordsTheNewOverallBandWhenACorrectionChangesItAndNothingWhenItDoesNot() {
+        List<AttemptAnswer> essays = scoredIeltsAttempt();
+        org.mockito.Mockito.clearInvocations(placementRecorder);
+
+        service.markAnswer(essays.get(1).getId());
+        verifyNoInteractions(placementRecorder);
+        corrected(essays.get(1), "9.0");
+        service.markAnswer(essays.get(1).getId());
+
+        verify(placementRecorder).recordIeltsBand(userId, attempt.getId(), "C1", new BigDecimal("7.0"),
+                attempt.getStartedAt(), true);
+        service.markAnswer(essays.get(1).getId());
+        verify(placementRecorder, org.mockito.Mockito.times(1)).recordIeltsBand(any(), any(), any(), any(), any(),
+                org.mockito.Mockito.anyBoolean());
+    }
+
+    @Test
+    void recordsNoBandForAPracticeOfAnIeltsPaper() {
+        practice(ExamType.MOCK, CertificateType.IELTS, null, SectionType.LISTENING, SectionType.READING,
+                SectionType.WRITING, SectionType.SPEAKING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))), SectionType.LISTENING);
+
+        verifyNoInteractions(placementRecorder);
+    }
+
+    @Test
+    void recordsNoBandForAWindowedPaperThatIsNotIelts() {
+        sitting(ExamType.MOCK, CertificateType.TOEIC, CertificateVariant.LR, SectionType.LISTENING, SectionType.READING,
+                SectionType.WRITING, SectionType.SPEAKING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion listening = choice(SectionType.LISTENING, right, wrong);
+        GradingQuestion reading = choice(SectionType.READING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(listening, reading));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(60));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, NOW.minusSeconds(60));
+
+        service.submitSection(handIn(new SubmittedAnswer(listening.id(), List.of(right))), SectionType.LISTENING);
+        service.submitSection(handIn(new SubmittedAnswer(reading.id(), List.of(right))), SectionType.READING);
+
+        verifyNoInteractions(placementRecorder);
+    }
+
     @Test
     void aStaleRevisionArrivingAfterACorrectionChangesNeitherTheAnswerNorTheSection() {
         ieltsSitting(SectionType.WRITING);

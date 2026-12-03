@@ -262,8 +262,9 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         if (section.isOverdue(now)) {
             throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
         }
+        BigDecimal provisionalBefore = attempt.provisionalBand(sections);
         handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
-        settleAndAnnounce(attempt, sections, now);
+        settleAndAnnounce(attempt, sections, now, provisionalBefore);
         return sitting(attempt, sections);
     }
 
@@ -489,6 +490,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         }
         ExamAttempt attempt = locked.get();
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
+        BigDecimal provisionalBefore = attempt.provisionalBand(sections);
         for (AttemptSectionResult section : sections) {
             OverdueSection handIn = overdue.get(section.getSectionType());
             if (handIn != null && attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && section.isOverdue(now)) {
@@ -497,7 +499,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
             }
         }
         takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
-        settleAndAnnounce(attempt, sections, now);
+        settleAndAnnounce(attempt, sections, now, provisionalBefore);
     }
 
     private List<SubmittedAnswer> draftAnswers(UUID attemptId) {
@@ -556,11 +558,23 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
      * {@link ExamSittingScored} for the listeners, and for a placement paper the level for the learner's profile. A
      * practice is announced as not full and never sets a level. Only the move to SCORED is announced: an
      * administrator's correction of a scored attempt and an EXPIRED attempt are not, and settling again after the move
-     * changes nothing.
+     * changes nothing. The IELTS band of a full four-skill attempt goes to the profile too, see
+     * {@link #recordIeltsBand}.
      */
     private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now) {
+        settleAndAnnounce(attempt, sections, now, attempt.provisionalBand(sections));
+    }
+
+    /**
+     * @param provisionalBefore
+     *            the provisional band before the hand-in that led here, null if it had none
+     */
+    private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now,
+            BigDecimal provisionalBefore) {
         boolean wasScored = attempt.getStatus() == ExamAttemptStatus.SCORED;
+        BigDecimal overallBefore = attempt.getConvertedScore();
         attempt.settle(sections, now);
+        recordIeltsBand(attempt, sections, provisionalBefore, overallBefore);
         if (wasScored || attempt.getStatus() != ExamAttemptStatus.SCORED) {
             return;
         }
@@ -569,6 +583,33 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         if (!attempt.isPractice() && requireExam(attempt).getExamType() == ExamType.PLACEMENT) {
             placementRecorder.record(attempt.getUserId(), attempt.getId(), attempt.getScorePercentage(),
                     attempt.getStartedAt());
+        }
+    }
+
+    /**
+     * An IELTS learner's placement, as the full test made it: a full attempt over the four skills records the
+     * provisional band (lower of Listening and Reading) once both are handed in, the overall band when SCORED, and the
+     * overall band again when a correction changes it. Only an IELTS paper's sections have bands, so any other paper
+     * records nothing; a practice never does. The profile ignores an older attempt and a provisional band after a final
+     * one.
+     */
+    private void recordIeltsBand(ExamAttempt attempt, List<AttemptSectionResult> sections, BigDecimal provisionalBefore,
+            BigDecimal overallBefore) {
+        if (attempt.isPractice() || !attempt.isSectioned()) {
+            return;
+        }
+        BigDecimal overall = attempt.getConvertedScore();
+        if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
+            if (overall != null && (overallBefore == null || overall.compareTo(overallBefore) != 0)) {
+                placementRecorder.recordIeltsBand(attempt.getUserId(), attempt.getId(), IeltsBand.cefr(overall),
+                        overall, attempt.getStartedAt(), true);
+            }
+            return;
+        }
+        BigDecimal provisional = attempt.provisionalBand(sections);
+        if (provisional != null && provisionalBefore == null) {
+            placementRecorder.recordIeltsBand(attempt.getUserId(), attempt.getId(), IeltsBand.cefr(provisional),
+                    provisional, attempt.getStartedAt(), false);
         }
     }
 

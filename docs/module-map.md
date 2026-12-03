@@ -184,6 +184,13 @@ answers, and section results.
   announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
   after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
   in `ExamAttemptServiceImpl.start` for an open attempt past its deadline, can only expire it.
+  - **IELTS band into the profile (D-EXAM-1 step 6):** the same step also calls `PlacementRecorder.recordIeltsBand` for a
+    full (not practice) attempt over the four skills, as `FullTestSittingServiceImpl` does for a full test, keyed by the
+    attempt id and its start time: the provisional band (`ExamAttempt.provisionalBand`, the lower of the Listening and
+    Reading bands) once, in the hand-in that gives the second of them a band (`finalResult = false`); the overall band
+    (`converted_score`) when the attempt moves to SCORED, and again when a correction of a SCORED attempt changes it
+    (`finalResult = true`). A paper without bands (not IELTS) or without all four sections, such as a full test's own
+    Listening + Reading paper, records nothing here; the full test keeps recording its own until step 7.
   - **Listeners:** `RoadmapResultListener` and `FullTestSittingListener` take it as they take a single sitting's. A
     windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
     and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which

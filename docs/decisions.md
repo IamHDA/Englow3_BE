@@ -464,6 +464,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   **Đã làm 2026-12-02 (bước 6):** danh mục `/api/exams` (cả hai cách sắp xếp) liệt kê đề IELTS đã xuất bản khi có đủ bốn section
   (Listening, Reading, Writing, Speaking), lọc được theo chứng chỉ; đề IELTS chỉ có Listening/Reading (thành phần full test cũ) vẫn ẩn
   và vẫn chạy trong full test của nó đến bước 7.
+  **Đã làm 2026-12-03 (bước 6):** lượt thi đề IELTS bốn section (không phải luyện) ghi band vào hồ sơ như full test cũ: band tạm (thấp hơn của Listening và Reading) khi cả hai đã có band, band chính thức khi chấm xong và ghi lại khi chấm lại làm đổi band.
 - **Level check là một đề `LEVEL_CHECK` ba section** (Reading, Listening, Speaking).
   Section Speaking của đề `LEVEL_CHECK` được bỏ qua; mọi section khác và mọi loại đề khác
   là bắt buộc. Luật này nằm trong entity `ExamAttempt`, **không** thành cờ trên
