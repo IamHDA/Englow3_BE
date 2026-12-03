@@ -24,6 +24,7 @@ env.local
 .checkpoints/
 data_pipeline/output/audio/
 data_pipeline/output/ielts/
+data_pipeline/output/level_check/
 
 # Data pipeline local/generated artifacts
 data_pipeline/.venv/

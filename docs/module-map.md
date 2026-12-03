@@ -299,6 +299,11 @@ answers, and section results.
   `examIdsOfFullSittings` / `scoredFullSince` give the roadmap the learner's latest attempt of a paper type, the
   papers already sat, and a page of recently scored ones for its sweep. `exam.api.FullAttemptStarter` starts
   (or returns the open) full attempt of a published paper for the signed-in learner on the roadmap's behalf.
+  The paper is AI-written offline to one fixed blueprint (`data_pipeline/level_check/blueprint.py`: Reading 30 and
+  Listening 20 one-point questions, six and four per level A1-C1, Speaking three 9-point tasks, a one-day
+  `submissionWindowSeconds`) by `data_pipeline/generators/generate_level_check_set.py`, loaded as a draft sent for
+  review by `scripts/load_level_check.py` and approved in the admin; a question's CEFR level is kept in its
+  `question_category` (`B1_GRAMMAR`).
 - **Answer shapes:** `SINGLE_CHOICE`, `MULTIPLE_CHOICE` ("choose N", a share per
   correct option, never more than N chosen) and `TEXT_ENTRY` (typed, graded against
   `question_accepted_answers` with only case and whitespace forgiven). The rules live in

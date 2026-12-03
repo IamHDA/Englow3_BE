@@ -499,7 +499,7 @@ và trường của `assessment`/full test (xem bước 7).
 - **Nội dung bước 4** (chốt 2026-12-02): không giữ nội dung cũ trên DB (full test, bài viết/nói soạn tay trong
   `assessment_tasks`); đề mẫu được nạp lại bằng pipeline. Script nạp đề IELTS tạo một đề `MOCK` bốn section (Writing
   Task 1 + Task 2, Speaking Part 1-3), khung nộp bài 7 ngày, không còn tạo bài `assessment` hay full test.
-  **Đã làm 2026-12-02 (bước 4a):** phần nạp đề IELTS (`scripts/load_ielts_trial.py`); đề level check sẽ soạn ở màn admin.
+  **Đã làm 2026-12-02 (bước 4a):** phần nạp đề IELTS (`scripts/load_ielts_trial.py`); đề level check (cập nhật 2026-12-03) do AI soạn bằng `data_pipeline/generators/generate_level_check_set.py`, nạp bằng `scripts/load_level_check.py` thành bản nháp rồi admin duyệt ở màn admin (không soạn tay).
   **Đã làm 2026-12-02 (bước 4b):** cả pipeline offline và nút "tạo bằng AI" trên server đều ra một đề IELTS bốn section từ
   một chỗ dựng duy nhất, `ai_service/app/generation/ielts/build.py`; loader nạp nguyên file, generation không còn tạo bài `assessment` hay full test.
 - **Luyện viết/nói chỉ có IELTS** (chốt 2026-12-02): luyện từng part Writing/Speaking của đề IELTS. Không làm đề luyện

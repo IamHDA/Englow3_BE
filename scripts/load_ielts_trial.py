@@ -35,67 +35,22 @@ import argparse
 import json
 import os
 import sys
-import time
-import urllib.error
-import urllib.request
-import uuid
 from pathlib import Path
+
+# The admin API helpers the loaders share live beside this script (scripts/admin_api.py); the folder is put
+# on the path so the module also loads when this file is imported from elsewhere, as the tests do.
+HERE = str(Path(__file__).resolve().parent)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from admin_api import TIMEOUT, attach_audio, call, multipart, upload_audio, upload_direct  # noqa: E402,F401
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src" / "test" / "resources" / "ielts"
 PAPER = RESOURCES / "academic-trial-mock-test-1.json"
 CHART = RESOURCES / "academic-trial-writing-task-1-chart.png"
 AUDIO = Path(__file__).resolve().parent.parent / "data_pipeline" / "output" / "audio" / "ielts"
 AUDIO_STEM = "academic-trial-paper-1-part-{}.mp3"
-TIMEOUT = 300  # seconds; uploading a part's audio to a small instance can take a while
 
 SECTIONS = ["LISTENING", "READING", "WRITING", "SPEAKING"]
-
-
-def call(base, token, method, path, body=None, content_type="application/json", retries=0):
-    """One request. Requests that are safe to repeat (reading, uploading a file) pass retries: a busy
-    instance can time out, or answer 401 when it cannot fetch the keys to check the token in time."""
-    data = None
-    if body is not None:
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
-    for attempt in range(retries + 1):
-        request = urllib.request.Request(base + path, data=data, method=method)
-        request.add_header("Authorization", "Bearer " + token)
-        if data is not None:
-            request.add_header("Content-Type", content_type)
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-                text = response.read().decode()
-                return json.loads(text) if text else None
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode()[:500]
-            if error.code in (401, 502, 503, 504) and attempt < retries:
-                print(f"{method} {path} answered {error.code}; trying again", flush=True)
-                time.sleep(20)
-                continue
-            sys.exit(f"{method} {path} failed with {error.code}: {detail}")
-        except (TimeoutError, urllib.error.URLError) as error:
-            if attempt < retries:
-                print(f"{method} {path} did not answer ({error}); trying again", flush=True)
-                time.sleep(20)
-                continue
-            sys.exit(f"{method} {path} did not answer: {error}")
-
-
-def upload_direct(exam_id, path, bucket="exams"):
-    """What POST /media does (it only stores the file), straight to the bucket: the same key layout."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "data_pipeline" / "generators"))
-    from record_toeic_listening import s3_client
-
-    key = f"{exam_id}/audios/{uuid.uuid4()}.mp3"
-    s3_client().upload_file(str(path), bucket, key, ExtraArgs={"ContentType": "audio/mpeg"})
-    return key
-
-
-def multipart(field, filename, content_type, payload):
-    boundary = uuid.uuid4().hex
-    head = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\n"
-            f"Content-Type: {content_type}\r\n\r\n").encode()
-    return head + payload + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
 def require_four_sections(paper):
@@ -118,15 +73,6 @@ def task1_question_set(paper):
 
 def attach_chart(paper, object_key):
     task1_question_set(paper)["imageObjectKey"] = object_key
-
-
-def attach_audio(paper, object_keys):
-    """Sets each Listening part's audio key; object_keys is in part order."""
-    parts = paper["content"]["sections"][0]["parts"]
-    if len(object_keys) != len(parts):
-        raise ValueError(f"{len(object_keys)} audio keys for {len(parts)} Listening parts")
-    for part, object_key in zip(parts, object_keys):
-        part["audioObjectKey"] = object_key
 
 
 def main():
@@ -168,15 +114,7 @@ def main():
         exam = call(base, token, "POST", "/api/admin/exams/authoring", paper)
         print(f"Draft created: {exam['id']} (if this run stops, carry on with --exam-id {exam['id']})", flush=True)
     if not missing:
-        keys = []
-        for path in audio:
-            body, content_type = multipart("file", path.name, "audio/mpeg", path.read_bytes())
-            if args.direct_upload:
-                keys.append(upload_direct(exam["id"], path))
-                continue
-            uploaded = call(base, token, "POST", f"/api/admin/exams/{exam['id']}/media", body, content_type,
-                            retries=3)
-            keys.append(uploaded["objectKey"])
+        keys = upload_audio(base, token, exam["id"], audio, direct=args.direct_upload)
         attach_audio(paper, keys)
         print(f"Audio uploaded for {len(audio)} Listening parts.")
     body, content_type = multipart("file", chart_path.name, "image/png", chart_path.read_bytes())
