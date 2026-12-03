@@ -107,6 +107,55 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
     }
 
+    private void grade(UUID userId) {
+        UUID grading = UUID.randomUUID();
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", userId);
+    }
+
+    /**
+     * Marking an exam answer counts like any other call: it spends the allowance the tutor and practice share, and the
+     * queue itself never refuses it - the caller asks {@link AiJobQueue#remainingDailyAllowance} first.
+     */
+    @Test
+    void answerGradingCountsAgainstTheLearnersAllowance() {
+        grade(learner);
+        grade(learner);
+        assertThat(queue.usage(learner).used()).isEqualTo(2);
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(LIMIT - 2);
+        assertThat(queue.hasDailyAllowance(learner)).isTrue();
+
+        ask(learner);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
+        assertThat(queue.hasDailyAllowance(learner)).isFalse();
+
+        grade(learner);
+
+        assertThat(queue.usage(learner).used()).isEqualTo(LIMIT + 1);
+        assertThat(queue.remainingDailyAllowance(learner)).isZero();
+    }
+
+    @Test
+    void anotherLearnersGradingDoesNotSpendThisLearnersAllowance() {
+        UUID other = new LearnerFixture(jdbc).learner();
+        grade(other);
+        grade(other);
+
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(LIMIT);
+    }
+
+    @Test
+    void askingTwiceForTheSameGradingIsOneJob() {
+        UUID grading = UUID.randomUUID();
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
+        queue.enqueueAnswerGrading(grading, "{}", "grading:" + grading, "v1", learner);
+
+        Long jobs = jdbc.sql("select count(*) from ai_jobs where idempotency_key = :key")
+                .param("key", "grading:" + grading).query(Long.class).single();
+
+        assertThat(jobs).isEqualTo(1);
+    }
+
     private void plan(UUID userId) {
         UUID roadmap = UUID.randomUUID();
         queue.enqueueRoadmapGeneration(roadmap, "{}", "roadmap:" + roadmap, "v1", userId);

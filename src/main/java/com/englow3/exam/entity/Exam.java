@@ -183,13 +183,25 @@ public class Exam extends BasePersistedEntity {
         this.passScore = passScore;
     }
 
+    /** A window shorter than this is no time to sit a paper in; one longer leaves an attempt open for good. */
+    public static final int MIN_SUBMISSION_WINDOW_SECONDS = 3600;
+    public static final int MAX_SUBMISSION_WINDOW_SECONDS = 30 * 24 * 3600;
+
     /** Lets a learner sit this paper over several sittings; see {@link #submissionWindowSeconds}. */
     public void allowSittingsOver(int windowSeconds) {
         requireEditable();
-        if (windowSeconds <= 0) {
-            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID", "A submission window must be positive");
+        if (windowSeconds < MIN_SUBMISSION_WINDOW_SECONDS || windowSeconds > MAX_SUBMISSION_WINDOW_SECONDS) {
+            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID",
+                    "A submission window is between %d seconds (1 hour) and %d seconds (30 days)"
+                            .formatted(MIN_SUBMISSION_WINDOW_SECONDS, MAX_SUBMISSION_WINDOW_SECONDS));
         }
         this.submissionWindowSeconds = windowSeconds;
+    }
+
+    /** Back to a single sitting. */
+    public void clearSubmissionWindow() {
+        requireEditable();
+        this.submissionWindowSeconds = null;
     }
 
     /**
@@ -198,15 +210,21 @@ public class Exam extends BasePersistedEntity {
      * unusable once learners can sit it: nothing to sit, a scoring scale that does not add up, or a question that
      * cannot be graded. {@code incompleteQuestionOrderNos} covers three shapes at once - no option, no correct option,
      * or (SINGLE_CHOICE only) more than one correct option - because none of the three has a passable answer key, and a
-     * paper can carry many of them at once, so the caller needs the list, not just a yes/no.
+     * paper can carry many of them at once, so the caller needs the list, not just a yes/no. A written or spoken
+     * question without a task type is on that list too: the grader cannot be told what it marks.
+     *
+     * @param productiveSectionCount
+     *            the paper's Writing and Speaking sections, which are marked after the sitting and so need a submission
+     *            window
      */
     public void publish(long sectionCount, long questionCount, BigDecimal sectionsRawTotal,
-            List<Integer> incompleteQuestionOrderNos, Instant now) {
+            List<Integer> incompleteQuestionOrderNos, long productiveSectionCount, Instant now) {
         if (status != ExamStatus.DRAFT) {
             throw new ConflictException("EXAM_NOT_DRAFT",
                     "Only a draft paper can be published; this one is %s".formatted(status));
         }
-        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos);
+        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos,
+                productiveSectionCount);
         this.status = ExamStatus.PUBLISHED;
         this.publishedAt = now;
     }
@@ -217,12 +235,13 @@ public class Exam extends BasePersistedEntity {
      * author is the one who can fix it. Allowed from REJECTED so a corrected paper goes back into the queue.
      */
     public void submitForReview(long sectionCount, long questionCount, BigDecimal sectionsRawTotal,
-            List<Integer> incompleteQuestionOrderNos, Instant now) {
+            List<Integer> incompleteQuestionOrderNos, long productiveSectionCount, Instant now) {
         if (status != ExamStatus.DRAFT && status != ExamStatus.REJECTED) {
             throw new ConflictException("EXAM_NOT_SUBMITTABLE",
                     "Only a draft or rejected paper can be submitted; this one is %s".formatted(status));
         }
-        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos);
+        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos,
+                productiveSectionCount);
         this.status = ExamStatus.PENDING_REVIEW;
         this.submittedForReviewAt = now;
     }
@@ -233,9 +252,10 @@ public class Exam extends BasePersistedEntity {
      * from submission time - the paper's sections live in other tables that this row cannot see.
      */
     public void approve(UUID reviewerId, long sectionCount, long questionCount, BigDecimal sectionsRawTotal,
-            List<Integer> incompleteQuestionOrderNos, Instant now) {
+            List<Integer> incompleteQuestionOrderNos, long productiveSectionCount, Instant now) {
         requirePendingReview("approved");
-        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos);
+        requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos,
+                productiveSectionCount);
         this.status = ExamStatus.PUBLISHED;
         this.publishedAt = now;
         this.reviewedByUserId = reviewerId;
@@ -268,7 +288,7 @@ public class Exam extends BasePersistedEntity {
 
     /** What makes a paper usable once learners can sit it: something to sit, and a scale that adds up. */
     private void requireSittable(long sectionCount, long questionCount, BigDecimal sectionsRawTotal,
-            List<Integer> incompleteQuestionOrderNos) {
+            List<Integer> incompleteQuestionOrderNos, long productiveSectionCount) {
         if (sectionCount == 0) {
             throw new ConflictException("EXAM_HAS_NO_SECTION", "A paper with no section cannot be published");
         }
@@ -280,9 +300,17 @@ public class Exam extends BasePersistedEntity {
             throw new ConflictException("EXAM_SCORE_MISMATCH",
                     "Section scores total %s but the paper declares %s".formatted(sectionsRawTotal, maxRawScore));
         }
+        if (certificateType == CertificateType.TOEIC && productiveSectionCount > 0) {
+            throw new ConflictException("EXAM_TOEIC_LISTENING_READING_ONLY",
+                    "A TOEIC paper has Listening and Reading sections only: it cannot carry a Writing or Speaking section");
+        }
+        if (productiveSectionCount > 0 && submissionWindowSeconds == null) {
+            throw new ConflictException("EXAM_PRODUCTIVE_NEEDS_WINDOW",
+                    "A paper with a Writing or Speaking section needs a submission window: its answers are marked after they are handed in");
+        }
         if (!incompleteQuestionOrderNos.isEmpty()) {
             throw new ConflictException("EXAM_HAS_INCOMPLETE_QUESTION",
-                    "Question(s) at order_no %s cannot be graded: a choice question needs two or more options with a correct one (exactly one on a single-choice question, not all of them on a multiple-choice one), a text-entry question needs an accepted answer, and a matching question needs exactly one entry of its set's list"
+                    "Question(s) at order_no %s cannot be graded: a choice question needs two or more options with a correct one (exactly one on a single-choice question, not all of them on a multiple-choice one), a text-entry question needs an accepted answer, a matching question needs exactly one entry of its set's list, and a written or spoken response question needs its task type"
                             .formatted(incompleteQuestionOrderNos));
         }
     }
@@ -328,7 +356,7 @@ public class Exam extends BasePersistedEntity {
                     "A %s paper must say which variant it is".formatted(type));
         }
         boolean belongs = switch (type) {
-            case TOEIC -> variant == CertificateVariant.LR || variant == CertificateVariant.SW;
+            case TOEIC -> variant == CertificateVariant.LR;
             case IELTS -> variant == CertificateVariant.ACADEMIC || variant == CertificateVariant.GENERAL;
         };
         if (!belongs) {

@@ -81,11 +81,6 @@ public class AccountServiceImpl implements AccountService {
         out.put("examAttempts", rows("exam_attempts", "user_id = :u", userId));
         out.put("examSectionResults", rows("attempt_section_results",
                 "exam_attempt_id in (select id from exam_attempts where user_id = :u)", userId));
-        out.put("fullTestSittings", rows("full_test_sittings", "user_id = :u", userId));
-        out.put("fullTestComponentBindings", rows("full_test_component_attempts",
-                "sitting_id in (select id from full_test_sittings where user_id=:u)", userId));
-        out.put("fullTestBandRevisions", rows("full_test_band_revisions",
-                "sitting_id in (select id from full_test_sittings where user_id=:u)", userId));
         out.put("roadmaps", rows("learning_roadmaps", "user_id = :u", userId));
         out.put("roadmapStages",
                 rows("roadmap_stages", "roadmap_id in (select id from learning_roadmaps where user_id = :u)", userId));
@@ -97,13 +92,16 @@ public class AccountServiceImpl implements AccountService {
                 userId));
         out.put("roadmapAdjustments", rows("roadmap_adjustments",
                 "roadmap_id in (select id from learning_roadmaps where user_id=:u)", userId));
-        out.put("levelChecks", rows("level_checks", "user_id=:u", userId));
         out.put("examAnswers", rows("attempt_answers",
                 "exam_attempt_id in (select id from exam_attempts where user_id = :u)", userId));
         out.put("examSelections", rows("attempt_answer_options",
                 "attempt_answer_id in (select a.id from attempt_answers a join exam_attempts e on e.id=a.exam_attempt_id where e.user_id=:u)",
                 userId));
-        out.put("assessmentAttempts", rows("assessment_attempts", "user_id = :u", userId));
+        // Every marking of the learner's Writing and Speaking answers, with who was asked to mark each. Not the
+        // reviewers' own accounts: only their ids travel.
+        out.put("answerGradings", rows("answer_gradings", "submitted_by = :u", userId));
+        out.put("answerReviewAssignments", rows("answer_review_assignments",
+                "grading_id in (select id from answer_gradings where submitted_by = :u)", userId));
         out.put("speakingAttempts", rows("speaking_attempts", "user_id = :u", userId));
         out.put("speakingWords", rows("speaking_attempt_words",
                 "speaking_attempt_id in (select id from speaking_attempts where user_id=:u)", userId));
@@ -188,14 +186,10 @@ public class AccountServiceImpl implements AccountService {
                     "An AI job for this account is still running. Try again in a few minutes");
         }
 
-        // Read before deleting, or the keys are gone with the rows that hold them. A submitted spoken assessment keeps
-        // only the sealed copy's key; the upload it was copied from is still in the bucket under the key the start
-        // gave it, which no row records any more - so it is named here the way AssessmentServiceImpl names it.
+        // Read before deleting, or the keys are gone with the rows that hold them. A spoken exam answer keeps the key
+        // of its sealed recording; answer_gradings keeps the same key, and that table goes with the user by cascade.
         List<String> speakingKeys = jdbc.sql("""
-                select audio_object_key from assessment_attempts where user_id = :u and audio_object_key is not null
-                union select 'productive/' || user_id || '/' || id || '.wav' from assessment_attempts
-                      where user_id = :u and skill = 'SPEAKING'
-                union select audio_object_key from speaking_attempts where user_id = :u and audio_object_key is not null
+                select audio_object_key from speaking_attempts where user_id = :u and audio_object_key is not null
                 union select a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
                       where e.user_id = :u and a.audio_object_key is not null
                 """).param("u", id).query(String.class).list();
@@ -211,17 +205,10 @@ public class AccountServiceImpl implements AccountService {
                 .param("u", id).query(String.class).list();
 
         // Foreign keys without a cascade, children before parents. Everything else hangs off users with ON DELETE
-        // CASCADE and goes with the last statement.
-        delete("delete from assessment_reviews where attempt_id in (select id from assessment_attempts where user_id = :u)",
-                id);
-        delete("delete from assessment_attempts where user_id = :u", id);
+        // CASCADE and goes with the last statement: answer_gradings (by submitted_by) and, through it,
+        // answer_review_assignments.
         delete("""
                 delete from attempt_answer_options where attempt_answer_id in
-                  (select a.id from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id where e.user_id = :u)
-                """,
-                id);
-        delete("""
-                delete from attempt_answer_criterion_scores where attempt_answer_id in
                   (select a.id from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id where e.user_id = :u)
                 """,
                 id);

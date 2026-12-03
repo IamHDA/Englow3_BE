@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
+import com.englow3.progress.entity.DailyTaskKind;
 import com.englow3.progress.helper.ExperiencePoints.Activity;
 import com.englow3.progress.helper.ExperiencePoints.Level;
 
@@ -21,6 +22,17 @@ class ExperiencePointsTest {
         assertThat(total)
                 .isEqualTo(10 * ExperiencePoints.FLASHCARD_REVIEW_XP + 4 * ExperiencePoints.DICTATION_SENTENCE_XP
                         + 2 * ExperiencePoints.QUIZ_ATTEMPT_XP + ExperiencePoints.EXAM_ATTEMPT_XP);
+    }
+
+    /**
+     * A handed-in Writing/Speaking section pays the quiz rate, and a Writing/Speaking node advertises that same rate.
+     */
+    @Test
+    void paysProductiveHandInsAtTheRateTheDailyPathAdvertises() {
+        assertThat(ExperiencePoints.totalXp(new Activity(0, 0, 0, 0, 3)))
+                .isEqualTo(3L * ExperiencePoints.QUIZ_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.WRITING, 1)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.SPEAKING, 1)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
     }
 
     /** A learner who has done nothing is level 1, not level 0 - there is no level 0 to be on. */

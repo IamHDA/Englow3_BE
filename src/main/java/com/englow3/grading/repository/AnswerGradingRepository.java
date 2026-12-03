@@ -16,9 +16,6 @@ import jakarta.persistence.LockModeType;
 
 public interface AnswerGradingRepository extends JpaRepository<AnswerGrading, UUID> {
 
-    @Query(value = "select cast(pg_advisory_xact_lock(hashtextextended(:answer, 1)) as text)", nativeQuery = true)
-    String lockAnswer(@Param("answer") String answer);
-
     Optional<AnswerGrading> findFirstByAnswerIdOrderByRevisionDesc(UUID answerId);
 
     List<AnswerGrading> findByAnswerIdIn(Collection<UUID> answerIds);
@@ -26,4 +23,9 @@ public interface AnswerGradingRepository extends JpaRepository<AnswerGrading, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from AnswerGrading g where g.id=:id")
     Optional<AnswerGrading> lockById(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from AnswerGrading g where g.answerId=:answerId and g.revision="
+            + "(select max(l.revision) from AnswerGrading l where l.answerId=:answerId)")
+    Optional<AnswerGrading> lockLatestByAnswerId(@Param("answerId") UUID answerId);
 }

@@ -62,7 +62,6 @@ class Segment(BaseModel):
 
 class AssembleResponse(BaseModel):
     paper: dict[str, Any]
-    tasks: list[dict[str, Any]]
     chart_png_base64: str
     listening: dict[str, list[Segment]]
     problems: list[str]
@@ -135,13 +134,13 @@ async def assemble(body: AssembleRequest) -> AssembleResponse:
     reading = {int(s[-1]): parts[s] for s in steps.READING}
     problems = rules.check_paper_mix(listening, reading)
     title = f"IELTS Academic AI Set: {plan.get('title', 'Untitled')}"
-    paper = build.build_paper(f"{title} - Listening and Reading", listening, reading)
-    tasks = build.build_tasks(
-        plan.get("title", "AI set"),
+    paper = build.build_paper(
+        title,
+        listening,
+        reading,
         parts[steps.WRITING_1],
         parts[steps.WRITING_2],
         parts[steps.SPEAKING],
-        "task1-chart.png",
     )
     voices = build.voices(listening)
     recordings = {
@@ -159,7 +158,6 @@ async def assemble(body: AssembleRequest) -> AssembleResponse:
     png = await asyncio.to_thread(chart.png, parts[steps.WRITING_1]["chart"])
     return AssembleResponse(
         paper=paper,
-        tasks=tasks,
         chart_png_base64=base64.b64encode(png).decode(),
         listening=recordings,
         problems=problems,

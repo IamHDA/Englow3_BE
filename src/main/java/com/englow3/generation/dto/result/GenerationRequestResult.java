@@ -21,7 +21,6 @@ import com.englow3.generation.entity.GenerationStatus;
  */
 public record GenerationRequestResult(UUID id, GenerationKind kind, GenerationStatus status, String step, int stepIndex,
         int stepsTotal, int attempt, String brief, UUID requestedByUserId, String requestedByName, String title,
-        UUID examId, List<UUID> taskIds, UUID fullTestId, String failureCode, String failureMessage,
-        List<String> lastProblems, int resumeCount, boolean resumable, Instant createdAt, Instant updatedAt,
-        Instant completedAt) {
+        UUID examId, String failureCode, String failureMessage, List<String> lastProblems, int resumeCount,
+        boolean resumable, Instant createdAt, Instant updatedAt, Instant completedAt) {
 }

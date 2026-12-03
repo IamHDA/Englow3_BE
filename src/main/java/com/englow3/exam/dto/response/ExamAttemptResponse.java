@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.englow3.exam.dto.result.ExamAttemptResult;
+import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.SectionType;
@@ -19,8 +20,8 @@ public record ExamAttemptResponse(UUID id, UUID examId, ExamAttemptStatus status
         List<QuestionReviewResponse> questions, ExamAttemptMode mode,
         @Schema(nullable = true, description = "Null only for an untimed practice") Integer timeLimitSeconds,
         @Schema(description = "Parts a practice covers; empty for a full attempt") List<AttemptPartResponse> parts,
-        @Schema(description = "Each section's points and band; empty until scored") List<SectionScoreResponse> sections,
-        @Schema(nullable = true, description = "Configured TOEIC Listening + Reading total; absent when no valid conversion applies") BigDecimal convertedScore,
+        @Schema(description = "Each section's status, clock, points and band. A single sitting lists them once scored; an attempt with a submission window, from the start") List<SectionScoreResponse> sections,
+        @Schema(nullable = true, description = "Configured TOEIC Listening + Reading total, or the IELTS overall band of an attempt over several sittings; absent when no valid conversion applies") BigDecimal convertedScore,
         @Schema(nullable = true) Instant deadlineAt) {
 
     public static ExamAttemptResponse from(ExamAttemptResult result) {
@@ -37,10 +38,13 @@ public record ExamAttemptResponse(UUID id, UUID examId, ExamAttemptStatus status
     public record SectionScoreResponse(SectionType sectionType, @Schema(nullable = true) BigDecimal rawScore,
             BigDecimal maxRawScore,
             @Schema(nullable = true, description = "Estimated band; null where the certificate has no conversion for this section") BigDecimal band,
-            @Schema(nullable = true) Integer correctAnswerCount, int questionCount) {
+            @Schema(nullable = true) Integer correctAnswerCount, int questionCount, AttemptSectionStatus status,
+            @Schema(nullable = true) Instant startedAt, @Schema(nullable = true) Instant expiresAt,
+            @Schema(nullable = true) Instant submittedAt) {
         static SectionScoreResponse from(ExamAttemptResult.SectionScore score) {
             return new SectionScoreResponse(score.sectionType(), score.rawScore(), score.maxRawScore(), score.band(),
-                    score.correctAnswerCount(), score.questionCount());
+                    score.correctAnswerCount(), score.questionCount(), score.status(), score.startedAt(),
+                    score.expiresAt(), score.submittedAt());
         }
     }
 

@@ -131,15 +131,12 @@ public class GenerationServiceImpl implements GenerationService {
     private GenerationRequestResult toResult(GenerationRequest r, Map<UUID, String> names) {
         JsonNode components = read(r.getComponents());
         String title = components.path("plan").path("title").asString(null);
-        List<UUID> taskIds = new ArrayList<>();
-        read(r.getTaskIds()).forEach(id -> taskIds.add(UUID.fromString(id.asString(""))));
         List<String> problems = new ArrayList<>();
         read(r.getLastProblems()).forEach(p -> problems.add(p.asString("")));
         return new GenerationRequestResult(r.getId(), r.getKind(), r.getStatus(), r.getStep(), r.getStepIndex(),
                 GenerationRequest.STEPS.size(), r.getAttempt(), r.getBrief(), r.getRequestedByUserId(),
-                names.get(r.getRequestedByUserId()), title, r.getExamId(), taskIds, r.getFullTestId(),
-                r.getFailureCode(), r.getFailureMessage(), problems, r.getResumeCount(), r.isResumable(),
-                r.getCreatedAt(), r.getUpdatedAt(), r.getCompletedAt());
+                names.get(r.getRequestedByUserId()), title, r.getExamId(), r.getFailureCode(), r.getFailureMessage(),
+                problems, r.getResumeCount(), r.isResumable(), r.getCreatedAt(), r.getUpdatedAt(), r.getCompletedAt());
     }
 
     private JsonNode read(String json) {

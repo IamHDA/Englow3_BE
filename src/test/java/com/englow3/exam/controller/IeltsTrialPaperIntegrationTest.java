@@ -21,11 +21,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.englow3.assessment.controller.AssessmentAuthoringController;
-import com.englow3.assessment.dto.request.AssessmentTaskRequest;
 import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.SaveExamDraftCommand;
-import com.englow3.exam.dto.command.SaveFullTestCommand;
 import com.englow3.exam.dto.command.StartExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
@@ -33,16 +30,12 @@ import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
 import com.englow3.exam.dto.request.SaveAuthoringRequest;
 import com.englow3.exam.dto.result.ExamAttemptResult;
 import com.englow3.exam.dto.result.LearnerExamPaperResult;
-import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamStatus;
-import com.englow3.exam.entity.FullTestSittingStatus;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.service.ExamAttemptService;
 import com.englow3.exam.service.ExamReviewService;
-import com.englow3.exam.service.FullTestService;
-import com.englow3.exam.service.FullTestSittingService;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
@@ -56,15 +49,14 @@ import jakarta.validation.Validator;
 /**
  * The first IELTS trial paper (src/test/resources/ielts), taken through the whole system the way people will: saved
  * through the same authoring endpoint and JSON the admin editor sends, opened and saved again with nothing lost,
- * reviewed and published, sat in full by an IELTS learner who gets some answers wrong on purpose, and put into a full
- * test with five Writing and Speaking tasks - Task 1 with its chart - whose grades give the overall band.
+ * reviewed and published, and sat in full by an IELTS learner who gets some answers wrong on purpose.
  * <p>
  * The answers come from the paper's own key, so a change to the paper that leaves a question unanswerable fails here.
  */
 class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
     private static final String PAPER = "ielts/academic-trial-paper-1.json";
-    private static final String TASKS = "ielts/academic-trial-tasks.json";
+    private static final String MOCK_TEST = "ielts/academic-trial-mock-test-1.json";
     private static final String CHART = "ielts/academic-trial-writing-task-1-chart.png";
 
     @MockitoBean
@@ -74,21 +66,10 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
     private AdminExamController exams;
 
     @Autowired
-    private AssessmentAuthoringController tasks;
-
-    @Autowired
     private ExamReviewService reviews;
 
     @Autowired
     private ExamAttemptService attempts;
-
-    @Autowired
-    private FullTestService fullTests;
-
-    @Autowired
-    private FullTestSittingService sittings;
-    @Autowired
-    private com.englow3.exam.service.FullTestComponentService components;
 
     @Autowired
     private ObjectMapper mapper;
@@ -132,7 +113,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void theTrialPaperGoesFromTheEditorToAnOverallBand() throws IOException {
+    void theTrialPaperGoesFromTheEditorToSectionBands() throws IOException {
         // 1. The editor saves the paper, opens it again and saves it unchanged: nothing is lost on the way.
         SignedIn.as(jdbc, author, "STAFF");
         SaveAuthoringRequest request = mapper.readValue(read(PAPER), SaveAuthoringRequest.class);
@@ -172,33 +153,9 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         SignedIn.as(jdbc, admin, "ADMIN");
         assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
 
-        // 3. Five Writing and Speaking tasks; Task 1 gets its chart before review.
-        List<UUID> taskIds = new ArrayList<>();
-        for (JsonNode task : mapper.readTree(read(TASKS))) {
-            ObjectNode body = (ObjectNode) task.deepCopy();
-            String chart = body.has("chart") ? body.remove("chart").asString() : null;
-            UUID id = tasks.create(mapper.treeToValue(body, AssessmentTaskRequest.class)).getBody().id();
-            if (chart != null) {
-                byte[] png = read(CHART);
-                assertThat(tasks.attachImage(id, new MockMultipartFile("file", chart, "image/png", png)).getBody()
-                        .version()).isPositive();
-            }
-            tasks.submit(id);
-            tasks.approve(id);
-            taskIds.add(id);
-        }
-
-        // 4. The full test: Academic, so Task 1 must carry its chart - which the review checks.
-        var fullTest = fullTests.save(new SaveFullTestCommand(null, "IELTS Academic Trial Full Test 1",
-                "Trial run of the IELTS flow", CertificateVariant.ACADEMIC, examId, taskIds.get(0), taskIds.get(1),
-                taskIds.get(2), taskIds.get(3), taskIds.get(4)));
-        fullTests.submitForReview(fullTest.id());
-        assertThat(fullTests.approve(fullTest.id()).status()).isEqualTo(ExamStatus.PUBLISHED);
-
-        // 5. The learner starts the full test from onboarding and sits the paper in full.
+        // 3. The learner sits the paper in full.
         SignedIn.as(jdbc, learner);
-        var sitting = sittings.start(fullTest.id());
-        var attempt = components.startPaper(sitting.id(), null);
+        var attempt = attempts.start(StartExamAttemptCommand.full(examId));
         LearnerExamPaperResult paper = attempts.paperForAttempt(attempt.id());
         List<Item> items = items(paper);
 
@@ -242,28 +199,12 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         var chooseTwo = review.questions().stream().filter(q -> q.numberFrom() == 21 && q.numberTo() == 22).findFirst()
                 .orElseThrow();
         assertThat(chooseTwo.awardedRawScore()).isEqualByComparingTo("1");
-
-        // 6. Provisional band, the learner's level, onboarding moved on.
-        var provisional = sittings.view(sitting.id());
-        assertThat(provisional.provisionalBand()).isEqualByComparingTo("7.0");
-        assertThat(jdbc.sql("select onboarding_step from users where id = :u").param("u", learner).query(String.class)
-                .single()).isEqualTo("LEARNING_GOAL");
-
-        // 7. Writing 6.5 + 6.5 (Task 2 counts double) and Speaking 6.0 x 3: mean 6.75 rounds up to 7.0.
-        for (int i = 0; i < 5; i++)
-            graded(taskIds.get(i), i < 2 ? "6.5" : "6.0", sitting.id(),
-                    com.englow3.exam.entity.FullTest.Slot.values()[i].name());
-        var done = sittings.view(sitting.id());
-        assertThat(done.status()).isEqualTo(FullTestSittingStatus.COMPLETED);
-        assertThat(done.writingBand()).isEqualByComparingTo("6.5");
-        assertThat(done.speakingBand()).isEqualByComparingTo("6.0");
-        assertThat(done.overallBand()).isEqualByComparingTo("7.0");
     }
 
     /**
      * A set written by data_pipeline/generators/generate_ielts_set.py (made with its stand-in model, so the content is
      * filler but the shape is exactly what the pipeline builds) goes in the way load_ielts_trial.py --set-dir loads it,
-     * passes review, makes a full test, and gives 40/40 and band 9.0 when every answer is right.
+     * passes review, and gives 40/40 and band 9.0 when every answer is right.
      */
     @Test
     void anAiWrittenSetLoadsPassesReviewAndCanBeSat() throws IOException {
@@ -281,29 +222,8 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
         SignedIn.as(jdbc, admin, "ADMIN");
         assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
-        List<UUID> taskIds = new ArrayList<>();
-        for (JsonNode task : mapper.readTree(read(set + "tasks.json"))) {
-            ObjectNode body = (ObjectNode) task.deepCopy();
-            String chart = body.has("chart") ? body.remove("chart").asString() : null;
-            AssessmentTaskRequest taskRequest = mapper.treeToValue(body, AssessmentTaskRequest.class);
-            assertThat(validator.validate(taskRequest)).isEmpty();
-            UUID id = tasks.create(taskRequest).getBody().id();
-            if (chart != null) {
-                tasks.attachImage(id, new MockMultipartFile("file", chart, "image/png", read(set + chart)));
-            }
-            tasks.submit(id);
-            tasks.approve(id);
-            taskIds.add(id);
-        }
-        var fullTest = fullTests
-                .save(new SaveFullTestCommand(null, "IELTS Academic AI Set", "", CertificateVariant.ACADEMIC, examId,
-                        taskIds.get(0), taskIds.get(1), taskIds.get(2), taskIds.get(3), taskIds.get(4)));
-        fullTests.submitForReview(fullTest.id());
-        assertThat(fullTests.approve(fullTest.id()).status()).isEqualTo(ExamStatus.PUBLISHED);
-
         SignedIn.as(jdbc, learner);
-        var sitting = sittings.start(fullTest.id());
-        var attempt = components.startPaper(sitting.id(), null);
+        var attempt = attempts.start(StartExamAttemptCommand.full(examId));
         List<Item> items = items(attempts.paperForAttempt(attempt.id()), set + "paper.json");
         assertThat(numbers(items, SectionType.LISTENING)).startsWith("1").endsWith("40");
         assertThat(numbers(items, SectionType.READING)).startsWith("1").endsWith("40");
@@ -311,6 +231,49 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
                 items.stream().map(IeltsTrialPaperIntegrationTest::rightAnswer).toList()));
         assertThat(band(result, SectionType.LISTENING)).isEqualByComparingTo("9.0");
         assertThat(band(result, SectionType.READING)).isEqualByComparingTo("9.0");
+    }
+
+    /**
+     * The four-skill mock test scripts/load_ielts_trial.py loads as it is (academic-trial-mock-test-1.json, in the
+     * shape of the shared builder, build.py): created as a draft, its media uploaded - Listening audio on the parts,
+     * the Task 1 chart on Task 1's question set - saved again with the keys, sent for review and approved, on the real
+     * schema and queries.
+     */
+    @Test
+    void theFourSectionMockTestLoadsPassesReviewAndPublishes() throws IOException {
+        SignedIn.as(jdbc, author, "STAFF");
+        SaveAuthoringRequest request = mapper.readValue(read(MOCK_TEST), SaveAuthoringRequest.class);
+        assertThat(validator.validate(request)).isEmpty();
+        UUID examId = exams.createAuthoring(request).getBody().id();
+
+        ObjectNode withMedia = (ObjectNode) mapper.readTree(read(MOCK_TEST));
+        JsonNode sections = withMedia.path("content").path("sections");
+        for (JsonNode part : sections.get(0).path("parts")) {
+            byte[] mp3 = { (byte) 0xFF, (byte) 0xF3, 0x44, (byte) 0xC4, 0, 0, 0, 0 };
+            ((ObjectNode) part).put("audioObjectKey",
+                    exams.uploadMedia(examId, new MockMultipartFile("file", "part.mp3", "audio/mpeg", mp3)).getBody()
+                            .objectKey());
+        }
+        String chartKey = exams
+                .uploadMedia(examId, new MockMultipartFile("file", "chart.png", "image/png", read(CHART))).getBody()
+                .objectKey();
+        ((ObjectNode) sections.get(2).path("parts").get(0).path("questionSets").get(0)).put("imageObjectKey", chartKey);
+        withMedia.put("version", exams.authoring(examId).getBody().version());
+        exams.updateAuthoring(examId, mapper.treeToValue(withMedia, SaveAuthoringRequest.class));
+
+        reviews.submitForReview(new SubmitExamForReviewCommand(examId));
+        SignedIn.as(jdbc, admin, "ADMIN");
+        assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
+
+        var saved = exams.authoring(examId).getBody();
+        assertThat(saved.content().sections().stream().map(s -> s.sectionType()).toList())
+                .containsExactly(SectionType.LISTENING, SectionType.READING, SectionType.WRITING, SectionType.SPEAKING);
+        assertThat(saved.metadata().submissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
+        assertThat(saved.metadata().durationSeconds()).isEqualTo(1920 + 3600 + 3600 + 840);
+        var writing = saved.content().sections().get(2);
+        assertThat(writing.parts().get(0).questionSets().get(0).imageObjectKey()).isEqualTo(chartKey);
+        assertThat(writing.parts().get(1).questionSets().get(0).imageObjectKey()).isNull();
+        assertThat(writing.parts().get(0).questionSets().get(0).questions().get(0).minimumWords()).isEqualTo(150);
     }
 
     /** A question as the learner sees it, with the key the paper file gives it. */
@@ -417,24 +380,6 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
     private static BigDecimal band(ExamAttemptResult result, SectionType section) {
         return result.sections().stream().filter(s -> s.sectionType() == section).findFirst().orElseThrow().band();
-    }
-
-    private void graded(UUID task, String band, UUID sitting, String slot) {
-        UUID answer = UUID.randomUUID();
-        String skill = jdbc.sql("select skill from assessment_tasks where id = :id").param("id", task)
-                .query(String.class).single();
-        jdbc.sql("""
-                insert into assessment_attempts (id, user_id, task_id, client_key, skill, task_snapshot, answer_text,
-                                                 audio_object_key, status, report, created_at, submitted_at,
-                                                 assessed_at)
-                values (:id, :user, :task, :key, :skill, '{}'::jsonb, 'An answer', :audio, 'COMPLETED',
-                        cast(:report as jsonb), now(), now(), now())
-                """).param("id", answer).param("user", learner).param("task", task).param("key", UUID.randomUUID())
-                .param("skill", skill)
-                .param("audio", "SPEAKING".equals(skill) ? "recordings/" + UUID.randomUUID() + ".wav" : null)
-                .param("report", "{\"overall\": " + band + "}").update();
-        jdbc.sql("insert into full_test_component_attempts(id,sitting_id,slot,attempt_id) values(:id,:s,:slot,:a)")
-                .param("id", UUID.randomUUID()).param("s", sitting).param("slot", slot).param("a", answer).update();
     }
 
     private long count(String joined, UUID examId) {

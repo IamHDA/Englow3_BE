@@ -6,17 +6,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import com.englow3.assessment.api.AssessmentAnswerGraded;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.roadmap.service.RoadmapResultSync;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * Hears that a sitting was scored or a spoken answer graded, once the grade has committed, and moves level checks and
- * roadmaps on straight away - whether or not the learner ever opens the roadmap page.
+ * Hears that a sitting was scored, once the score has committed, and records level checks and moves roadmaps on
+ * straight away - whether or not the learner ever opens the roadmap page.
  * <p>
- * A failure here is logged and left to the periodic sweep: the grade itself is already saved and must not be reported
+ * A failure here is logged and left to the periodic sweep: the score itself is already saved and must not be reported
  * to the learner as failed because the roadmap could not keep up.
  */
 @Component
@@ -34,32 +33,9 @@ public class RoadmapResultListener {
             return;
         }
         try {
-            sync.examSittingScored(event.userId(), event.examId());
+            sync.examSittingScored(event.userId(), event.attemptId());
         } catch (RuntimeException failure) {
             log.warn("Roadmap did not take sitting {} yet; the sweep will retry: {}", event.attemptId(),
-                    failure.toString());
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onFullTestCompleted(com.englow3.exam.api.FullTestCompleted event) {
-        try {
-            sync.fullTestCompleted(event.userId());
-        } catch (RuntimeException failure) {
-            log.warn("Roadmap did not take full test sitting {} yet; the sweep will retry: {}", event.sittingId(),
-                    failure.toString());
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onAnswerGraded(AssessmentAnswerGraded event) {
-        if (!"SPEAKING".equals(event.skill())) {
-            return;
-        }
-        try {
-            sync.speakingAnswerGraded(event.userId(), event.taskId());
-        } catch (RuntimeException failure) {
-            log.warn("Roadmap did not take answer {} yet; the sweep will retry: {}", event.attemptId(),
                     failure.toString());
         }
     }

@@ -9,6 +9,7 @@ public final class IeltsBand {
 
     private static final BigDecimal TWO = BigDecimal.valueOf(2);
     private static final BigDecimal THREE = BigDecimal.valueOf(3);
+    private static final BigDecimal TOP_BAND = BigDecimal.valueOf(9);
 
     private IeltsBand() {
     }
@@ -27,6 +28,22 @@ public final class IeltsBand {
     /** Writing: Task 2 counts twice as much as Task 1. */
     public static BigDecimal writing(BigDecimal task1, BigDecimal task2) {
         return round(task1.add(task2.multiply(TWO)).divide(THREE, 4, RoundingMode.HALF_UP));
+    }
+
+    /**
+     * What a band earns on a question worth {@code maxRawScore}: the same share of it as the band is of the 9-band
+     * scale. Writing and Speaking are marked in bands, but a section's points are the sum of its questions' points.
+     */
+    public static BigDecimal pointsFor(BigDecimal band, BigDecimal maxRawScore) {
+        return band.multiply(maxRawScore).divide(TOP_BAND, 2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * The band that points earned on a question worth {@code maxRawScore} stand for: the inverse of {@link #pointsFor}.
+     */
+    public static BigDecimal bandFor(BigDecimal points, BigDecimal maxRawScore) {
+        return maxRawScore.signum() == 0 ? BigDecimal.ZERO
+                : round(points.multiply(TOP_BAND).divide(maxRawScore, 4, RoundingMode.HALF_UP));
     }
 
     /** The CEFR level Cambridge aligns a band with: 4.0-5.0 B1, 5.5-6.5 B2, 7.0-8.0 C1, 8.5-9.0 C2. */

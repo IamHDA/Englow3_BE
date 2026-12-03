@@ -14,12 +14,14 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
+import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.Question;
 import com.englow3.exam.entity.QuestionAcceptedAnswer;
 import com.englow3.exam.entity.QuestionMatchingAnswer;
 import com.englow3.exam.entity.QuestionOption;
 import com.englow3.exam.entity.QuestionSetOption;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
 
@@ -50,10 +52,15 @@ public class ExamGradingQuery {
      * One question's key. On a MATCHING question {@code options} is the list its question set shares, each entry marked
      * correct when it answers this question - so choosing, validating and reviewing work the same as for a choice
      * question, and only storing the choice needs to know it came from the set.
+     * <p>
+     * {@code content}, {@code rubricNotes}, {@code minimumWords} and {@code taskType} are what the grader is told about
+     * a written or spoken prompt; the last three are null on any other question, and {@code minimumWords} on a spoken
+     * one.
      */
     public record GradingQuestion(UUID id, QuestionType questionType, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options, UUID sectionId, SectionType sectionType,
-            List<GradingAcceptedAnswer> acceptedAnswers) {
+            List<GradingAcceptedAnswer> acceptedAnswers, String content, String rubricNotes, Integer minimumWords,
+            ResponseTaskType taskType) {
 
         public AnswerKey key() {
             return new AnswerKey(questionType, maxRawScore,
@@ -69,6 +76,15 @@ public class ExamGradingQuery {
                    and p.examSectionId = s.id and s.examId = :examId
                  order by s.orderNo, p.orderNo, qs.orderNo, q.orderNo
                 """, Object[].class).setParameter("examId", examId).getResultList());
+    }
+
+    /**
+     * What an attempt is graded on: the whole paper, or only the parts a practice covers. Every path that works on an
+     * attempt's questions - scoring, section hand-in, recording tickets, the sweep, marks - asks here, so a practice
+     * never sees a question of a part it did not choose.
+     */
+    public List<GradingQuestion> load(ExamAttempt attempt) {
+        return attempt.isPractice() ? load(attempt.getExamId(), attempt.getPartIds()) : load(attempt.getExamId());
     }
 
     /** Only the questions in these parts of the paper - what a practice is graded on. */
@@ -132,7 +148,8 @@ public class ExamGradingQuery {
                     .toList() : optionsByQuestion.getOrDefault(question.getId(), List.of());
             return new GradingQuestion(question.getId(), question.getQuestionType(), question.getMaxRawScore(),
                     question.getExplanation(), choices, (UUID) row[1], (SectionType) row[2],
-                    acceptedByQuestion.getOrDefault(question.getId(), List.of()));
+                    acceptedByQuestion.getOrDefault(question.getId(), List.of()), question.getContent(),
+                    question.getRubricNotes(), question.getMinimumWords(), question.getTaskType());
         }).toList();
     }
 }

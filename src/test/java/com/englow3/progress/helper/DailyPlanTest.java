@@ -125,4 +125,22 @@ class DailyPlanTest {
             assertThat(node.completionPercent()).isEqualTo(92);
         });
     }
+
+    /** Two parts of one paper share the exam id; neither hides, drops or finishes the other. */
+    @Test
+    void tellsTwoPartsOfTheSameExamApart() {
+        UUID exam = UUID.randomUUID();
+        UUID task1 = UUID.randomUUID();
+        UUID task2 = UUID.randomUUID();
+        var done = new Finished(DailyTaskKind.WRITING, exam, "Mock - Task 1", 1, null, task1);
+        var next = new Candidate(DailyTaskKind.WRITING, exam, "Mock - Task 2", 1, 0, null, task2);
+
+        List<Node> nodes = DailyPlan.build(List.of(done), List.of(next, next));
+        List<Node> inPlanOrder = DailyPlan.buildInPlanOrder(List.of(done), List.of(next, next));
+
+        assertThat(nodes).extracting(Node::partId).containsExactly(task1, task2, task2);
+        assertThat(inPlanOrder).extracting(Node::status).containsExactly(DailyTaskStatus.COMPLETED,
+                DailyTaskStatus.CURRENT);
+        assertThat(inPlanOrder).extracting(Node::targetId).containsOnly(exam);
+    }
 }

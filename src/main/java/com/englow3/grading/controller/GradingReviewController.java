@@ -1,63 +1,75 @@
 package com.englow3.grading.controller;
 
+import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.englow3.grading.dto.request.AssignGradingRequest;
+import com.englow3.grading.dto.request.ReviewGradingRequest;
+import com.englow3.grading.dto.response.ReviewGradingResponse;
+import com.englow3.grading.dto.response.ReviewerResponse;
 import com.englow3.grading.service.GradingReviewService;
-import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.shared.page.PageResponse;
+
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * The review queue. Staff reach it as well as administrators; what each may see and do is decided in the service, and
+ * correcting a completed grading is the administrator's alone.
+ */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/gradings")
 @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
 public class GradingReviewController {
-    private final GradingReviewService service;
+    private final GradingReviewService gradingReviewService;
 
     @GetMapping("/reviewers")
-    public ResponseEntity<java.util.List<GradingReviewService.Reviewer>> reviewers() {
-        return ResponseEntity.ok(service.reviewers());
+    public ResponseEntity<List<ReviewerResponse>> reviewers() {
+        return ResponseEntity.ok(gradingReviewService.reviewers().stream().map(ReviewerResponse::from).toList());
     }
 
     @GetMapping
-    public ResponseEntity<PageResponse<ReviewGradingResult>> list(@RequestParam(required = false) String status,
-            @PageableDefault(size = 20) Pageable page) {
-        return ResponseEntity.ok(PageResponse.from(service.list(status, page)));
+    public ResponseEntity<PageResponse<ReviewGradingResponse>> list(@RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity
+                .ok(PageResponse.from(gradingReviewService.list(status, page, size).map(ReviewGradingResponse::from)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ReviewGradingResult> detail(@PathVariable UUID id) {
-        return ResponseEntity.ok(service.detail(id));
-    }
-
-    public record Assignment(@Min(1) int revision, UUID expectedAssignee, @NotNull UUID reviewer,
-            @NotBlank @Size(max = 2000) String note) {
-    }
-
-    public record Review(@Min(1) int revision, @NotBlank @Size(max = 24000) String report,
-            @Size(max = 30000) String transcript, @NotBlank @Size(max = 2000) String note) {
+    public ResponseEntity<ReviewGradingResponse> detail(@PathVariable UUID id) {
+        return ResponseEntity.ok(ReviewGradingResponse.from(gradingReviewService.detail(id)));
     }
 
     @PostMapping("/{id}/assign")
-    public ResponseEntity<ReviewGradingResult> assign(@PathVariable UUID id, @Valid @RequestBody Assignment body) {
-        return ResponseEntity
-                .ok(service.assign(id, body.revision(), body.expectedAssignee(), body.reviewer(), body.note()));
+    public ResponseEntity<ReviewGradingResponse> assign(@PathVariable UUID id,
+            @Valid @RequestBody AssignGradingRequest request) {
+        return ResponseEntity.ok(ReviewGradingResponse.from(gradingReviewService.assign(id, request.revision(),
+                request.expectedAssignee(), request.reviewer(), request.note())));
     }
 
     @PostMapping("/{id}/review")
-    public ResponseEntity<ReviewGradingResult> review(@PathVariable UUID id, @Valid @RequestBody Review body) {
-        return ResponseEntity.ok(service.review(id, body.revision(), body.report(), body.transcript(), body.note()));
+    public ResponseEntity<ReviewGradingResponse> review(@PathVariable UUID id,
+            @Valid @RequestBody ReviewGradingRequest request) {
+        return ResponseEntity.ok(ReviewGradingResponse.from(gradingReviewService.review(id, request.revision(),
+                request.report(), request.transcript(), request.note())));
     }
 
+    /** The class-level rule admits staff; the service answers them {@code GRADE_CORRECTION_FORBIDDEN}. */
     @PostMapping("/{id}/correct")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ReviewGradingResult> correct(@PathVariable UUID id, @Valid @RequestBody Review body) {
-        return ResponseEntity.ok(service.correct(id, body.revision(), body.report(), body.note()));
+    public ResponseEntity<ReviewGradingResponse> correct(@PathVariable UUID id,
+            @Valid @RequestBody ReviewGradingRequest request) {
+        return ResponseEntity.ok(ReviewGradingResponse
+                .from(gradingReviewService.correct(id, request.revision(), request.report(), request.note())));
     }
 }

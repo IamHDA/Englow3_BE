@@ -131,43 +131,8 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
         jobRepo.lockTutorDataForUser(userId).forEach(job -> job.purgeContent(clock.instant()));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public boolean hasFailedProductiveAssessment(UUID attemptId, int revision) {
-        return jobRepo.findByIdempotencyKey("productive:" + attemptId + ":" + revision)
-                .map(job -> job.getStatus() == AiJobStatus.FAILED).orElse(false);
-    }
-
-    @Override
-    @Transactional
-    public void enqueueProductiveAssessment(UUID attemptId, String inputPayload, String idempotencyKey,
-            String promptVersion, UUID requestedByUserId) {
-        jobRepo.lockProductiveBudget(requestedByUserId.toString());
-        if (jobRepo.findByIdempotencyKey(idempotencyKey).isPresent()) {
-            return;
-        }
-        if (!hasDailyAllowance(requestedByUserId)) {
-            throw new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached");
-        }
-        enqueue(AiJobType.PRODUCTIVE_ASSESSMENT, "ASSESSMENT_ATTEMPT", attemptId, inputPayload, idempotencyKey,
-                promptVersion, requestedByUserId);
-    }
-
     @Value("${app.ai.provider:ai-service}")
     private String providerName;
-
-    @Override
-    @Transactional
-    public void enqueueAnswerGrading(UUID gradingId, String payload, UUID requestedByUserId) {
-        jobRepo.lockProductiveBudget(requestedByUserId.toString());
-        String key = "answer-grading:" + gradingId;
-        if (jobRepo.findByIdempotencyKey(key).isPresent())
-            return;
-        if (!hasDailyAllowance(requestedByUserId))
-            throw new ConflictException("ASSESSMENT_DAILY_LIMIT", "Today's AI allowance has been reached");
-        enqueue(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", gradingId, payload, key, "productive-v1",
-                requestedByUserId);
-    }
 
     @Value("${app.ai.default-model:}")
     private String defaultModel;
@@ -196,10 +161,20 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
      * submission, after the recording exists, and the tutor before the question is stored. The day is the learners'
      * day, like every other daily figure - see {@link StudyCalendar}.
      */
+    @Override
     @Transactional(readOnly = true)
     public boolean hasDailyAllowance(UUID userId) {
-        return !platformCeilingReached()
-                && jobRepo.countRequestedSince(userId, calendar.startOfToday()) < dailyRequestLimit(userId);
+        return remainingDailyAllowance(userId) > 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int remainingDailyAllowance(UUID userId) {
+        if (platformCeilingReached()) {
+            return 0;
+        }
+        long used = jobRepo.countRequestedSince(userId, calendar.startOfToday());
+        return (int) Math.max(0, dailyRequestLimit(userId) - used);
     }
 
     /**
@@ -332,6 +307,14 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
         }
         enqueue(AiJobType.TRANSLATION_ASSESSMENT, "TRANSLATION_ATTEMPT", attemptId, inputPayload, idempotencyKey,
                 promptVersion, requestedByUserId);
+    }
+
+    @Override
+    @Transactional
+    public void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
+            UUID requestedByUserId) {
+        enqueue(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", gradingId, inputPayload, idempotencyKey, promptVersion,
+                requestedByUserId);
     }
 
     /**

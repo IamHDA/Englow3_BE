@@ -1,6 +1,5 @@
 package com.englow3.exam.api;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -24,8 +23,17 @@ public interface GeneratedPaperWriter {
     /** Attaches uploaded audio to the Listening part with this order number, while the paper is a draft. */
     void attachListeningAudio(UUID authorId, UUID examId, int partOrderNo, String objectKey);
 
-    void submitForReview(UUID examId);
+    /**
+     * Stores the Writing Task 1 chart for a draft paper and returns its key. Storage only - call it outside a
+     * transaction.
+     */
+    String uploadImage(UUID examId, byte[] png);
 
-    /** A draft Academic full test of this paper and five tasks in slot order. Checked when it goes for review. */
-    UUID createFullTestDraft(UUID authorId, String title, String description, UUID examId, List<UUID> taskIds);
+    /**
+     * Attaches an uploaded chart to the question set holding the paper's Writing Task 1 question, while the paper is a
+     * draft. Fails when the paper has no such question set.
+     */
+    void attachTask1Chart(UUID authorId, UUID examId, String objectKey);
+
+    void submitForReview(UUID examId);
 }

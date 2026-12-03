@@ -15,6 +15,7 @@ import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.Question;
 import com.englow3.exam.entity.QuestionSet;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionPart;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
@@ -79,7 +80,8 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
     public record QuestionResult(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<QuestionOptionResult> options, List<AcceptedAnswerResult> acceptedAnswers,
-            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords) {
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords,
+            ResponseTaskType taskType) {
     }
 
     /** A spelling a TEXT_ENTRY question accepts. Answer-key data, for the admin tree only. */

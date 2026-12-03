@@ -1,7 +1,11 @@
 """Accepted components -> the JSON the admin editor saves, plus the transcript and voices to record.
 
-The paper has the same shape as src/test/resources/ielts/academic-trial-paper-1.json, which
-IeltsTrialPaperIntegrationTest takes through the real authoring, review, sitting and full test flow.
+The one place an IELTS paper is built, for the offline pipeline and the server's "generate with AI":
+a four-section mock test (Listening, Reading, Writing, Speaking) in the shape of
+src/test/resources/ielts/academic-trial-mock-test-1.json, which the Java publish-rule tests take
+through review. The Writing Task 1 chart is drawn separately and uploaded after the paper exists, so
+its question set (the one holding the TASK_1 question) carries `imageObjectKey: null` for the caller
+to fill in.
 """
 
 from __future__ import annotations
@@ -10,6 +14,11 @@ from app.generation.ielts.rules import TFNG, YNNG, set_marks
 
 LISTENING_SECONDS = 1920  # 30 minutes plus 2 to check answers (D-IELTS-7)
 READING_SECONDS = 3600
+WRITING_SECONDS = 3600  # one clock for both tasks (IELTS blueprint)
+SPEAKING_SECONDS = 840
+# Writing and Speaking are marked after hand-in, so the paper is handed in within a week.
+SUBMISSION_WINDOW_SECONDS = 7 * 24 * 3600
+TASK_MARKS = {"TASK_1": 10, "TASK_2": 20, "PART_1": 10, "PART_2": 10, "PART_3": 10}
 WORD_LIMITS = {1: "ONE WORD", 2: "NO MORE THAN TWO WORDS", 3: "NO MORE THAN THREE WORDS"}
 # What each part is written to be (prompts.LISTENING_BRIEF, READING_BRIEF). A prior, not a
 # measurement: only candidates' answers can say how hard a question really is.
@@ -200,8 +209,118 @@ def passage_text(spec: dict) -> str:
     return spec["title"].strip().upper() + "\n\n" + "\n\n".join(paragraphs)
 
 
-def build_paper(title: str, listening: dict[int, dict], reading: dict[int, dict]) -> dict:
-    order = 1
+def _response_part(
+    order: int,
+    title: str,
+    task_type: str,
+    question_type: str,
+    skill: str,
+    content: str,
+    rubric_notes: str | None,
+    minimum_words: int | None = None,
+) -> dict:
+    """One Writing task or Speaking part: a part with one question set holding one question."""
+    question = {
+        "questionType": question_type,
+        "content": content,
+        "difficultyLevel": "MEDIUM",
+        "skillType": skill,
+        "maxRawScore": TASK_MARKS[task_type],
+        "explanation": None,
+        "options": [],
+        "acceptedAnswers": [],
+        "matchingLabels": [],
+        "rubricNotes": rubric_notes,
+        "sampleAnswer": None,
+        "taskType": task_type,
+    }
+    if minimum_words:
+        question["minimumWords"] = minimum_words
+    return {
+        "orderNo": order,
+        "title": title[:200],
+        "instruction": None,
+        "content": None,
+        "questionSets": [
+            {
+                "title": None,
+                "instruction": None,
+                "content": None,
+                "questions": [question],
+                "setOptions": [],
+            }
+        ],
+    }
+
+
+def _writing_parts(task1: dict, task2: dict) -> list[dict]:
+    chart = task1["chart"]
+    table = "\n".join(
+        f"{category} | " + " | ".join(f"{s['values'][i]}" for s in chart["series"])
+        for i, category in enumerate(chart["categories"])
+    )
+    header = "Category | " + " | ".join(s["name"] for s in chart["series"])
+    part1 = _response_part(
+        1,
+        f"Task 1 - {task1['title']}",
+        "TASK_1",
+        "WRITTEN_RESPONSE",
+        "WRITING",
+        "You should spend about 20 minutes on this task.\n\n"
+        f"{task1['description'].strip()}\n\n"
+        "Summarise the information by selecting and reporting the main features, and make "
+        "comparisons where relevant.\n\nWrite at least 150 words.",
+        f"Chart data ({chart['type']} chart, {chart['unit']}):\n{header}\n{table}\n\n"
+        "Key features: " + "; ".join(task1["key_features"]),
+        150,
+    )
+    part1["questionSets"][0]["imageObjectKey"] = None  # the chart, once uploaded
+    part2 = _response_part(
+        2,
+        f"Task 2 - {task2['title']}",
+        "TASK_2",
+        "WRITTEN_RESPONSE",
+        "WRITING",
+        "You should spend about 40 minutes on this task.\n\n"
+        f"{task2['prompt'].strip()}\n\n"
+        "Give reasons for your answer and include any relevant examples from your own knowledge "
+        "or experience.\n\nWrite at least 250 words.",
+        task2.get("notes") or None,
+        250,
+    )
+    return [part1, part2]
+
+
+def _speaking_parts(speaking: dict) -> list[dict]:
+    card = speaking["part2"]
+    contents = {
+        "PART_1": "The examiner asks you about yourself.\n\n"
+        + "\n".join(f"- {q}" for q in speaking["part1"]),
+        "PART_2": (
+            f"{card['cue'].strip()}\n\nYou should say:\n"
+            + "\n".join(f"- {p}" for p in card["points"])
+            + f"\n{card['explain'].strip()}\n\nYou have one minute to prepare. "
+            "Then speak for one to two minutes."
+        ),
+        "PART_3": "Discussion questions:\n\n" + "\n".join(f"- {q}" for q in speaking["part3"]),
+    }
+    return [
+        _response_part(
+            n, f"Speaking Part {n}", task_type, "SPOKEN_RESPONSE", "SPEAKING", content, None
+        )
+        for n, (task_type, content) in enumerate(contents.items(), 1)
+    ]
+
+
+def build_paper(
+    title: str,
+    listening: dict[int, dict],
+    reading: dict[int, dict],
+    task1: dict,
+    task2: dict,
+    speaking: dict,
+) -> dict:
+    """Listening, Reading, Writing (Task 1, 2) and Speaking (Part 1-3) as one authoring payload."""
     sections = []
     for section_type, skill, seconds, specs in (
         ("LISTENING", "LISTENING", LISTENING_SECONDS, listening),
@@ -230,6 +349,19 @@ def build_paper(title: str, listening: dict[int, dict], reading: dict[int, dict]
                 "parts": parts,
             }
         )
+    for section_type, seconds, parts in (
+        ("WRITING", WRITING_SECONDS, _writing_parts(task1, task2)),
+        ("SPEAKING", SPEAKING_SECONDS, _speaking_parts(speaking)),
+    ):
+        sections.append(
+            {
+                "sectionType": section_type,
+                "scoredByCriteria": True,
+                "timeLimitSeconds": seconds,
+                "parts": parts,
+            }
+        )
+    order = 1
     for si, section in enumerate(sections, 1):
         section["orderNo"] = si
         section["maxRawScore"] = sum(
@@ -253,12 +385,13 @@ def build_paper(title: str, listening: dict[int, dict], reading: dict[int, dict]
             "certificateVariant": "ACADEMIC",
             "targetLevel": "B2",
             "description": (
-                "AI-written IELTS Academic Listening and Reading paper. "
-                "Review every answer before approving."
+                "AI-written IELTS Academic four-skill mock test. "
+                "Review every answer and task before approving."
             ),
-            "durationSeconds": LISTENING_SECONDS + READING_SECONDS,
+            "durationSeconds": sum(s["timeLimitSeconds"] for s in sections),
             "maxRawScore": sum(s["maxRawScore"] for s in sections),
             "passScore": None,
+            "submissionWindowSeconds": SUBMISSION_WINDOW_SECONDS,
         },
         "content": {"sections": sections},
     }
@@ -295,95 +428,3 @@ def voices(listening: dict[int, dict]) -> dict[str, dict[str, str]]:
             part[speaker["name"]] = voice
         chosen[str(n)] = part
     return chosen
-
-
-def build_tasks(
-    set_title: str, task1: dict, task2: dict, speaking: dict, chart_file: str
-) -> list[dict]:
-    chart = task1["chart"]
-    table = "\n".join(
-        f"{category} | " + " | ".join(f"{s['values'][i]}" for s in chart["series"])
-        for i, category in enumerate(chart["categories"])
-    )
-    header = "Category | " + " | ".join(s["name"] for s in chart["series"])
-    base = {
-        "sampleAnswer": None,
-        "targetLevel": "B2",
-        "purpose": "PRACTICE",
-        "certificateType": "IELTS",
-    }
-    card = speaking["part2"]
-    return [
-        {
-            **base,
-            "skill": "WRITING",
-            "taskType": "TASK_1",
-            "title": f"{set_title}: Task 1 - {task1['title']}"[:200],
-            "instructions": (
-                "You should spend about 20 minutes on this task.\n\n"
-                f"{task1['description'].strip()}\n\n"
-                "Summarise the information by selecting and reporting the main features, and make "
-                "comparisons where relevant.\n\nWrite at least 150 words."
-            ),
-            "rubricNotes": (
-                f"Chart data ({chart['type']} chart, {chart['unit']}):\n{header}\n{table}\n\n"
-                "Key features: " + "; ".join(task1["key_features"])
-            ),
-            "minimumWords": 150,
-            "timeLimitSeconds": 1200,
-            "chart": chart_file,
-        },
-        {
-            **base,
-            "skill": "WRITING",
-            "taskType": "TASK_2",
-            "title": f"{set_title}: Task 2 - {task2['title']}"[:200],
-            "instructions": (
-                "You should spend about 40 minutes on this task.\n\n"
-                f"{task2['prompt'].strip()}\n\n"
-                "Give reasons for your answer and include any relevant examples from your own "
-                "knowledge "
-                "or experience.\n\nWrite at least 250 words."
-            ),
-            "rubricNotes": task2.get("notes") or None,
-            "minimumWords": 250,
-            "timeLimitSeconds": 2400,
-        },
-        {
-            **base,
-            "skill": "SPEAKING",
-            "taskType": "PART_1",
-            "title": f"{set_title}: Speaking Part 1"[:200],
-            "instructions": "The examiner asks you about yourself.\n\n"
-            + "\n".join(f"- {q}" for q in speaking["part1"]),
-            "rubricNotes": None,
-            "minimumWords": 0,
-            "timeLimitSeconds": 300,
-        },
-        {
-            **base,
-            "skill": "SPEAKING",
-            "taskType": "PART_2",
-            "title": f"{set_title}: Speaking Part 2"[:200],
-            "instructions": (
-                f"{card['cue'].strip()}\n\nYou should say:\n"
-                + "\n".join(f"- {p}" for p in card["points"])
-                + f"\n{card['explain'].strip()}\n\nYou have one minute to prepare. "
-                "Then speak for one to two minutes."
-            ),
-            "rubricNotes": None,
-            "minimumWords": 0,
-            "timeLimitSeconds": 120,
-        },
-        {
-            **base,
-            "skill": "SPEAKING",
-            "taskType": "PART_3",
-            "title": f"{set_title}: Speaking Part 3"[:200],
-            "instructions": "Discussion questions:\n\n"
-            + "\n".join(f"- {q}" for q in speaking["part3"]),
-            "rubricNotes": None,
-            "minimumWords": 0,
-            "timeLimitSeconds": 300,
-        },
-    ]

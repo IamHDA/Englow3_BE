@@ -35,14 +35,14 @@ public interface AiJobQueue {
     record FailureCount(String code, long count) {
     }
 
-    boolean hasFailedProductiveAssessment(UUID attemptId, int revision);
-
-    void enqueueProductiveAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
-            UUID requestedByUserId);
-
-    void enqueueAnswerGrading(UUID gradingId, String payload, UUID requestedByUserId);
-
     boolean hasDailyAllowance(UUID userId);
+
+    /**
+     * How many more provider calls this learner may cause today: their ceiling minus what was counted since the start
+     * of their day, never below zero, and zero while the platform's own ceiling is reached. {@link #hasDailyAllowance}
+     * is whether this is above zero.
+     */
+    int remainingDailyAllowance(UUID userId);
 
     int dailyRequestLimit();
 
@@ -75,5 +75,13 @@ public interface AiJobQueue {
     void enqueueContentGeneration(UUID requestId, String inputPayload, String idempotencyKey, UUID requestedByUserId);
 
     void enqueueTranslationAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
+            UUID requestedByUserId);
+
+    /**
+     * Asks for an exam's Writing or Speaking answer to be marked. Counted against the learner's daily allowance like
+     * any other call, but never refused here: the caller checks {@link #remainingDailyAllowance} under
+     * {@link #lockBudget} and sends the answer to a person when it is spent, because a hand-in cannot be turned away.
+     */
+    void enqueueAnswerGrading(UUID gradingId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
 }

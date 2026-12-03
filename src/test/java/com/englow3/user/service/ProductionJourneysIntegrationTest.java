@@ -23,9 +23,6 @@ import com.englow3.exam.dto.command.*;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.quiz.service.AdminQuizService;
 import com.englow3.quiz.entity.QuizStatus;
-import com.englow3.assessment.service.*;
-import com.englow3.assessment.dto.command.AssessmentTaskCommand;
-import com.englow3.assessment.entity.*;
 import com.englow3.shared.error.*;
 
 @Transactional
@@ -40,10 +37,6 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     ScoreConfigurationService conversions;
     @Autowired
     ExamAttemptService exams;
-    @Autowired
-    AssessmentAuthoringService authoring;
-    @Autowired
-    AssessmentService assessment;
     @Autowired
     PlacementRecorder placements;
     @Autowired
@@ -134,39 +127,6 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void anAssignedReviewerCanGradeSomeoneElsesTaskAndTheAuthorCannotBypassAssignment() {
-        UUID owner = person("STAFF"), reviewer = person("STAFF"), learner = person("LEARNER"), admin = person("ADMIN");
-        SignedIn.as(jdbc, owner, "STAFF");
-        var task = authoring.create(new AssessmentTaskCommand(AssessmentSkill.WRITING, "An opinion", "TASK_2",
-                "Discuss learning languages.", "Use examples.", "Sample", 250, 2400, null, null, null));
-        authoring.transition(task.id(), "submit", null);
-        SignedIn.as(jdbc, admin, "ADMIN");
-        authoring.transition(task.id(), "approve", null);
-        SignedIn.as(jdbc, learner);
-        var draft = assessment.start(task.id(), UUID.randomUUID(), null, null).attempt();
-        assessment.saveDraft(draft.id(), "Learning languages helps people communicate clearly. ".repeat(60),
-                draft.version());
-        var submitted = assessment.submit(draft.id());
-        SignedIn.as(jdbc, admin, "ADMIN");
-        var assignment = authoring.assign(draft.id(), reviewer, submitted.version(), "Balance the grading queue");
-        assertThat(assignment.history()).hasSize(1);
-        SignedIn.as(jdbc, owner, "STAFF");
-        assertThatThrownBy(() -> authoring.submission(draft.id())).isInstanceOf(ForbiddenException.class);
-        SignedIn.as(jdbc, reviewer, "STAFF");
-        assertThat(authoring.submission(draft.id()).id()).isEqualTo(draft.id());
-        assertThat(
-                authoring.searchSubmissions(AssessmentAttemptStatus.NEEDS_REVIEW, null, "", true, PageRequest.of(0, 20))
-                        .getContent()).extracting(e -> e.id()).contains(draft.id());
-        String report = """
-                {"criteria":[{"key":"TASK_RESPONSE","score":6,"feedback":"An argument is present"},{"key":"COHERENCE_COHESION","score":6,"feedback":"Ideas connect"},{"key":"LEXICAL_RESOURCE","score":6,"feedback":"Vocabulary is clear"},{"key":"GRAMMATICAL_RANGE","score":6,"feedback":"Sentences are grammatical"}],"summary":"Practice more examples","strengths":["Clear ideas"],"improvements":["Expand support"]}
-                """;
-        assertThatThrownBy(() -> authoring.grade(draft.id(), report, "Review", null, submitted.version()))
-                .isInstanceOf(ConflictException.class);
-        assertThat(authoring.grade(draft.id(), report, "Reviewed the response", null, assignment.version()).status())
-                .isEqualTo(AssessmentAttemptStatus.COMPLETED);
-    }
-
-    @Test
     void oldIeltsCallbacksCannotReplaceNewerMeasurementsAndExportIncludesPlans() {
         UUID learner = person("LEARNER");
         jdbc.sql(
@@ -183,8 +143,8 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
         placements.recordIeltsBand(learner, old, "A2", new BigDecimal("3"), now, true);
         assertThat(jdbc.sql("select current_score from learner_profiles where user_id=:u").param("u", learner)
                 .query(BigDecimal.class).single()).isEqualByComparingTo("7");
-        assertThat(accounts.exportData()).containsKeys("fullTestSittings", "roadmaps", "roadmapStages", "roadmapItems",
-                "roadmapMilestones", "roadmapAdjustments", "levelChecks");
+        assertThat(accounts.exportData()).containsKeys("roadmaps", "roadmapStages", "roadmapItems", "roadmapMilestones",
+                "roadmapAdjustments", "answerGradings", "answerReviewAssignments");
     }
 
     @Test

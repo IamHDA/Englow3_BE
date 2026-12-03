@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from app.generation.ielts import build, rules
-from tests.generation_fixtures import TASK1, listening, reading
+from tests.generation_fixtures import SPEAKING, TASK1, TASK2, listening, reading
 
 RECORDING = (
     "Could I book the workshop for the fourteenth? Ah, sorry, the fourteenth has just gone. "
@@ -195,7 +195,9 @@ def test_a_task_1_chart_has_enough_figures_to_compare():
 def test_the_built_paper_explains_each_answer_and_grades_the_parts():
     spec = listening(1)
     spec["sets"][0]["questions"][0]["trap"] = "The speakers talk"
-    paper = build.build_paper("Set", {n: listening(n) for n in (2, 3, 4)} | {1: spec}, {})
+    paper = build.build_paper(
+        "Set", {n: listening(n) for n in (2, 3, 4)} | {1: spec}, {}, TASK1, TASK2, SPEAKING
+    )
     parts = paper["content"]["sections"][0]["parts"]
     first = parts[0]["questionSets"][0]["questions"][0]
 

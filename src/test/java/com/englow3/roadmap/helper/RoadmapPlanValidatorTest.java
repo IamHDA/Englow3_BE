@@ -32,7 +32,7 @@ class RoadmapPlanValidatorTest {
     private final List<Candidate> candidates = List.of(
             new Candidate(RoadmapContentKind.QUIZ, quiz, "Thì hiện tại", CefrLevel.A2, "GRAMMAR", 15),
             new Candidate(RoadmapContentKind.DICTATION_LESSON, lesson, "Ở sân bay", CefrLevel.B1, "LISTENING", 20),
-            new Candidate(RoadmapContentKind.ASSESSMENT_TASK, heavy, "Bài viết", CefrLevel.B1, "WRITING", 200));
+            new Candidate(RoadmapContentKind.EXAM_PART, heavy, "IELTS Mock - Task 2", null, "WRITING", 200));
 
     private Context levelGoal() {
         return new Context(RoadmapGoalType.LEVEL, CefrLevel.A2, CefrLevel.B2, null, null, BigDecimal.ZERO, TODAY,
@@ -106,8 +106,20 @@ class RoadmapPlanValidatorTest {
     @Test
     void refusesAWeekThatAsksForMoreTimeThanTheLearnerHas() throws Exception {
         String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-12-13",
-                item(quiz, "QUIZ", 1) + "," + item(heavy, "ASSESSMENT_TASK", 1), "{}") + "]}";
+                item(quiz, "QUIZ", 1) + "," + item(heavy, "EXAM_PART", 1), "{}") + "]}";
         assertRefused(plan, levelGoal(), "more than 210 available");
+    }
+
+    @Test
+    void acceptsAnExamPartThatWasOffered() throws Exception {
+        String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-12-13", item(heavy, "EXAM_PART", 1), "{}")
+                + "]}";
+
+        var item = RoadmapPlanValidator.validate(json(plan), levelGoal()).getFirst().items().getFirst();
+
+        assertThat(item.kind()).isEqualTo(RoadmapContentKind.EXAM_PART);
+        assertThat(item.contentId()).isEqualTo(heavy);
+        assertThat(item.skill()).isEqualTo("WRITING");
     }
 
     @Test
@@ -126,7 +138,9 @@ class RoadmapPlanValidatorTest {
                 + "]}";
         List<ProposedStage> stages = RoadmapPlanValidator.validate(json(ok), certificateGoal());
         assertThat(stages.get(1).milestone().requiredScore()).isEqualByComparingTo("6.5");
+        assertThat(stages.get(1).milestone().examId()).as("an IELTS milestone names its paper").isEqualTo(paper);
 
+        assertRefused(ok.replace("6.5", "9.5"), certificateGoal(), "off the scale");
         assertRefused(ok.replace("6.5", "6.0"), certificateGoal(), "below the goal");
         assertRefused(ok.replace(paper.toString(), UUID.randomUUID().toString()), certificateGoal(), "not offered");
         assertRefused(ok.replace("6.5", "10"), certificateGoal(), "off the scale");

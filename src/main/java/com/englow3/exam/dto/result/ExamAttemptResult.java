@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.englow3.exam.entity.AttemptSectionResult;
+import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
@@ -30,13 +32,24 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
     }
 
     /**
-     * One section's points and, where the certificate converts a whole section, its band. Empty until scored.
+     * One section: where it is and, once marked, its points and, where the certificate converts a whole section, its
+     * band. A single sitting lists its sections only once scored; an attempt with a submission window lists them from
+     * the start.
      *
      * @param band
      *            null where no conversion applies: a practice, a TOEIC section, a section not out of the table's total
+     * @param startedAt
+     *            null until the section is opened, and always for a single sitting, which has no section clocks
      */
     public record SectionScore(SectionType sectionType, BigDecimal rawScore, BigDecimal maxRawScore, BigDecimal band,
-            Integer correctAnswerCount, int questionCount) {
+            Integer correctAnswerCount, int questionCount, AttemptSectionStatus status, Instant startedAt,
+            Instant expiresAt, Instant submittedAt) {
+
+        public static SectionScore of(AttemptSectionResult section) {
+            return new SectionScore(section.getSectionType(), section.getRawScore(), section.getMaxRawScore(),
+                    section.getConvertedScore(), section.getCorrectAnswerCount(), section.getQuestionCount(),
+                    section.getStatus(), section.getStartedAt(), section.getExpiresAt(), section.getSubmittedAt());
+        }
     }
 
     /** A part a practice covered, named so a history row can say what was practised. */
@@ -74,6 +87,13 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
 
     public static ExamAttemptResult started(ExamAttempt attempt, boolean resumed) {
         return from(attempt, resumed, List.of(), List.of());
+    }
+
+    /** An attempt with a submission window, with every one of its sections and where each is. */
+    public static ExamAttemptResult sectioned(ExamAttempt attempt, boolean resumed,
+            List<AttemptSectionResult> sections) {
+        return from(attempt, resumed, List.of(), sections.stream().map(SectionScore::of)
+                .sorted(Comparator.comparing(SectionScore::sectionType)).toList());
     }
 
     public static ExamAttemptResult scored(ExamAttempt attempt, List<QuestionReviewResult> questions,

@@ -1,5 +1,6 @@
 package com.englow3.exam.repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.ExamSection;
+import com.englow3.exam.entity.SectionType;
 
 /**
  * One of the five content repositories authoring writes through. They exist now because each level has its own write
@@ -15,7 +17,6 @@ import com.englow3.exam.entity.ExamSection;
  * module had no repository for them.
  */
 public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> {
-    java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
 
     /**
      * Bulk, one statement - not {@code deleteAll(findAll(...))}, which would load every row to delete it one by one.
@@ -26,7 +27,8 @@ public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> 
     @Query("delete from ExamSection s where s.examId = :examId")
     void deleteAllForExam(@Param("examId") UUID examId);
 
-    @org.springframework.data.jpa.repository.Query("select distinct s.sectionType from ExamSection s where s.examId = :examId")
-    java.util.List<com.englow3.exam.entity.SectionType> findSectionTypes(
-            @org.springframework.data.repository.query.Param("examId") UUID examId);
+    /** The paper's sections in the order the learner meets them. */
+    java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
+
+    Optional<ExamSection> findFirstByExamIdAndSectionTypeOrderByOrderNo(UUID examId, SectionType sectionType);
 }

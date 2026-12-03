@@ -77,7 +77,7 @@ class LearnerProfileTest {
         profile.recordLevelCheck(CertificateLevel.B2, levelCheck);
 
         assertThat(profile.getCurrentLevel()).isEqualTo(CertificateLevel.B2);
-        assertThat(profile.getLevelCheckId()).isEqualTo(levelCheck);
+        assertThat(profile.getLevelCheckAttemptId()).isEqualTo(levelCheck);
         assertThat(profile.getPlacementAttemptId()).isNull();
     }
 
@@ -87,7 +87,7 @@ class LearnerProfileTest {
 
         profile.declareCurrentLevel(CertificateLevel.C1);
 
-        assertThat(profile.getLevelCheckId()).isNull();
+        assertThat(profile.getLevelCheckAttemptId()).isNull();
         assertThat(profile.getPlacementAttemptId()).isNull();
     }
 }

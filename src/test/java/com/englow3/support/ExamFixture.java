@@ -74,6 +74,20 @@ public final class ExamFixture {
         return id;
     }
 
+    /** A Writing or Speaking prompt: {@code type} is WRITTEN_RESPONSE or SPOKEN_RESPONSE, {@code taskType} TASK_1.. */
+    public UUID responseQuestion(UUID setId, int orderNo, String type, String taskType) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                insert into questions (id, question_set_id, question_type, content, difficulty_level, skill_type,
+                                       order_no, max_raw_score, task_type)
+                values (:id, :setId, :type, 'Prompt', 'MEDIUM', :skill, :orderNo, 9, :taskType)
+                """).param("id", id).param("setId", setId).param("type", type)
+                .param("skill", "WRITTEN_RESPONSE".equals(type) ? "WRITING" : "SPEAKING").param("orderNo", orderNo)
+                .param("taskType", taskType).update();
+
+        return id;
+    }
+
     /** {@code correct} is the field that must never reach a learner's copy of the paper. */
     public UUID option(UUID questionId, int orderNo, String content, boolean correct) {
         UUID id = UUID.randomUUID();

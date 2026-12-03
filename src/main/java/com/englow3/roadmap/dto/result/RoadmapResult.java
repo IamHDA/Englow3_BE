@@ -38,21 +38,18 @@ public record RoadmapResult(UUID id, RoadmapStatus status, RoadmapGoalType goalT
             int percentDone, List<Item> items, Milestone milestone) {
     }
 
-    public record Item(UUID id, RoadmapContentKind kind, UUID contentId, String title, String skill, boolean required,
-            int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
+    /** {@code examId} is the paper of an {@code EXAM_PART} item ({@code contentId} is its part), else null. */
+    public record Item(UUID id, RoadmapContentKind kind, UUID contentId, UUID examId, String title, String skill,
+            boolean required, int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
     }
 
     /**
      * @param ready
      *            every required item of the stage is done, so the milestone is the next thing to do
      */
-    /**
-     * @param fullTestId
-     *            set instead of {@code examId} on an IELTS mock milestone
-     */
     public record Milestone(UUID id, MilestoneKind kind, UUID examId, BigDecimal requiredScore, CefrLevel requiredLevel,
             MilestoneStatus status, BigDecimal resultScore, CefrLevel resultLevel, int attemptCount, Instant achievedAt,
-            boolean ready, UUID fullTestId) {
+            boolean ready) {
     }
 
     public record Adjustment(AdjustmentReason reason, Instant createdAt) {

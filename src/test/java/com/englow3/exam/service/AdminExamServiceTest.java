@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.englow3.exam.dto.command.CreateExamCommand;
+import com.englow3.exam.dto.command.SaveAuthoringCommand;
+import com.englow3.exam.dto.command.UpdateExamContentCommand;
 import com.englow3.exam.dto.projection.AdminExamPaperProjection;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.CertificateType;
@@ -26,12 +28,14 @@ import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.service.impl.AdminExamServiceImpl;
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
@@ -79,7 +83,7 @@ class AdminExamServiceTest {
         var option = new AdminExamPaperProjection.Option(UUID.randomUUID(), "option", 1, true, "because");
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, "question",
                 DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, "explanation", null,
-                List.of(option), List.of(), List.of(), null, null, null);
+                List.of(option), List.of(), List.of(), null, null, null, null);
         var questionSet = new AdminExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null,
                 "sets/audio.mp3", "sets/image.png", null, List.of(question), List.of());
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, "parts/audio.mp3",
@@ -111,11 +115,11 @@ class AdminExamServiceTest {
 
     /** The authoring tree is what the editor saves back, so a field missing from it would be dropped on autosave. */
     @Test
-    void showsAWrittenResponsesRubricSampleAndMinimumWordsInTheAuthoringTree() {
+    void showsAWrittenResponsesRubricSampleMinimumWordsAndTaskTypeInTheAuthoringTree() {
         Exam exam = draft();
         var question = new AdminExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE,
                 "Describe the chart", DifficultyLevel.MEDIUM, SkillType.WRITING, null, 1, BigDecimal.ONE, null, null,
-                List.of(), List.of(), List.of(), "Check every trend", "The chart shows", 150);
+                List.of(), List.of(), List.of(), "Check every trend", "The chart shows", 150, ResponseTaskType.TASK_1);
         var questionSet = new AdminExamPaperProjection.QuestionSet(UUID.randomUUID(), null, null, 1, null, null, null,
                 null, List.of(question), List.of());
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "Task 1", null, null, null, null,
@@ -131,6 +135,63 @@ class AdminExamServiceTest {
         assertThat(authored.rubricNotes()).isEqualTo("Check every trend");
         assertThat(authored.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(authored.minimumWords()).isEqualTo(150);
+        assertThat(authored.taskType()).isEqualTo(ResponseTaskType.TASK_1);
+    }
+
+    @Test
+    void createsADraftWithItsSubmissionWindow() {
+        CreateExamCommand base = command();
+
+        ExamResult result = service.create(withWindow(base, 7 * 24 * 3600));
+
+        assertThat(result.submissionWindowSeconds()).isEqualTo(604_800);
+    }
+
+    @Test
+    void setsAndThenClearsTheSubmissionWindowWhenSavingADraftsAuthoring() {
+        Exam exam = draft();
+        stubPaper(exam);
+
+        var withWindow = service.saveAuthoring(save(exam, withWindow(command(), 7 * 24 * 3600)));
+        var cleared = service.saveAuthoring(save(exam, withWindow(command(), null)));
+
+        assertThat(withWindow.metadata().submissionWindowSeconds()).isEqualTo(604_800);
+        assertThat(cleared.metadata().submissionWindowSeconds()).isNull();
+    }
+
+    @Test
+    void refusesASubmissionWindowThePaperCannotTake() {
+        Exam exam = draft();
+        stubPaper(exam);
+
+        assertThatThrownBy(() -> service.saveAuthoring(save(exam, withWindow(command(), 60))))
+                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+    }
+
+    @Test
+    void refusesAnAuthoringValidationWhoseWindowThePaperCannotTake() {
+        assertThatThrownBy(() -> service.validateAuthoring(new SaveAuthoringCommand(null, null,
+                withWindow(command(), 60), new UpdateExamContentCommand(UUID.randomUUID(), List.of()))))
+                        .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
+                        .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
+    }
+
+    private void stubPaper(Exam exam) {
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examPaperQuery.loadForAdmin(exam.getId()))
+                .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
+    }
+
+    private static SaveAuthoringCommand save(Exam exam, CreateExamCommand metadata) {
+        return new SaveAuthoringCommand(exam.getId(), 0L, metadata,
+                new UpdateExamContentCommand(exam.getId(), List.of()));
+    }
+
+    private static CreateExamCommand withWindow(CreateExamCommand base, Integer windowSeconds) {
+        return new CreateExamCommand(base.title(), base.description(), base.examType(), base.certificateType(),
+                base.certificateVariant(), base.targetLevel(), base.durationSeconds(), base.maxRawScore(),
+                base.passScore(), windowSeconds);
     }
 
     @Test
@@ -152,6 +213,6 @@ class AdminExamServiceTest {
     private static CreateExamCommand command() {
         return new CreateExamCommand("TOEIC Practice Test 1", "Two skills, seven parts", ExamType.MOCK,
                 CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("200.00"),
-                new BigDecimal("600.0"));
+                new BigDecimal("600.0"), null);
     }
 }

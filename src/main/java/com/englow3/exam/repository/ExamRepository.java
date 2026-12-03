@@ -34,8 +34,9 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
      * "function lower(bytea) does not exist" - which is every unfiltered call to this list. The enum parameters need no
      * cast: each is compared to a typed column in the same expression, so Postgres infers them from that.
      * <p>
-     * An IELTS paper is never listed on its own: it is the Listening + Reading of a full test and reached through one
-     * (D-IELTS-11). The same holds for {@link #searchCatalogueByBestScore}.
+     * An IELTS paper is listed once it holds all four sections (D-EXAM-1 step 6): a Listening/Reading-only IELTS paper
+     * is not a complete mock paper (D-IELTS-6 needs all four skills) and stays out. One correlated count on
+     * {@code exam_sections} decides it; the same holds for {@link #searchCatalogueByBestScore}.
      */
     @Query("""
             select e from Exam e
@@ -52,9 +53,10 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
               and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
-                   or (e.submissionWindowSeconds is not null and
-                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.WRITING) and
-                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.SPEAKING)))
+                   or (select count(distinct s.sectionType) from ExamSection s
+                        where s.examId = e.id
+                          and s.sectionType in (SectionType.LISTENING, SectionType.READING, SectionType.WRITING,
+                                                SectionType.SPEAKING)) = 4)
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)
@@ -76,9 +78,10 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
               and (:examType is null or e.examType = :examType)
               and e.examType <> com.englow3.exam.entity.ExamType.LEVEL_CHECK
               and (e.certificateType is null or e.certificateType <> com.englow3.exam.entity.CertificateType.IELTS
-                   or (e.submissionWindowSeconds is not null and
-                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.WRITING) and
-                       exists(select s.id from ExamSection s where s.examId=e.id and s.sectionType=com.englow3.exam.entity.SectionType.SPEAKING)))
+                   or (select count(distinct s.sectionType) from ExamSection s
+                        where s.examId = e.id
+                          and s.sectionType in (SectionType.LISTENING, SectionType.READING, SectionType.WRITING,
+                                                SectionType.SPEAKING)) = 4)
               and (:certificateType is null or e.certificateType = :certificateType)
               and (:certificateVariant is null or e.certificateVariant = :certificateVariant)
               and (:targetLevel is null or e.targetLevel = :targetLevel)
@@ -107,8 +110,8 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
     long countSections(@Param("examId") UUID examId);
 
     /**
-     * Writing and Speaking sections, which the sitting engine cannot score yet: a paper holding one is kept from review
-     * and publication ({@code ExamReviewServiceImpl.requireChoiceOnly}).
+     * Writing and Speaking sections, which are marked after the sitting: a paper holding one needs a submission window
+     * to be sent for review or published ({@code Exam.publish(...)}).
      */
     @Query("""
             select count(s) from ExamSection s
@@ -117,6 +120,17 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
                                      SectionType.SPEAKING)
             """)
     long countProductiveSections(@Param("examId") UUID examId);
+
+    /** Writing and Speaking sections the author gave no clock of their own, in paper order. */
+    @Query("""
+            select s.sectionType from ExamSection s
+             where s.examId = :examId
+               and s.sectionType in (SectionType.WRITING,
+                                     SectionType.SPEAKING)
+               and (s.timeLimitSeconds is null or s.timeLimitSeconds <= 0)
+             order by s.orderNo
+            """)
+    List<SectionType> findProductiveSectionTypesWithoutClock(@Param("examId") UUID examId);
 
     @Query("""
             select count(q) from Question q, QuestionSet qs, SectionPart sp, ExamSection s

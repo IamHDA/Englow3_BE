@@ -7,7 +7,7 @@ from enum import StrEnum
 __all__ = [
     "CEFRLevel", "ModuleType", "ReviewStatus", "CEFRSource", "PartOfSpeech",
     "CollocationPattern", "PassageType", "Accent", "AlignmentStatus",
-    "CalibrationStatus", "QuestionType", "OptionLabel", "WritingTaskType",
+    "CalibrationStatus", "QuestionType", "OptionLabel",
     "SourceType", "READING_TYPES", "LISTENING_TYPES", "GRAMMAR_TYPES",
     "VOCAB_TYPES", "DISCOURSE_TYPES",
 ]
@@ -23,15 +23,12 @@ class CEFRLevel(StrEnum):
 
 
 class ModuleType(StrEnum):
-    """8 loại batch — §2.2."""
+    """5 loại batch — §2.2."""
     FLASHCARD = "FLASHCARD"
     GRAMMAR = "GRAMMAR"
     COLLOCATION = "COLLOCATION"
     EXAM = "EXAM"
-    SPEAKING = "SPEAKING"
-    WRITING = "WRITING"
     SHADOWING = "SHADOWING"
-    ASSESSMENT_PROMPT = "ASSESSMENT_PROMPT"
 
 
 class ReviewStatus(StrEnum):
@@ -126,12 +123,6 @@ class OptionLabel(StrEnum):
     B = "B"
     C = "C"
     D = "D"
-
-
-class WritingTaskType(StrEnum):
-    EMAIL = "email"
-    OPINION_ESSAY = "opinion_essay"
-    PICTURE_DESCRIPTION = "picture_description"
 
 
 class QuestionType(StrEnum):
