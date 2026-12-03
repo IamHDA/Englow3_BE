@@ -660,7 +660,7 @@ it, and what the speech assessment made of it.
 
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc; module `assessment` cũ đã bị bỏ ở bước 7 (V117); `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
+> **Đã làm xong ([D-EXAM-1](decisions.md), các bước 2-7):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc (việc để sau); module `assessment` cũ và các bảng của nó đã bị bỏ ở bước 7 (V117); `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
