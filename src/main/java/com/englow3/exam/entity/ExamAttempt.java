@@ -432,6 +432,25 @@ public class ExamAttempt {
         return IeltsBand.mean(sections.stream().map(AttemptSectionResult::getConvertedScore).toList());
     }
 
+    /**
+     * The provisional IELTS band of an attempt over the four skills: the lower of Listening and Reading, known as soon
+     * as both are handed in, before the marked skills are. Null until then, and for a practice or a paper whose
+     * sections carry no bands.
+     */
+    public BigDecimal provisionalBand(Collection<AttemptSectionResult> sections) {
+        if (isPractice() || sections.size() < SectionType.values().length) {
+            return null;
+        }
+        BigDecimal listening = bandOf(sections, SectionType.LISTENING);
+        BigDecimal reading = bandOf(sections, SectionType.READING);
+        return listening == null || reading == null ? null : listening.min(reading);
+    }
+
+    private static BigDecimal bandOf(Collection<AttemptSectionResult> sections, SectionType sectionType) {
+        return sections.stream().filter(section -> section.getSectionType() == sectionType)
+                .map(AttemptSectionResult::getConvertedScore).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
     private void requireInProgress() {
         if (status != ExamAttemptStatus.IN_PROGRESS) {
             throw new ConflictException("ATTEMPT_NOT_OPEN",
