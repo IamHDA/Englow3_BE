@@ -617,12 +617,15 @@ và trường của `assessment`/full test (xem bước 7).
 - **Quy đổi điểm chỉ còn `score_conversions`**, gộp `speaking_level_conversions` và
   `level_check_conversions` (cần cho phép không có chứng chỉ và quy đổi theo phần trăm).
 
-**Bảng bỏ:** `full_tests`, `full_test_sittings`, `full_test_component_attempts`,
+**Bảng bỏ — đã bỏ hết ở migration `V117__drop_assessment_and_full_tests.sql` (bước 7, đã chạy trên testing):**
+`full_tests`, `full_test_sittings`, `full_test_component_attempts`,
 `full_test_band_revisions`, `assessment_tasks`, `assessment_attempts`,
 `speaking_level_conversions`, `level_check_conversions`, `level_checks`, `level_check_weights`, `grading_criteria`,
-`attempt_answer_criterion_scores` (tạo từ V016/V022 nhưng chưa từng có dữ liệu).
-`assessment_reviews` và `assessment_assignments` chuyển sang `grading` thành
-`answer_gradings` và `answer_review_assignments`. `level_check_weights` bỏ theo quyết định 2026-12-02 (trọng số cố định).
+`attempt_answer_criterion_scores` (tạo từ V016/V022 nhưng chưa từng có dữ liệu), cộng bảng con `assessment_result_reads`
+(không có trong danh sách ban đầu, chỉ `assessment_attempts` dùng). `assessment_reviews` và `assessment_assignments` đã
+chuyển sang `grading` thành `answer_gradings` và `answer_review_assignments`. `level_check_weights` bỏ theo quyết định
+2026-12-02 (trọng số cố định). Các tên bảng này còn xuất hiện trong tài liệu chỉ để ghi lại lịch sử quyết định; schema
+hiện tại không còn bảng nào trong số đó. Các cột đi kèm cũng đã bỏ: xem "Bước 7" bên dưới.
 
 **Lý do:**
 - Schema ban đầu của `exam` đã được thiết kế cho bài viết/nói (V016, V020, V022). Module
