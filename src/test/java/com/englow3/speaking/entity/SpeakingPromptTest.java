@@ -86,7 +86,7 @@ class SpeakingPromptTest {
             prompt.submitForReview(submittedAt);
 
             assertThat(prompt.getStatus()).isEqualTo(SpeakingPromptStatus.PENDING_REVIEW);
-            assertThat(prompt.getSubmittedForReviewAt()).isEqualTo(submittedAt);
+            assertThat(prompt.getReview().getSubmittedForReviewAt()).isEqualTo(submittedAt);
             assertThat(prompt.getPublishedAt()).isNull();
         }
 
@@ -102,7 +102,7 @@ class SpeakingPromptTest {
 
             assertThat(prompt.getStatus()).isEqualTo(SpeakingPromptStatus.PUBLISHED);
             assertThat(prompt.getPublishedAt()).isEqualTo(approvedAt);
-            assertThat(prompt.getReviewedByUserId()).isEqualTo(REVIEWER_ID);
+            assertThat(prompt.getReview().getReviewedByUserId()).isEqualTo(REVIEWER_ID);
         }
 
         @Test
@@ -118,7 +118,7 @@ class SpeakingPromptTest {
             prompt.reject(REVIEWER_ID, "  The IPA does not match the sentence.  ", Instant.now());
 
             assertThat(prompt.getStatus()).isEqualTo(SpeakingPromptStatus.REJECTED);
-            assertThat(prompt.getReviewNote()).isEqualTo("The IPA does not match the sentence.");
+            assertThat(prompt.getReview().getReviewNote()).isEqualTo("The IPA does not match the sentence.");
         }
 
         @Test
@@ -162,7 +162,7 @@ class SpeakingPromptTest {
 
             prompt.approve(REVIEWER_ID, Instant.now());
 
-            assertThat(prompt.getReviewNote()).isNull();
+            assertThat(prompt.getReview().getReviewNote()).isNull();
         }
     }
 

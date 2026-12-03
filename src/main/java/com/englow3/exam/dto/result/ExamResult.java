@@ -22,7 +22,7 @@ public record ExamResult(UUID id, String title, String description, ExamType exa
                 exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
                 exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), exam.getStatus(),
                 exam.getVersionNumber(), exam.getCreatedByUserId(), exam.getPublishedAt(),
-                exam.getSubmittedForReviewAt(), exam.getReviewedByUserId(), exam.getReviewedAt(), exam.getReviewNote(),
-                exam.getSubmissionWindowSeconds());
+                exam.getReview().getSubmittedForReviewAt(), exam.getReview().getReviewedByUserId(),
+                exam.getReview().getReviewedAt(), exam.getReview().getReviewNote(), exam.getSubmissionWindowSeconds());
     }
 }

@@ -3,10 +3,10 @@ package com.englow3.translation.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,7 +16,8 @@ import lombok.Getter;
 
 /**
  * A set of Vietnamese sentences to put into English, with the review trail every authored content type carries. The
- * trail is inline rather than borrowed: persistence types do not cross module boundaries.
+ * trail is this module's own {@link ReviewTrail} rather than a borrowed one: persistence types do not cross module
+ * boundaries.
  */
 @Entity
 @Table(name = "translation_sets")
@@ -56,20 +57,22 @@ public class TranslationSet {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-    @Column(name = "submitted_for_review_at")
-    private Instant submittedForReviewAt;
-
-    @Column(name = "reviewed_by_user_id")
-    private UUID reviewedByUserId;
-
-    @Column(name = "reviewed_at")
-    private Instant reviewedAt;
-
-    @Column(name = "review_note")
-    private String reviewNote;
-
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
+
+    @Embedded
+    private ReviewTrail review = new ReviewTrail();
+
+    /**
+     * Never null. Hibernate loads an embeddable whose columns are all null as {@code null}, which overrides the
+     * initializer above - so every draft read back before its first review had no trail, and submitting it failed.
+     */
+    public ReviewTrail getReview() {
+        if (review == null) {
+            review = new ReviewTrail();
+        }
+        return review;
+    }
 
     protected TranslationSet() {
     }
@@ -106,27 +109,20 @@ public class TranslationSet {
         }
         requireItems(itemCount);
         this.status = TranslationSetStatus.PENDING_REVIEW;
-        this.submittedForReviewAt = now;
+        getReview().markSubmitted(now);
     }
 
     public void approve(UUID reviewerId, Instant now) {
         requirePendingReview("approved");
         this.status = TranslationSetStatus.PUBLISHED;
         this.publishedAt = now;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = null;
+        getReview().markApproved(reviewerId, now);
     }
 
     public void reject(UUID reviewerId, String note, Instant now) {
         requirePendingReview("rejected");
-        if (note == null || note.isBlank()) {
-            throw new BadRequestException("REVIEW_NOTE_REQUIRED", "A rejection must say why");
-        }
+        getReview().markRejected(reviewerId, note, now);
         this.status = TranslationSetStatus.REJECTED;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = note.strip();
     }
 
     /**

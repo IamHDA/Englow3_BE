@@ -123,8 +123,8 @@ public class AdminExamServiceImpl implements AdminExamService {
                                 .toList()))
                         .toList()))
                 .toList();
-        return new AuthoringResult(id, e.getAuthoringVersion(), e.getStatus().name(), e.getReviewNote(), metadata,
-                new UpdateExamContentCommand(id, sections), mediaUrls(paper));
+        return new AuthoringResult(id, e.getAuthoringVersion(), e.getStatus().name(), e.getReview().getReviewNote(),
+                metadata, new UpdateExamContentCommand(id, sections), mediaUrls(paper));
     }
 
     private Map<String, String> mediaUrls(AdminExamPaperProjection paper) {

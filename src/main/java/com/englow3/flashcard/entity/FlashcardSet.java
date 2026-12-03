@@ -222,9 +222,7 @@ public class FlashcardSet {
             throw new ConflictException("FLASHCARD_SET_NOT_DRAFT",
                     "Only a draft set can be published; this one is %s".formatted(status));
         }
-        if (cardCount == 0) {
-            throw new ConflictException("FLASHCARD_SET_EMPTY", "A set with no cards cannot be published");
-        }
+        requireCards(cardCount);
         this.status = FlashcardSetStatus.PUBLISHED;
         this.publishedAt = now;
     }
@@ -239,9 +237,7 @@ public class FlashcardSet {
             throw new ConflictException("FLASHCARD_SET_NOT_SUBMITTABLE",
                     "Only a draft or rejected set can be submitted; this one is %s".formatted(status));
         }
-        if (cardCount == 0) {
-            throw new ConflictException("FLASHCARD_SET_EMPTY", "A set with no cards cannot be published");
-        }
+        requireCards(cardCount);
         this.status = FlashcardSetStatus.PENDING_REVIEW;
         getReview().markSubmitted(now);
     }
@@ -250,9 +246,7 @@ public class FlashcardSet {
     public void approve(UUID reviewerId, long cardCount, Instant now) {
         requireCatalogue();
         requirePendingReview("approved");
-        if (cardCount == 0) {
-            throw new ConflictException("FLASHCARD_SET_EMPTY", "A set with no cards cannot be published");
-        }
+        requireCards(cardCount);
         this.status = FlashcardSetStatus.PUBLISHED;
         this.publishedAt = now;
         getReview().markApproved(reviewerId, now);
@@ -269,6 +263,12 @@ public class FlashcardSet {
         if (status != FlashcardSetStatus.PENDING_REVIEW) {
             throw new ConflictException("FLASHCARD_SET_NOT_PENDING_REVIEW",
                     "Only a set waiting on review can be %s; this one is %s".formatted(verb, status));
+        }
+    }
+
+    private static void requireCards(long cardCount) {
+        if (cardCount == 0) {
+            throw new ConflictException("FLASHCARD_SET_EMPTY", "A set with no cards cannot be published");
         }
     }
 

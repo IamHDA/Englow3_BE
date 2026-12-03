@@ -20,7 +20,8 @@ public record SpeakingPromptReviewResult(UUID id, String slug, String title, Str
     public static SpeakingPromptReviewResult of(SpeakingPrompt prompt) {
         return new SpeakingPromptReviewResult(prompt.getId(), prompt.getSlug(), prompt.getTitle(),
                 prompt.getCategory().name(), prompt.getTargetLevel(), prompt.getReferenceText(), prompt.getStatus(),
-                prompt.getCreatedAt(), prompt.getPublishedAt(), prompt.getSubmittedForReviewAt(),
-                prompt.getReviewedByUserId(), prompt.getReviewedAt(), prompt.getReviewNote());
+                prompt.getCreatedAt(), prompt.getPublishedAt(), prompt.getReview().getSubmittedForReviewAt(),
+                prompt.getReview().getReviewedByUserId(), prompt.getReview().getReviewedAt(),
+                prompt.getReview().getReviewNote());
     }
 }

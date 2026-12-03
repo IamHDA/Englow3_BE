@@ -11,6 +11,7 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.speaking.dto.command.CreateSpeakingPromptCommand;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -21,8 +22,8 @@ import lombok.Getter;
 /**
  * A sentence a learner is asked to say, and everything shown alongside it.
  * <p>
- * The review trail is inline rather than borrowed from {@code learning.ReviewTrail}: persistence types do not cross
- * module boundaries, so the four columns are repeated here for the same reason the exam module repeats them.
+ * The review trail is this module's own {@link ReviewTrail}, not one borrowed from another module: persistence types do
+ * not cross module boundaries, so each content module keeps its own copy of the four columns.
  */
 @Entity
 @Table(name = "speaking_prompts")
@@ -82,20 +83,22 @@ public class SpeakingPrompt {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-    @Column(name = "submitted_for_review_at")
-    private Instant submittedForReviewAt;
-
-    @Column(name = "reviewed_by_user_id")
-    private UUID reviewedByUserId;
-
-    @Column(name = "reviewed_at")
-    private Instant reviewedAt;
-
-    @Column(name = "review_note")
-    private String reviewNote;
-
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
+
+    @Embedded
+    private ReviewTrail review = new ReviewTrail();
+
+    /**
+     * Never null. Hibernate loads an embeddable whose columns are all null as {@code null}, which overrides the
+     * initializer above - so every draft read back before its first review had no trail, and submitting it failed.
+     */
+    public ReviewTrail getReview() {
+        if (review == null) {
+            review = new ReviewTrail();
+        }
+        return review;
+    }
 
     protected SpeakingPrompt() {
     }
@@ -137,27 +140,20 @@ public class SpeakingPrompt {
                     "Only a draft or rejected prompt can be submitted; this one is %s".formatted(status));
         }
         this.status = SpeakingPromptStatus.PENDING_REVIEW;
-        this.submittedForReviewAt = now;
+        getReview().markSubmitted(now);
     }
 
     public void approve(UUID reviewerId, Instant now) {
         requirePendingReview("approved");
         this.status = SpeakingPromptStatus.PUBLISHED;
         this.publishedAt = now;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = null;
+        getReview().markApproved(reviewerId, now);
     }
 
     public void reject(UUID reviewerId, String note, Instant now) {
         requirePendingReview("rejected");
-        if (note == null || note.isBlank()) {
-            throw new BadRequestException("REVIEW_NOTE_REQUIRED", "A rejection must say why");
-        }
+        getReview().markRejected(reviewerId, note, now);
         this.status = SpeakingPromptStatus.REJECTED;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = note.strip();
     }
 
     public void updateDraft(CreateSpeakingPromptCommand source, long expectedVersion, Instant now, String tipsJson) {

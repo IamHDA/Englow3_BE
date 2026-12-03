@@ -36,6 +36,25 @@ class FlashcardSetReviewLifecycleTest {
     }
 
     @Test
+    void refusesToPublishAnEmptySet() {
+        FlashcardSet set = draftSet();
+
+        assertThatThrownBy(() -> set.publish(0, Instant.now())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("FLASHCARD_SET_EMPTY");
+        assertThat(set.getStatus()).isEqualTo(FlashcardSetStatus.DRAFT);
+    }
+
+    /** Cards live in another table, so approval re-checks rather than trusting submission time. */
+    @Test
+    void refusesToApproveASetThatHasSinceLostItsCards() {
+        FlashcardSet set = pendingSet();
+
+        assertThatThrownBy(() -> set.approve(REVIEWER_ID, 0, Instant.now())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("FLASHCARD_SET_EMPTY");
+        assertThat(set.getStatus()).isEqualTo(FlashcardSetStatus.PENDING_REVIEW);
+    }
+
+    @Test
     void publishesOnApprovalAndRecordsWhoDecided() {
         FlashcardSet set = pendingSet();
         Instant approvedAt = Instant.now();

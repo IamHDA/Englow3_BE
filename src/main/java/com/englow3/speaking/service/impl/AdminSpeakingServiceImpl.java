@@ -125,7 +125,7 @@ public class AdminSpeakingServiceImpl implements AdminSpeakingService {
     @Transactional(readOnly = true)
     public AuthoringResult authoringDetail(UUID id) {
         var item = requirePrompt(id);
-        return new AuthoringResult(id, item.getVersion(), item.getStatus().name(), item.getReviewNote(),
+        return new AuthoringResult(id, item.getVersion(), item.getStatus().name(), item.getReview().getReviewNote(),
                 new CreateSpeakingPromptCommand(item.getSlug(), item.getTitle(), item.getCategory(),
                         item.getTargetLevel(), item.getReferenceText(), item.getIpaTranscript(),
                         item.getTranslationVi(), item.getPhonemeTarget(), parseTips(item.getTips())));

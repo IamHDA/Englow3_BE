@@ -32,6 +32,15 @@ class DictationLessonReviewLifecycleTest {
     }
 
     @Test
+    void refusesToPublishAnEmptyLesson() {
+        DictationLesson lesson = draftLesson();
+
+        assertThatThrownBy(() -> lesson.publish(0, Instant.now())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("DICTATION_LESSON_EMPTY");
+        assertThat(lesson.getStatus()).isEqualTo(DictationLessonStatus.DRAFT);
+    }
+
+    @Test
     void publishesOnApproval() {
         DictationLesson lesson = pendingLesson();
 

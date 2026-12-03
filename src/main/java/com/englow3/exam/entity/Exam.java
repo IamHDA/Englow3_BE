@@ -10,6 +10,7 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.persistence.BasePersistedEntity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -97,23 +98,23 @@ public class Exam extends BasePersistedEntity {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-    @Column(name = "submitted_for_review_at")
-    private Instant submittedForReviewAt;
-
-    /** Who approved or turned the paper back. A plain UUID: {@code users} belongs to the user module. */
-    @Column(name = "reviewed_by_user_id")
-    private UUID reviewedByUserId;
-
-    @Column(name = "reviewed_at")
-    private Instant reviewedAt;
-
-    /** Why it was turned back. Kept after approval too, so a resubmission's history is still readable. */
-    @Column(name = "review_note")
-    private String reviewNote;
-
     /** Filled by the column default, never by this application - hence not insertable. */
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
+
+    @Embedded
+    private ReviewTrail review = new ReviewTrail();
+
+    /**
+     * Never null. Hibernate loads an embeddable whose columns are all null as {@code null}, which overrides the
+     * initializer above - so every draft read back before its first review had no trail, and submitting it failed.
+     */
+    public ReviewTrail getReview() {
+        if (review == null) {
+            review = new ReviewTrail();
+        }
+        return review;
+    }
 
     protected Exam() {
     }
@@ -243,7 +244,7 @@ public class Exam extends BasePersistedEntity {
         requireSittable(sectionCount, questionCount, sectionsRawTotal, incompleteQuestionOrderNos,
                 productiveSectionCount);
         this.status = ExamStatus.PENDING_REVIEW;
-        this.submittedForReviewAt = now;
+        getReview().markSubmitted(now);
     }
 
     /**
@@ -258,9 +259,7 @@ public class Exam extends BasePersistedEntity {
                 productiveSectionCount);
         this.status = ExamStatus.PUBLISHED;
         this.publishedAt = now;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = null;
+        getReview().markApproved(reviewerId, now);
     }
 
     /**
@@ -270,13 +269,8 @@ public class Exam extends BasePersistedEntity {
      */
     public void reject(UUID reviewerId, String note, Instant now) {
         requirePendingReview("rejected");
-        if (note == null || note.isBlank()) {
-            throw new BadRequestException("EXAM_REVIEW_NOTE_REQUIRED", "A rejection must say why");
-        }
+        getReview().markRejected(reviewerId, note, now);
         this.status = ExamStatus.REJECTED;
-        this.reviewedByUserId = reviewerId;
-        this.reviewedAt = now;
-        this.reviewNote = note.strip();
     }
 
     private void requirePendingReview(String verb) {
