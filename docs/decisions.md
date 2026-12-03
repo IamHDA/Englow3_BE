@@ -355,7 +355,7 @@ cho AI.
 
 ### D-IELTS-10 — Full test là test đầu vào của người học IELTS, đặt ở module `exam`
 
-> **Sẽ được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** khi làm xong. Đến lúc đó mục này vẫn mô tả code hiện tại.
+> **Đã được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** (bước 7, 2026-12-03): full test, module `assessment` và các bảng của chúng đã bị bỏ khỏi code và DB. Mục này chỉ còn là lịch sử quyết định.
 
 **Chốt:**
 - Một full test gồm một đề L+R, Writing Task 1, Writing Task 2 và Speaking Part 1, 2,
@@ -414,7 +414,7 @@ Các lượt làm bài trong `exam` và `assessment` không ảnh hưởng.
 
 ### D-IELTS-11 — Thư viện đề IELTS là thư viện full test
 
-> **Sẽ được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** khi làm xong. Đến lúc đó mục này vẫn mô tả code hiện tại.
+> **Đã được thay bằng [D-EXAM-1](#d-exam-1--gộp-đề-và-bài-làm-writingspeaking-vào-exam-tách-module-grading-chỉ-lo-chấm)** (bước 7, 2026-12-03): full test, module `assessment` và các bảng của chúng đã bị bỏ khỏi code và DB. Mục này chỉ còn là lịch sử quyết định.
 >
 > **Đã bị thay (bước 6, 2026-12-02):** danh mục người học không còn ẩn mọi đề IELTS, chỉ ẩn đề thiếu section Writing/Speaking; phần còn lại của mục này chờ bước 7.
 
@@ -442,8 +442,9 @@ không còn đường dẫn tới đó; chặn ở entity khi cần.
 
 ### D-EXAM-1 — Gộp đề và bài làm Writing/Speaking vào `exam`, tách module `grading` chỉ lo chấm
 
-**Trạng thái:** đã chốt ngày 2026-11-29, **chưa làm**. Đến khi làm xong, D-IELTS-10, D-IELTS-11
-và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
+**Trạng thái:** đã chốt ngày 2026-11-29, **đã làm xong phần backend** (7 bước, bước 7 ngày 2026-12-03). D-IELTS-10 và
+D-IELTS-11 chỉ còn là lịch sử; [module-map.md](module-map.md) mô tả code hiện tại. Còn lại phía BFF/web/mobile: bỏ các route
+và trường của `assessment`/full test (xem bước 7).
 
 **Chốt:**
 - **Một đề thi chứa được cả bốn kỹ năng.** Đề bài Writing và Speaking là câu hỏi trong
@@ -463,7 +464,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   thi thử chỉ còn một nguồn (`/api/exams`), đề IELTS quay lại danh mục của người học.
   **Đã làm 2026-12-02 (bước 6):** danh mục `/api/exams` (cả hai cách sắp xếp) liệt kê đề IELTS đã xuất bản khi có đủ bốn section
   (Listening, Reading, Writing, Speaking), lọc được theo chứng chỉ; đề IELTS chỉ có Listening/Reading (thành phần full test cũ) vẫn ẩn
-  và vẫn chạy trong full test của nó đến bước 7.
+  (từng là thành phần của full test cũ, đã bỏ ở bước 7) vẫn ẩn.
   **Đã làm 2026-12-03 (bước 6):** lượt thi đề IELTS bốn section (không phải luyện) ghi band vào hồ sơ như full test cũ: band tạm (thấp hơn của Listening và Reading) khi cả hai đã có band, band chính thức khi chấm xong và ghi lại khi chấm lại làm đổi band.
 - **Level check là một đề `LEVEL_CHECK` ba section** (Reading, Listening, Speaking).
   Section Speaking của đề `LEVEL_CHECK` được bỏ qua; mọi section khác và mọi loại đề khác
@@ -479,11 +480,11 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   vào và level check cuối giai đoạn (màn chọn làm ở bước 6; backend dùng luật bỏ qua section Speaking đã có).
   **Đã làm 2026-12-02 (bước 5a):** cột mốc IELTS của lộ trình trỏ tới đề `MOCK` IELTS đủ bốn section (`exam_id`), qua band tổng
   của lượt thi (`converted_score`) như mọi chứng chỉ khác; lộ trình không còn nghe `FullTestCompleted`, bỏ `fullTestId` khỏi
-  response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 xóa).
+  response; cột `full_test_id`/`result_full_test_sitting_id` không còn ánh xạ (bước 7 đã xóa).
   **Đã làm 2026-12-02 (bước 5b):** level check là lượt thi đề `LEVEL_CHECK`: `roadmap` không còn `level_checks`, trọng số theo mục
   đích và màn admin trọng số; lượt thi được chấm thì ghi trình độ vào hồ sơ (khóa theo id lượt thi) và vào mốc level check của giai đoạn
   hiện tại nếu lượt thi bắt đầu sau khi giai đoạn mở; người học chứng chỉ vẫn bị từ chối bắt đầu (`LEVEL_CHECK_NOT_FOR_CERTIFICATE`); V115 cho `score_conversions` nhận dòng không có chứng chỉ (phần trăm section →
-  CEFR) và chép `level_check_conversions`, `speaking_level_conversions` sang; `roadmap` bỏ `SpeakingLevelReader`; bảng cũ chờ bước 7.
+  CEFR) và chép `level_check_conversions`, `speaking_level_conversions` sang; `roadmap` bỏ `SpeakingLevelReader`; bảng cũ đã bỏ ở bước 7.
 - **Luyện viết/nói được cộng XP và tính chuỗi ngày học** (chốt 2026-12-02): nộp một section Writing/Speaking trong lượt luyện
   part được tính như bài `assessment` trước đây; các lượt luyện khác giữ luật cũ.
   **Đã làm 2026-12-02:** mỗi section Writing/Speaking đã nộp (`SUBMITTED`) của lượt `PRACTICE` được 20 XP (bằng bài `assessment`) và tính ngày theo `submitted_at` vào chuỗi; section mới mở chưa nộp, luyện Listening/Reading và lượt FULL không đổi (`DailyPathQuery`).
@@ -561,7 +562,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   nộp section, vé ghi âm, job quét, nhận điểm, lưu nháp và chấm đều lấy câu hỏi của lượt từ đó. Kết quả: mỗi bài vẫn có
   điểm từ `grading` (lưu trên bài làm), lượt luyện **không có band section lẫn band tổng** (band và báo cáo tiêu chí ở lại
   `grading`), báo `ExamSittingScored(..., full=false)` và không bao giờ ghi placement. Mã
-  `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` đã bỏ. Còn lại: web/BFF (màn luyện) rồi bước 7.
+  `PRACTICE_PRODUCTIVE_NOT_AVAILABLE` đã bỏ. Còn lại: web/BFF (màn luyện).
 - **Gộp bản cài song song trên `testing` (2026-12-02):** commit `0b534a5` của nhánh `testing` (một bản cài khác của cùng
   lát cắt: section, ghi âm, chấm AI, hàng đợi giáo viên) đã được merge vào, **lõi của ta thắng**. Hành vi của bản đó bị
   thay bằng các điều đã chốt ở trên: chặn hạn mức AI khi chấm bài (và chuyển sang giáo viên khi hết hạn mức); cờ
@@ -575,7 +576,7 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
   gỡ khỏi V108 những gì thiết kế này không dùng (`attempt_answers.grading_report`, `prompt_snapshot`,
   `audio_content_type`, `audio_content_length`, `exam_attempts.last_reconciled_at`, bảng `exam_answer_uploads`), đổi
   `PENDING` thành `AWAITING_MARKS` và thêm CHECK cho `grading_status`. `attempt_answers.grading_revision` được giữ (từ 2026-12-02
-  dùng cho chống chấm trùng, xem dưới); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` chờ bước 7. **Đã chuyển lên lõi
+  dùng cho chống chấm trùng, xem dưới); `grading_criteria` (24 dòng seed của V108) và `attempt_answer_criterion_scores` đã bỏ ở bước 7. **Đã chuyển lên lõi
   của ta:** route người học và kiểm tra file ghi âm (xem "Route người học" dưới đây). **Đã chuyển lên lõi của ta (2026-12-02):** hàng đợi giáo viên
   (`/api/admin/gradings`: danh sách, chi tiết, giao, chấm, sửa; xem module-map `grading`). **Đã chuyển lên lõi của ta (2026-12-02):** luật
   IELTS Writing/Speaking trong `ExamBlueprint` và chống chấm trùng theo `grading_revision` (xem hai mục ngay dưới).
@@ -645,6 +646,20 @@ và [module-map.md](module-map.md) vẫn mô tả code hiện tại.
 6. BFF, web, mobile: thư viện một nguồn, trang luyện Writing/Speaking theo part, màn lượt thi
    nhiều buổi chung cho mọi đề; bỏ phần full test riêng.
 7. Bỏ các bảng ở mục "Bảng bỏ" và code cũ của `assessment` và full test.
+   **Đã làm 2026-12-03 (backend):** xem "Bước 7" ngay dưới danh sách này.
+
+**Bước 7 - đã làm 2026-12-03 (backend, migration V117):** đã bỏ module `assessment` (controller, service, entity, `api`, worker
+`ProductiveAssessmentHandler`, job `PRODUCTIVE_ASSESSMENT`) và toàn bộ `FullTest*` trong `exam` (entity, service, listener, sweeper,
+`/api/full-tests`, `/api/admin/full-tests`, `FullTestCompleted`, `CompletedFullTestReader`); V117 bỏ mọi bảng ở mục "Bảng bỏ" cùng
+`assessment_result_reads`, các cột không còn ánh xạ (`roadmap_milestones.full_test_id`, `result_full_test_sitting_id`,
+`result_level_check_id`; `generation_requests.task_ids`, `full_test_id`; `tutor_conversations.assessment_attempt_id`), xóa dòng cũ
+(`roadmap_items` loại `ASSESSMENT_TASK`, job `PRODUCTIVE_ASSESSMENT`) và đổi `learner_profiles.level_check_id` thành
+`level_check_attempt_id`. Cột `roadmap_milestones.exam_id` vẫn cho null để đọc được dòng cũ chỉ có `full_test_id`. Cờ chấm tự
+động chuyển sang `app.grading.automatic-writing|speaking`, **mặc định bật** (đọc thêm biến cũ `ASSESSMENT_AUTOMATIC_*` nếu chưa đặt
+`GRADING_AUTOMATIC_*`). Tutor bỏ liên kết `assessmentAttemptId`; ngữ cảnh exam của một câu Writing/Speaking có bài viết (hoặc
+bản ghi lời nói) và báo cáo chấm. Xuất dữ liệu tài khoản có `answerGradings` và `answerReviewAssignments`. `data_pipeline` bỏ
+công cụ TOEIC Speaking/Writing và prompt chấm bài. Giữ nguyên `GenerationKind.IELTS_FULL_TEST` (tên cũ, kết quả là một đề bốn
+section) và các khóa `WRITING_ASSESSMENT`/`SPEAKING_ASSESSMENT` của màn tổng quan admin cho client.
 
 **Phân loại:** `exam` và `grading` đều là **lõi** (core), phần làm Englow3 tốt hơn lựa
 chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ quả cho các bước:
@@ -661,15 +676,12 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 **Việc để sau (đã ghi nhận 2026-11-29, chưa làm):**
 - Người học báo kết quả AI chấm không hợp lý → bài sang giáo viên chấm lại (kết quả mới là một
   revision mới). Cần thiết kế: ai được báo, bao nhiêu lần, hiển thị gì trong lúc chờ.
-- Cờ `ASSESSMENT_AUTOMATIC_WRITING|SPEAKING` mặc định `false` trong `application.yml`: với nguyên tắc
-  "AI chấm mặc định", kiểm tra các môi trường thật đã bật chưa trước khi mở đề viết/nói cho người học.
 - Tìm kiếm và khối lượng việc của hàng chờ giáo viên. Danh sách, chi tiết, giao bài, chấm và sửa điểm đã có (2026-12-02).
 - Lượt có khung nộp bài của đề không phải IELTS không có `exam_attempts.converted_score` (`ExamAttempt.settle` chỉ tính band
   tổng IELTS; điểm TOEIC chỉ được tính ở đường một buổi), nên cột mốc lộ trình của đề đó (cần `converted_score`) bỏ qua lượt này.
 - Section bị bỏ qua vẫn tính vào điểm tối đa của lượt (phần trăm cả lượt đọc thấp hơn thực tế).
 - Đề xuất luật xuất bản cho đề `LEVEL_CHECK` (bước 5b): bắt buộc có section READING và LISTENING. Hiện thiếu một section thì lượt thi
-  được chấm nhưng không ra trình độ (không dùng phần trăm cả lượt làm dự phòng). Bước 7 phải bỏ `level_checks` khỏi phần xuất dữ
-  liệu tài khoản (`AccountServiceImpl`) khi xóa bảng.
+  được chấm nhưng không ra trình độ (không dùng phần trăm cả lượt làm dự phòng).
 - Job quét chỉ niêm phong bản ghi của câu Speaking có trong bản nháp (hoặc trong lần nộp), nên client phải đưa câu đó vào bản
   nháp (`audioUploadId` = id câu hỏi) sau khi tải và niêm phong bản ghi; màn hiện tại đã làm vậy.
 - Các đường khác gọi `ExamAttempt.settle` sau hạn nộp trước khi job quét tới (bắt đầu lượt mới, bỏ qua section, nhận điểm

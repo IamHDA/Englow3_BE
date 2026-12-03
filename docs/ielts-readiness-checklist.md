@@ -2,6 +2,8 @@
 
 **Cập nhật:** 2026-11-06 · **Đọc từ nhánh:** `testing` (`58308b3`)
 
+> **Lưu ý (2026-12-03, D-EXAM-1 bước 7):** danh sách này ghi lại việc đã làm trước D-EXAM-1. Module `assessment`, full test (`FullTest*`) và các bảng của chúng đã bị bỏ ở V117; các mục [x] nhắc tới chúng là lịch sử, không còn đúng với code. Writing/Speaking nay là câu hỏi của đề trong `exam`, do `grading` chấm; IELTS full test là một đề bốn section. Xem [decisions.md](decisions.md) (D-EXAM-1) và [module-map.md](module-map.md).
+
 Dữ liệu IELTS nhập vào trước khi xong các mục dưới đây sẽ không lưu được, không chấm
 được, hoặc phải sinh lại. Thứ tự làm:
 
@@ -303,7 +305,7 @@ ra cùng một đề; không còn `tasks.json`, bài `assessment` hay full test 
   bộ dựng và so khuôn với đề thử đã commit; `data_pipeline/tests/test_load_ielts_trial.py` kiểm tra loader
   (không cần mạng). `GenerationFlowIntegrationTest` chạy cả một yêu cầu "tạo bằng AI" ra một đề chờ duyệt
   (dùng bộ mẫu `src/test/resources/ielts/ai-sample-mock-test`). `IeltsTrialPaperIntegrationTest.anAiWrittenSetLoadsPassesReviewAndCanBeSat`
-  vẫn dùng bộ cũ `ai-sample-set` (chỉ Listening + Reading, kèm full test) cho đến khi bỏ full test ở bước 7.
+  dùng bộ cũ `ai-sample-set` (chỉ Listening + Reading) để kiểm tra một đề L+R vẫn nạp, duyệt và làm được.
 
 ---
 

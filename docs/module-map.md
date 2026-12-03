@@ -29,7 +29,7 @@ skills, and onboarding.
 - **Author scopes:** Staff see their private authored content and published shared
   material; only their own editable content can be changed. Admin sees all authors.
   The rule covers exams, quizzes, flashcards, dictation, pronunciation, translation,
-  full tests and generation requests. Background generation names its actor explicitly.
+  and generation requests. Background generation names its actor explicitly.
 - **Goals and measurements:** certificate goals require a valid target score; general
   goals require a higher CEFR level unless already C2. Completion and goal writes enforce
   the same requirements. Scoreless goal edits preserve an existing measured score;
@@ -37,16 +37,17 @@ skills, and onboarding.
   the original measurement time and distinguishes provisional/final IELTS callbacks.
   Older results cannot replace newer measurements, and provisional callbacks cannot
   replace a final result of the same sitting. Learner profiles use optimistic versions.
-- **Account export:** declared read-only joins include full-test sittings, roadmap
-  stages/items/milestones/adjustments, level checks (old rows of `level_checks`, which nothing writes any more), exam selections, quiz answers and
+- **Account export:** declared read-only joins include roadmap
+  stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
+  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids), quiz answers and
   pronunciation words, friendships involving the caller (sent, received or accepted), and
   blocks placed by the caller. Blocks placed by other accounts are never exported.
   The export uses one repeatable-read snapshot and reports its
   per-kind row limit and possibly truncated sections in `exportMetadata`.
 - **Cross-module reference:** `learner_profiles.placement_attempt_id` stores an exam
   attempt UUID. It is not a JPA relationship to the exam module. So does
-  `learner_profiles.level_check_id` (kept name, no foreign key): since D-EXAM-1 step 5b it holds the
-  exam attempt of the level check the level was measured by, not a `level_checks` row.
+  `learner_profiles.level_check_attempt_id` (no foreign key): it holds the
+  exam attempt of the level check the level was measured by (D-EXAM-1; V117 renamed it from `level_check_id`).
 - **Public API:** `user.api.UserDirectory` and `user.api.PlacementRecorder` are the
   contracts for cross-module identity lookup and placement recording.
   `user.api.PublicProfileReader` hands other modules what other learners may see of an
@@ -64,17 +65,16 @@ skills, and onboarding.
 
 ## `exam`
 
-> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking chuyển vào đây; lượt thi làm nhiều buổi và chờ chấm; bỏ các bảng full test. Subdomain: core.
+> **Đã làm xong:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking nằm ở đây; lượt thi làm nhiều buổi và chờ chấm; module `assessment` và các bảng full test đã bỏ (V117, bước 7). Subdomain: core.
 
 Owns exam authoring, paper structure, questions, scoring configuration, attempts,
 answers, and section results.
 
 - **Tables:** `exams`, `exam_sections`, `section_parts`, `question_sets`,
   `question_set_options`, `questions`, `question_options`,
-  `question_matching_answers`, `question_accepted_answers`, `grading_criteria`,
+  `question_matching_answers`, `question_accepted_answers`,
   `score_conversions`, `exam_attempts`, `attempt_section_results`,
-  `attempt_answers`, `attempt_answer_options`, and
-  `attempt_answer_criterion_scores`, and `exam_attempt_drafts`.
+  `attempt_answers`, `attempt_answer_options`, and `exam_attempt_drafts`.
 - **Deadline:** draft replacements lock the owning attempt and check the server
   deadline plus draft revision. A scheduled, idempotent finalizer grades only
   the last accepted snapshot when a browser is absent. Result reads also finalize
@@ -136,7 +136,7 @@ answers, and section results.
   still awaiting marks (the sweeper takes the same step). Exam keeps only the mark: a COMPLETED grading's `overall` band
   becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
   report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
-  (`grading_criteria` and `attempt_answer_criterion_scores` stay unused). `AttemptAnswer.mark` is idempotent by the grading's
+  (the old `grading_criteria` and `attempt_answer_criterion_scores` tables are dropped by V117). `AttemptAnswer.mark` is idempotent by the grading's
   `revision`, kept in `attempt_answers.grading_revision` (0 until a grading is taken in): it takes a mark only while the
   answer awaits marks or from a higher revision than the one held (an administrator's correction, also after SCORED); the
   same or a lower revision changes nothing. `graded_at` is stored as data and no longer compared. `is_correct` stays false on a Writing or Speaking answer, so its
@@ -185,13 +185,12 @@ answers, and section results.
   after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
   in `ExamAttemptServiceImpl.start` for an open attempt past its deadline, can only expire it.
   - **IELTS band into the profile (D-EXAM-1 step 6):** the same step also calls `PlacementRecorder.recordIeltsBand` for a
-    full (not practice) attempt over the four skills, as `FullTestSittingServiceImpl` does for a full test, keyed by the
+    full (not practice) attempt over the four skills, keyed by the
     attempt id and its start time: the provisional band (`ExamAttempt.provisionalBand`, the lower of the Listening and
     Reading bands) once, in the hand-in that gives the second of them a band (`finalResult = false`); the overall band
     (`converted_score`) when the attempt moves to SCORED, and again when a correction of a SCORED attempt changes it
-    (`finalResult = true`). A paper without bands (not IELTS) or without all four sections, such as a full test's own
-    Listening + Reading paper, records nothing here; the full test keeps recording its own until step 7.
-  - **Listeners:** `RoadmapResultListener` and `FullTestSittingListener` take it as they take a single sitting's. A
+    (`finalResult = true`). A paper without bands (not IELTS) or without all four sections records nothing here.
+  - **Listeners:** `RoadmapResultListener` takes it as it takes a single sitting's. A
     windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
     and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which
     needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name such a paper and are
@@ -212,8 +211,7 @@ answers, and section results.
   spoken one of the attempt or nothing was uploaded or sealed) needs an open section only while an upload is waiting, and
   answers again harmlessly once sealed; `sealRecording`, which the section hand-in and the sweep call, does the same
   without state checks and is a no-op for a recording already sealed (`RECORDING_MISSING` when there is none). All
-  storage I/O is outside any transaction. `PcmWav` lives in `shared.storage` because `assessment` still validates
-  full-test audio with it and does not depend on `exam`; it stays until step 7 removes that use.
+  storage I/O is outside any transaction. `PcmWav` stays in `shared.storage` as a technical check on a WAV file.
 - **Learner routes (D-EXAM-1, slice learner-routes):** the routes the web and mobile section screens call
   (`packages/contracts` `SectionSitting`, `RecordingTicket`), all on `ExamAttemptController`, all for the caller's own
   attempt (`ATTEMPT_NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
@@ -283,12 +281,12 @@ answers, and section results.
   `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
   `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
   `attempt_answers.grading_revision` (V108) holds the revision of the grading whose marks the answer carries (see "Marks and
-  bands"). V108's 24 `grading_criteria` seed rows stay with the tables until D-EXAM-1 step 7; no code writes
-  `attempt_answer_criterion_scores` (account erasure only deletes from it). `attempt_answers.grading_status` is
+  bands"). V117 dropped V108's `grading_criteria` (and its 24 seed rows) and `attempt_answer_criterion_scores`.
+  `attempt_answers.grading_status` is
   `GRADED` or `AWAITING_MARKS` (CHECK from V114; V114 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
   awarded). The learner catalogue lists an IELTS paper only when it has all four section types (D-EXAM-1 step 6, one correlated count on
-  `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper (an old
-  full-test component) stays hidden, and keeps working inside its full test until step 7. Detail, outline and start of a published
+  `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper is not a
+  complete mock and stays hidden. Detail, outline and start of a published
   paper never refused IELTS, so only the list changed.
 - **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
   may remain open independently; replacing one never finalizes the other.
@@ -311,7 +309,7 @@ answers, and section results.
 - **Written and spoken responses (D-EXAM-1 step 1):** `WRITTEN_RESPONSE` and `SPOKEN_RESPONSE`
   questions live only in a WRITING or SPEAKING section, have no options or answer key, and carry
   `rubric_notes`, `sample_answer`, (written only) `minimum_words` and a `task_type` (`ResponseTaskType`: TASK_1 or TASK_2
-  for a written response, PART_1, PART_2 or PART_3 for a spoken one, the values `assessment_tasks` uses);
+  for a written response, PART_1, PART_2 or PART_3 for a spoken one);
   `Question.create` requires the task type on a productive question and refuses it on any other, and CHECKs on
   `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
   image of the part or question set. A paper with a Writing or Speaking section is sent for review, approved and published
@@ -336,7 +334,7 @@ answers, and section results.
   percentages of the section's points the band covers (lookup: the highest `raw_score_from` at or below the
   percentage, in the newest `effective_from` set in force on the scoring date), `converted_score` is the band
   as a number (A1 = 1 .. C2 = 6) and `cefr_level` the band. A Speaking section's points are its graded band over
-  9, so its rows are the old `speaking_level_conversions` as band / 9 * 100. A check constraint requires a
+  9, so its rows are band / 9 * 100. A check constraint requires a
   section and a band on such a row; `uq_score_conversions` (nulls not distinct) keeps them unique. `roadmap`
   reads them through `LevelBandQuery`. IELTS is supplied by migration. Admin may append a complete TOEIC
   Listening/Reading reference through `/api/admin/exam-score-conversions/toeic` with
@@ -349,65 +347,11 @@ answers, and section results.
   may use the module's read-only `query/` package.
 - **Files:** question media and private attempt media are exam-owned even when the
   shared storage client performs the I/O.
-- **IELTS full test:** groups one full Listening + Reading sitting of a `MOCK` paper
-  with Writing Task 1, Writing Task 2 and Speaking Parts 1-3 from `assessment` into
-  one sitting with an overall band.
-  - **Who sits it:** it is the IELTS learner's placement test, and is also in the
-    catalogue without a roadmap (`/api/full-tests`). Only learners aiming at IELTS may
-    start one (`user.api.LearnerGoalReader`); TOEIC learners keep the placement paper.
-  - **Tables:** `full_tests` and `full_test_sittings` (V082). Only exam writes them.
-    The five tasks are assessment's and are referenced by id only.
-  - **Availability:** sending for review, approval and starting recheck that each skill
-    has 40 whole marks and usable band conversions for every score from 0 through 40.
-    Grading deadlines use assessment's `assessedAt`, so an on-time grade still counts
-    if a missed event is reconciled after the cutoff. A paper or task cannot be archived
-    while referenced by a pending/published full test or an unsettled sitting, even if
-    that full test has been archived. Publication, starting and archival share an
-    advisory transaction lock. Assessment publishes `AssessmentTaskArchiving` synchronously
-    before archival; exam may veto it without making assessment depend on exam.
-  - **Rules:** `FullTest` follows a paper's review workflow and can be published only
-    when its paper is a published IELTS mock of its variant with Listening and Reading
-    and all five tasks are published IELTS tasks of the right slot. `FullTestSitting`
-    attaches the latest full scored sitting of the paper and the latest submitted
-    answer to each task started since the sitting, if submitted within seven days, and
-    never swaps one once attached. The provisional band is the lower of Listening and
-    Reading; Writing weights Task 2 twice, Speaking averages its parts, and the overall
-    band is the IELTS mean of four (`helper.IeltsBand`).
-  - **Reads and events:** Writing/Speaking bands and task facts come from
-    `assessment.api.AssessmentBandReader`. `worker.FullTestSittingListener` settles a
-    learner's open sittings after `ExamSittingScored` or `AssessmentAnswerGraded`
-    commits; those events are not durable, so reads and `FullTestSittingSweeper`
-    (every 10 minutes, `app.exam.full-test-sweep.*`) catch up and close sittings past
-    their deadline.
-  - **Concurrency:** a sitting is settled under a row lock with `@Version`; one open
-    sitting per learner and full test is a partial unique index.
-  - **Results out:** both bands reach the learner profile through
-    `user.api.PlacementRecorder.recordIeltsBand`. `exam.api.FullTestCompleted` announces
-    a final band and `exam.api.CompletedFullTestReader` reads it; the roadmap no longer uses either (D-EXAM-1 step 5a).
-  - **Why:** the full test must exist without a roadmap, and exam already owns mock
-    papers and sittings. The grouping has no rules beyond combining bands, so a module
-    of its own would only add wiring. `assessment` does not depend on `exam`, so the
-    new dependency makes no cycle.
-  - **Revisit if:** the full test gains rules of its own (retake policy, pricing, a
-    review workflow unlike a paper's), or `assessment` ever needs to read exam data.
-
-IELTS release hardening (V092–V094): `exam` additionally owns `full_test_component_attempts`
-and `full_test_band_revisions`. Component attempts are created through
-`FullTestComponentService`, under the owning sitting's lock, with a unique attempt claim.
-`assessment.api.FullTestAssessmentStarter` creates/resumes assessment-owned drafts and
-upload tickets; assessment never depends on exam. Standalone practice is not inferred into
-new full tests. V094 recovers only unambiguous pre-deployment submissions.
-
-Completed full tests may be amended after an administrator corrects an attached grade;
-the original completion time and before/after band audit are retained. Profile updates
-retain measurement-time ordering. Passed roadmap milestones retain their historical
-achievement; they are not silently revoked or reused to pass another stage.
-The sweep performs a declared read-only join to `assessment_attempts.version` to detect
-missed corrections independently of clocks, and rotates all open sittings by last
-reconciliation time. Assessment bands are batch-read through their owning API.
-History is paged (default 20, maximum 100) with one batched full-test lookup.
-Account export's declared reads include component bindings and band revisions scoped
-through the owner's `full_test_sittings` rows.
+- **IELTS full test:** a `MOCK` IELTS paper with all four sections (Listening, Reading, Writing, Speaking), taken as one
+  FULL attempt over several sittings (D-EXAM-1); there is no wrapper table. It is in the catalogue without a roadmap
+  (`/api/exams`), and a full attempt records the learner's IELTS band (see "IELTS band into the profile"). The old
+  `full_tests`, `full_test_sittings`, `full_test_component_attempts` and `full_test_band_revisions` tables, their services,
+  listeners and `/api/full-tests` routes were removed in step 7 (V117).
 
 Publication uses `ExamBlueprintQuery`/`ExamBlueprint` for complete IELTS/TOEIC mock
 structure, required audio/passage references and section times. Writing and Speaking parts are not counted among the
@@ -416,12 +360,10 @@ Reading paper is what it was. An IELTS mock may add one Writing and one Speaking
 message names the rule): Writing runs exactly 3600 s and holds exactly one `TASK_1` and one `TASK_2` question; Speaking runs
 660-840 s (11-14 minutes) and holds at least one `PART_1`, `PART_2` and `PART_3` question. Tasks and parts are told apart by
 `questions.task_type` (`ExamBlueprintQuery.Part.taskTypes`), never by title or order number. Uploaded asset bytes
-remain validated by their upload owner. IELTS full-test availability rechecks the gate.
-Academic is the supported full-test variant; General Training remains unavailable until
-its content and conversion references are supplied. Flexible seven-day completion is
-retained; the UI does not claim a continuous timed mock. Full-test Speaking Part 2 has
-one minute of preparation and a two-minute recording limit. Assessment validates the
-sealed PCM WAV's actual duration before enqueueing; ordinary practice retains rerecording.
+remain validated by their upload owner. Academic is the supported IELTS variant; General Training remains unavailable
+until its content and conversion references are supplied. Flexible seven-day completion is retained; the UI does not
+claim a continuous timed mock. Speaking Part 2 has a two-minute recording limit, and sealing a recording validates
+the PCM WAV's actual duration (see "Speaking recordings").
 
 ## `flashcard`
 
@@ -520,30 +462,28 @@ by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
-  dictation, exam and assessment tables, and for Writing/Speaking suggestions the exam paper tree
+  dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
   `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
   `AdminOverviewQuery` reads user, speaking, exam (including the paper tree for Writing/Speaking
-  questions), flashcard, quiz, dictation and assessment tables. Both are documented read-only
+  questions), flashcard, quiz and dictation tables. Both are documented read-only
   joins; no `progress` code writes those tables.
 - **Writing and Speaking suggestions (D-EXAM-1 step 5c):** `DailyPathQuery.productiveTasks` suggests parts of
   published IELTS `MOCK` papers (certificate `IELTS`) whose questions are `WRITTEN_RESPONSE` or
   `SPOKEN_RESPONSE`, and only to a learner with the certificate purpose and an IELTS target (the rule
-  `LearnerGoalReader` serves, applied in the same SQL); every other learner gets none, and `assessment_tasks` are no
-  longer read. A part is practised once a `PRACTICE` attempt of the learner covers it (`exam_attempt_parts`) and that
+  `LearnerGoalReader` serves, applied in the same SQL); every other learner gets none. A part is practised once a `PRACTICE` attempt of the learner covers it (`exam_attempt_parts`) and that
   attempt's `attempt_section_results` row for the part's skill is `SUBMITTED`; a chosen but unsubmitted section does
   not count. Parts practised today show as done, parts never practised are suggested, parts practised on an earlier day
   are not. Order: practised today first, then newest paper, then paper order. A node carries `targetId` = exam id
   and `partId` = part to practise (`partId` is null for every other kind); the client starts a PRACTICE attempt over
   that part. Handing in its section earns XP and a streak day (see Productive practice); a practice of other parts
   adds neither.
-- **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
+- **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` (keys kept for the clients) count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
   questions held by exam papers, split by the status of their paper (drafts, pending review, published).
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
   Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
-  `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20, what an `assessment` attempt paid) and the day of its
-  `submitted_at` is a study day. `DailyPathQuery` counts these with `assessment_attempts` as `productive_attempts`, until
-  the `assessment` tables are removed. An opened but unsubmitted section, Listening/Reading practice and FULL attempts
+  `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20) and the day of its
+  `submitted_at` is a study day. `DailyPathQuery` counts them as `productive_attempts`. An opened but unsubmitted section, Listening/Reading practice and FULL attempts
   add nothing of their own; a FULL attempt still counts once when SCORED. One section is paid once however many parts it
   covers, which equals the node's advertised reward because a node practises one part per attempt.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
@@ -558,7 +498,7 @@ by the existing connection pool through `ParallelReads`.
 
 ## `roadmap`
 
-> **Đã làm một phần:** [D-EXAM-1](decisions.md) bước 5b - level check là lượt thi đề `LEVEL_CHECK` ba section trong `exam`; `roadmap` không còn đọc/ghi `level_checks`, `level_check_conversions`, `level_check_weights` (bảng bỏ ở bước 7).
+> **Đã làm xong:** [D-EXAM-1](decisions.md) - level check là lượt thi đề `LEVEL_CHECK` ba section trong `exam`; `roadmap` không dùng `level_checks`, `level_check_conversions`, `level_check_weights` nữa và các bảng đó đã bị bỏ ở V117 (bước 7).
 
 Each sitting can pass at most one milestone of a roadmap, for every mock paper,
 IELTS included. Settlement checks consumed result IDs under the roadmap
@@ -570,10 +510,10 @@ the milestone that closes each stage, the level check, and the history
 of how the plan changed.
 
 - **Tables:** `learning_roadmaps`, `roadmap_stages`, `roadmap_items`,
-  `roadmap_milestones`, `roadmap_adjustments`. Only this module writes them. `level_checks`,
-  `level_check_conversions` and `level_check_weights` are no longer read or written (step 7 drops them);
-  `roadmap_milestones.result_level_check_id` is no longer mapped either: a level-check milestone keeps its
-  result attempt in `result_exam_attempt_id`.
+  `roadmap_milestones`, `roadmap_adjustments`. Only this module writes them. A level-check milestone keeps its
+  result attempt in `result_exam_attempt_id`. The old `level_checks`, `level_check_conversions` and
+  `level_check_weights` tables and the columns `roadmap_milestones.result_level_check_id`, `full_test_id` and
+  `result_full_test_sitting_id` were dropped by V117.
 - **Entry points:** `GET/POST/DELETE /api/roadmap`,
   `POST /api/roadmap/milestones/{id}/sittings`, and `/api/roadmap/level-checks`
   (`POST` starts, or returns the open, attempt of the published `LEVEL_CHECK` paper and answers with the attempt
@@ -606,13 +546,13 @@ of how the plan changed.
   (`RoadmapProgression.openedAt`, as for a mock), `RoadmapProgression.recordLevelCheck` records level and
   attempt on the milestone and settles it. A sitting counts once: the profile ignores a measurement it has
   already taken or an older one, and the milestone refuses an attempt it already holds or one that passed a
-  milestone of the roadmap. `assessment.api.SpeakingLevelReader` is no longer used here.
+  milestone of the roadmap.
 - **IELTS mock milestones:** milestones point at exam papers for every certificate (`exam_id`). An IELTS
   roadmap's mocks are published `MOCK` papers with all four sections, passed on the overall band
   (`converted_score` of the latest scored full attempt since the stage opened; D-IELTS-6, D-EXAM-1 step 5a),
-  so the plan writer is never offered a Listening + Reading-only IELTS paper. `roadmap_milestones.full_test_id`
-  and `result_full_test_sitting_id` are no longer mapped (a step 7 migration drops them); a row that still has
-  only `full_test_id` is ignored by progression and replaced by the next replan.
+  so the plan writer is never offered a Listening + Reading-only IELTS paper. A milestone row written before
+  D-EXAM-1 has no paper (`exam_id` null; V117 keeps the column nullable for it): progression ignores it and the
+  next replan replaces it.
 - **Writing/Speaking items (D-EXAM-1 step 5d):** a roadmap item of kind `EXAM_PART` is one part of a published IELTS
   `MOCK` paper (`contentId` = `section_parts.id`, `skill` WRITING or SPEAKING, title = paper title + " - " + part
   title); the paper is derived by join (`ContentCatalogQuery.examIdsOfParts`) and returned as `examId` on the roadmap
@@ -620,15 +560,12 @@ of how the plan changed.
   ones holding a `WRITTEN_RESPONSE` or `SPOKEN_RESPONSE` question, only when the roadmap's certificate is IELTS (a
   roadmap has one only for a learner with the certificate purpose, the rule `DailyPathQuery.productiveTasks` applies);
   a level-goal or TOEIC roadmap is offered no Writing or Speaking. Parts are not filtered by the stage's levels.
-  `assessment_tasks` are no longer offered. `RoadmapPlanValidator` accepts `EXAM_PART` and refuses `ASSESSMENT_TASK`
-  in a new plan. An `EXAM_PART` item is 100% once a `PRACTICE` attempt of the learner covers the part
+  `RoadmapPlanValidator` accepts only offered content, of the offered kind. An `EXAM_PART` item is 100% once a `PRACTICE` attempt of the learner covers the part
   (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
   daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
   `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
-  (V116) allows `EXAM_PART` and still `ASSESSMENT_TASK`: rows written before step 5d are skipped, not migrated -
-  `RoadmapServiceImpl.assemble` and `RoadmapTodayReaderImpl` leave out legacy items (so they are never required,
-  never counted in a stage's percent, never listed), `ItemProgressQuery` is never asked about them, the daily path
-  maps no node for an unknown kind, and the sweep and milestone logic never read items. Step 7 drops the kind.
+  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ`, `SPEAKING_PROMPT` and `EXAM_PART`; V117 deleted the legacy
+  `ASSESSMENT_TASK` rows and the kind.
 - **Cross-module read:** `ContentCatalogQuery` reads published
   `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`, `exams`, `exam_sections`, `section_parts`,
   `question_sets` and `questions`; `LevelBandQuery` reads the certificate-less rows of
@@ -705,7 +642,7 @@ and each learner's graded attempts.
 ## `speaking`
 
 Owns pronunciation practice: what there is to say, the recording of someone saying
-it, and what the assessment made of it.
+it, and what the speech assessment made of it.
 
 - **Tables:** `speaking_prompts`, `speaking_attempts`, `speaking_attempt_words`.
 - **Entry points:** the learner catalogue and attempt lifecycle, plus the admin
@@ -719,59 +656,9 @@ it, and what the assessment made of it.
   presigned PUT bound to the declared size; nothing streams through the API.
 - **AI:** enqueues through `ai`. It never calls a provider itself.
 
-## `assessment`
-
-> **Đã lên kế hoạch, chưa có trong code:** [D-EXAM-1](decisions.md) - module này được thay bởi `grading`; đề viết/nói chuyển sang `exam`.
-
-Owns rubric-based productive practice for free Writing and Speaking responses.
-Pronunciation read-aloud tasks remain in `speaking`; they measure a different
-exercise and retain their existing percentage scores.
-
-- **Tables:** `assessment_tasks`, `assessment_attempts`, `assessment_reviews`,
-  `speaking_level_conversions`, `assessment_assignments`.
-- **Level checks:** a `LEVEL_CHECK` task (Speaking only) is the spoken part of the
-  roadmap's level check and stays out of the learner catalogue.
-  `assessment.api.SpeakingLevelReader` turns a graded answer's four-criterion mean
-  into a CEFR band using the conversion in force when it was graded. Since D-EXAM-1 step 5b the roadmap's level
-  check is an exam attempt and nothing calls this reader or reads these tasks for it; step 7 removes both.
-- **Task 1 charts:** a Writing Task 1 may carry a chart (`image_object_key`, V084) in
-  the learning bucket, uploaded by its author while it is editable. `helper.TaskImages`
-  checks the bytes, stores it, and signs a fresh URL whenever a task is shown; a
-  snapshot keeps the key only. The figures the grader reads stay in `rubric_notes`.
-- **Full test:** `assessment.api.AssessmentBandReader` gives the exam module's IELTS
-  full test an answer's band (the four-criterion mean), when it was submitted, and a
-  task's skill, type, certificate and whether it is published. Plain values only.
-- **Roles:** staff author their own tasks. Admin can assign a waiting/failed submission
-  to another Staff/Admin reviewer with an expected submission version and audit reason.
-  The assigned reviewer has exclusive Staff grading access; an unassigned submission
-  falls back to its task author. Nobody may grade their own submission. Queue lists,
-  workload counts and detail/grade authorization use the same rule. Read-only submission,
-  task and review-history access takes no write lock; assignment/grading writes still do.
-  Administrators approve, reject or archive tasks and may correct a completed grade. Learners only read
-  published tasks and their own drafts, submissions and reports.
-- **Reporting:** `AssessmentQueueQuery` performs a declared read-only join to
-  `users.display_name` for the authorized back-office search. Batched display-name
-  lookup otherwise uses `user.api.UserDirectory`; no assessment code writes user rows.
-- **Snapshots:** an attempt stores its task and rubric reference at creation;
-  sample answers are hidden until completion. Published tasks cannot be edited.
-- **Drafts:** Writing uses optimistic version checks, server persistence and a
-  browser recovery copy. Submitted evidence cannot be edited.
-- **Audio:** private recordings use size-bound upload tickets and are copied to
-  an immutable submission key before grading; an old PUT ticket cannot replace
-  the recording used for assessment.
-- **AI:** `PRODUCTIVE_ASSESSMENT` jobs use the existing `ai` queue and provider
-  boundary. Writing requests structured LLM feedback. Speaking adds transcript
-  and acoustic evidence from Azure. All four rubric scores are validated; the
-  server calculates the mean and labels the result an estimated practice score.
-- **Recovery:** grading revision fences discard old results. A failed callback
-  only changes an attempt when its current job actually failed. When automatic
-  grading is disabled, submitted work goes directly to the human review queue.
-- **Review:** human grading and administrator corrections save an audit row,
-  including the previous report and the reviewer note.
-
 ## `grading`
 
-> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc; `assessment` vẫn chạy việc chấm hiện tại và chưa gọi sang đây; `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
+> **Đã làm một phần (bước 2 của [D-EXAM-1](decisions.md)):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc; module `assessment` cũ đã bị bỏ ở bước 7 (V117); `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
 
 Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
 
@@ -785,13 +672,13 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
   `current`. `grading` không phụ thuộc `exam`.
 - **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
-  kỹ năng đó (`app.ai.enabled` và `app.assessment.automatic-writing|speaking`, giữ nguyên cờ cũ) **và** người học còn
+  kỹ năng đó (`app.ai.enabled` và `app.grading.automatic-writing|speaking`, mặc định bật; biến môi trường cũ `ASSESSMENT_AUTOMATIC_*` vẫn được đọc nếu `GRADING_AUTOMATIC_*` chưa đặt) **và** người học còn
   hạn mức AI hằng ngày; tắt hoặc hết hạn mức thì dòng chấm vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING`
   tính vào hạn mức chung (`ai` đếm nó như mọi job khác); `request` khóa ngân sách của người học (`lockBudget`) rồi hỏi
   `hasDailyAllowance` trước khi xếp job, nên nộp section (kể cả job quét) không bao giờ bị từ chối vì hạn mức.
   `AnswerGrader.canAfford(userId, skill, n)` là phép đọc cho `exam` (không giữ chỗ): đúng khi kỹ năng do người chấm
   (chấm tự động tắt) hoặc hạn mức còn lại không ít hơn `n`; `exam` dùng nó để chặn mở section.
-  `worker.AnswerGradingHandler` là bản chuyển từ `ProductiveAssessmentHandler`: Writing gửi văn bản cho LLM; Speaking
+  `worker.AnswerGradingHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
   Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` chuyển dòng chấm sang `NEEDS_REVIEW` để
   giáo viên chấm (an toàn khi gọi lặp); mã lỗi chỉ còn ở `ai_jobs`.
@@ -862,11 +749,11 @@ Owns the AI tutor conversation.
   database transactions. Explicitly edited questions create a new conversation.
 - **Learning context:** reads minimal level/goal data through `user.api` and a
   selected SCORED quiz question through `quiz.api.SubmittedQuizContextReader`,
-  completed Writing/Speaking through `assessment.api.SubmittedAssessmentContextReader`,
-  and a scored exam question through `exam.api.SubmittedExamContextReader`.
+  and a scored exam question through `exam.api.SubmittedExamContextReader`; for a Writing or Speaking
+  question that context carries the learner's text (or the transcript) and the grading report from `grading.api.AnswerGrader`.
   Each owner checks caller ownership and completion before exposing review data.
   Exam context includes bounded related passage/instructions, not private media URLs;
-  productive context never exposes hidden criterion scores or reviewer-private fields.
+  the Writing/Speaking context never carries the recording, a storage key or reviewer-private fields.
   Profile and document text stay in untrusted context, never system instructions.
 - **Knowledge:** Staff author/submit, Admin publish/withdraw; only published
   resource versions are retrieved. Historical citations retain their version.
@@ -905,14 +792,13 @@ general because TOEIC papers, flashcards or quizzes are the next likely kinds.
 - **Owns writes to:** `generation_requests` - who asked, the kind, an optional
   author's brief (free text, at most 1000 characters, steering topics, difficulty and
   style), status, the step running and its attempt count, the components written so
-  far, the id of the paper it produced and the failure reason. The `task_ids` and
-  `full_test_id` columns are no longer mapped or written (D-EXAM-1 step 4b); a migration
-  drops them later.
+  far, the id of the paper it produced and the failure reason. The old `task_ids` and
+  `full_test_id` columns were dropped by V117.
 - **Owns no content:** the paper stays in `exam`. It is one four-section paper (Listening,
   Reading, Writing, Speaking) built by `ai_service/app/generation/ielts/build.py`, the same
   builder the offline pipeline uses. Generation creates it through `exam.api.GeneratedPaperWriter`
   as a draft authored by the requester, attaches the chart and audio, sends it for review,
-  and keeps only its id. It no longer calls `assessment` or creates a full test. Nothing it
+  and keeps only its id. It creates no task drafts or full test. Nothing it
   makes reaches learners without an administrator approving it.
 - **Requests made before step 4b:** a request persisted at `chart` or later holds a Listening
   and Reading draft and five task drafts. It cannot take the chart (the paper has no Writing
@@ -1357,8 +1243,8 @@ table.
 
 Provider parsing and failure handling have automated coverage. Real-provider
 acceptance requires separately configured credentials and is not implied by those
-tests. Productive practice supports a human review path when automatic grading is
-disabled; see `productive-assessment-walkthrough.md` for setup and role workflows.
+tests. Writing/Speaking marking supports a teacher path when automatic grading is
+disabled; see `deploy-storage-and-grading.md` for setup.
 
 Frontend and mobile clients must call the Spring API, never FastAPI directly.
 
@@ -1408,10 +1294,9 @@ gone rather than kept: all three describe a state that no longer exists.
   remains separate from that structured import workflow.
 - **AI-generated exam questions.** The `ai` module that would carry them exists
   now, so this is a handler and a prompt rather than a module.
-- **AI grading** of anything the objective answer key cannot mark.
-  `grading_criteria`, `attempt_answer_criterion_scores` and
-  `exam_sections.is_scored_by_criteria` are exam-owned and unused by the current
-  flow.
+- **AI grading** of anything the objective answer key cannot mark, beyond Writing and
+  Speaking (done in `grading`). `exam_sections.is_scored_by_criteria` is exam-owned and unused by
+  the current flow.
 - **`@Version` columns** on `LearnerProfile` and `ExamAttempt`. The design calls
   for them; neither a migration nor an entity has one.
 - **`spring.servlet.multipart.max-file-size`** is 12MB, raised for exam listening

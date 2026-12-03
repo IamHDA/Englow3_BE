@@ -209,6 +209,8 @@ Log của Render và Vercel được giữ ngắn. Tạo log drain tới một d
 
 ## Phát hành các luồng role và roadmap — 2026-11-11
 
+> **Lưu ý (D-EXAM-1 bước 7, V117):** các nhắc tới full test, hàng chờ `assessment` và màn Writing & Speaking cũ trong mục này là của bản phát hành lúc đó; nay phân công chấm nằm ở `grading` (`/api/admin/gradings`) và không còn full test.
+
 ### Thứ tự triển khai và tương thích
 
 1. Chạy CI và migration trên database staging riêng trước. Bản này bổ sung V086–V091:
@@ -245,7 +247,7 @@ Log của Render và Vercel được giữ ngắn. Tạo log drain tới một d
   Làm lại một full paper 100 câu Listening + 100 câu Reading để kiểm tra tổng quy đổi
   và cập nhật mốc; practice không được nhận tổng điểm quy đổi. Bảng mới không sửa điểm
   đã chấm. Điểm trong ứng dụng là điểm luyện tập ước tính, không phải chứng nhận thi thật.
-- Export tài khoản phải có full-test sitting, lộ trình và câu trả lời của đúng người.
+- Export tài khoản phải có lộ trình, câu trả lời và các lần chấm (`answerGradings`) của đúng người.
   Kiểm tra `exportMetadata.possiblyTruncatedKinds` khi dữ liệu chạm giới hạn từng nhóm.
 
 ### Gate latency trước khi mở production
@@ -262,6 +264,8 @@ cùng vùng là p95 ≤ 300 ms; đây là ngân sách kiểm chứng, không ph�
 hosting. Nếu chậm, kiểm tra vùng DB/BFF/BE, pool và query plan trước khi tăng concurrency.
 
 ### IELTS component release (V092–V094)
+
+> **Đã thay thế (D-EXAM-1 bước 7, V117):** full test, bảng `full_test_*`, `assessment_*` và các route component-start không còn. IELTS bốn section là một đề thi thường (`/api/exams`, lượt FULL nhiều buổi); đoạn dưới chỉ giữ để hiểu lịch sử V092–V094.
 
 Deploy backend before web/BFF. The new component-start routes bind each LR/assessment
 attempt to one sitting and slot; standalone practice no longer supplies full-test results.
