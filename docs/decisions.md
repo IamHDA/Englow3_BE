@@ -724,9 +724,6 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
   bởi trần toàn hệ thống (`platformCeilingReached`) nhưng vẫn được tính vào trần đó, như việc sinh lộ
   trình và sinh nội dung.
 
-- Các bản ghi âm cũ dưới `productive/...` và `productive-sealed/...` trong bucket speaking không còn được tham chiếu (đã bỏ
-  `assessment`); ops có thể dọn.
-
 - Khóa tiêu chí đầu của Writing là `TASK_RESPONSE` cho cả Task 1, trong khi IELTS gọi tiêu chí đó ở Task
   1 là Task Achievement. Điểm không sai (prompt xét theo loại task); sửa tên hiển thị khi làm màn kết quả.
 
