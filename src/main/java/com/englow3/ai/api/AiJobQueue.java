@@ -35,11 +35,6 @@ public interface AiJobQueue {
     record FailureCount(String code, long count) {
     }
 
-    boolean hasFailedProductiveAssessment(UUID attemptId, int revision);
-
-    void enqueueProductiveAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
-            UUID requestedByUserId);
-
     boolean hasDailyAllowance(UUID userId);
 
     /**

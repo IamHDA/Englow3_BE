@@ -30,8 +30,7 @@ import com.englow3.roadmap.repository.RoadmapStageRepository;
 import com.englow3.shared.time.StudyCalendar;
 
 /**
- * What the daily path is told about the current stage: exam parts carry their paper, and legacy {@code ASSESSMENT_TASK}
- * items (D-EXAM-1 step 5d) are skipped without being asked about.
+ * What the daily path is told about the current stage: exam parts carry their paper.
  */
 class RoadmapTodayReaderImplTest {
 
@@ -71,12 +70,10 @@ class RoadmapTodayReaderImplTest {
     }
 
     @Test
-    void anExamPartCarriesItsPaperAndALegacyTaskIsSkipped() {
-        UUID legacyTask = UUID.randomUUID();
+    void anExamPartCarriesItsPaper() {
         when(itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()))
-                .thenReturn(List.of(item(RoadmapContentKind.ASSESSMENT_TASK, legacyTask, 1, "WRITING"),
-                        item(RoadmapContentKind.QUIZ, quiz, 2, "GRAMMAR"),
-                        item(RoadmapContentKind.EXAM_PART, part, 3, "WRITING")));
+                .thenReturn(List.of(item(RoadmapContentKind.QUIZ, quiz, 1, "GRAMMAR"),
+                        item(RoadmapContentKind.EXAM_PART, part, 2, "WRITING")));
         when(catalog.examIdsOfParts(any())).thenReturn(Map.of(part, exam));
         when(itemProgress.percentDone(any(), any())).thenReturn(Map.of());
 
@@ -88,19 +85,6 @@ class RoadmapTodayReaderImplTest {
         assertThat(examPart.examId()).isEqualTo(exam);
         assertThat(examPart.skill()).isEqualTo("WRITING");
         assertThat(plan.items().getFirst().examId()).isNull();
-    }
-
-    @Test
-    void progressIsNeverAskedForALegacyKind() {
-        when(itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()))
-                .thenReturn(List.of(item(RoadmapContentKind.ASSESSMENT_TASK, UUID.randomUUID(), 1, "SPEAKING")));
-        when(itemProgress.percentDone(any(), any())).thenReturn(Map.of());
-        when(catalog.examIdsOfParts(any())).thenReturn(Map.of());
-
-        var plan = reader.today(learner).orElseThrow();
-
-        assertThat(plan.items()).isEmpty();
-        org.mockito.Mockito.verify(itemProgress).percentDone(learner, Map.of());
     }
 
     @Test

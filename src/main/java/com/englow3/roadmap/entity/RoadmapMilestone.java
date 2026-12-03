@@ -30,7 +30,7 @@ public class RoadmapMilestone extends BasePersistedEntity {
     private UUID stageId;
     @Enumerated(EnumType.STRING)
     private MilestoneKind kind;
-    /** Null only on a row from before D-EXAM-1, which named a full test; such a milestone is never passed. */
+    /** Null only on a row from before D-EXAM-1, which named no paper; such a milestone is never passed. */
     private UUID examId;
     private BigDecimal requiredScore;
     @Enumerated(EnumType.STRING)

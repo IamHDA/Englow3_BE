@@ -60,9 +60,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
             return Optional.empty();
         }
         RoadmapStage stage = current.get();
-        // Legacy items (D-EXAM-1 step 5d) are skipped: no progress, never required of the learner.
-        List<RoadmapItem> items = itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()).stream()
-                .filter(item -> !item.getContentKind().isLegacy()).toList();
+        List<RoadmapItem> items = itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId());
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         items.forEach(item -> byKind.computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>())
                 .add(item.getContentId()));

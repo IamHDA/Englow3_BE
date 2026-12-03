@@ -35,8 +35,8 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
      * cast: each is compared to a typed column in the same expression, so Postgres infers them from that.
      * <p>
      * An IELTS paper is listed once it holds all four sections (D-EXAM-1 step 6): a Listening/Reading-only IELTS paper
-     * is the component of an old full test, reached through that full test until step 7, and stays out. One correlated
-     * count on {@code exam_sections} decides it; the same holds for {@link #searchCatalogueByBestScore}.
+     * is not a complete mock paper (D-IELTS-6 needs all four skills) and stays out. One correlated count on
+     * {@code exam_sections} decides it; the same holds for {@link #searchCatalogueByBestScore}.
      */
     @Query("""
             select e from Exam e

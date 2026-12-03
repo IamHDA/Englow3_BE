@@ -17,12 +17,12 @@ public interface PlacementRecorder {
     void recordLevelCheck(UUID userId, UUID examAttemptId, String level, java.time.Instant measuredAt);
 
     /**
-     * An IELTS band measured by the exam module's full test, the IELTS learner's placement test. Recorded first with
-     * the provisional band and again with the overall one; either moves onboarding on from the level step the way a
-     * placement does, and neither sends a finished learner back through it.
+     * An IELTS band measured by a full attempt of a four-section IELTS paper, the IELTS learner's placement test.
+     * Recorded first with the provisional band and again with the overall one; either moves onboarding on from the
+     * level step the way a placement does, and neither sends a finished learner back through it.
      *
      * @param examAttemptId
-     *            the full test's Listening + Reading sitting, kept as the placement it came from
+     *            the full IELTS attempt, kept as the placement it came from
      * @param level
      *            CEFR band aligned with {@code band}
      */

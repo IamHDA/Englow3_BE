@@ -26,7 +26,6 @@ import lombok.RequiredArgsConstructor;
  * attempt's section for the part's skill is {@code SUBMITTED} (the daily path's rule for a practised part), else
  * 0.</li>
  * </ul>
- * Legacy {@code ASSESSMENT_TASK} items have no progress and are never asked for.
  */
 @Component
 @RequiredArgsConstructor
@@ -37,7 +36,7 @@ public class ItemProgressQuery {
     public Map<UUID, Integer> percentDone(UUID userId, Map<RoadmapContentKind, ? extends Collection<UUID>> ids) {
         Map<UUID, Integer> done = new HashMap<>();
         ids.forEach((kind, contentIds) -> {
-            if (!kind.isLegacy() && !contentIds.isEmpty()) {
+            if (!contentIds.isEmpty()) {
                 read(sql(kind), userId, contentIds).forEach(row -> done.put(row.id(), row.percent()));
             }
         });
@@ -96,7 +95,6 @@ public class ItemProgressQuery {
                                           and r.section_type = s.section_type and r.status = 'SUBMITTED'
                                     where ap.section_part_id = p.id)
                     """;
-            case ASSESSMENT_TASK -> throw new IllegalArgumentException("A legacy kind has no progress to read");
         };
     }
 }

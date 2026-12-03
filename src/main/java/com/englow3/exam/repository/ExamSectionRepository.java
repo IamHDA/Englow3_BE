@@ -31,8 +31,4 @@ public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> 
     java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
 
     Optional<ExamSection> findFirstByExamIdAndSectionTypeOrderByOrderNo(UUID examId, SectionType sectionType);
-
-    @org.springframework.data.jpa.repository.Query("select distinct s.sectionType from ExamSection s where s.examId = :examId")
-    java.util.List<com.englow3.exam.entity.SectionType> findSectionTypes(
-            @org.springframework.data.repository.query.Param("examId") UUID examId);
 }

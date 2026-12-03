@@ -156,8 +156,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(done.resultLevel()).hasToString("B2");
         assertThat(jdbc.sql("select result_exam_attempt_id from roadmap_milestones where id = :id")
                 .param("id", stage.milestone().id()).query(UUID.class).single()).isEqualTo(started.examAttemptId());
-        assertThat(jdbc.sql("select level_check_id from learner_profiles where user_id = :id").param("id", learner)
-                .query(UUID.class).single()).isEqualTo(started.examAttemptId());
+        assertThat(jdbc.sql("select level_check_attempt_id from learner_profiles where user_id = :id")
+                .param("id", learner).query(UUID.class).single()).isEqualTo(started.examAttemptId());
         // The sweep offers the same attempt again; nothing is applied twice.
         sync.refreshLevelCheck(learner, started.examAttemptId());
         assertThat(jdbc.sql("select attempt_count from roadmap_milestones where id = :id")
@@ -345,50 +345,9 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(payload(requested.id())).doesNotContain(part.toString()).doesNotContain("EXAM_PART");
     }
 
-    /**
-     * Rows from before step 5d may still hold ASSESSMENT_TASK items. They are read, summed up, swept and put on the
-     * daily path without failing, and count for nothing: not required of the learner, not listed.
-     */
+    /** A row from before D-EXAM-1 names no paper: it is read and swept without failing, and stays. */
     @Test
-    void legacyAssessmentTaskItemsAreSkippedEverywhere() {
-        profile("B1", "IELTS", new BigDecimal("6.5"), null);
-        UUID roadmap = UUID.randomUUID();
-        UUID stage = UUID.randomUUID();
-        UUID legacy = UUID.randomUUID();
-        jdbc.sql("""
-                insert into learning_roadmaps (id, user_id, status, goal_type, target_certificate, target_score,
-                                               start_level)
-                values (:id, :user, 'ACTIVE', 'CERTIFICATE', 'IELTS', 6.5, 'B1')
-                """).param("id", roadmap).param("user", learner).update();
-        jdbc.sql("""
-                insert into roadmap_stages (id, roadmap_id, order_no, title, from_level, to_level, planned_start,
-                                            planned_end, status, created_at)
-                values (:id, :roadmap, 1, 'Stage 1', 'B1', 'B2', current_date, current_date + 30, 'CURRENT',
-                        now() - interval '1 hour')
-                """).param("id", stage).param("roadmap", roadmap).update();
-        jdbc.sql("""
-                insert into roadmap_items (id, stage_id, order_no, content_kind, content_id, title, skill, required,
-                                           target_percent, planned_week, estimated_minutes)
-                values (gen_random_uuid(), :stage, 1, 'ASSESSMENT_TASK', :task, 'Bài viết cũ', 'WRITING', true, 100,
-                        1, 30),
-                       (gen_random_uuid(), :stage, 2, 'QUIZ', :quiz, 'Thì hiện tại', 'GRAMMAR', true, 80, 1, 15)
-                """).param("stage", stage).param("task", legacy).param("quiz", quiz).update();
-
-        var stageRead = roadmapService.current().orElseThrow().stages().getFirst();
-        var today = todayReader.today(learner).orElseThrow();
-        sync.refreshRoadmap(roadmap);
-
-        assertThat(stageRead.items()).extracting(RoadmapResult.Item::contentId).containsExactly(quiz);
-        assertThat(today.items()).extracting(RoadmapTodayReader.TodayItem::contentId).containsExactly(quiz);
-        assertThat(stageStatuses(roadmap)).containsExactly("CURRENT");
-        fixture.quizAttempt(learner, quiz, 90, true, Instant.now());
-        assertThat(roadmapService.current().orElseThrow().stages().getFirst().percentDone()).isEqualTo(100);
-        assertThat(todayReader.today(learner).orElseThrow().items()).isEmpty();
-    }
-
-    /** A row from before D-EXAM-1 names a full test and no paper: it is read and swept without failing, and stays. */
-    @Test
-    void aMilestoneThatNamesAFullTestIsReadAndSweptWithoutFailing() {
+    void aMilestoneThatNamesNoPaperIsReadAndSweptWithoutFailing() {
         profile("B1", "IELTS", new BigDecimal("6.5"), null);
         UUID roadmap = UUID.randomUUID();
         UUID stage = UUID.randomUUID();
@@ -405,8 +364,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
                         now() - interval '1 hour')
                 """).param("id", stage).param("roadmap", roadmap).update();
         jdbc.sql("""
-                insert into roadmap_milestones (id, stage_id, kind, full_test_id, required_score, status)
-                values (:id, :stage, 'CERTIFICATE_MOCK', gen_random_uuid(), 6.5, 'PENDING')
+                insert into roadmap_milestones (id, stage_id, kind, required_score, status)
+                values (:id, :stage, 'CERTIFICATE_MOCK', 6.5, 'PENDING')
                 """).param("id", milestone).param("stage", stage).update();
 
         var read = roadmapService.current().orElseThrow().stages().getFirst().milestone();

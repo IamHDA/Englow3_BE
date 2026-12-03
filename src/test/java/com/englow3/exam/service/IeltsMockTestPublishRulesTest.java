@@ -39,7 +39,6 @@ import com.englow3.exam.helper.ExamBlueprint;
 import com.englow3.exam.query.ExamBlueprintQuery;
 import com.englow3.exam.query.ExamBlueprintQuery.Part;
 import com.englow3.exam.repository.ExamRepository;
-import com.englow3.exam.repository.FullTestRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.exam.service.impl.ExamReviewServiceImpl;
 import com.englow3.shared.error.ConflictException;
@@ -67,7 +66,7 @@ class IeltsMockTestPublishRulesTest {
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
     private final ExamBlueprintQuery blueprint = mock(ExamBlueprintQuery.class);
     private final ExamReviewService service = new ExamReviewServiceImpl(examRepo, questionRepo,
-            mock(UserDirectory.class), CLOCK, mock(FullTestRepository.class), blueprint);
+            mock(UserDirectory.class), CLOCK, blueprint);
 
     private SaveAuthoringRequest request;
 

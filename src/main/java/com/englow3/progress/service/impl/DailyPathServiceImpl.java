@@ -165,7 +165,7 @@ public class DailyPathServiceImpl implements DailyPathService {
     /**
      * A roadmap item as a daily-path candidate. An exam part is a Writing/Speaking node of its paper, keyed as the
      * suggestions of {@code productiveTasks} are (paper in {@code targetId}, part in {@code partId}), so the two never
-     * list the same part twice. A kind this does not know (a legacy one) yields no node.
+     * list the same part twice. A kind this does not know yields no node.
      */
     static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
         Integer percent = item.percentDone() == 0 ? null : item.percentDone();

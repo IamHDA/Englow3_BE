@@ -128,8 +128,8 @@ class WindowedAttemptRoadmapIntegrationTest extends PostgresIntegrationTest {
         assertThat(done.provisionalLevel()).isNull();
         assertThat(jdbc.sql("select current_level from learner_profiles where user_id = :id").param("id", learner)
                 .query(String.class).single()).isEqualTo("B1");
-        assertThat(jdbc.sql("select level_check_id from learner_profiles where user_id = :id").param("id", learner)
-                .query(UUID.class).single()).isEqualTo(attempt);
+        assertThat(jdbc.sql("select level_check_attempt_id from learner_profiles where user_id = :id")
+                .param("id", learner).query(UUID.class).single()).isEqualTo(attempt);
     }
 
     /** What the roadmap and level checks are given of such an attempt: nothing null that they rely on. */

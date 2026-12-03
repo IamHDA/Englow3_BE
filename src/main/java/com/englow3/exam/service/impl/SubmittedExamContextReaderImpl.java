@@ -4,6 +4,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.englow3.exam.api.SubmittedExamContextReader;
+import com.englow3.exam.repository.AttemptAnswerRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.exam.repository.QuestionOptionRepository;
@@ -12,8 +13,12 @@ import com.englow3.exam.repository.QuestionSetRepository;
 import com.englow3.exam.repository.SectionPartRepository;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.*;
 import com.englow3.user.api.UserDirectory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -25,8 +30,11 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
     private final QuestionSetRepository questionSetRepo;
     private final QuestionSetOptionRepository setOptionRepo;
     private final SectionPartRepository sectionPartRepo;
+    private final AttemptAnswerRepository answerRepo;
     private final ExamAttemptService exams;
+    private final AnswerGrader answerGrader;
     private final UserDirectory users;
+    private final ObjectMapper mapper;
 
     @Override
     @Transactional
@@ -71,13 +79,55 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
             selected = review.textAnswer() == null ? "" : review.textAnswer();
             correct = String.join(" / ", review.acceptedAnswers());
         }
+        String explanation = review.explanation();
+        boolean recordingNotIncluded = false;
+        if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.WRITTEN_RESPONSE
+                || question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE) {
+            // A Writing or Speaking answer has no options: the context is what was written (or said) and its marking.
+            boolean spoken = question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE;
+            var grading = answerRepo.findByExamAttemptId(attemptId).stream()
+                    .filter(a -> a.getQuestionId().equals(questionId)).findFirst()
+                    .flatMap(a -> answerGrader.current(java.util.List.of(a.getId())).stream().findFirst());
+            selected = clip(spoken ? grading.map(AnswerGrader.Grading::transcript).orElse(null) : review.textAnswer(),
+                    1800);
+            correct = "";
+            explanation = grading.filter(g -> "COMPLETED".equals(g.status())).map(this::feedback).orElse(explanation);
+            recordingNotIncluded = spoken;
+        }
         String passage = clip(set.getContent(), 1400) + "\n" + clip(part.getContent(), 400);
         String instruction = clip(part.getInstruction(), 200) + "\n" + clip(set.getInstruction(), 200);
         return new Question(attemptId, questionId, clip(question.getContent(), 1000), passage, instruction,
-                clip(selected, 500), clip(correct, 500), clip(review.explanation(), 800), review.correct(),
+                clip(selected, 1800), clip(correct, 500), clip(explanation, 1400), review.correct(),
                 review.awardedRawScore(), question.getMaxRawScore(),
-                set.getAudioObjectKey() != null || part.getAudioObjectKey() != null,
+                recordingNotIncluded || set.getAudioObjectKey() != null || part.getAudioObjectKey() != null,
                 set.getImageObjectKey() != null || part.getImageObjectKey() != null);
+    }
+
+    /** The marking report as plain text: the overall band, the summary and the feedback of each criterion. */
+    private String feedback(AnswerGrader.Grading grading) {
+        StringBuilder feedback = new StringBuilder();
+        if (grading.overall() != null)
+            feedback.append("Estimated overall band: ").append(grading.overall()).append('\n');
+        try {
+            JsonNode report = grading.report() == null ? null : mapper.readTree(grading.report());
+            if (report != null && report.isObject()) {
+                for (String key : java.util.List.of("summary", "strengths", "improvements")) {
+                    JsonNode value = report.path(key);
+                    if (value.isString())
+                        feedback.append(key).append(": ").append(value.asString("")).append('\n');
+                    else if (value.isArray())
+                        for (JsonNode item : value)
+                            if (item.isString())
+                                feedback.append(item.asString("")).append('\n');
+                }
+                for (JsonNode criterion : report.path("criteria"))
+                    feedback.append(criterion.path("key").asString("")).append(": ")
+                            .append(criterion.path("feedback").asString("")).append('\n');
+            }
+        } catch (JacksonException unreadable) {
+            // The overall band alone still says something; an unreadable report is not worth failing the chat for.
+        }
+        return feedback.toString();
     }
 
     private static String clip(String text, int max) {

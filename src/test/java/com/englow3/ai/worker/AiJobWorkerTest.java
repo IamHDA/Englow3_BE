@@ -71,8 +71,8 @@ class AiJobWorkerTest {
     }
 
     private static final List<String> TUTOR = List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION");
-    private static final List<String> GRADING = List.of("PRODUCTIVE_ASSESSMENT", "SPEECH_ASSESSMENT",
-            "ROADMAP_GENERATION", "TRANSLATION_ASSESSMENT", "ANSWER_GRADING");
+    private static final List<String> GRADING = List.of("SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
+            "TRANSLATION_ASSESSMENT", "ANSWER_GRADING");
     private static final List<String> GENERATION = List.of("CONTENT_GENERATION");
 
     private final AiJobWorkerQueue queue = mock(AiJobWorkerQueue.class);
@@ -195,13 +195,13 @@ class AiJobWorkerTest {
     void aGenerationStepQueuedTwentyMinutesAgoStillRunsWhereAGradeWouldExpire() {
         Instant twentyMinutesAgo = Instant.now().minus(Duration.ofMinutes(20));
         AiJob step = job(AiJobType.CONTENT_GENERATION);
-        AiJob grade = job(AiJobType.PRODUCTIVE_ASSESSMENT);
+        AiJob grade = job(AiJobType.ANSWER_GRADING);
         ReflectionTestUtils.setField(step, "createdAt", twentyMinutesAgo);
         ReflectionTestUtils.setField(grade, "createdAt", twentyMinutesAgo);
         queueHandsOut(GENERATION, step);
         queueHandsOut(GRADING, grade);
         try (var worker = new AiJobWorker(queue, List.of(handler("CONTENT_GENERATION", () -> {
-        }), handler("PRODUCTIVE_ASSESSMENT", () -> {
+        }), handler("ANSWER_GRADING", () -> {
         })), Duration.ofMinutes(3), Duration.ofSeconds(140), Duration.ofSeconds(270), Duration.ofMinutes(30), null)) {
             worker.drain();
         }

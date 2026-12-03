@@ -43,7 +43,7 @@ class ExamReviewServiceTest {
     private final com.englow3.exam.query.ExamBlueprintQuery blueprint = mock(
             com.englow3.exam.query.ExamBlueprintQuery.class);
     private final ExamReviewService service = new ExamReviewServiceImpl(examRepo, questionRepo,
-            mock(UserDirectory.class), CLOCK, mock(com.englow3.exam.repository.FullTestRepository.class), blueprint);
+            mock(UserDirectory.class), CLOCK, blueprint);
 
     @BeforeEach
     void completeQuestions() {
