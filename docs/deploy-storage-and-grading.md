@@ -86,8 +86,8 @@ Cần trên **Render** (backend) và một service **ai_service** chạy kèm (w
 | `AI_SERVICE_SPEECH_PROVIDER` | `whisper` (dùng chung khoá LLM nếu cùng nhà cung cấp) |
 | `AI_SERVICE_WHISPER_MODEL` | `whisper-large-v3-turbo` (mặc định) |
 
-Kiểm: `GET /api/assessments/capabilities` (đăng nhập) trả `automaticWriting` và `automaticSpeaking` đều `true`;
-nộp một bài Writing, vài giây sau có kết quả.
+Kiểm: nộp một section Writing của một đề IELTS; vài giây sau `GET /api/exam-attempts/{id}/sections` trả `report` của bài đó
+(không còn endpoint `/api/assessments/capabilities`; cờ tự động là `app.grading.automatic-writing|speaking`).
 
 ## 3. Các thay đổi cấu hình đã có hiệu lực từ lần deploy gần nhất
 

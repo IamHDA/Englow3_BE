@@ -10,10 +10,10 @@ and a distinct `AI_QUEUE_SCOPE` for local acceptance.
 The Tutor owns delivery receipts, answer versions, curated resources, report
 review, private short recordings and chat-data deletion. Quiz still owns its
 answer keys, grading and practice attempts. Only the caller's SCORED quiz question
-can be supplied to Tutor. Completed Writing/Speaking context comes through the
-assessment owner's API; scored exam context includes only the selected question
-and its bounded related passage/instructions. Media URLs and hidden criterion
-scores are omitted. Chatting alone does not award practice XP.
+can be supplied to Tutor. Scored exam context, including a Writing/Speaking answer
+(its text or transcript) with its grading report, comes through the exam owner's API
+and includes only the selected question and its bounded related passage/instructions.
+Media URLs and storage keys are omitted. Chatting alone does not award practice XP.
 
 ## Configuration
 
