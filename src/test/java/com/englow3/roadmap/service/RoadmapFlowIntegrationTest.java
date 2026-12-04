@@ -331,6 +331,47 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
                 .containsExactly(speaking);
     }
 
+    /**
+     * A translation set is offered to the planner, written as a TRANSLATION_SET item (the V120 constraint and the
+     * entity mapping both accept it), shown on the daily path's reader, and done once its sentences are graded.
+     */
+    @Test
+    void aRoadmapSchedulesATranslationSetAndCountsItsGradedSentences() throws Exception {
+        profile("A2", null, null, "B1");
+        UUID set = fixture.translationSet("Đi chợ " + learner, learner, "PUBLISHED", "A2");
+        UUID first = fixture.translationItem(set, 1);
+        UUID second = fixture.translationItem(set, 2);
+        RoadmapResult requested = roadmapService.create();
+        assertThat(payload(requested.id())).contains(set.toString()).contains("TRANSLATION_SET");
+
+        LocalDate today = calendar.today();
+        answerWith("""
+                {"stages": [{"title": "Lên B1", "fromLevel": "A2", "toLevel": "B1",
+                  "plannedStart": "%s", "plannedEnd": "%s",
+                  "items": [{"kind": "TRANSLATION_SET", "contentId": "%s", "plannedWeek": 1, "targetPercent": 100}],
+                  "milestone": {}}]}
+                """.formatted(today, today.plusWeeks(6), set));
+        runJob(requested.id());
+
+        assertThat(jdbc.sql("select content_kind from roadmap_items where content_id = :id").param("id", set)
+                .query(String.class).single()).isEqualTo("TRANSLATION_SET");
+        var item = roadmapService.current().orElseThrow().stages().getFirst().items().getFirst();
+        assertThat(item.kind()).isEqualTo(RoadmapContentKind.TRANSLATION_SET);
+        assertThat(item.skill()).isEqualTo("WRITING");
+        assertThat(todayReader.today(learner).orElseThrow().items()).singleElement().satisfies(todayItem -> {
+            assertThat(todayItem.kind()).isEqualTo("TRANSLATION_SET");
+            assertThat(todayItem.contentId()).isEqualTo(set);
+            assertThat(todayItem.percentDone()).isZero();
+        });
+
+        fixture.translationAttempt(learner, set, first, "GRADED", 80, Instant.now());
+        assertThat(todayReader.today(learner).orElseThrow().items()).singleElement()
+                .satisfies(todayItem -> assertThat(todayItem.percentDone()).isEqualTo(50));
+        fixture.translationAttempt(learner, set, second, "GRADED", 60, Instant.now());
+        assertThat(roadmapService.current().orElseThrow().stages().getFirst().items().getFirst().done()).isTrue();
+        assertThat(todayReader.today(learner).orElseThrow().items()).isEmpty();
+    }
+
     /** A learner whose goal is not IELTS is offered no Writing or Speaking. */
     @Test
     void aLevelGoalLearnerIsOfferedNoExamParts() {

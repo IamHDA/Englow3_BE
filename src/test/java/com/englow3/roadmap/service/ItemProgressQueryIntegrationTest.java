@@ -82,6 +82,38 @@ class ItemProgressQueryIntegrationTest extends PostgresIntegrationTest {
         assertThat(read(other)).containsOnlyKeys(writing2);
     }
 
+    /**
+     * A translation set is the share of its sentences with a graded attempt, as the library shows it: retries count a
+     * sentence once, and a queued or failed attempt, or somebody else's, counts for nothing.
+     */
+    @Test
+    void aTranslationSetIsTheShareOfItsSentencesWithAGradedAttempt() {
+        LearnerFixture fixture = new LearnerFixture(jdbc);
+        UUID learner = fixture.learner();
+        UUID other = fixture.learner();
+        UUID set = fixture.translationSet("Progress set " + learner, learner, "PUBLISHED", "B1");
+        UUID s1 = fixture.translationItem(set, 1);
+        UUID s2 = fixture.translationItem(set, 2);
+        UUID s3 = fixture.translationItem(set, 3);
+        fixture.translationItem(set, 4);
+        UUID untouched = fixture.translationSet("Untouched set " + learner, learner, "PUBLISHED", "B1");
+        fixture.translationItem(untouched, 1);
+        java.time.Instant now = java.time.Instant.now();
+        fixture.translationAttempt(learner, set, s1, "GRADED", 30, now.minusSeconds(60));
+        fixture.translationAttempt(learner, set, s1, "GRADED", 90, now);
+        fixture.translationAttempt(learner, set, s2, "QUEUED", null, now);
+        fixture.translationAttempt(learner, set, s3, "FAILED", null, now);
+        fixture.translationAttempt(other, set, s3, "GRADED", 80, now);
+
+        var done = progress.percentDone(learner, Map.of(RoadmapContentKind.TRANSLATION_SET, List.of(set, untouched)));
+
+        assertThat(done).containsEntry(set, 25).containsEntry(untouched, 0);
+
+        fixture.translationAttempt(learner, set, s2, "GRADED", 70, now);
+        assertThat(progress.percentDone(learner, Map.of(RoadmapContentKind.TRANSLATION_SET, List.of(set))))
+                .containsEntry(set, 50);
+    }
+
     private void practice(UUID user, String mode, List<UUID> parts, String sectionType, String sectionStatus) {
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""
