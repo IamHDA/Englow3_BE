@@ -37,9 +37,6 @@ public class ExamAttempt {
     @Column(name = "exam_id", nullable = false, updatable = false)
     private UUID examId;
 
-    @Column(name = "exam_version_number", nullable = false, updatable = false)
-    private int examVersionNumber;
-
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;
 
@@ -135,7 +132,6 @@ public class ExamAttempt {
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
         attempt.examId = exam.getId();
-        attempt.examVersionNumber = exam.getVersionNumber();
         attempt.userId = userId;
         attempt.status = ExamAttemptStatus.IN_PROGRESS;
         attempt.startedAt = now;
@@ -164,7 +160,6 @@ public class ExamAttempt {
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
         attempt.examId = exam.getId();
-        attempt.examVersionNumber = exam.getVersionNumber();
         attempt.userId = userId;
         attempt.status = ExamAttemptStatus.IN_PROGRESS;
         attempt.startedAt = now;

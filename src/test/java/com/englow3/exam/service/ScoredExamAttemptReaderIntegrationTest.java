@@ -81,9 +81,9 @@ class ScoredExamAttemptReaderIntegrationTest extends PostgresIntegrationTest {
     private UUID scoredAttempt(UUID exam, UUID learner) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
                                            max_raw_score, question_count, score_percentage, mode, scored_at)
-                values (:id, :exam, 1, :user, 'SCORED', now(), now() + interval '1 hour', 5, 5, 40, 'FULL', now())
+                values (:id, :exam, :user, 'SCORED', now(), now() + interval '1 hour', 5, 5, 40, 'FULL', now())
                 """).param("id", id).param("exam", exam).param("user", learner).update();
         return id;
     }

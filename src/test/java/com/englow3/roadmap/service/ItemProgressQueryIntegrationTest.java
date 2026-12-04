@@ -85,9 +85,9 @@ class ItemProgressQueryIntegrationTest extends PostgresIntegrationTest {
     private void practice(UUID user, String mode, List<UUID> parts, String sectionType, String sectionStatus) {
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at,
                                            expires_at, deadline_at, submitted_at, max_raw_score, question_count, mode)
-                values (:id, :examId, 1, :userId, 'AWAITING_GRADES', now() - interval '1 hour',
+                values (:id, :examId, :userId, 'AWAITING_GRADES', now() - interval '1 hour',
                         now() + interval '1 day', now() + interval '1 day', now(), 9, 1, :mode)
                 """).param("id", attempt).param("examId", paper).param("userId", user).param("mode", mode).update();
         parts.forEach(part -> jdbc

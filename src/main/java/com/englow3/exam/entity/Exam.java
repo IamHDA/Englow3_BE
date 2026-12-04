@@ -162,10 +162,10 @@ public class Exam extends BasePersistedEntity {
     }
 
     /**
-     * Correcting the shell, draft only. A published paper is immutable on purpose: attempts snapshot it through
-     * {@code exam_attempts.exam_version_number}, so allowing an edit afterwards would mean either bumping that version
-     * or letting a sat paper change underneath its own results. Refusing is the cheaper of the three, and it can be
-     * relaxed later without invalidating anything already recorded.
+     * Correcting the shell, draft only. A published paper is immutable on purpose: its attempts' answers and scores
+     * point at its questions, so an edit afterwards would let a sat paper change underneath its own results. Allowing
+     * it later needs real paper versioning - a published version the attempts keep pointing at - which does not exist
+     * yet; {@code version_number} stays 1 until it does.
      */
     public void updateDraft(String title, String description, ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,

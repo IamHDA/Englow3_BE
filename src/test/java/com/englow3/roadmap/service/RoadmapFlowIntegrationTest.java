@@ -308,9 +308,9 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
 
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
                                            deadline_at, submitted_at, max_raw_score, question_count, mode)
-                values (:id, :exam, 1, :user, 'AWAITING_GRADES', now() - interval '1 hour', now() + interval '1 day',
+                values (:id, :exam, :user, 'AWAITING_GRADES', now() - interval '1 hour', now() + interval '1 day',
                         now() + interval '1 day', now(), 9, 1, 'PRACTICE')
                 """).param("id", attempt).param("exam", paper).param("user", learner).update();
         jdbc.sql("insert into exam_attempt_parts (exam_attempt_id, section_part_id) values (:attempt, :part)")
@@ -501,10 +501,10 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         UUID id = UUID.randomUUID();
         Instant started = Instant.now();
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
                                            max_raw_score, question_count, score_percentage, converted_score, mode,
                                            scored_at)
-                values (:id, :exam, 1, :user, 'SCORED', :started, :expires, 4, 4, 75, :converted,
+                values (:id, :exam, :user, 'SCORED', :started, :expires, 4, 4, 75, :converted,
                         'FULL', :started)
                 """).param("id", id).param("exam", exam).param("user", learner).param("converted", converted)
                 .param("started", java.sql.Timestamp.from(started))
