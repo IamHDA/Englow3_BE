@@ -10,8 +10,8 @@ import java.util.Map;
  * Which words a learner keeps getting wrong, counted across their recent transcriptions. Nothing stores a per-word
  * result - an attempt keeps the answer and the score, not a breakdown - so this recomputes it from the pairs. That is
  * deliberate: storing a row per word would multiply the attempt table by the length of every sentence, to answer one
- * screen. It reuses {@link DictationScorer#words} rather than splitting text itself, so "what is a word" has one
- * definition.
+ * screen. It reuses {@link DictationTokenizer} and {@link DictationScorer#words} rather than splitting text itself, so
+ * "what is a word" and "when do two match" each have one definition.
  */
 public final class MissedWordCounter {
 
@@ -31,14 +31,27 @@ public final class MissedWordCounter {
         Map<String, long[]> tally = new LinkedHashMap<>();
 
         for (String[] attempt : attempts) {
-            List<String> expected = DictationScorer.words(attempt[0]);
-            List<String> actual = DictationScorer.words(attempt[1]);
+            List<String> words = DictationScorer.words(attempt[0]);
+            List<DictationTokenizer.Token> expected = DictationTokenizer.tokens(attempt[0]);
+            List<String> actual = DictationTokenizer.keys(attempt[1]);
 
+            // Compared on tokens, so "9" typed for "nine" is not a miss. A token can stand for several words ("half
+            // past
+            // three") and several tokens for one word ("3:30"), so the tally is kept per stretch of the sentence: the
+            // stretch is right when every token in it is. Only the first token of a stretch opens it.
             for (int i = 0; i < expected.size(); i++) {
-                String word = expected.get(i);
-                // A word beyond the end of what they typed is missed, not mistyped - both count against it, and the
-                // distinction is not one the screen shows.
-                boolean correct = i < actual.size() && actual.get(i).equals(word);
+                DictationTokenizer.Token token = expected.get(i);
+                if (i > 0 && expected.get(i - 1).from() == token.from() && expected.get(i - 1).to() == token.to()) {
+                    continue;
+                }
+                boolean correct = true;
+                for (int k = i; k < expected.size() && expected.get(k).from() == token.from()
+                        && expected.get(k).to() == token.to(); k++) {
+                    // A word beyond the end of what they typed is missed, not mistyped - both count against it, and
+                    // the distinction is not one the screen shows.
+                    correct &= k < actual.size() && actual.get(k).equals(expected.get(k).key());
+                }
+                String word = String.join(" ", words.subList(token.from(), token.to() + 1));
                 long[] counts = tally.computeIfAbsent(word, ignored -> new long[2]);
                 if (correct) {
                     counts[0]++;

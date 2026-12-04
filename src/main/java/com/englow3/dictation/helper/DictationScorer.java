@@ -8,9 +8,9 @@ import java.util.Locale;
 
 /**
  * Marks a transcription. Pure, like the flashcard scheduler and the quiz grader, so the rules can be tested without a
- * database. It owns the one definition of what a word is. The interface highlights the differences itself, but the
- * number it displays is this one - a second implementation of "how many words did they get right" is how two answers to
- * the same question start disagreeing.
+ * database. With {@link DictationTokenizer} it owns the one definition of what a word is and when two match. The
+ * interface highlights the differences itself, but the number it displays is this one - a second implementation of "how
+ * many words did they get right" is how two answers to the same question start disagreeing.
  */
 public final class DictationScorer {
 
@@ -43,7 +43,11 @@ public final class DictationScorer {
     public record Score(BigDecimal accuracyPercent, int correctWordCount, int totalWordCount) {
     }
 
-    /** Case-insensitive, punctuation-free, whitespace-collapsed. Empty input scores zero rather than failing. */
+    /**
+     * The words of a sentence as written - case-insensitive, punctuation-free, whitespace-collapsed - for counting and
+     * showing them. Scoring does not compare these: it compares {@link DictationTokenizer#keys}, which reads "9" and
+     * "nine" as the same word.
+     */
     public static List<String> words(String text) {
         if (text == null) {
             return List.of();
@@ -65,8 +69,9 @@ public final class DictationScorer {
      * without needing a separate penalty.
      */
     public static Score score(String expected, String actual) {
-        List<String> expectedWords = words(expected);
-        List<String> actualWords = words(actual);
+        // Compared on tokens, not raw words: "9 AM" for a spoken "nine o'clock" is a correct transcription.
+        List<String> expectedWords = DictationTokenizer.keys(expected);
+        List<String> actualWords = DictationTokenizer.keys(actual);
 
         // Words matched in order, allowing for words missed or added along the way - the longest common subsequence.
         // Compared position by position, one word left out at the start shifted every word after it and a nearly
