@@ -27,7 +27,8 @@ public final class DailyPlan {
      * Work the learner still owes.
      *
      * @param unitsRemaining
-     *            cards due, sentences not cleared, or questions in an unpassed quiz
+     *            cards due, sentences not cleared, questions in an unpassed quiz, or sentences of a translation set not
+     *            yet translated
      * @param unitsDoneToday
      *            how much of it they have already got through today
      * @param completionPercent
@@ -59,9 +60,11 @@ public final class DailyPlan {
     /**
      * Scheduled work first. Spaced repetition is the only part of this product with a deadline - a card reviewed a week
      * late is a card the schedule has lost - while a quiz or a dictation lesson is equally useful whenever it is done.
+     * Translation, a sentence at a time, sits with the short exercises and ahead of the long Writing/Speaking parts it
+     * leads into; pronunciation follows the Speaking it serves.
      */
-    private static final List<DailyTaskKind> KIND_ORDER = List.of(DailyTaskKind.FLASHCARD_REVIEW,
-            DailyTaskKind.DICTATION, DailyTaskKind.QUIZ, DailyTaskKind.WRITING, DailyTaskKind.SPEAKING,
+    static final List<DailyTaskKind> KIND_ORDER = List.of(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.DICTATION,
+            DailyTaskKind.QUIZ, DailyTaskKind.TRANSLATION, DailyTaskKind.WRITING, DailyTaskKind.SPEAKING,
             DailyTaskKind.PRONUNCIATION, DailyTaskKind.MILESTONE);
 
     /**
@@ -94,6 +97,10 @@ public final class DailyPlan {
         for (Candidate candidate : ordered) {
             outstanding.add(key(candidate.kind(), candidate.targetId(), candidate.partId()));
         }
+        Set<String> doneToday = new HashSet<>();
+        for (Finished done : finished) {
+            doneToday.add(key(done.kind(), done.targetId(), done.partId()));
+        }
 
         List<Node> nodes = new ArrayList<>();
         int order = 1;
@@ -111,9 +118,10 @@ public final class DailyPlan {
         for (int i = 0; i < ordered.size(); i++) {
             Candidate candidate = ordered.get(i);
             DailyTaskStatus status = i == 0 ? DailyTaskStatus.CURRENT : DailyTaskStatus.UPCOMING;
+            boolean paidToday = doneToday.contains(key(candidate.kind(), candidate.targetId(), candidate.partId()));
             nodes.add(new Node(candidate.kind(), status, candidate.targetId(), candidate.partId(), candidate.title(),
                     order++, candidate.unitsRemaining(), candidate.unitsDoneToday(), candidate.completionPercent(),
-                    xpFor(candidate.kind(), candidate.unitsRemaining())));
+                    xpFor(candidate.kind(), candidate.unitsRemaining(), paidToday)));
         }
 
         return nodes;
@@ -124,15 +132,25 @@ public final class DailyPlan {
      * reward a node advertises cannot drift from the reward the learner gets.
      */
     static long xpFor(DailyTaskKind kind, long unitsRemaining) {
+        return xpFor(kind, unitsRemaining, false);
+    }
+
+    /**
+     * @param workedOnToday
+     *            the same target is already among today's finished work
+     */
+    static long xpFor(DailyTaskKind kind, long unitsRemaining, boolean workedOnToday) {
         return switch (kind) {
             case FLASHCARD_REVIEW -> unitsRemaining * ExperiencePoints.FLASHCARD_REVIEW_XP;
             case DICTATION -> unitsRemaining * ExperiencePoints.DICTATION_SENTENCE_XP;
             // Per attempt, not per question: a long quiz is one submission. A Writing/Speaking node is one part,
-            // practised
-            // in its own attempt, whose handed-in section pays the same rate.
+            // practised in its own attempt, whose handed-in section pays the same rate.
             case QUIZ, WRITING, SPEAKING -> ExperiencePoints.QUIZ_ATTEMPT_XP;
-            // Pronunciation practice earns nothing on the counter today, so the node promises nothing.
-            case PRONUNCIATION -> 0;
+            // A node is one prompt, and a prompt pays once a day: one already recorded and assessed today pays nothing
+            // more until tomorrow, however many more takes it gets.
+            case PRONUNCIATION -> workedOnToday ? 0 : ExperiencePoints.PRONUNCIATION_PROMPT_XP;
+            // Per sentence not yet translated. Those have no graded attempt at all, so none was paid today.
+            case TRANSLATION -> unitsRemaining * ExperiencePoints.TRANSLATION_SENTENCE_XP;
             case MILESTONE -> ExperiencePoints.EXAM_ATTEMPT_XP;
         };
     }

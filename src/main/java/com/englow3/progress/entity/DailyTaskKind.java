@@ -14,8 +14,11 @@ public enum DailyTaskKind {
 
     WRITING, SPEAKING,
 
-    /** A pronunciation prompt scheduled by the learner's roadmap. */
+    /** A pronunciation prompt scheduled by the learner's roadmap, or one assessed today. */
     PRONUNCIATION,
+
+    /** A translation set scheduled by the learner's roadmap, or one with sentences translated today. */
+    TRANSLATION,
 
     /** The test closing the current roadmap stage; the target is the milestone. */
     MILESTONE
