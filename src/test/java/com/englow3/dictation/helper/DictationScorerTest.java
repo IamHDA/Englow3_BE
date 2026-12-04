@@ -3,6 +3,7 @@ package com.englow3.dictation.helper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,44 @@ class DictationScorerTest {
 
             assertThat(score.correctWordCount()).isEqualTo(5);
             assertThat(score.totalWordCount()).isEqualTo(6);
+        }
+    }
+
+    /** Speech has no spelling for a number; the notation the learner picks is not what is being marked. */
+    @Nested
+    class Numbers {
+
+        @Test
+        void acceptsDigitsAndAClockTimeForASpokenHour() {
+            for (String typed : List.of("Let's meet at 9.", "Let's meet at 9 AM.", "Let's meet at 9:00 pm",
+                    "let's meet at nine o'clock")) {
+                Score score = DictationScorer.score("Let's meet at nine o'clock.", typed);
+
+                assertThat(score.accuracyPercent()).as(typed).isEqualByComparingTo("100");
+            }
+        }
+
+        @Test
+        void acceptsSymbolsForMoney() {
+            assertThat(DictationScorer.score("It's thirty dollars.", "It's $30.").accuracyPercent())
+                    .isEqualByComparingTo("100");
+        }
+
+        /** Counted in tokens: "half past three" and "3:30" are both an hour and a minute, two units. */
+        @Test
+        void countsAClockTimeAsItsHourAndMinute() {
+            Score score = DictationScorer.score("It is half past three.", "It is 3:30.");
+
+            assertThat(score.correctWordCount()).isEqualTo(4);
+            assertThat(score.totalWordCount()).isEqualTo(4);
+        }
+
+        @Test
+        void stillMarksTheWrongNumberWrong() {
+            Score score = DictationScorer.score("It is half past three.", "It is 3:15.");
+
+            assertThat(score.correctWordCount()).isEqualTo(3);
+            assertThat(score.accuracyPercent()).isEqualByComparingTo("75.00");
         }
     }
 

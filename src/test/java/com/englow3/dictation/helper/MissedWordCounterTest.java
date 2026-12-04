@@ -47,6 +47,25 @@ class MissedWordCounterTest {
         assertThat(missed).extracting(MissedWord::word).containsExactly("down");
     }
 
+    /** A numeral for a spoken number is the right word, so it is not on the list of words the learner keeps missing. */
+    @Test
+    void doesNotCountANumeralForASpokenNumberAsMissed() {
+        List<MissedWord> missed = MissedWordCounter.count(List.<String[]> of(
+                attempt("It is half past three", "It is 3:30"), attempt("It's thirty dollars", "It's $30")), 10);
+
+        assertThat(missed).isEmpty();
+    }
+
+    /** A time phrase is tallied once, under the words the sentence used. */
+    @Test
+    void namesAMissedTimePhraseByItsWords() {
+        List<MissedWord> missed = MissedWordCounter
+                .count(List.<String[]> of(attempt("It is half past three", "It is 3:15")), 10);
+
+        assertThat(missed).extracting(MissedWord::word).containsExactly("half past three");
+        assertThat(missed.get(0).missedCount()).isEqualTo(1);
+    }
+
     /**
      * Ordered by accuracy, not raw misses. A word missed twice out of two is a bigger problem than one missed three
      * times out of thirty, and showing the second first would bury the real gap.
