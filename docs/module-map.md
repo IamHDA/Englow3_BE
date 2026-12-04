@@ -478,7 +478,8 @@ by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
-  dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
+  dictation and exam tables, pronunciation from `speaking_prompts`/`speaking_attempts`, translation from
+  `translation_sets`/`translation_items`/`translation_attempts`, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
   `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
   `AdminOverviewQuery` reads user, speaking, exam (including the paper tree for Writing/Speaking
@@ -496,6 +497,22 @@ by the existing connection pool through `ParallelReads`.
   adds neither.
 - **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` (keys kept for the clients) count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
   questions held by exam papers, split by the status of their paper (drafts, pending review, published).
+- **Study days and XP rates:** a day is a study day when the learner rated a flashcard, typed a dictation sentence,
+  had a quiz attempt SCORED, a FULL exam attempt SCORED, a Writing/Speaking practice section SUBMITTED (below), a
+  pronunciation recording `ASSESSED` (dated at `speaking_attempts.assessed_at`), or a translation attempt `GRADED`
+  (dated at its submission, `translation_attempts.created_at`), all in the study calendar's zone. A recording that
+  failed assessment (`FAILED`) or was never uploaded or assessed counts for nothing, nor does a translation that is
+  still `QUEUED` (it may yet fail) or whose grading `FAILED`. XP (`progress.helper.ExperiencePoints`): card review 2,
+  dictation sentence 5, quiz attempt 20, Writing/Speaking practice section 20, scored FULL exam 100, pronunciation
+  **10 per prompt per day** with an assessed recording (re-recording a prompt the same day pays nothing more), and
+  translation **10 per sentence per day** with a graded attempt (a translation attempt is one sentence, not a set, so
+  the quiz rate per attempt would make a ten-sentence set worth two mock exams; re-submitting a sentence the same day
+  pays nothing more, and re-grading never creates an attempt). The streak, the totals and today's finished list apply
+  the same rules. Today's finished list shows each prompt assessed today (best pronunciation score of today) and each
+  translation set with sentences graded today (sentences counted, each sentence's best grade of today averaged) as
+  COMPLETED; a roadmap candidate for the same target replaces the tick. A `PRONUNCIATION` node advertises 10 XP, or 0
+  when that prompt was already assessed today; a `TRANSLATION` node advertises 10 per sentence of the set not yet
+  graded. Daily quests are unchanged; "study all of the last seven days" counts the new study days.
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
   Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
   `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20) and the day of its
@@ -505,7 +522,11 @@ by the existing connection pool through `ParallelReads`.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
   current stage's unfinished content due by this week of the stage (from
   `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
-  content is done. Without one, the general rules above choose the work. A roadmap item of kind `EXAM_PART`
+  content is done. Without one, the general rules above choose the work (they suggest no pronunciation or
+  translation; only a roadmap schedules those). Item kinds map to task kinds: `FLASHCARD_SET` -> `FLASHCARD_REVIEW`,
+  `DICTATION_LESSON` -> `DICTATION`, `QUIZ` -> `QUIZ`, `SPEAKING_PROMPT` -> `PRONUNCIATION`, `TRANSLATION_SET` ->
+  `TRANSLATION` (units = sentences without a graded attempt, read by `DailyPathQuery.untranslatedSentences` once the
+  plan is known), `EXAM_PART` -> `WRITING`/`SPEAKING`. A roadmap item of kind `EXAM_PART`
   (D-EXAM-1 step 5d) is a WRITING/SPEAKING node with `targetId` = exam id and `partId` = part id, as the suggestions
   above; node identity includes the part, so the two never list one part twice.
 - **Derived, not stored:** plans, experience, levels, streaks, and quests are
@@ -580,14 +601,19 @@ of how the plan changed.
   (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
   daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
   `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
-  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ`, `SPEAKING_PROMPT` and `EXAM_PART`; V117 deleted the legacy
-  `ASSESSMENT_TASK` rows and the kind.
+  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ`, `SPEAKING_PROMPT`, `EXAM_PART` and (V120) `TRANSLATION_SET`;
+  V117 deleted the legacy `ASSESSMENT_TASK` rows and the kind.
+- **Translation items (V120):** a roadmap item of kind `TRANSLATION_SET` is a published `translation_sets` row
+  (`skill` WRITING). `ContentCatalogQuery.candidates` offers published sets at the stage's levels (or with no level),
+  to every learner (sets have no certificate), estimating two minutes a sentence clamped to 5-30. Progress is the share
+  of the set's sentences with a `GRADED` attempt of the learner (the "graded / total" the translation library shows;
+  queued and failed attempts do not count). The daily path shows it as a `TRANSLATION` node.
 - **Cross-module read:** `ContentCatalogQuery` reads published
-  `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`, `exams`, `exam_sections`, `section_parts`,
-  `question_sets` and `questions`; `LevelBandQuery` reads the certificate-less rows of
-  `score_conversions`; `ItemProgressQuery` reads `flashcards`,
+  `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`, `translation_sets` (with `translation_items` for
+  the sentence count), `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
+  reads the certificate-less rows of `score_conversions`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
-  `quiz_attempts`, `speaking_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
+  `quiz_attempts`, `speaking_attempts`, `translation_items`, `translation_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
   `exam_attempts` and `attempt_section_results`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
@@ -654,6 +680,10 @@ and each learner's graded attempts.
   returned only once the attempt is no longer waiting.
 - **Account data:** `AccountServiceImpl` includes `translation_attempts` in the
   personal export (declared read-only); attempts cascade with the user row.
+- **Read by:** `progress` (`DailyPathQuery`: a `GRADED` attempt is a study day on the day it was submitted and earns
+  10 XP per sentence per day; today's sets on the daily path; untranslated sentences of a scheduled set) and `roadmap`
+  (`ContentCatalogQuery` offers published sets; `ItemProgressQuery` measures a set as the share of sentences graded).
+  Both are read-only queries; only this module writes the tables.
 
 ## `speaking`
 
@@ -671,6 +701,10 @@ it, and what the speech assessment made of it.
 - **Files:** recordings go from the browser straight to object storage through a
   presigned PUT bound to the declared size; nothing streams through the API.
 - **AI:** enqueues through `ai`. It never calls a provider itself.
+- **Read by:** `progress` (`DailyPathQuery`: an `ASSESSED` recording is a study day on the day of `assessed_at` and earns
+  10 XP per prompt per day; prompts assessed today on the daily path; `AdminOverviewQuery` counts prompts) and
+  `roadmap` (`ContentCatalogQuery` offers published prompts; `ItemProgressQuery` takes the best pronunciation score).
+  Both are read-only queries; only this module writes the tables.
 
 ## `grading`
 
