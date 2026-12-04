@@ -92,7 +92,10 @@ class AnswerKeyTest {
         }
     }
 
-    /** Only case and whitespace are forgiven; every other variant is an accepted answer of its own (D-IELTS-4). */
+    /**
+     * Case, whitespace and notation are forgiven (shared.text.AnswerMatcher); any other variant is an accepted answer
+     * of its own (D-IELTS-4).
+     */
     @Nested
     class TextEntry {
 
@@ -131,12 +134,62 @@ class AnswerKeyTest {
         }
 
         @Test
+        void anotherNotationOfADateIsRight() {
+            AnswerKey date = textKey("15th May");
+
+            assertThat(date.grade(Set.of(), "15 May").correct()).isTrue();
+            assertThat(date.grade(Set.of(), "May 15").correct()).isTrue();
+            assertThat(date.grade(Set.of(), "the fifteenth of May").correct()).isTrue();
+            assertThat(date.grade(Set.of(), "15 March").correct()).isFalse();
+        }
+
+        @Test
+        void aNumberInWordsIsRight() {
+            AnswerKey thirteen = textKey("13");
+
+            assertThat(thirteen.grade(Set.of(), "thirteen")).isEqualTo(new AnswerKey.Grade(true, BigDecimal.ONE));
+            assertThat(thirteen.grade(Set.of(), "thirty").correct()).isFalse();
+        }
+
+        @Test
+        void aTimeMustBeInTheSameHalfOfTheDay() {
+            AnswerKey morning = textKey("6:30 am");
+
+            assertThat(morning.grade(Set.of(), "6.30am").correct()).isTrue();
+            assertThat(morning.grade(Set.of(), "6:30 pm").correct()).isFalse();
+            assertThat(textKey("6:30").grade(Set.of(), "6:30 p.m.").correct()).isTrue();
+        }
+
+        @Test
+        void anAmountInWordsIsRightButABareNumberIsNot() {
+            AnswerKey price = textKey("£150");
+
+            assertThat(price.grade(Set.of(), "150 pounds").correct()).isTrue();
+            assertThat(price.grade(Set.of(), "150").correct()).isFalse();
+        }
+
+        @Test
         void aCaseSensitiveAnswerMustMatchItsCase() {
             AnswerKey strict = new AnswerKey(QuestionType.TEXT_ENTRY, BigDecimal.ONE, Set.of(),
                     List.of(new AnswerKey.Accepted("DNA", true)));
 
             assertThat(strict.grade(Set.of(), "DNA").correct()).isTrue();
+            assertThat(strict.grade(Set.of(), " DNA ").correct()).isTrue();
             assertThat(strict.grade(Set.of(), "dna").correct()).isFalse();
+        }
+
+        /** A case-sensitive answer is compared exactly: no notation is forgiven either. */
+        @Test
+        void aCaseSensitiveAnswerForgivesNoNotation() {
+            AnswerKey strict = new AnswerKey(QuestionType.TEXT_ENTRY, BigDecimal.ONE, Set.of(),
+                    List.of(new AnswerKey.Accepted("B12", true)));
+
+            assertThat(strict.grade(Set.of(), "B12.").correct()).isFalse();
+        }
+
+        private AnswerKey textKey(String accepted) {
+            return new AnswerKey(QuestionType.TEXT_ENTRY, BigDecimal.ONE, Set.of(),
+                    List.of(new AnswerKey.Accepted(accepted, false)));
         }
     }
 

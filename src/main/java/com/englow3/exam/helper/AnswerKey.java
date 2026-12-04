@@ -3,11 +3,11 @@ package com.englow3.exam.helper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.shared.text.AnswerMatcher;
 
 /**
  * How one answer to one question is graded. Pure: it is handed the question's key and the learner's answer and decides
@@ -31,7 +31,7 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
         acceptedAnswers = List.copyOf(acceptedAnswers);
     }
 
-    /** One accepted spelling. Case is ignored unless the author said otherwise. */
+    /** One accepted answer. Case and notation are forgiven unless the author made it case-sensitive. */
     public record Accepted(String text, boolean caseSensitive) {
     }
 
@@ -82,19 +82,22 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
         return new Grade(hits == correctOptionIds.size(), awarded);
     }
 
+    /**
+     * A case-sensitive accepted answer is compared exactly, forgiving only whitespace. Any other is compared by
+     * {@link AnswerMatcher}, so another notation of the same thing ("15 May" for "15th May", "thirteen" for "13", "6:30
+     * p.m." for "6.30 pm") is right and a different thing is still wrong.
+     */
     private boolean accepts(String textAnswer) {
         String given = normalize(textAnswer);
         if (given.isEmpty()) {
             return false;
         }
-        return acceptedAnswers.stream().anyMatch(accepted -> {
-            String expected = normalize(accepted.text());
-            return accepted.caseSensitive() ? expected.equals(given)
-                    : expected.toLowerCase(Locale.ROOT).equals(given.toLowerCase(Locale.ROOT));
-        });
+        return acceptedAnswers.stream()
+                .anyMatch(accepted -> accepted.caseSensitive() ? normalize(accepted.text()).equals(given)
+                        : AnswerMatcher.matches(accepted.text(), given));
     }
 
-    /** Leading, trailing and repeated whitespace never makes an answer wrong. Nothing else is forgiven. */
+    /** Leading, trailing and repeated whitespace never makes an answer wrong. */
     static String normalize(String text) {
         return text == null ? "" : text.strip().replaceAll("\\s+", " ");
     }

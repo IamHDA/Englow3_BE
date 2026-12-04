@@ -301,8 +301,17 @@ answers, and section results.
   (or returns the open) full attempt of a published paper for the signed-in learner on the roadmap's behalf.
 - **Answer shapes:** `SINGLE_CHOICE`, `MULTIPLE_CHOICE` ("choose N", a share per
   correct option, never more than N chosen) and `TEXT_ENTRY` (typed, graded against
-  `question_accepted_answers` with only case and whitespace forgiven). The rules live in
-  `helper.AnswerKey`. `MATCHING` picks one entry of the list its question set shares
+  `question_accepted_answers`). The rules live in `helper.AnswerKey`. A case-sensitive accepted answer is compared
+  exactly after collapsing whitespace; any other is compared with `shared.text.AnswerMatcher`, which reads both into a
+  canonical form so another notation of the same thing is right: case, punctuation around the answer or a word, curly
+  quotes, hyphen against space, `1,000`/`1000`; number words (`thirteen` = `13`, `a hundred` = `100`) and word ordinals
+  (`eighteenth` = `18th`, never `18`); dates in either order with optional `the`/`of` and month abbreviations
+  (`15th May` = `May 15` = `the fifteenth of May`); times (`6.30` = `6:30` = `six thirty`, `p.m.`/`PM`/`pm`, `18:30` =
+  `6:30 pm`; an accepted time without a marker accepts either half of the day, one with a marker needs the same);
+  money (`£150` = `150 pounds` = `£150.00`, but a bare `150` is not `£150`); `%` = `percent` = `per cent`; simple
+  fractions (`one third` = `1/3`); ranges (`30-40` = `30 to 40`). An extra or missing word (`the library` against
+  `library`), spelling variants and plurals stay wrong and are still listed as accepted answers of their own. Only new
+  submissions are graded this way; stored attempts are not regraded, and the review shows the answers as authored. `MATCHING` picks one entry of the list its question set shares
   (`question_set_options`, keyed by `question_matching_answers`); the learner's paper
   carries the list but never the key, and the choice is stored in
   `attempt_answer_options.question_set_option_id`.
@@ -424,6 +433,11 @@ shuffle, and grading.
 - **Answer keys:** a paper delivered mid-attempt carries no correct answer. Each
   audience gets its own projection rather than a shared record with fields blanked
   out.
+- **Grading:** `helper.QuizGrader` compares case-insensitively with whitespace collapsed. A FILL_BLANK answer is
+  compared with `shared.text.AnswerMatcher` (the same notation rules as an exam's `TEXT_ENTRY`, e.g. `13` for
+  `thirteen`, a curly apostrophe for a straight one). REWRITE, REORDER and MATCHING keep the plain comparison: their
+  answers are assembled from the question's own tiles and halves, and folding notations would accept a word-order
+  mistake (`May 15` for `15 May`). The correct answer on the review screen is shown as authored.
 
 ## `dictation`
 
@@ -1233,6 +1247,10 @@ These are technical packages, not business modules, and own no business tables.
 - `shared/storage` provides generic object-storage operations without business key
   conventions.
 - `shared/page` and `shared/logging` contain transport-level infrastructure.
+- `shared/text` reads English notation, with no business types or tables: `NumberWords` reads number words
+  (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;
+  `AnswerMatcher` decides whether a typed answer is another notation of an accepted one, for `exam`'s `TEXT_ENTRY`
+  and `quiz`'s FILL_BLANK grading.
 - `config` wires security, OpenAPI, storage clients, and the chat WebSocket registration.
 
 Business enums, business DTOs, authorization decisions, and table writes do not
