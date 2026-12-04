@@ -24,6 +24,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.englow3.ai.api.AiJobQueue;
 import com.englow3.shared.error.BadRequestException;
@@ -186,6 +188,28 @@ class SpeakingAttemptServiceTest {
         assertThat(service.removeAbandonedUploads()).isZero();
 
         verify(objectStorage, never()).delete(anyString(), anyString());
+    }
+
+    /** A rollback would bring the row back, so its recording must survive until the delete has committed. */
+    @Test
+    void removesTheFileOnlyOnceTheRowDeleteHasCommitted() {
+        SpeakingAttempt abandoned = SpeakingAttempt.awaitingUpload(userId, prompt.getId(), "speaking/u/gone.wav",
+                "audio/wav");
+        when(attemptRepo.findTop100ByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
+                eq(SpeakingAttemptStatus.AWAITING_UPLOAD), any())).thenReturn(List.of(abandoned));
+        when(attemptRepo.deleteIfAwaitingUpload(abandoned.getId())).thenReturn(1);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.removeAbandonedUploads()).isEqualTo(1);
+            verify(objectStorage, never()).delete(anyString(), anyString());
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(objectStorage).delete("speaking", "speaking/u/gone.wav");
     }
 
     @Test

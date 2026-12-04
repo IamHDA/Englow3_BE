@@ -2,12 +2,15 @@ package com.englow3.speaking.service.impl;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -140,25 +143,48 @@ public class SpeakingAttemptServiceImpl implements SpeakingAttemptService {
      * An attempt still waiting for its recording a day after it was started will never get one: the upload URL lasted
      * fifteen minutes, and the screen submits as soon as the upload finishes. Each such attempt held a row and, if the
      * upload did happen, ten megabytes nobody would ever read.
+     * <p>
+     * Only the rows go inside the transaction. The files are removed after it commits: up to a hundred storage calls
+     * would otherwise hold the connection and the deleted rows' locks, and a rollback would bring back rows whose files
+     * were already gone.
      */
     @Override
     @Transactional
     public int removeAbandonedUploads() {
-        int removed = 0;
+        List<SpeakingAttempt> removed = new ArrayList<>();
         for (SpeakingAttempt attempt : attemptRepo.findTop100ByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
                 SpeakingAttemptStatus.AWAITING_UPLOAD, clock.instant().minus(ABANDONED_UPLOAD_AGE))) {
-            if (attemptRepo.deleteIfAwaitingUpload(attempt.getId()) == 0) {
-                continue;
-            }
-            removed++;
-            try {
-                objectStorage.delete(speakingBucket, attempt.getAudioObjectKey());
-            } catch (RuntimeException failure) {
-                // The row is what anyone reads; a file left behind is a stray in the bucket, not a broken attempt.
-                log.warn("Could not remove the upload of abandoned speaking attempt {}", attempt.getId(), failure);
+            if (attemptRepo.deleteIfAwaitingUpload(attempt.getId()) != 0) {
+                removed.add(attempt);
             }
         }
-        return removed;
+        if (!removed.isEmpty()) {
+            afterCommit(() -> removed.forEach(this::removeUpload));
+        }
+        return removed.size();
+    }
+
+    private void removeUpload(SpeakingAttempt attempt) {
+        try {
+            objectStorage.delete(speakingBucket, attempt.getAudioObjectKey());
+        } catch (RuntimeException failure) {
+            // The row is what anyone reads; a file left behind is a stray in the bucket, not a broken attempt.
+            log.warn("Could not remove the upload of abandoned speaking attempt {}", attempt.getId(), failure);
+        }
+    }
+
+    /** Runs at once when there is no transaction to wait for. */
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     private SpeakingAttemptResult result(SpeakingAttempt attempt, SpeakingPrompt prompt,
