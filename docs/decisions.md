@@ -221,6 +221,13 @@ trong giới hạn số từ của câu.
 **Đổi ý thì:** nếu sau này code tự hiểu được số hay biến thể chính tả, các dòng đã liệt
 kê vẫn đúng, chỉ thành thừa.
 
+**Cập nhật (2026-12):** code nay hiểu cách viết khác nhau của cùng một thứ
+(`shared.text.AnswerMatcher`, xem `docs/module-map.md` phần `exam`): số bằng chữ và bằng
+số, số thứ tự, ngày, giờ, tiền, phần trăm, phân số đơn giản, khoảng (`30-40`), dấu câu
+quanh đáp án và dấu nháy cong. Các dòng đã liệt kê vẫn đúng. Biến thể chính tả Anh-Mỹ, số
+ít/số nhiều và từ tuỳ chọn (`museum`, `the museum`) vẫn phải liệt kê; sai chính tả vẫn là sai.
+Đáp án phân biệt hoa thường vẫn chỉ được bỏ khoảng trắng thừa.
+
 ### D-IELTS-5 — Ô trống đánh dấu theo thứ tự trong nhóm; số câu do BE tính
 
 **Chốt:**

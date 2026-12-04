@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import com.englow3.shared.text.NumberWords;
 
 /**
  * What a transcription is compared on: the words of a sentence with the ways of writing the same spoken thing folded
@@ -49,21 +52,6 @@ public final class DictationTokenizer {
     private static final Pattern HOUR_MARKER = Pattern.compile("^(\\d{1,2})(am|pm|a\\.m|p\\.m)$");
     private static final Pattern NUMBER = Pattern.compile("^" + AMOUNT + "$");
 
-    private static final Map<String, Integer> UNITS = Map.of("one", 1, "two", 2, "three", 3, "four", 4, "five", 5,
-            "six", 6, "seven", 7, "eight", 8, "nine", 9);
-    private static final Map<String, Integer> TEENS = Map.of("ten", 10, "eleven", 11, "twelve", 12, "thirteen", 13,
-            "fourteen", 14, "fifteen", 15, "sixteen", 16, "seventeen", 17, "eighteen", 18, "nineteen", 19);
-    private static final Map<String, Integer> TENS = Map.of("twenty", 20, "thirty", 30, "forty", 40, "fifty", 50,
-            "sixty", 60, "seventy", 70, "eighty", 80, "ninety", 90);
-    private static final Map<String, Integer> SCALES = Map.of("thousand", 1_000, "million", 1_000_000);
-    private static final Map<String, Integer> ORDINAL_UNITS = Map.of("first", 1, "second", 2, "third", 3, "fourth", 4,
-            "fifth", 5, "sixth", 6, "seventh", 7, "eighth", 8, "ninth", 9);
-    private static final Map<String, Integer> ORDINAL_TEENS = Map.of("tenth", 10, "eleventh", 11, "twelfth", 12,
-            "thirteenth", 13, "fourteenth", 14, "fifteenth", 15, "sixteenth", 16, "seventeenth", 17, "eighteenth", 18,
-            "nineteenth", 19);
-    private static final Map<String, Integer> ORDINAL_TENS = Map.of("twentieth", 20, "thirtieth", 30, "fortieth", 40,
-            "fiftieth", 50, "sixtieth", 60, "seventieth", 70, "eightieth", 80, "ninetieth", 90);
-    private static final Map<String, Integer> ORDINAL_SCALES = Map.of("thousandth", 1_000, "millionth", 1_000_000);
     private static final Map<String, String> CURRENCY = Map.of("$", "dollar", "£", "pound", "€", "euro");
 
     private DictationTokenizer() {
@@ -151,90 +139,24 @@ public final class DictationTokenizer {
         return fraction == null ? Piece.number(value, index, index) : Piece.word(value + fraction, index);
     }
 
-    private enum Kind {
-        NONE, UNIT, TEEN, TENS, HUNDRED, SCALE
-    }
-
     /** Folds runs of number words into one number: "two hundred and fifty" is 250, "five thirty" stays 5 and 30. */
     private static List<Piece> numbers(List<Piece> pieces) {
+        List<String> keys = pieces.stream().map(Piece::key).toList();
         List<Piece> out = new ArrayList<>();
         int i = 0;
         while (i < pieces.size()) {
             Piece start = pieces.get(i);
-            if (start.key().equals("zero")) {
-                out.add(Piece.number(0, start.from(), start.to()));
-                i++;
-                continue;
-            }
-            long total = 0;
-            long current = 0;
-            Kind last = Kind.NONE;
-            boolean ordinal = false;
-            int j = i;
-            while (j < pieces.size() && !ordinal) {
-                String word = pieces.get(j).key();
-                if (j == i && word.equals("a") && j + 1 < pieces.size() && isScaleWord(pieces.get(j + 1).key())) {
-                    current = 1;
-                    last = Kind.UNIT;
-                    j++;
-                    continue;
-                }
-                if (word.equals("and") && (last == Kind.HUNDRED || last == Kind.SCALE) && j + 1 < pieces.size()
-                        && startsSmallNumber(pieces.get(j + 1).key())) {
-                    j++;
-                    continue;
-                }
-                Kind kind;
-                long value;
-                if (UNITS.containsKey(word) || ORDINAL_UNITS.containsKey(word)) {
-                    kind = Kind.UNIT;
-                    value = UNITS.containsKey(word) ? UNITS.get(word) : ORDINAL_UNITS.get(word);
-                } else if (TEENS.containsKey(word) || ORDINAL_TEENS.containsKey(word)) {
-                    kind = Kind.TEEN;
-                    value = TEENS.containsKey(word) ? TEENS.get(word) : ORDINAL_TEENS.get(word);
-                } else if (TENS.containsKey(word) || ORDINAL_TENS.containsKey(word)) {
-                    kind = Kind.TENS;
-                    value = TENS.containsKey(word) ? TENS.get(word) : ORDINAL_TENS.get(word);
-                } else if (word.equals("hundred") || word.equals("hundredth")) {
-                    kind = Kind.HUNDRED;
-                    value = 100;
-                } else if (SCALES.containsKey(word) || ORDINAL_SCALES.containsKey(word)) {
-                    kind = Kind.SCALE;
-                    value = SCALES.containsKey(word) ? SCALES.get(word) : ORDINAL_SCALES.get(word);
-                } else {
-                    break;
-                }
-                boolean fits = switch (kind) {
-                    case UNIT -> last == Kind.NONE || last == Kind.TENS || last == Kind.HUNDRED || last == Kind.SCALE;
-                    case TEEN, TENS -> last == Kind.NONE || last == Kind.HUNDRED || last == Kind.SCALE;
-                    case HUNDRED -> (last == Kind.UNIT || last == Kind.TEEN || last == Kind.TENS) && current < 100;
-                    case SCALE -> last != Kind.NONE && last != Kind.SCALE && current > 0;
-                    case NONE -> false;
-                };
-                if (!fits) {
-                    break;
-                }
-                switch (kind) {
-                    case HUNDRED -> current *= 100;
-                    case SCALE -> {
-                        total += current * value;
-                        current = 0;
-                    }
-                    default -> current += value;
-                }
-                ordinal = isOrdinal(word);
-                last = kind;
-                j++;
-            }
-            if (last == Kind.NONE) {
+            Optional<NumberWords.Run> run = NumberWords.read(keys, i);
+            if (run.isEmpty()) {
                 out.add(start);
                 i++;
                 continue;
             }
-            long number = total + current;
-            int to = pieces.get(j - 1).to();
-            out.add(ordinal ? new Piece("#" + number, null, start.from(), to) : Piece.number(number, start.from(), to));
-            i = j;
+            long number = run.get().value();
+            int to = pieces.get(run.get().end() - 1).to();
+            out.add(run.get().ordinal() ? new Piece("#" + number, null, start.from(), to)
+                    : Piece.number(number, start.from(), to));
+            i = run.get().end();
         }
         return out;
     }
@@ -278,19 +200,5 @@ public final class DictationTokenizer {
             i++;
         }
         return out.stream().map(p -> new Token(p.key(), p.from(), p.to())).toList();
-    }
-
-    private static boolean isScaleWord(String word) {
-        return word.equals("hundred") || SCALES.containsKey(word);
-    }
-
-    private static boolean startsSmallNumber(String word) {
-        return UNITS.containsKey(word) || TEENS.containsKey(word) || TENS.containsKey(word)
-                || ORDINAL_UNITS.containsKey(word) || ORDINAL_TEENS.containsKey(word) || ORDINAL_TENS.containsKey(word);
-    }
-
-    private static boolean isOrdinal(String word) {
-        return ORDINAL_UNITS.containsKey(word) || ORDINAL_TEENS.containsKey(word) || ORDINAL_TENS.containsKey(word)
-                || word.equals("hundredth") || ORDINAL_SCALES.containsKey(word);
     }
 }

@@ -5,12 +5,19 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.englow3.quiz.entity.QuizQuestionType;
+import com.englow3.shared.text.AnswerMatcher;
 
 /**
  * Marks one answer. A pure function of (question shape, learner response): no repository, no entities beyond the plain
  * values it is handed, so every one of the five question types can be tested exhaustively without a database. All five
  * compare case-insensitively with whitespace collapsed. A learner who types the right words is right; making them also
  * match our spacing and capitalisation would be marking typing, not English.
+ * <p>
+ * A typed FILL_BLANK answer goes further: it is compared by {@link AnswerMatcher}, so another notation of the same
+ * thing ("13" for "thirteen", "18th" for "eighteenth", "don’t" for "don't") is right too. REWRITE, REORDER and MATCHING
+ * keep the plain comparison: their answers are assembled from the question's own tiles and halves, so there is no other
+ * notation to forgive, and the canonical form would hide what a word-order question tests - it reads "May 15" and "15
+ * May" as the same date.
  */
 public final class QuizGrader {
 
@@ -39,7 +46,8 @@ public final class QuizGrader {
 
         return switch (question.type()) {
             case MULTIPLE_CHOICE -> question.correctOptionIds().contains(answer);
-            case FILL_BLANK -> question.acceptedAnswers().stream().anyMatch(accepted -> equalText(accepted, answer));
+            case FILL_BLANK ->
+                    question.acceptedAnswers().stream().anyMatch(accepted -> AnswerMatcher.matches(accepted, answer));
             // The sentence as a whole, not word by word against the tiles: a tile may be more than one word ("in
             // spite of"), and splitting the answer on spaces made such a question impossible to get right.
             case REWRITE, REORDER -> equalText(String.join(WORD_SEPARATOR, question.correctWords()), answer);

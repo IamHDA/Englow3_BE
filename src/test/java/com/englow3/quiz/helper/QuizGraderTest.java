@@ -62,6 +62,28 @@ class QuizGraderTest {
         void rejectsSomethingElse() {
             assertThat(QuizGrader.isCorrect(question, "have been")).isFalse();
         }
+
+        @Test
+        void acceptsACurlyApostrophe() {
+            assertThat(QuizGrader.isCorrect(question, "’s been")).isTrue();
+        }
+
+        /** Another notation of the same answer is the same answer (shared.text.AnswerMatcher). */
+        @Test
+        void acceptsAnotherNotationOfTheSameAnswer() {
+            GradableQuestion numbers = of(QuizQuestionType.FILL_BLANK, List.of(), List.of("thirteen", "eighteenth"),
+                    List.of(), List.of());
+
+            assertThat(QuizGrader.isCorrect(numbers, "13")).isTrue();
+            assertThat(QuizGrader.isCorrect(numbers, "18th.")).isTrue();
+            assertThat(QuizGrader.isCorrect(numbers, "30")).isFalse();
+            assertThat(QuizGrader.isCorrect(numbers, "18")).isFalse();
+        }
+
+        @Test
+        void stillRejectsAnExtraWord() {
+            assertThat(QuizGrader.isCorrect(question, "has been there")).isFalse();
+        }
     }
 
     @Nested
@@ -79,6 +101,16 @@ class QuizGraderTest {
         @Test
         void rejectsAnAnswerMissingAWord() {
             assertThat(QuizGrader.isCorrect(question, "She has never been")).isFalse();
+        }
+
+        /** The tiles' order is what the question tests, so two notations of one date are not folded together. */
+        @Test
+        void keepsTheOrderOfADate() {
+            GradableQuestion date = of(QuizQuestionType.REORDER, List.of(), List.of(),
+                    List.of("We", "met", "on", "15", "May"), List.of());
+
+            assertThat(QuizGrader.isCorrect(date, "We met on 15 May")).isTrue();
+            assertThat(QuizGrader.isCorrect(date, "We met on May 15")).isFalse();
         }
 
         @Test
