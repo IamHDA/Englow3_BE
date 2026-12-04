@@ -34,9 +34,9 @@ class ExamAttemptSweepQueryIntegrationTest extends PostgresIntegrationTest {
     private UUID attempt(String status, Integer deadlineDaysAfterStart) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
                                            deadline_at, max_raw_score, question_count, mode)
-                values (:id, :exam, 1, :user, :status, now() - interval '10 days',
+                values (:id, :exam, :user, :status, now() - interval '10 days',
                         now() - interval '10 days' + make_interval(days => coalesce(:days, 0)) + interval '1 hour',
                         case when :days is null then null
                              else now() - interval '10 days' + make_interval(days => :days) end,

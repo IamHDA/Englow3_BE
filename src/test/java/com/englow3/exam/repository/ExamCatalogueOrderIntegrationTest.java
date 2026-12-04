@@ -147,9 +147,9 @@ class ExamCatalogueOrderIntegrationTest extends PostgresIntegrationTest {
 
     private void sat(UUID learner, int number, String mode, double percentage) {
         jdbc.sql("""
-                insert into exam_attempts (id, exam_id, exam_version_number, user_id, status, started_at, expires_at,
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
                                            max_raw_score, question_count, score_percentage, mode)
-                values (:id, :exam, 1, :user, 'SCORED', now(), now() + interval '1 hour', 100, 10, :pct, :mode)
+                values (:id, :exam, :user, 'SCORED', now(), now() + interval '1 hour', 100, 10, :pct, :mode)
                 """).param("id", UUID.randomUUID()).param("exam", idOf(number)).param("user", learner)
                 .param("pct", percentage).param("mode", mode).update();
     }

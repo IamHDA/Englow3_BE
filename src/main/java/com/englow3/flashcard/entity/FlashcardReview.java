@@ -56,10 +56,6 @@ public class FlashcardReview {
     @Column(name = "lapse_count", nullable = false)
     private int lapseCount;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "last_rating")
-    private ReviewRating lastRating;
-
     @Column(name = "last_reviewed_at")
     private Instant lastReviewedAt;
 
@@ -110,7 +106,6 @@ public class FlashcardReview {
         this.intervalDays = schedule.intervalDays();
         this.dueAt = schedule.dueAt();
         this.status = schedule.status();
-        this.lastRating = rating;
         this.lastReviewedAt = now;
     }
 
