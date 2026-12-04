@@ -25,9 +25,9 @@ public interface RoadmapTodayReader {
 
     /**
      * @param kind
-     *            FLASHCARD_SET, DICTATION_LESSON, QUIZ, SPEAKING_PROMPT or EXAM_PART
+     *            FLASHCARD_SET, DICTATION_LESSON, QUIZ, SPEAKING_PROMPT, TRANSLATION_SET or EXAM_PART
      * @param contentId
-     *            the set, lesson, quiz or prompt; for EXAM_PART the part of the paper to practise
+     *            the set, lesson, quiz, prompt or translation set; for EXAM_PART the part of the paper to practise
      * @param examId
      *            for EXAM_PART the paper that part belongs to, else null
      * @param skill
