@@ -16,11 +16,13 @@ import com.englow3.shared.error.*;
 import com.englow3.shared.ratelimit.UserRateLimiter;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class PaymentServiceImpl implements PaymentService {
     private final PaymentGateway gateway;
-    private final PaymentOrderRepository orders;
+    private final PaymentOrderRepository orderRepo;
     private final UserDirectory users;
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -29,12 +31,12 @@ public class PaymentServiceImpl implements PaymentService {
     private final UserRateLimiter limiter;
     private final long monthly, yearly;
 
-    public PaymentServiceImpl(PaymentGateway gateway, PaymentOrderRepository orders, UserDirectory users,
+    public PaymentServiceImpl(PaymentGateway gateway, PaymentOrderRepository orderRepo, UserDirectory users,
             JdbcClient jdbc, Clock clock, ObjectMapper json, PlatformTransactionManager manager,
             UserRateLimiter limiter, @Value("${app.plans.pro.price-vnd-monthly:99000}") long monthly,
             @Value("${app.plans.pro.price-vnd-yearly:990000}") long yearly) {
         this.gateway = gateway;
-        this.orders = orders;
+        this.orderRepo = orderRepo;
         this.users = users;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -50,7 +52,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     public List<PaymentOrderResult> mine() {
-        return orders.findTop20ByUserIdOrderByCreatedAtDesc(users.requireCurrentUserId()).stream()
+        return orderRepo.findTop20ByUserIdOrderByCreatedAtDesc(users.requireCurrentUserId()).stream()
                 .map(PaymentOrderResult::from).toList();
     }
 
@@ -65,8 +67,8 @@ public class PaymentServiceImpl implements PaymentService {
             throw new ConflictException("BILLING_UNAVAILABLE", "Payment checkout is not configured");
         UUID actor = users.requireCurrentUserId();
         Reserved reserved = tx.execute(status -> {
-            orders.lockUser(actor.toString());
-            var existing = orders.findByUserIdAndClientKey(actor, key);
+            orderRepo.lockUser(actor.toString());
+            var existing = orderRepo.findByUserIdAndClientKey(actor, key);
             if (existing.isPresent()) {
                 var o = existing.get();
                 if (!o.getBillingPeriod().equals(period))
@@ -75,7 +77,7 @@ public class PaymentServiceImpl implements PaymentService {
                 return new Reserved(o, o.reclaim(clock.instant()), false);
             }
             limiter.check(actor, "billing-start", 5, Duration.ofMinutes(10));
-            var order = orders.saveAndFlush(PaymentOrder.create(actor, key, period,
+            var order = orderRepo.saveAndFlush(PaymentOrder.create(actor, key, period,
                     "MONTHLY".equals(period) ? monthly : yearly, clock.instant()));
             return new Reserved(order, true, true);
         });
@@ -91,14 +93,15 @@ public class PaymentServiceImpl implements PaymentService {
             } catch (RuntimeException unavailable) {
                 // The provider may have created the order before a timeout. Preserve its identity; a retry/reconciler
                 // recovers it.
+                log.warn("Could not open checkout for payment order {}: {}", o.getId(), unavailable.toString());
             }
         }
-        return PaymentOrderResult.from(orders.findById(o.getId()).orElseThrow());
+        return PaymentOrderResult.from(orderRepo.findById(o.getId()).orElseThrow());
     }
 
     private void attach(UUID id, UUID claim, PaymentGateway.Link link) {
         tx.executeWithoutResult(status -> {
-            var o = orders.lock(id).orElseThrow();
+            var o = orderRepo.lock(id).orElseThrow();
             validate(o, link);
             o.attach(claim, link.id(), link.checkoutUrl());
             o.checked(clock.instant());
@@ -111,23 +114,50 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     public PaymentOrderResult refresh(UUID id) {
-        var o = orders.findById(id).filter(v -> Objects.equals(v.getUserId(), users.requireCurrentUserId()))
+        var o = orderRepo.findById(id).filter(v -> Objects.equals(v.getUserId(), users.requireCurrentUserId()))
                 .orElseThrow(() -> new NotFoundException("PAYMENT_NOT_FOUND", "Order not found"));
         reconcile(o.getId());
-        return PaymentOrderResult.from(orders.findById(id).orElseThrow());
+        return PaymentOrderResult.from(orderRepo.findById(id).orElseThrow());
     }
 
+    /**
+     * Every pass that reaches the provider stamps {@code checked_at}, whether it succeeds or not. The reconciler takes
+     * the ten unsettled orders checked longest ago, so an order whose lookup keeps failing must still go to the back of
+     * that queue - left unstamped, ten such orders would hold the front for good and a paid order whose webhook was
+     * missed would never be reached. A failed lookup does not close the order: the provider may have taken the money,
+     * and a closed order is never reconciled again.
+     */
     public void reconcile(UUID id) {
-        var found = orders.findById(id);
+        var found = orderRepo.findById(id);
         if (found.isEmpty() || "PAID".equals(found.get().getStatus()) || !gateway.available())
             return;
         var o = found.get();
         if ("CREATING".equals(o.getStatus()) && clock.instant().isBefore(o.getLeaseUntil()))
             return;
+        try {
+            reconcileWithProvider(o);
+        } catch (RuntimeException failure) {
+            try {
+                markChecked(id);
+            } catch (RuntimeException stampFailure) {
+                failure.addSuppressed(stampFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private void markChecked(UUID id) {
+        tx.executeWithoutResult(s -> orderRepo.lock(id).ifPresent(v -> v.checked(clock.instant())));
+    }
+
+    private void reconcileWithProvider(PaymentOrder o) {
+        UUID id = o.getId();
         PaymentGateway.Link link;
         try {
             link = gateway.lookup(o.getOrderCode());
         } catch (RuntimeException failure) {
+            log.warn("Could not look up payment order {} at the provider: {}", id, failure.toString());
+            markChecked(id);
             return;
         }
         if (link != null) {
@@ -137,9 +167,9 @@ public class PaymentServiceImpl implements PaymentService {
                 return;
             }
             if (Set.of("CANCELLED", "EXPIRED").contains(link.status()))
-                tx.executeWithoutResult(s -> orders.lock(id).ifPresent(v -> v.close(link.status())));
+                tx.executeWithoutResult(s -> orderRepo.lock(id).ifPresent(v -> v.close(link.status())));
         }
-        tx.executeWithoutResult(s -> orders.lock(id).ifPresent(v -> {
+        tx.executeWithoutResult(s -> orderRepo.lock(id).ifPresent(v -> {
             v.checked(clock.instant());
             if (!clock.instant().isBefore(v.getExpiresAt()))
                 v.close("EXPIRED");
@@ -148,7 +178,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private void settle(UUID id, PaymentGateway.Link link, String reference) {
         tx.executeWithoutResult(status -> {
-            var o = orders.lock(id).orElseThrow();
+            var o = orderRepo.lock(id).orElseThrow();
             validate(o, link);
             if ("PAID".equals(o.getStatus()))
                 return;
@@ -194,11 +224,11 @@ public class PaymentServiceImpl implements PaymentService {
                 || !"VND".equals(data.path("currency").asString("")))
             throw new BadRequestException("PAYMENT_WEBHOOK_INVALID", "Invalid payment totals or currency");
         long code = data.path("orderCode").longValue();
-        UUID id = tx.execute(s -> orders.lockCode(code).map(PaymentOrder::getId).orElse(null));
+        UUID id = tx.execute(s -> orderRepo.lockCode(code).map(PaymentOrder::getId).orElse(null));
         // payOS sends a signed sample while confirming a webhook. Unknown orders have no side effects.
         if (id == null)
             return;
-        var o = orders.findById(id).orElseThrow();
+        var o = orderRepo.findById(id).orElseThrow();
         long amount = data.path("amount").longValue();
         if (amount != o.getAmount()) {
             reconcile(id);

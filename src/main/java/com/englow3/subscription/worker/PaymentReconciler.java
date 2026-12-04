@@ -36,7 +36,7 @@ public class PaymentReconciler {
                     try {
                         service.reconcile(id);
                     } catch (RuntimeException e) {
-                        log.warn("Could not reconcile payment order {}", id);
+                        log.warn("Could not reconcile payment order {}: {}", id, e.toString());
                     }
             } finally {
                 busy.set(false);
