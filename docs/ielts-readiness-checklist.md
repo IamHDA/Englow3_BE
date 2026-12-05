@@ -92,7 +92,7 @@ chưa map. Những việc còn phải làm ở DB:
 
 - Loại câu hỏi mới: `questions.question_type varchar(20)` không có CHECK. Chỉ cần giữ
   tên ≤ 20 ký tự.
-- Giới hạn số từ: để trong `questions.metadata jsonb`.
+- Giới hạn số từ: cột `questions.minimum_words` (V105). `questions.metadata` đã bị xoá ở V121.
 - Bản nháp bài làm: `exam_attempt_drafts.answers` là jsonb.
 - Academic/GT của đề mock: `exams.certificate_variant` đã có, và
   `Exam.java:316` đã kiểm tra cặp giá trị.
@@ -115,7 +115,8 @@ chưa map. Những việc còn phải làm ở DB:
 - [x] `AttemptAnswer`: map cột `text_answer`.
 - [x] `AttemptAnswerOption`: map `question_set_option_id`. Hiện entity chỉ có
   `questionOptionId`, trong khi CHECK ở V021 yêu cầu đúng một trong hai cột có giá trị.
-- [ ] Map `questions.metadata` nếu giới hạn số từ để ở đó.
+- [x] Giới hạn số từ là cột `questions.minimum_words` (V105), không để trong `questions.metadata`
+  (cột này đã bị xoá ở V121).
 
 ### 2.2 Chấm điểm
 
@@ -180,8 +181,8 @@ chưa map. Những việc còn phải làm ở DB:
 - [x] Đề trả cho học viên (`LearnerExamPaperProjection`, `LearnerExamPaperQuery`):
   - trả bộ lựa chọn chung cho câu matching;
   - **không bao giờ** trả accepted answers;
-  - không gửi transcript trong lúc làm bài (giống TOEIC: transcript nằm ở
-    `question_sets.metadata`).
+  - không gửi transcript trong lúc làm bài (giống TOEIC: transcript không nạp vào DB;
+    `question_sets.metadata` từng giữ nó đã bị xoá ở V121).
 - [x] Màn kết quả (`ExamAttemptServiceImpl.java:537`) hiện chỉ trả `correctOptionIds`.
   Thêm đáp án dạng chữ.
 - [x] `SubmittedExamContextReaderImpl` (ngữ cảnh cho tutor) hiện chỉ đọc option. Thêm

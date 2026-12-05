@@ -15,7 +15,7 @@ import lombok.Getter;
 
 /**
  * One numbered question. See {@link ExamSection} for why there is no association to its parent, no setter, and a
- * {@code create(...)} factory instead. {@code metadata jsonb} is not mapped, for the same reason as on
+ * {@code create(...)} factory instead. The unread {@code metadata jsonb} column is gone (V121), as on
  * {@link SectionPart}. {@code questionCategory} stays a plain String: {@code varchar(40)}, nullable, and no vocabulary
  * has been decided for it - an enum would be inventing one. {@code sourceQuestionId} is set only when this row is a
  * copy made from the question bank (Phase 5); it names the original, never a new table.

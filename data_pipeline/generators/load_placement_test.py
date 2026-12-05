@@ -16,7 +16,6 @@ Chạy:
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 import uuid
@@ -341,7 +340,6 @@ def build() -> dict:
                 "section_part_id": part_id,
                 "order_no": 1,
                 "content": passage,
-                "metadata": json.dumps({"source": EXAM_KEY}),
             }
         )
         for q_order, (content, level, options, correct, explanation) in enumerate(
@@ -360,7 +358,6 @@ def build() -> dict:
                     "order_no": q_order,
                     "max_raw_score": POINT,
                     "explanation": explanation,
-                    "metadata": json.dumps({"cefr": level}),
                 }
             )
             for o_order, option in enumerate(options):
@@ -431,17 +428,16 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
         )
     for r in rows["sets"]:
         cur.execute(
-            """insert into question_sets (id, section_part_id, order_no, content, metadata)
-                       values (%(id)s, %(section_part_id)s, %(order_no)s, %(content)s, %(metadata)s::jsonb)""",
+            """insert into question_sets (id, section_part_id, order_no, content)
+                       values (%(id)s, %(section_part_id)s, %(order_no)s, %(content)s)""",
             r,
         )
     for r in rows["questions"]:
         cur.execute(
             """insert into questions (id, question_set_id, question_type, content, difficulty_level,
-                           skill_type, question_category, order_no, max_raw_score, explanation, metadata)
+                           skill_type, question_category, order_no, max_raw_score, explanation)
                        values (%(id)s, %(question_set_id)s, %(question_type)s, %(content)s, %(difficulty_level)s,
-                           %(skill_type)s, %(question_category)s, %(order_no)s, %(max_raw_score)s, %(explanation)s,
-                           %(metadata)s::jsonb)""",
+                           %(skill_type)s, %(question_category)s, %(order_no)s, %(max_raw_score)s, %(explanation)s)""",
             r,
         )
     for r in rows["options"]:
