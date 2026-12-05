@@ -129,6 +129,7 @@
 - Nhận tin nhắn hỗ trợ từ nhân viên hệ thống.
 
 > Tin nhắn và diễn đàn có thể để sau MVP vì thời gian phát triển và trình độ có hạn.
+> Bản tin nhắn 1-1 giữa bạn bè đã làm rồi gỡ ngày 2026-12-05 (D-CHAT-1); hiện chưa có tin nhắn.
 
 ### 1.12. Thông báo
 

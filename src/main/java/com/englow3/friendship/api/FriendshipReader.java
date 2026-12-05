@@ -4,8 +4,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What the modules that show people (chat, blog, flashcard) may ask about learners' relationships. It exposes answers,
- * never rows: a block is not something the person it was placed on can be told about.
+ * What the modules that show people (blog, flashcard) may ask about learners' relationships. It exposes answers, never
+ * rows: a block is not something the person it was placed on can be told about.
  */
 public interface FriendshipReader {
 

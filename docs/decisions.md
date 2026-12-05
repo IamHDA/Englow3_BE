@@ -750,6 +750,26 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Xem lại ranh giới `exam`/`grading` nếu `grading` cần đọc dữ liệu của `exam` ngoài bản
   chụp đề - đó là dấu hiệu hai module đang là một.
 
+### D-CHAT-1 — Gỡ tính năng tin nhắn (chat)
+
+**Chốt (2026-12-05):** gỡ hẳn tin nhắn 1-1 giữa bạn bè khỏi backend, BFF, web và mobile. Không giữ lại
+sau cờ tắt.
+
+**Đã làm:**
+- Xoá module `chat` (REST `/api/chat`, WebSocket `/ws/chat`, job dọn ảnh) và dependency
+  `spring-boot-starter-websocket`, vì chat là thứ duy nhất dùng WebSocket.
+- V121 xoá 5 bảng `chat_conversations`, `chat_participants`, `chat_messages`, `chat_image_uploads`,
+  `chat_socket_tickets`. V096/V097 giữ nguyên vì đã chạy trên các môi trường.
+- Xuất dữ liệu và xoá tài khoản không còn đọc bảng chat.
+- `friendship` vẫn giữ: blog và flashcard dùng bạn bè và chặn.
+
+**Việc tay trên môi trường đang chạy:** xoá bucket `chat` và biến `STORAGE_CHAT_*`, `CHAT_*`,
+`NEXT_PUBLIC_CHAT_WS_URL`/`TESTING_CHAT_WS_URL`, `EXPO_PUBLIC_CHAT_WS_URL`; bỏ khối `handle /ws/chat*`
+trong Caddyfile của VPS. Dữ liệu tin nhắn mất hẳn khi V121 chạy.
+
+**Đổi ý thì:** dựng lại từ lịch sử git (module trước commit gỡ) bằng migration mới tạo lại bảng; không
+khôi phục được tin nhắn cũ.
+
 ## Còn treo — chưa quyết được vì phụ thuộc môi trường
 
 | # | Việc | Chặn |

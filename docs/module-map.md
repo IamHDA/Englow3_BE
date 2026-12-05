@@ -52,7 +52,7 @@ skills, and onboarding.
   contracts for cross-module identity lookup and placement recording.
   `user.api.PublicProfileReader` hands other modules what other learners may see of an
   account - display name and avatar URL, never email - for a set of ids in one query,
-  whether an id is a learner, and the learner search by display name (`friendship`, `chat` and `blog` use it).
+  whether an id is a learner, and the learner search by display name (`friendship` and `blog` use it).
   `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
@@ -954,7 +954,7 @@ Implemented: friend requests, friendships, blocks and the learner search, behind
   display name - never by email) and `UserDirectory` (the caller's id). Publishes
   `friendship.api.FriendshipReader` - are two learners friends, who are a learner's
   friends, is either blocked, which ids has a learner blocked or been blocked by - for
-  `chat`, `blog` and `flashcard` (sets shared with selected friends). It depends on
+  `blog` and `flashcard` (sets shared with selected friends). It depends on
   none of them.
 - **Erasure:** both tables cascade from `users`.
 - **Read path:** repository only. Active list/count/relationship queries make a declared
@@ -979,120 +979,18 @@ Implemented: friend requests, friendships, blocks and the learner search, behind
   with posts, no friend actions and no friend count. The posts themselves are already
   withheld by `blog`, so the only thing the BFF rule hides on its own is the public
   name and picture.
-- **Why:** request, accept and block are a different vocabulary and lifecycle from a
-  conversation's, and `blog` needs blocks without needing chat.
-- **Revisit if:** group chat or following without friendship arrives, or blocks need a
-  reason and a report trail.
+- **Why:** request, accept and block are their own vocabulary and lifecycle, and `blog`
+  and `flashcard` need blocks and friends without owning them.
+- **Revisit if:** following without friendship arrives, or blocks need a reason and a
+  report trail.
 
-## `chat`
+## `chat` (removed)
 
-Implemented: one-to-one conversations between friends - open a conversation, send text
-and/or one image, history by `seq`, read marks, recall, the conversation list with unread
-counts - over REST behind `/api/chat`, and a receive-only WebSocket at `/ws/chat` that pushes
-new messages, recalls, read marks and typing. Owns one-to-one conversations between friends.
-
-- **Subdomain:** supporting.
-- **Owns writes to:** `chat_conversations` (`id`, `direct_key`, `last_seq`,
-  `last_message_at`); `chat_participants` (`conversation_id`, `user_id`,
-  `last_read_seq`, `joined_at`); `chat_messages` (`id`, `seq` within the
-  conversation, `sender_id`, `client_id`, text, an optional image object key,
-  `recalled_at`, `sent_at`); `chat_image_uploads` (`id`, `conversation_id`, `uploader_id`,
-  `object_key`, `content_type`, `content_length`, `created_at`: an image a participant was
-  given an upload URL for and has not yet attached to a message - sending consumes the row,
-  and without it a learner could upload any number of images that are never sent and no job
-  could find them); `chat_socket_tickets` (`token_hash`, `user_id`, `expires_at`,
-  `used_at`, `created_at`: the single-use tickets a browser opens the socket with; only the
-  SHA-256 of a ticket is stored). A conversation holds no user columns: who is in it, and
-  how far each has read, are participant rows. Sending moves the sender's own read mark, so
-  unread is `last_seq - last_read_seq` without counting rows.
-- **One conversation per pair:** `direct_key` is `"<smaller uuid>:<larger uuid>"`,
-  unique, so two friends opening a chat at the same moment get one conversation. It
-  is the only place the pair is sorted.
-- **Entities with rules:** `ChatConversation` hands out the next `seq`.
-  `ChatMessage` - text (at most 4000 characters), one image, or both, never empty; only
-  the sender recalls it, once; a recalled message loses its text and image and shows as
-  recalled; no editing. `ChatParticipant` is plain: the read mark has no setter and is
-  written only by `greatest(...)` in `ChatParticipantRepository.advanceReadMark`, which
-  keeps it from moving backwards or past `last_seq` even when two tabs write at once.
-  `ChatImageUpload` is a plain row.
-- **Who may send:** the two must be friends with no block either way, asked through
-  `FriendshipReader` on every send and never cached, so unfriending or blocking stops
-  the next message. History stays readable after unfriending.
-- **Concurrency:** a send takes the conversation row `FOR UPDATE`
-  (`@Lock(PESSIMISTIC_WRITE)`) and `ChatConversation.nextSeq` increments `last_seq` in
-  the entity; the lock is held to commit, so `seq` order is commit order. This replaces
-  the single `UPDATE ... RETURNING` the first design named: the guarantee is the same,
-  but the rule now lives in the entity and is tested without a database. Unique
-  `(conversation_id, seq)` backs it. Unique `(sender_id, client_id)` makes a retried
-  send return the first message (checked before and again under the lock). The read mark
-  is written with `greatest(...)`. A recall takes the message row `FOR UPDATE`, so two
-  recalls at once take turns and the second is refused as already recalled. Two friends
-  opening a chat at once meet in `insert ... on conflict (direct_key) do nothing`.
-- **Delivery:** sending, reading, recalling and history are REST through the
-  existing proxy and BFF. Receiving is a receive-only WebSocket at `/ws/chat`, straight
-  to Spring. The HTTP layer lets the handshake through (`permitAll` - the only route
-  opened for it) and `ChatSocketHandshakeInterceptor` decides who the socket belongs to.
-  The web asks the proxy (`POST /api/chat/socket-tickets`) for a ticket - random, stored
-  hashed, valid 30 seconds, single use, redeemed by one conditional `UPDATE` so it works on
-  any instance; mobile may send `Authorization: Bearer` instead. Neither is a 401. The
-  handshake checks `Origin` against `app.cors.allowed-origins` (a 403). The only client
-  frame is `{conversationId, active}` for typing, which is relayed to the other person
-  while the two are still friends and never stored; any other frame, broken or unknown, is
-  dropped without closing the socket. Pushes happen after commit (`AFTER_COMMIT`
-  listeners; a failure is logged and never fails the request that committed): a new
-  message, a recall and a read mark go to the other person and to the actor's own other
-  sockets, to participants only. Sockets are held in memory - five per person at most, the
-  oldest closed with a policy violation past that - each behind a decorator that
-  serialises sends, with a ping every 25 seconds so an idle chat is not cut by a proxy.
-  After every (re)connect the client catches up over REST: the
-  conversation list carries each conversation's `last_seq`, and an open conversation
-  fetches messages after its own `seq`. There is deliberately no single cursor across
-  conversations: an id or sequence is handed out before commit, so a later one can
-  commit first and a reconnect would skip the earlier message. Within one
-  conversation `seq` is safe, because the `last_seq` row lock is held to commit.
-- **Images:** presigned PUT through the shared storage client into the private `chat`
-  bucket (`app.storage.chat-bucket`), bound to the declared type (JPEG, PNG, WebP) and
-  size (at most 5 MB), keyed `conversations/{conversationId}/{uploadId}.{ext}`; read
-  through short-lived presigned GETs issued only to the two participants. Object-key
-  meaning stays in `chat`. Sending names the upload id: the object's existence is checked
-  with a HEAD outside any transaction, then the upload row is consumed in the write
-  transaction. Recalling deletes the object after commit. A cleanup job
-  (`app.chat.cleanup-enabled`, hourly) removes uploads nobody sent within a day, with
-  their objects, conversations nobody is in, and socket tickets that expired long ago; every removal is a conditional delete
-  (the conversation delete re-checks that nobody is in it and says which it removed), and
-  only the sweep whose delete took effect removes the objects, so it is safe on several
-  instances. A sweep that fails is logged and does not stop the others.
-- **Erasure:** messages stay and show as from a deleted user: `sender_id` is set to
-  null and the erased learner's participant row cascades. A direct conversation left
-  with one participant shows the other side as a deleted user; one left with none is
-  cleaned up. Images the erased learner sent stay with their messages. An upload URL
-  issued but never used goes with the account (its row cascades); if the file had already
-  been PUT it stays in the bucket as a stray. The privacy policy has to say so.
-- **Moderation:** none in this version. No reporting; a learner protects themselves by
-  blocking, and staff never read private messages.
-- **Talks to:** `friendship` via `FriendshipReader`; `user` via `UserDirectory` and
-  `PublicProfileReader` (the other person's name and picture for a whole page of
-  conversations in one call).
-- **Entry points:** `/api/chat` - `conversations` (list, open, one, `messages` history and
-  send, `read`, `image-uploads`), `messages/{id}/recall`, `unread-count` (conversations
-  with something unread, not a message count) and `POST /api/chat/socket-tickets`; and the
-  WebSocket `/ws/chat`.
-- **Read path:** repository for everything but the conversation list; the list (last
-  message, unread, newest first, only conversations that have a message) is
-  `chat/query` because it is one join across three tables.
-- **Why WebSocket, receive-only:** web and BFF run as Vercel functions - 60 seconds at
-  most, no WebSocket - and the browser never holds the token (HttpOnly session
-  cookie). SSE through them would keep two functions running for every learner with
-  the app open and cannot carry typing cheaply. Sends stay on REST so a dropped socket
-  never loses a message, and validation, errors and rate limits stay the existing ones.
-- **Where the web listens:** the socket is opened only on the chat screens. Everywhere
-  else the header shows a new-message indicator fed by `GET /api/chat/unread-count`,
-  asked again on navigation, on returning to the tab and about once a minute - so a
-  learner who is not chatting holds no connection to the backend.
-- **Revisit if:** group chat (participant rows already allow it; `direct_key` becomes
-  nullable for groups), presence, or send latency starts to matter (send over the
-  socket too); abuse in chat is reported (a report flow that shows staff only the
-  reported message); the backend runs more than one instance (see Still open).
+Direct messages between friends were removed on 2026-12-05 (D-CHAT-1). V121 dropped
+`chat_conversations`, `chat_participants`, `chat_messages`, `chat_image_uploads` and
+`chat_socket_tickets`; the `/api/chat` endpoints, the `/ws/chat` WebSocket and the
+WebSocket dependency went with the module. Objects left in the private `chat` bucket
+are no longer referenced by anything and can be deleted with the bucket.
 
 ## `blog`
 
@@ -1221,8 +1119,7 @@ saves, reports and moderation.
   Text that ends inside an image or a link never reaches the excerpt, so no truncated
   `blog-image:` fragment leaks.
 - **Erasure:** posts and comments stay and show as by a deleted user (`author_id`
-  set to null) - confirmed by the product owner on 2026-11-16, the same choice as
-  chat; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
+  set to null) - confirmed by the product owner on 2026-11-16; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
   `uploader_id` and is swept after a day); the erased user's reports are deleted by cascade,
   while the moderation history stays (an action then points at no report). `moderator_id` and
   `resolved_by_user_id` are `on delete restrict`: Staff accounts are removed by an Admin and cannot
@@ -1288,7 +1185,7 @@ These are technical packages, not business modules, and own no business tables.
   (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;
   `AnswerMatcher` decides whether a typed answer is another notation of an accepted one, for `exam`'s `TEXT_ENTRY`
   and `quiz`'s FILL_BLANK grading.
-- `config` wires security, OpenAPI, storage clients, and the chat WebSocket registration.
+- `config` wires security, OpenAPI, and storage clients.
 
 Business enums, business DTOs, authorization decisions, and table writes do not
 belong in `shared`.
@@ -1374,22 +1271,14 @@ gone rather than kept: all three describe a state that no longer exists.
   recommendation is consumed during onboarding, so later reclassification is
   harmless today. Revisit when per-skill progress over time has to keep its
   meaning.
-- **Chat across instances.** A push reaches only sockets on the instance that
-  committed the message. Before the backend runs two instances, chat needs Postgres
-  `LISTEN/NOTIFY` (or equivalent) between them. `LISTEN` holds a dedicated connection,
-  which the session-mode pooler allows and transaction mode does not.
-- **Chat socket sends run on shared threads.** A push runs on the request thread that
-  committed the change and a ping on Boot's single scheduler thread; a half-open socket
-  can block either for Tomcat's blocking-send timeout. Move push and ping to a dedicated
-  executor (or lower the timeout) before chat traffic grows.
-- **Notifications** for friend requests, new messages while offline, comments on
+- **Notifications** for friend requests, comments on
   one's posts, and what moderators decided about a blog report or a post (the author finds
   the reason on the post, the reporter is not told). No module owns notifications yet; decide
   when the first one is built.
-- **Account export** covers `friendship`; `chat` and `blog` are not exported yet - which includes
+- **Account export** covers `friendship`; `blog` is not exported yet - which includes
   `blog_post_saves`, the one table a reader owns there that nobody else can see. When blog is added to
   the export, saves belong in it (`user_id = :u`).
-- **Privacy policy text** for erasure: chat messages, their images, blog posts and
+- **Privacy policy text** for erasure: blog posts and
   comments stay after an account is erased, shown as by a deleted user. Decided; the
   policy page still has to state it.
 

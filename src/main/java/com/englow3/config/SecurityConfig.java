@@ -56,11 +56,7 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/plans").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/billing/webhooks/payos")
                         .permitAll()
-                        // The chat socket: the HTTP layer lets the handshake through, and
-                        // ChatSocketHandshakeInterceptor accepts it only with a valid single-use ticket (browser)
-                        // or an already-authenticated Bearer token of a learner (mobile). A Bearer token that is
-                        // not valid is still refused with 401 by its filter.
-                        .requestMatchers("/ws/chat").permitAll()
+                        // Startup and metrics endpoints describe the running system: administrators only
                         .requestMatchers("/actuator/startup", "/actuator/metrics", "/actuator/metrics/**")
                         .hasRole("ADMIN")
                         // A second gate behind each admin controller's @PreAuthorize: a controller added under

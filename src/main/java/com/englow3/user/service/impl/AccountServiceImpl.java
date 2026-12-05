@@ -59,9 +59,6 @@ public class AccountServiceImpl implements AccountService {
     @Value("${app.tutor.audio-bucket:speaking}")
     private String tutorAudioBucket;
 
-    @Value("${app.storage.chat-bucket:chat}")
-    private String chatBucket;
-
     @Value("${app.storage.support-bucket:englow3-support}")
     private String supportBucket;
 
@@ -126,10 +123,6 @@ public class AccountServiceImpl implements AccountService {
         out.put("friendships", rows("friendships", "requester_id = :u or addressee_id = :u", userId));
         // The caller owns these blocks. Who blocked the caller must remain private.
         out.put("userBlocks", rows("user_blocks", "blocker_id = :u", userId));
-        // Export the caller's contributions, never another participant's private messages or reports.
-        out.put("chatMemberships", rows("chat_participants", "user_id = :u", userId));
-        out.put("chatMessages", rows("chat_messages", "sender_id = :u", userId));
-        out.put("chatUploads", rows("chat_image_uploads", "uploader_id = :u", userId));
         out.put("blogPosts", rows("blog_posts", "author_id = :u", userId));
         out.put("blogComments", rows("blog_comments", "author_id = :u", userId));
         out.put("blogImages", rows("blog_post_images", "uploader_id = :u", userId));
@@ -201,8 +194,6 @@ public class AccountServiceImpl implements AccountService {
         List<String> supportKeys = jdbc
                 .sql("select image_key from support_tickets where reporter_id = :u and image_key is not null")
                 .param("u", id).query(String.class).list();
-        List<String> chatUploadKeys = jdbc.sql("select object_key from chat_image_uploads where uploader_id = :u")
-                .param("u", id).query(String.class).list();
 
         // Foreign keys without a cascade, children before parents. Everything else hangs off users with ON DELETE
         // CASCADE and goes with the last statement: answer_gradings (by submitted_by) and, through it,
@@ -243,7 +234,6 @@ public class AccountServiceImpl implements AccountService {
             speakingKeys.forEach(key -> removeObject(speakingBucket, key));
             tutorKeys.forEach(key -> removeObject(tutorAudioBucket, key));
             supportKeys.forEach(key -> removeObject(supportBucket, key));
-            chatUploadKeys.forEach(key -> removeObject(chatBucket, key));
             log.info("Erased account {}", id);
         });
     }
