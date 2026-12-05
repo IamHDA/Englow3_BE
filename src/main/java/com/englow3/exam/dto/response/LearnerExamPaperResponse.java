@@ -20,12 +20,12 @@ public record LearnerExamPaperResponse(UUID id, String title, String description
         @Schema(nullable = true) CertificateType certificateType,
         @Schema(nullable = true) CertificateVariant certificateVariant,
         @Schema(nullable = true) TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
-        @Schema(nullable = true) BigDecimal passScore, int versionNumber, List<ExamSectionResponse> sections) {
+        @Schema(nullable = true) BigDecimal passScore, List<ExamSectionResponse> sections) {
 
     public static LearnerExamPaperResponse from(LearnerExamPaperResult result) {
         return new LearnerExamPaperResponse(result.id(), result.title(), result.description(), result.examType(),
                 result.certificateType(), result.certificateVariant(), result.targetLevel(), result.durationSeconds(),
-                result.maxRawScore(), result.passScore(), result.versionNumber(),
+                result.maxRawScore(), result.passScore(),
                 result.sections().stream().map(ExamSectionResponse::from).toList());
     }
 

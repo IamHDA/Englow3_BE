@@ -418,8 +418,7 @@ public class DailyPathQuery {
                    and exists (select 1 from learner_profiles lp
                                 where lp.user_id = :userId and lp.target_certificate_type = 'IELTS')
                    and exists (select 1 from user_learning_purposes ulp
-                                 join learning_purposes lpu on lpu.id = ulp.learning_purpose_id
-                                where ulp.user_id = :userId and lpu.purpose_code = 'CERTIFICATE')
+                                where ulp.user_id = :userId and ulp.purpose = 'CERTIFICATE')
                    and exists (select 1 from question_sets qs join questions q on q.question_set_id = qs.id
                                 where qs.section_part_id = p.id
                                   and q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE'))

@@ -8,8 +8,9 @@ and package structure live in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 Owns authentication-linked identity, learner profile, learning purposes, target
 skills, and onboarding.
 
-- **Tables:** `users`, `learner_profiles`, `learning_purposes`,
-  `user_learning_purposes`, `user_target_skills`, `user_tour_completions`, `user_role_changes`.
+- **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`,
+  `user_tour_completions`, `user_role_changes`. The purpose list itself is the `LearningPurpose`
+  enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
   `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
   account is staff, and join date for the wall; never email, goals or scores. It knows

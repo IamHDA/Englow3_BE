@@ -23,14 +23,12 @@ import com.englow3.exam.entity.TargetLevel;
 /** A paper safe to deliver before submission: it deliberately has no answer key or explanation fields. */
 public record LearnerExamPaperResult(UUID id, String title, String description, ExamType examType,
         CertificateType certificateType, CertificateVariant certificateVariant, TargetLevel targetLevel,
-        int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, int versionNumber,
-        List<LearnerSection> sections) {
+        int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, List<LearnerSection> sections) {
 
     public static LearnerExamPaperResult of(Exam exam, List<LearnerSection> sections) {
         return new LearnerExamPaperResult(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
                 exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
-                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), exam.getVersionNumber(),
-                sections);
+                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), sections);
     }
 
     public record LearnerSection(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,

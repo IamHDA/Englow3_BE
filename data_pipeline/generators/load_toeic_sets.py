@@ -157,9 +157,9 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
     if cur.fetchone():
         return False
     cur.execute(f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
-                        target_level, duration_seconds, max_raw_score, pass_score, status, version_number,
+                        target_level, duration_seconds, max_raw_score, pass_score, status,
                         created_by_user_id, published_at)
-                    values (%s, %s, %s, 'MOCK', 'TOEIC', 'LR', 'B1', 7200, %s, null, %s, 1, ({author_sql}),
+                    values (%s, %s, %s, 'MOCK', 'TOEIC', 'LR', 'B1', 7200, %s, null, %s, ({author_sql}),
                             case when %s = 'PUBLISHED' then now() end)""",
                 (exam["id"], exam["title"], exam["description"], exam["max_raw_score"], status, status))
     for r in rows["sections"]:

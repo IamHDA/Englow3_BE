@@ -80,6 +80,21 @@ def test_llm_provider_normalizes_openai_compatible_response():
     assert result.output_tokens == 4
 
 
+def test_a_full_length_essay_fits_the_grading_request():
+    # Writing answers are capped at 30000 characters on web, mobile and the backend. Grading
+    # sends the essay inside user_prompt; the 20000 cap on ChatTurn.content is for tutor
+    # messages and must not end up guarding essays.
+    essay = "word " * 6_000
+    evidence = json.dumps({"task": {"prompt": "Describe the chart."}, "response": essay})
+
+    request = LlmGenerateRequest(
+        model="m", system_prompt="grade", user_prompt=evidence, json_output=True
+    )
+
+    assert len(essay) == 30_000
+    assert json.loads(request.user_prompt)["response"] == essay
+
+
 def test_embedding_provider_enforces_configured_dimensions():
     async def run():
         def handler(request: httpx.Request) -> httpx.Response:

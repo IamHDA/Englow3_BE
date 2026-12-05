@@ -1,6 +1,8 @@
 package com.englow3.user.service.impl;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +28,6 @@ import com.englow3.user.entity.LearningPurpose;
 import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.LearnerProfileRepository;
-import com.englow3.user.repository.LearningPurposeRepository;
 import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,6 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     private final UserRepository userRepo;
     private final LearnerProfileRepository learnerProfileRepo;
-    private final LearningPurposeRepository learningPurposeRepo;
     private final CurrentUser currentUser;
     private final java.time.Clock clock;
 
@@ -51,17 +51,20 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional(readOnly = true)
     public List<LearningPurposeResult> listLearningPurposes() {
-        return learningPurposeRepo.findAll().stream().map(LearningPurposeResult::from).toList();
+        return Arrays.stream(LearningPurpose.values()).map(LearningPurposeResult::from).toList();
     }
 
     @Transactional
     public OnboardingStateResult selectLearningPurposes(SelectLearningPurposesCommand command) {
         User user = requireCurrentUser();
-        if (learningPurposeRepo.findAllById(command.purposeIds()).size() != command.purposeIds().size()) {
-            throw new NotFoundException("LEARNING_PURPOSE_NOT_FOUND", "One or more learning purposes do not exist");
+        Set<LearningPurpose> purposes = EnumSet.noneOf(LearningPurpose.class);
+        for (Integer id : command.purposeIds()) {
+            purposes.add(
+                    LearningPurpose.fromId(id).orElseThrow(() -> new NotFoundException("LEARNING_PURPOSE_NOT_FOUND",
+                            "One or more learning purposes do not exist")));
         }
 
-        user.selectLearningPurposes(command.purposeIds());
+        user.selectLearningPurposes(purposes);
         user.moveTo(isCertificateLearner(user) ? OnboardingStep.CERTIFICATE_TARGET : OnboardingStep.CURRENT_LEVEL);
 
         return state(user, profileOf(user));
@@ -90,7 +93,7 @@ public class OnboardingServiceImpl implements OnboardingService {
         }
         // In order, like the goal step below: without a purpose the flow cannot know whether a certificate step
         // belonged in between, and the learner would be moved past it.
-        if (user.getLearningPurposeIds().isEmpty()) {
+        if (user.getLearningPurposes().isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED",
                     "The level step opens only once a learning purpose is chosen");
         }
@@ -196,8 +199,7 @@ public class OnboardingServiceImpl implements OnboardingService {
     }
 
     private boolean isCertificateLearner(User user) {
-        return learningPurposeRepo.findByPurposeCode(LearningPurpose.CERTIFICATE_CODE)
-                .map(purpose -> user.getLearningPurposeIds().contains(purpose.getId())).orElse(false);
+        return user.aimsAtCertificate();
     }
 
     private ConflictException levelAssessmentUnavailable(boolean certificateLearner) {

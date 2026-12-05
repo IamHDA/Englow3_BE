@@ -1,6 +1,5 @@
 package com.englow3.user.service.impl;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,10 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.entity.LearnerProfile;
-import com.englow3.user.entity.LearningPurpose;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.LearnerProfileRepository;
-import com.englow3.user.repository.LearningPurposeRepository;
 import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -22,7 +19,6 @@ import lombok.RequiredArgsConstructor;
 public class LearnerGoalReaderImpl implements LearnerGoalReader {
     private final UserRepository userRepo;
     private final LearnerProfileRepository learnerProfileRepo;
-    private final LearningPurposeRepository learningPurposeRepo;
 
     @Override
     @Transactional(readOnly = true)
@@ -36,13 +32,10 @@ public class LearnerGoalReaderImpl implements LearnerGoalReader {
     }
 
     private Goal goal(User user, LearnerProfile profile) {
-        List<LearningPurpose> purposes = learningPurposeRepo.findAllById(user.getLearningPurposeIds());
-        boolean certificateLearner = purposes.stream()
-                .anyMatch(purpose -> LearningPurpose.CERTIFICATE_CODE.equals(purpose.getPurposeCode()));
-        return new Goal(user.getId(), name(profile.getCurrentLevel()), certificateLearner,
+        return new Goal(user.getId(), name(profile.getCurrentLevel()), user.aimsAtCertificate(),
                 name(profile.getTargetCertificateType()), profile.getCurrentScore(), profile.getTargetScore(),
                 name(profile.getTargetLevel()), profile.getTargetDate(), profile.getDailyStudyMinutes(),
-                purposes.stream().map(LearningPurpose::getPurposeCode).sorted().toList(),
+                user.getLearningPurposes().stream().map(Enum::name).sorted().toList(),
                 user.getTargetSkills().stream().map(Enum::name).sorted().toList());
     }
 

@@ -23,8 +23,8 @@ public final class ExamFixture {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 insert into exams (id, title, description, exam_type, target_level, duration_seconds,
-                                   max_raw_score, pass_score, status, version_number, created_by_user_id)
-                values (:id, :title, '', 'MOCK', 'B1', 3600, 200, 100, 'PUBLISHED', 1, :authorId)
+                                   max_raw_score, pass_score, status, created_by_user_id)
+                values (:id, :title, '', 'MOCK', 'B1', 3600, 200, 100, 'PUBLISHED', :authorId)
                 """).param("id", id).param("title", title).param("authorId", authorId).update();
 
         return id;

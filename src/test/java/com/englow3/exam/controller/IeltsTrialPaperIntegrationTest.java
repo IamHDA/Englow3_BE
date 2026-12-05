@@ -97,10 +97,8 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql("update users set role = 'STAFF' where id = :id").param("id", author).update();
         jdbc.sql("update users set role = 'ADMIN' where id = :id").param("id", admin).update();
         jdbc.sql("update users set onboarding_step = 'CURRENT_LEVEL' where id = :id").param("id", learner).update();
-        jdbc.sql("""
-                insert into user_learning_purposes (user_id, learning_purpose_id)
-                select :id, id from learning_purposes where purpose_code = 'CERTIFICATE'
-                """).param("id", learner).update();
+        jdbc.sql("insert into user_learning_purposes (user_id, purpose) values (:id, 'CERTIFICATE')")
+                .param("id", learner).update();
         jdbc.sql("""
                 insert into learner_profiles (id, user_id, target_certificate_type)
                 values (:id, :user, 'IELTS')
