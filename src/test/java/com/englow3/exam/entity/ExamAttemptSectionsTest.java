@@ -671,13 +671,23 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
-    void aSectionOfAnUntimedPracticeRunsOnItsOwnClock() {
+    void aSectionOfAnUntimedPracticeStaysOpenUntilThePracticeEnds() {
         ExamAttempt practice = sectionedPractice(null);
         AttemptSectionResult speaking = section(practice, SectionType.SPEAKING);
 
         practice.openSection(speaking, SECTION_SECONDS, NOW.plusSeconds(60));
 
-        assertThat(speaking.getExpiresAt()).isEqualTo(NOW.plusSeconds(60 + SECTION_SECONDS));
+        assertThat(speaking.getExpiresAt()).isEqualTo(NOW.plus(ExamAttempt.UNTIMED_PRACTICE_WINDOW));
+    }
+
+    @Test
+    void aSectionOfATimedPracticeRunsOnThePracticeClockRatherThanThePapers() {
+        ExamAttempt practice = sectionedPractice(2 * SECTION_SECONDS);
+        AttemptSectionResult listening = section(practice, SectionType.LISTENING);
+
+        practice.openSection(listening, SECTION_SECONDS, NOW.plusSeconds(60));
+
+        assertThat(listening.getExpiresAt()).isEqualTo(NOW.plusSeconds(2 * SECTION_SECONDS));
     }
 
     @Test

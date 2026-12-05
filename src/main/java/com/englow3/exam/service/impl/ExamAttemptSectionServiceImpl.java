@@ -656,7 +656,7 @@ public class ExamAttemptSectionServiceImpl implements ExamAttemptSectionService 
         boolean open = attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS
                 || attempt.getStatus() == ExamAttemptStatus.AWAITING_GRADES;
         return new SectionSittingResult(attempt.getId(), exam.getId(), exam.getTitle(), attempt.getStatus(),
-                attempt.isSectioned(), attempt.getDeadlineAt(),
+                attempt.isSectioned(), attempt.getMode(), attempt.getTimeLimitSeconds(), attempt.getDeadlineAt(),
                 attempt.isSectioned() ? attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW) : null,
                 draft.map(ExamAttemptDraft::getRevision).orElse(0L),
                 draft.map(found -> parseDraft(found.getAnswers())).orElse(List.of()), states, answers,

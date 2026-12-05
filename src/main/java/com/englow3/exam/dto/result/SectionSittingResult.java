@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.entity.AnswerGradingStatus;
 import com.englow3.exam.entity.AttemptSectionStatus;
+import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.SectionType;
 
@@ -18,6 +19,10 @@ import com.englow3.exam.entity.SectionType;
  * @param sectioned
  *            whether the attempt is handed in section by section; a single sitting has no sections to open until it is
  *            scored
+ * @param mode
+ *            FULL for the test as sat, PRACTICE for a practice of chosen parts
+ * @param timeLimitSeconds
+ *            the clock the attempt was started with; null for an untimed practice, whose sections show no countdown
  * @param gradingDeadlineAt
  *            after this, marks that never came no longer hold the attempt; null for a single sitting
  * @param draftVersion
@@ -30,9 +35,9 @@ import com.englow3.exam.entity.SectionType;
  *            true while the attempt may still be scored, so a missing band is not final
  */
 public record SectionSittingResult(UUID attemptId, UUID examId, String title, ExamAttemptStatus status,
-        boolean sectioned, Instant deadlineAt, Instant gradingDeadlineAt, long draftVersion,
-        List<SubmittedAnswer> draftAnswers, List<SectionState> sections, List<AnswerResult> answers,
-        BigDecimal overallBand, boolean estimated) {
+        boolean sectioned, ExamAttemptMode mode, Integer timeLimitSeconds, Instant deadlineAt,
+        Instant gradingDeadlineAt, long draftVersion, List<SubmittedAnswer> draftAnswers, List<SectionState> sections,
+        List<AnswerResult> answers, BigDecimal overallBand, boolean estimated) {
 
     /**
      * @param id
