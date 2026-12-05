@@ -77,7 +77,6 @@ public class AccountServiceImpl implements AccountService {
         out.put("learnerProfile", rows("learner_profiles", "user_id = :u", userId));
         out.put("learningPurposes", rows("user_learning_purposes", "user_id = :u", userId));
         out.put("targetSkills", rows("user_target_skills", "user_id = :u", userId));
-        out.put("subscription", rows("user_subscriptions", "user_id = :u", userId));
         out.put("examAttempts", rows("exam_attempts", "user_id = :u", userId));
         out.put("examSectionResults", rows("attempt_section_results",
                 "exam_attempt_id in (select id from exam_attempts where user_id = :u)", userId));
@@ -102,15 +101,11 @@ public class AccountServiceImpl implements AccountService {
         out.put("answerGradings", rows("answer_gradings", "submitted_by = :u", userId));
         out.put("answerReviewAssignments", rows("answer_review_assignments",
                 "grading_id in (select id from answer_gradings where submitted_by = :u)", userId));
-        out.put("speakingAttempts", rows("speaking_attempts", "user_id = :u", userId));
-        out.put("speakingWords", rows("speaking_attempt_words",
-                "speaking_attempt_id in (select id from speaking_attempts where user_id=:u)", userId));
         out.put("dictationAttempts", rows("dictation_attempts", "user_id = :u", userId));
         out.put("quizAttempts", rows("quiz_attempts", "user_id = :u", userId));
         out.put("quizAnswers", rows("quiz_attempt_answers",
                 "quiz_attempt_id in (select id from quiz_attempts where user_id=:u)", userId));
         out.put("tours", rows("user_tour_completions", "user_id=:u", userId));
-        out.put("translationAttempts", rows("translation_attempts", "user_id = :u", userId));
         out.put("flashcardSets", rows("flashcard_sets", "created_by_user_id = :u and kind = 'PERSONAL'", userId));
         out.put("flashcards", rows("flashcards",
                 "flashcard_set_id in (select id from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL')",
@@ -188,11 +183,12 @@ public class AccountServiceImpl implements AccountService {
 
         // Read before deleting, or the keys are gone with the rows that hold them. A spoken exam answer keeps the key
         // of its sealed recording; answer_gradings keeps the same key, and that table goes with the user by cascade.
-        List<String> speakingKeys = jdbc.sql("""
-                select audio_object_key from speaking_attempts where user_id = :u and audio_object_key is not null
-                union select a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
-                      where e.user_id = :u and a.audio_object_key is not null
-                """).param("u", id).query(String.class).list();
+        List<String> speakingKeys = jdbc
+                .sql("""
+                        select distinct a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
+                         where e.user_id = :u and a.audio_object_key is not null
+                        """)
+                .param("u", id).query(String.class).list();
 
         List<String> tutorKeys = jdbc.sql("select object_key from tutor_recordings where user_id = :u").param("u", id)
                 .query(String.class).list();

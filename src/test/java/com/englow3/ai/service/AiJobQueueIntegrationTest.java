@@ -61,21 +61,16 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         ReflectionTestUtils.setField(target, "dailyRequestLimit", originalLimit);
     }
 
-    private void speak(UUID userId) {
-        UUID target = UUID.randomUUID();
-        queue.enqueueSpeechAssessment(target, "{}", "speech:" + target, "v1", userId);
-    }
-
     private void ask(UUID userId) {
         UUID target = UUID.randomUUID();
         queue.enqueueTutorReply(target, "{}", "tutor:" + target, "v1", userId);
     }
 
-    /** The bug itself. Two assessments and one question are three requests, whichever screens they came from. */
+    /** The bug itself. Two gradings and one question are three requests, whichever screens they came from. */
     @Test
     void countsEveryFeatureAgainstOneBudget() {
-        speak(learner);
-        speak(learner);
+        grade(learner);
+        grade(learner);
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
 
         ask(learner);
@@ -86,8 +81,8 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
     @Test
     void keepsOneLearnersSpendingOffAnothersBudget() {
         UUID other = new LearnerFixture(jdbc).learner();
-        speak(other);
-        speak(other);
+        grade(other);
+        grade(other);
         ask(other);
 
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
@@ -99,9 +94,9 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
      */
     @Test
     void doesNotChargeTwiceForTheSameWork() {
-        UUID attempt = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
         for (int i = 0; i < LIMIT + 2; i++) {
-            queue.enqueueSpeechAssessment(attempt, "{}", "speech:" + attempt, "v1", learner);
+            queue.enqueueTutorReply(message, "{}", "tutor:" + message, "v1", learner);
         }
 
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
@@ -169,8 +164,8 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         }
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
 
-        speak(learner);
-        speak(learner);
+        grade(learner);
+        grade(learner);
         ask(learner);
         assertThat(queue.hasDailyAllowance(learner)).isFalse();
 
@@ -196,8 +191,8 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
     /** The budget is per day, the learners' day like every other daily figure here. Yesterday's spending is spent. */
     @Test
     void startsAgainEachDay() {
-        speak(learner);
-        speak(learner);
+        grade(learner);
+        grade(learner);
         ask(learner);
         jdbc.sql("update ai_jobs set created_at = now() - interval '1 day' where requested_by_user_id = :userId")
                 .param("userId", learner).update();
@@ -223,8 +218,8 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
             ReflectionTestUtils.setField(target, "platformDailyRequestLimit", (int) spentToday() + 2);
             assertThat(queue.hasDailyAllowance(other)).isTrue();
 
-            speak(learner);
-            speak(learner);
+            grade(learner);
+            grade(learner);
 
             assertThat(queue.hasDailyAllowance(other)).isFalse();
             assertThat(queue.hasDailyAllowance(learner)).isFalse();
@@ -235,43 +230,9 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void noPlatformCeilingMeansOnlyThePerLearnerLimitApplies() {
-        speak(learner);
+        grade(learner);
 
         assertThat(queue.hasDailyAllowance(learner)).isTrue();
-    }
-
-    private void putOnPaidPlan(UUID userId, String periodEnd) {
-        jdbc.sql("""
-                insert into user_subscriptions (user_id, plan, billing_period, current_period_end)
-                values (:userId, 'PRO', 'MONTHLY', cast(:end as timestamptz))
-                """).param("userId", userId).param("end", periodEnd).update();
-    }
-
-    /** What the paid plan is for: the same three requests that stop a free learner leave a paying one room. */
-    @Test
-    void aPaidPlanRaisesTheDailyCeiling() {
-        speak(learner);
-        speak(learner);
-        ask(learner);
-        assertThat(queue.hasDailyAllowance(learner)).isFalse();
-
-        putOnPaidPlan(learner, "2999-01-01T00:00:00Z");
-
-        assertThat(queue.hasDailyAllowance(learner)).isTrue();
-        assertThat(queue.dailyRequestLimit(learner)).isGreaterThan(LIMIT);
-        assertThat(queue.dailyRequestLimit(UUID.randomUUID())).isEqualTo(LIMIT);
-    }
-
-    /** Nobody has to clear an expired subscription: past its end it simply stops counting. */
-    @Test
-    void anExpiredPaidPlanGrantsNothing() {
-        speak(learner);
-        speak(learner);
-        ask(learner);
-        putOnPaidPlan(learner, "2000-01-01T00:00:00Z");
-
-        assertThat(queue.hasDailyAllowance(learner)).isFalse();
-        assertThat(queue.dailyRequestLimit(learner)).isEqualTo(LIMIT);
     }
 
     /** Recorded on the row, so the budget reads what was actually stored rather than what a caller claimed. */
@@ -392,8 +353,8 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
     void typedClaimNeverConsumesAnotherLanesJobs() {
         UUID target = UUID.randomUUID();
         queue.enqueueTutorReply(target, "{}", "tutor:" + target, "v1", learner);
-        assertThat(workerQueue.claimBatch(1000, java.util.List.of("SPEECH_ASSESSMENT"), Duration.ofSeconds(30)))
-                .allMatch(job -> job.getJobType() == com.englow3.ai.entity.AiJobType.SPEECH_ASSESSMENT);
+        assertThat(workerQueue.claimBatch(1000, java.util.List.of("ANSWER_GRADING"), Duration.ofSeconds(30)))
+                .allMatch(job -> job.getJobType() == com.englow3.ai.entity.AiJobType.ANSWER_GRADING);
         assertThat(workerQueue.claimBatch(1000, java.util.List.of("TUTOR_REPLY"), Duration.ofSeconds(30)))
                 .anyMatch(job -> job.getTargetId().equals(target));
     }

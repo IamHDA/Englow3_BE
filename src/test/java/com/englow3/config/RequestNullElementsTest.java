@@ -15,7 +15,6 @@ import com.englow3.exam.dto.request.SubmitExamAttemptRequest;
 import com.englow3.flashcard.dto.request.AddFlashcardsRequest;
 import com.englow3.quiz.dto.request.AddQuizQuestionsRequest;
 import com.englow3.quiz.dto.request.SubmitQuizAttemptRequest;
-import com.englow3.speaking.dto.request.CreateSpeakingPromptRequest;
 import com.englow3.user.dto.request.SelectLearningPurposesRequest;
 import com.englow3.user.dto.request.SelectTargetSkillsRequest;
 
@@ -71,19 +70,8 @@ class RequestNullElementsTest {
         assertThat(VALIDATOR.validate(new SelectTargetSkillsRequest(Set.of()))).isEmpty();
     }
 
-    /** Every other kind of content already insisted on a CEFR band; a speaking prompt took any two characters. */
-    @Test
-    void refusesASpeakingPromptLevelThatIsNotACefrBand() {
-        assertThat(VALIDATOR.validate(new CreateSpeakingPromptRequest("slug", "Title", "SOUNDS", "ZZ", "Hello there.",
-                null, null, null, null))).isNotEmpty();
-        assertThat(VALIDATOR.validate(new CreateSpeakingPromptRequest("slug", "Title", "SOUNDS", "B1", "Hello there.",
-                null, null, null, null))).isEmpty();
-    }
-
     @Test
     void refusesACategoryOutsideTheFixedList() {
-        assertThat(VALIDATOR.validate(new CreateSpeakingPromptRequest("slug", "Title", "Minimal Pairs", "B1",
-                "Hello there.", null, null, null, null))).isNotEmpty();
         assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,
                 "Grammar", "B1", 600, (short) 60, null))).isNotEmpty();
         assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,

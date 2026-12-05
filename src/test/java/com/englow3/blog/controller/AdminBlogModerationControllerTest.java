@@ -38,7 +38,6 @@ import com.englow3.blog.dto.command.ModerationQueueFilter;
 import com.englow3.blog.dto.result.BlogAuthorResult;
 import com.englow3.blog.dto.result.BlogImageResult;
 import com.englow3.blog.dto.result.BlogTagResult;
-import com.englow3.blog.dto.result.ModerationActionResult;
 import com.englow3.blog.dto.result.ModerationQueueItemResult;
 import com.englow3.blog.dto.result.ModerationTargetResult;
 import com.englow3.blog.entity.BlogModerationActionType;
@@ -79,7 +78,6 @@ class AdminBlogModerationControllerTest {
 
     private final UUID postId = UUID.randomUUID();
     private final UUID reportId = UUID.randomUUID();
-    private final UUID actionId = UUID.randomUUID();
     private final UUID authorId = UUID.randomUUID();
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
 
@@ -105,17 +103,14 @@ class AdminBlogModerationControllerTest {
                 new ModerationTargetResult.Content("A title", "Some **Markdown**",
                         List.of(new BlogImageResult(UUID.randomUUID(), "https://storage.example/a.png")),
                         List.of(new BlogTagResult(BlogTagKind.SKILL, "WRITING")), null, now),
-                author,
-                List.of(new ModerationTargetResult.Report(reportId, author, BlogReportReason.SPAM, "an advert",
-                        BlogReportStatus.RESOLVED, "Hidden", now, now)),
-                List.of(new ModerationTargetResult.Action(actionId, BlogModerationActionType.HIDE, "Advertising",
-                        author, now)));
+                author, List.of(new ModerationTargetResult.Report(reportId, author, BlogReportReason.SPAM, "an advert",
+                        BlogReportStatus.RESOLVED, "Hidden", now, now)));
     }
 
     // --- who may call ----------------------------------------------------------------------------------------------
 
     @ParameterizedTest
-    @ValueSource(strings = { "/api/admin/blog/queue", "/api/admin/blog/actions",
+    @ValueSource(strings = { "/api/admin/blog/queue",
             "/api/admin/blog/targets/post/00000000-0000-0000-0000-000000000001" })
     void aRequestThatIsNotSignedInIsRefusedEverywhere(String path) throws Exception {
         mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -126,8 +121,7 @@ class AdminBlogModerationControllerTest {
     @Test
     void aLearnerIsTurnedAwayFromEveryRouteWithAccessDeniedAndNoServiceRuns() throws Exception {
         for (MockHttpServletRequestBuilder request : List.of(get("/api/admin/blog/queue"),
-                get("/api/admin/blog/actions"), get("/api/admin/blog/targets/post/{id}", postId),
-                get("/api/admin/blog/targets/comment/{id}", postId),
+                get("/api/admin/blog/targets/post/{id}", postId), get("/api/admin/blog/targets/comment/{id}", postId),
                 json(post("/api/admin/blog/targets/post/{id}/actions", postId), VALID_ACTION))) {
             mockMvc.perform(as("LEARNER", request)).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -140,12 +134,10 @@ class AdminBlogModerationControllerTest {
     @ValueSource(strings = { "STAFF", "ADMIN" })
     void staffAndAdminAreLetInToEveryRoute(String role) throws Exception {
         when(moderationService.queue(any(), any())).thenReturn(new PageImpl<>(List.of()));
-        when(moderationService.recentActions(any())).thenReturn(new PageImpl<>(List.of()));
         when(moderationService.target(any(), any())).thenReturn(target());
         when(moderationService.act(any(), any(), any())).thenReturn(target());
 
         mockMvc.perform(as(role, get("/api/admin/blog/queue"))).andExpect(status().isOk());
-        mockMvc.perform(as(role, get("/api/admin/blog/actions"))).andExpect(status().isOk());
         mockMvc.perform(as(role, get("/api/admin/blog/targets/post/{id}", postId))).andExpect(status().isOk());
         mockMvc.perform(as(role, json(post("/api/admin/blog/targets/comment/{id}/actions", postId), VALID_ACTION)))
                 .andExpect(status().isOk());
@@ -305,17 +297,13 @@ class AdminBlogModerationControllerTest {
                 .andExpect(jsonPath("$.reports[0].resolutionNote").value("Hidden"))
                 .andExpect(jsonPath("$.reports[0].createdAt").exists())
                 .andExpect(jsonPath("$.reports[0].resolvedAt").exists())
-                .andExpect(jsonPath("$.actions[0].id").value(actionId.toString()))
-                .andExpect(jsonPath("$.actions[0].action").value("HIDE"))
-                .andExpect(jsonPath("$.actions[0].reason").value("Advertising"))
-                .andExpect(jsonPath("$.actions[0].moderator.displayName").value("Lan"))
-                .andExpect(jsonPath("$.actions[0].createdAt").exists());
+                .andExpect(jsonPath("$.actions").doesNotExist());
     }
 
     @Test
     void contentThatIsGoneHasNullContentAndAuthorInTheResponse() throws Exception {
-        when(moderationService.target(any(), any())).thenReturn(
-                new ModerationTargetResult(BlogTargetType.POST, postId, "DELETED", null, null, List.of(), List.of()));
+        when(moderationService.target(any(), any()))
+                .thenReturn(new ModerationTargetResult(BlogTargetType.POST, postId, "DELETED", null, null, List.of()));
 
         mockMvc.perform(asStaff(get("/api/admin/blog/targets/post/{id}", postId))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.targetStatus").value("DELETED")).andExpect(jsonPath("$.content").isEmpty())
@@ -339,7 +327,7 @@ class AdminBlogModerationControllerTest {
 
         mockMvc.perform(asStaff(json(post("/api/admin/blog/targets/post/{id}/actions", postId), VALID_ACTION)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.targetStatus").value("HIDDEN"))
-                .andExpect(jsonPath("$.actions[0].action").value("HIDE"));
+                .andExpect(jsonPath("$.reports[0].resolutionNote").value("Hidden"));
 
         ArgumentCaptor<ModerationActionCommand> command = ArgumentCaptor.forClass(ModerationActionCommand.class);
         verify(moderationService).act(eq(BlogTargetType.POST), eq(postId), command.capture());
@@ -385,30 +373,5 @@ class AdminBlogModerationControllerTest {
                 .andExpect(jsonPath("$.code").value("BLOG_MODERATION_INVALID_TRANSITION"));
         mockMvc.perform(asStaff(json(post("/api/admin/blog/targets/post/{id}/actions", postId), VALID_ACTION)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BLOG_NO_OPEN_REPORTS"));
-    }
-
-    // --- the history -----------------------------------------------------------------------------------------------
-
-    @Test
-    void theHistoryAnswersAPageOfActionsAndPassesThePagingOn() throws Exception {
-        when(moderationService.recentActions(any())).thenReturn(new PageImpl<>(
-                List.of(new ModerationActionResult(actionId, BlogTargetType.COMMENT, postId,
-                        BlogModerationActionType.DISMISS, "Fine", new BlogAuthorResult(authorId, "Lan", null), now)),
-                PageRequest.of(1, 5), 11));
-
-        mockMvc.perform(asStaff(get("/api/admin/blog/actions")).param("page", "1").param("size", "5"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(actionId.toString()))
-                .andExpect(jsonPath("$.items[0].targetType").value("COMMENT"))
-                .andExpect(jsonPath("$.items[0].targetId").value(postId.toString()))
-                .andExpect(jsonPath("$.items[0].action").value("DISMISS"))
-                .andExpect(jsonPath("$.items[0].reason").value("Fine"))
-                .andExpect(jsonPath("$.items[0].moderator.displayName").value("Lan"))
-                .andExpect(jsonPath("$.items[0].createdAt").exists()).andExpect(jsonPath("$.totalItems").value(11))
-                .andExpect(jsonPath("$.totalPages").value(3));
-
-        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
-        verify(moderationService).recentActions(page.capture());
-        assertThat(page.getValue().getPageNumber()).isEqualTo(1);
-        assertThat(page.getValue().getPageSize()).isEqualTo(5);
     }
 }

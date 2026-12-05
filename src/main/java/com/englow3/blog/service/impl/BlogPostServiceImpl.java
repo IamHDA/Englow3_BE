@@ -33,20 +33,16 @@ import com.englow3.blog.dto.result.BlogTagResult;
 import com.englow3.blog.entity.BlogCertificate;
 import com.englow3.blog.entity.BlogCommentStatus;
 import com.englow3.blog.entity.BlogLevel;
-import com.englow3.blog.entity.BlogModerationAction;
-import com.englow3.blog.entity.BlogModerationActionType;
 import com.englow3.blog.entity.BlogPost;
 import com.englow3.blog.entity.BlogPostImage;
 import com.englow3.blog.entity.BlogPostSort;
 import com.englow3.blog.entity.BlogPostStatus;
 import com.englow3.blog.entity.BlogSkill;
 import com.englow3.blog.entity.BlogTag;
-import com.englow3.blog.entity.BlogTargetType;
 import com.englow3.blog.helper.BlogImages;
 import com.englow3.blog.helper.BlogMarkdown;
 import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.repository.BlogCommentRepository;
-import com.englow3.blog.repository.BlogModerationActionRepository;
 import com.englow3.blog.repository.BlogPostImageRepository;
 import com.englow3.blog.repository.BlogPostLikeRepository;
 import com.englow3.blog.repository.BlogPostRepository;
@@ -102,7 +98,6 @@ public class BlogPostServiceImpl implements BlogPostService {
     private final BlogCommentRepository commentRepo;
     private final BlogPostImageRepository imageRepo;
     private final BlogPostLikeRepository likeRepo;
-    private final BlogModerationActionRepository actionRepo;
     private final BlogPostListQuery listQuery;
     private final BlogPostSummaries summaries;
     private final ObjectStorageClient objectStorage;
@@ -245,17 +240,13 @@ public class BlogPostServiceImpl implements BlogPostService {
 
     /**
      * Why a moderator hid or removed the post, for its author and only while it is not published - the one case in
-     * which this use case returns a post that is not. The last hide or removal counts: a dismissal or a restore after
-     * it is not a reason the post is down. Null when there is none, e.g. a status set by hand.
+     * which this use case returns a post that is not. Null when there is none, e.g. a status set by hand.
      */
-    private String moderationNote(BlogPost post, UUID me) {
+    private static String moderationNote(BlogPost post, UUID me) {
         if (post.getStatus() == BlogPostStatus.PUBLISHED || !post.isAuthor(me)) {
             return null;
         }
-        return actionRepo
-                .findFirstByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDescIdDesc(BlogTargetType.POST,
-                        post.getId(), List.of(BlogModerationActionType.HIDE, BlogModerationActionType.REMOVE))
-                .map(BlogModerationAction::getReason).orElse(null);
+        return post.getModerationNote();
     }
 
     private static String titleTerm(String q) {

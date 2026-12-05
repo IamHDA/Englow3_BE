@@ -28,21 +28,6 @@ public final class ExperiencePoints {
     public static final int EXAM_ATTEMPT_XP = 100;
 
     /**
-     * One pronunciation prompt with an assessed recording, once per prompt per day. Paid per prompt-day rather than per
-     * recording so that saying the same sentence thirty times in a row pays once: the second take is practice, but the
-     * counter would otherwise reward the button, not the work.
-     */
-    public static final int PRONUNCIATION_PROMPT_XP = 10;
-
-    /**
-     * One translation sentence with a graded attempt, once per sentence per day. A translation attempt is one sentence,
-     * not a set: composing a sentence is more than transcribing one ({@link #DICTATION_SENTENCE_XP}) and less than a
-     * whole quiz ({@link #QUIZ_ATTEMPT_XP}). Paid per sentence-day for the same reason as pronunciation - re-submitting
-     * a sentence is a new attempt, and each would otherwise pay. Re-grading never adds an attempt, so it never pays.
-     */
-    public static final int TRANSLATION_SENTENCE_XP = 10;
-
-    /**
      * What the first level costs, and how much more each level costs than the one before. Linear growth rather than
      * exponential: the point is to keep the next level in sight, and a curve that doubles puts level 10 out of reach of
      * anyone who is not already studying daily.
@@ -55,17 +40,12 @@ public final class ExperiencePoints {
 
     /**
      * Units of work done, as counted from the activity tables. Productive: Writing/Speaking hand-ins, paid at the quiz
-     * rate. {@code pronunciationPrompts} and {@code translationSentences} are distinct prompt-days and sentence-days.
+     * rate.
      */
     public record Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
-            long productiveAttempts, long pronunciationPrompts, long translationSentences) {
+            long productiveAttempts) {
         public Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts) {
             this(flashcardReviews, dictationSentences, quizAttempts, examAttempts, 0);
-        }
-
-        public Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
-                long productiveAttempts) {
-            this(flashcardReviews, dictationSentences, quizAttempts, examAttempts, productiveAttempts, 0, 0);
         }
 
         public static final Activity NONE = new Activity(0, 0, 0, 0);
@@ -85,9 +65,7 @@ public final class ExperiencePoints {
     public static long totalXp(Activity activity) {
         return activity.flashcardReviews() * FLASHCARD_REVIEW_XP + activity.dictationSentences() * DICTATION_SENTENCE_XP
                 + activity.quizAttempts() * QUIZ_ATTEMPT_XP + activity.examAttempts() * EXAM_ATTEMPT_XP
-                + activity.productiveAttempts() * QUIZ_ATTEMPT_XP
-                + activity.pronunciationPrompts() * PRONUNCIATION_PROMPT_XP
-                + activity.translationSentences() * TRANSLATION_SENTENCE_XP;
+                + activity.productiveAttempts() * QUIZ_ATTEMPT_XP;
     }
 
     /** Walks the curve rather than inverting it: the arithmetic is obvious at a glance and levels are small numbers. */

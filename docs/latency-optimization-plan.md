@@ -165,7 +165,7 @@ There is no out-of-memory exception or migration failure in the supplied excerpt
 Public testing probes during this investigation returned HTTP 200 for liveness,
 readiness, plans, BFF status and the web status proxy. `/actuator/info` identifies
 release `2363570dc54bcd5b73f8e6db23130767c3e32890` with 184.897 seconds to readiness.
-A single warm `/api/plans` sample takes 0.394 seconds; the web status proxy sample
+A single warm `/api/plans` sample (an endpoint since removed with paid plans, V122) takes 0.394 seconds; the web status proxy sample
 takes 1.251 seconds. These samples establish current reachability, not authenticated
 journey health or sustained latency, and are not measurements of the local patch.
 

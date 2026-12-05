@@ -37,7 +37,6 @@ import com.englow3.blog.dto.command.ReportContentCommand;
 import com.englow3.blog.dto.command.SaveCommentCommand;
 import com.englow3.blog.dto.result.BlogPostDetailResult;
 import com.englow3.blog.dto.result.BlogPostSummaryResult;
-import com.englow3.blog.dto.result.ModerationActionResult;
 import com.englow3.blog.dto.result.ModerationQueueItemResult;
 import com.englow3.blog.dto.result.ModerationTargetResult;
 import com.englow3.blog.dto.result.ReportOutcome;
@@ -182,6 +181,15 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         return act(moderator, BlogTargetType.POST, post, action, "Because " + action);
     }
 
+    /** The reason the post's author is shown, as stored. */
+    private String noteOf(UUID post) {
+        // Not single(): it refuses a null value, and no note is a null one.
+        List<String> notes = jdbc.sql("select moderation_note from blog_posts where id = :id").param("id", post)
+                .query(String.class).list();
+        assertThat(notes).hasSize(1);
+        return notes.getFirst();
+    }
+
     /** The queue page by page until the content turns up, since entries of other tests come first. */
     private Optional<ModerationQueueItemResult> queueEntry(UUID moderator, BlogTargetType typeFilter,
             BlogQueueSort sort, BlogTargetType type, UUID id) {
@@ -315,7 +323,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     // --- hiding, restoring, removing -------------------------------------------------------------------------------
 
     @Test
-    void hidingClosesEveryOpenReportAsResolvedByTheSameModeratorAndRecordsOneAction() {
+    void hidingClosesEveryOpenReportAsResolvedByTheSameModeratorAndTellsTheAuthorWhy() {
         UUID author = fixture.learner("Writer");
         UUID staff = fixture.staff("Mod");
         UUID viewer = fixture.learner();
@@ -334,38 +342,14 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
                 post, "m", staff)).isEqualTo(3);
         assertThat(count("select count(*) from blog_reports where target_id = :t and status = 'OPEN'", "t", post))
                 .isZero();
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post)).isEqualTo(1);
+        assertThat(noteOf(post)).isEqualTo("Advertising");
         assertThat(result.targetStatus()).isEqualTo("HIDDEN");
-        assertThat(result.reports()).hasSize(3)
-                .allSatisfy(report -> assertThat(report.status()).isEqualTo(BlogReportStatus.RESOLVED));
-        assertThat(result.actions()).singleElement().satisfies(action -> {
-            assertThat(action.action()).isEqualTo(BlogModerationActionType.HIDE);
-            assertThat(action.reason()).isEqualTo("Advertising");
-            assertThat(action.moderator().displayName()).isEqualTo("Mod");
+        assertThat(result.reports()).hasSize(3).allSatisfy(report -> {
+            assertThat(report.status()).isEqualTo(BlogReportStatus.RESOLVED);
+            assertThat(report.resolutionNote()).isEqualTo("Advertising");
         });
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t and report_id is not null",
-                "t", post)).isEqualTo(1);
         assertThat(learnersPosts(viewer)).doesNotContain(post);
         assertThat(queueEntry(staff, BlogTargetType.POST, post)).isEmpty();
-    }
-
-    @Test
-    void theActionPointsAtTheMostRecentOpenReport() {
-        UUID staff = fixture.staff("Mod");
-        UUID post = insertPost(fixture.learner());
-        reportPost(fixture.learner(), post);
-        UUID latestReporter = fixture.learner();
-        reportPost(latestReporter, post);
-        UUID latest = jdbc.sql("select id from blog_reports where target_id = :t and reporter_id = :r").param("t", post)
-                .param("r", latestReporter).query(UUID.class).single();
-        // Made a moment later than the first, for certain: created_at has the clock's resolution.
-        jdbc.sql("update blog_reports set created_at = created_at + interval '1 minute' where id = :id")
-                .param("id", latest).update();
-
-        actOnPost(staff, post, BlogModerationActionType.HIDE);
-
-        assertThat(jdbc.sql("select report_id from blog_moderation_actions where target_id = :t").param("t", post)
-                .query(UUID.class).single()).isEqualTo(latest);
     }
 
     @Test
@@ -376,8 +360,9 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         ModerationTargetResult result = actOnPost(staff, post, BlogModerationActionType.HIDE);
 
         assertThat(result.targetStatus()).isEqualTo("HIDDEN");
-        assertThat(jdbc.sql("select report_id from blog_moderation_actions where target_id = :t").param("t", post)
-                .query((rs, row) -> rs.getObject("report_id", UUID.class)).list()).containsExactly((UUID) null);
+        assertThat(result.reports()).isEmpty();
+        // With no report to close, the post is the one place the reason is kept.
+        assertThat(noteOf(post)).isEqualTo("Because HIDE");
     }
 
     @Test
@@ -400,7 +385,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void theNoteStaysTheReasonOfTheLastHideOrRemovalWhateverIsRecordedAfterIt() {
+    void theNoteStaysTheReasonOfTheLastHideOrRemovalWhateverIsDoneAfterIt() {
         UUID author = fixture.learner();
         UUID staff = fixture.staff("Mod");
         UUID otherStaff = fixture.staff("Other mod");
@@ -431,10 +416,11 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
 
         assertThat(detail.status().name()).isEqualTo("PUBLISHED");
         assertThat(detail.moderationNote()).isNull();
+        assertThat(noteOf(post)).isNull();
     }
 
     @Test
-    void restoringBringsAHiddenPostBackAndKeepsTheHistory() {
+    void restoringBringsAHiddenPostBackAndLeavesTheReportTheHideResolvedResolved() {
         UUID author = fixture.learner();
         UUID staff = fixture.staff("Mod");
         UUID viewer = fixture.learner();
@@ -447,11 +433,10 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThat(statusOf("blog_posts", post)).isEqualTo("PUBLISHED");
         assertThat(learnersPosts(viewer)).contains(post);
         assertThat(result.targetStatus()).isEqualTo("PUBLISHED");
-        // Newest first; the report the hide resolved stays resolved.
-        assertThat(result.actions()).extracting(ModerationTargetResult.Action::action)
-                .containsExactly(BlogModerationActionType.RESTORE, BlogModerationActionType.HIDE);
-        assertThat(result.reports()).singleElement()
-                .satisfies(report -> assertThat(report.status()).isEqualTo(BlogReportStatus.RESOLVED));
+        assertThat(result.reports()).singleElement().satisfies(report -> {
+            assertThat(report.status()).isEqualTo(BlogReportStatus.RESOLVED);
+            assertThat(report.resolutionNote()).isEqualTo("Because HIDE");
+        });
         assertThat(result.content().tags()).isEmpty();
     }
 
@@ -468,7 +453,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aRemovedPostCannotBeRestoredOrHiddenOrRemovedAgainAndNothingIsRecordedForTheRefusal() {
+    void aRemovedPostCannotBeRestoredOrHiddenOrRemovedAgainAndTheRefusalChangesNothing() {
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(fixture.learner());
         actOnPost(staff, post, BlogModerationActionType.REMOVE);
@@ -480,7 +465,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         }
 
         assertThat(statusOf("blog_posts", post)).isEqualTo("REMOVED");
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post)).isEqualTo(1);
+        assertThat(noteOf(post)).isEqualTo("Because REMOVE");
     }
 
     @Test
@@ -494,11 +479,10 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
 
         assertThat(count("select count(*) from blog_reports where target_id = :t and status = 'OPEN'", "t", post))
                 .isEqualTo(1);
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post)).isZero();
     }
 
     @Test
-    void hidingAndRemovingAreRecordedForCommentsToo() {
+    void hidingAndRemovingWorkForCommentsToo() {
         UUID postAuthor = fixture.learner();
         UUID commenter = fixture.learner();
         UUID reader = fixture.learner();
@@ -535,7 +519,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     // --- dismissing ------------------------------------------------------------------------------------------------
 
     @Test
-    void dismissingClosesTheReportsAsDismissedLeavesThePostPublishedAndRecordsOneAction() {
+    void dismissingClosesTheReportsAsDismissedAndLeavesThePostPublishedWithNoNote() {
         UUID author = fixture.learner();
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(author);
@@ -549,25 +533,24 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("select count(*) from blog_reports where target_id = :t and status = 'DISMISSED'"
                 + " and resolved_by_user_id = :m and resolution_note = 'Nothing wrong'", "t", post, "m", staff))
                         .isEqualTo(2);
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t and action = 'DISMISS'",
-                "t", post)).isEqualTo(1);
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t and report_id is not null",
-                "t", post)).isEqualTo(1);
+        assertThat(noteOf(post)).isNull();
         assertThat(result.targetStatus()).isEqualTo("PUBLISHED");
-        assertThat(result.actions()).singleElement()
-                .satisfies(action -> assertThat(action.action()).isEqualTo(BlogModerationActionType.DISMISS));
+        assertThat(result.reports()).hasSize(2).allSatisfy(report -> {
+            assertThat(report.status()).isEqualTo(BlogReportStatus.DISMISSED);
+            assertThat(report.resolutionNote()).isEqualTo("Nothing wrong");
+        });
         assertThat(queueEntry(staff, BlogTargetType.POST, post)).isEmpty();
     }
 
     @Test
-    void dismissingWithNothingOpenIsRefusedAndRecordsNothing() {
+    void dismissingWithNothingOpenIsRefused() {
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(fixture.learner());
 
         assertThatThrownBy(() -> actOnPost(staff, post, BlogModerationActionType.DISMISS)).isInstanceOfSatisfying(
                 ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_NO_OPEN_REPORTS"));
 
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post)).isZero();
+        assertThat(statusOf("blog_posts", post)).isEqualTo("PUBLISHED");
     }
 
     @Test
@@ -627,8 +610,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThat(statusOf("blog_posts", post)).isEqualTo("PUBLISHED");
         assertThat(count("select count(*) from blog_reports where target_id in (:p, :c) and status = 'OPEN'", "p", post,
                 "c", comment)).isEqualTo(2);
-        assertThat(count("select count(*) from blog_moderation_actions where target_id in (:p, :c)", "p", post, "c",
-                comment)).isZero();
+        assertThat(noteOf(post)).isNull();
 
         actOnPost(otherStaff, post, BlogModerationActionType.HIDE);
         assertThat(statusOf("blog_posts", post)).isEqualTo("HIDDEN");
@@ -675,8 +657,9 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
 
         assertThat(queueEntry(staff, BlogTargetType.POST, post)).isEmpty();
         assertThat(cleaned.targetStatus()).isEqualTo("DELETED");
-        assertThat(cleaned.actions()).hasSize(1);
-        // Hiding something that is not there is not found; the history has something to show, so the view is not.
+        assertThat(cleaned.reports()).hasSize(2)
+                .allSatisfy(report -> assertThat(report.status()).isEqualTo(BlogReportStatus.DISMISSED));
+        // Hiding something that is not there is not found; its reports are still there to show, so the view is not.
         assertThatThrownBy(() -> act(staff, BlogTargetType.POST, post, BlogModerationActionType.HIDE, "Too late"))
                 .isInstanceOfSatisfying(NotFoundException.class,
                         e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
@@ -818,27 +801,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             assertThat(report.resolvedAt()).isNull();
             assertThat(report.resolutionNote()).isNull();
         });
-        assertThat(target.actions()).isEmpty();
-    }
-
-    @Test
-    void theHistoryOfModerationIsNewestFirstWithTheModeratorsName() {
-        UUID staff = fixture.staff("History mod");
-        UUID first = insertPost(fixture.learner());
-        UUID second = insertPost(fixture.learner());
-        actOnPost(staff, first, BlogModerationActionType.HIDE);
-        actOnPost(staff, second, BlogModerationActionType.REMOVE);
-
-        SignedIn.as(jdbc, staff);
-        List<ModerationActionResult> recent = moderationService.recentActions(PageRequest.of(0, 50)).getContent();
-
-        List<ModerationActionResult> mine = recent.stream()
-                .filter(action -> action.targetId().equals(first) || action.targetId().equals(second)).toList();
-        assertThat(mine).extracting(ModerationActionResult::targetId).containsExactly(second, first);
-        assertThat(mine).extracting(ModerationActionResult::action).containsExactly(BlogModerationActionType.REMOVE,
-                BlogModerationActionType.HIDE);
-        assertThat(mine).allSatisfy(action -> assertThat(action.moderator().displayName()).isEqualTo("History mod"));
-        assertThat(moderationService.recentActions(PageRequest.of(0, 5_000)).getSize()).isEqualTo(50);
     }
 
     // --- a stable order --------------------------------------------------------------------------------------------
@@ -849,20 +811,8 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         return ids.stream().sorted(java.util.Comparator.comparing(UUID::toString).reversed()).toList();
     }
 
-    private UUID insertActionAt(UUID target, UUID moderator, Instant at) {
-        UUID id = UUID.randomUUID();
-        jdbc.sql(
-                """
-                        insert into blog_moderation_actions (id, target_type, target_id, action, reason, moderator_id, created_at)
-                        values (:id, 'POST', :target, 'HIDE', 'same instant', :moderator, :at)
-                        """)
-                .param("id", id).param("target", target).param("moderator", moderator).param("at", SqlTime.at(at))
-                .update();
-        return id;
-    }
-
     @Test
-    void reportsAndActionsMadeInTheSameInstantAreShownInAFixedOrder() {
+    void reportsMadeInTheSameInstantAreShownInAFixedOrder() {
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(fixture.learner());
         Instant same = Instant.now().truncatedTo(ChronoUnit.MICROS).minusSeconds(5);
@@ -876,38 +826,12 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
                     .param("at", SqlTime.at(same)).update();
             reportIds.add(id);
         }
-        List<UUID> actionIds = new java.util.ArrayList<>();
-        for (int i = 0; i < 6; i++) {
-            actionIds.add(insertActionAt(post, staff, same));
-        }
 
         SignedIn.as(jdbc, staff);
         ModerationTargetResult target = moderationService.target(BlogTargetType.POST, post);
 
         assertThat(target.reports()).extracting(ModerationTargetResult.Report::id)
                 .containsExactlyElementsOf(byIdDescending(reportIds));
-        assertThat(target.actions()).extracting(ModerationTargetResult.Action::id)
-                .containsExactlyElementsOf(byIdDescending(actionIds));
-    }
-
-    @Test
-    void theHistoryPagesNeverRepeatOrSkipActionsMadeInTheSameInstant() {
-        UUID staff = fixture.staff("Mod");
-        // Newer than anything any other test recorded, so these are the top of the history.
-        Instant same = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        List<UUID> ids = new java.util.ArrayList<>();
-        for (int i = 0; i < 6; i++) {
-            ids.add(insertActionAt(UUID.randomUUID(), staff, same));
-        }
-
-        SignedIn.as(jdbc, staff);
-        List<UUID> pagedTwoAtATime = new java.util.ArrayList<>();
-        for (int page = 0; page < 3; page++) {
-            moderationService.recentActions(PageRequest.of(page, 2)).getContent()
-                    .forEach(action -> pagedTwoAtATime.add(action.id()));
-        }
-
-        assertThat(pagedTwoAtATime).containsExactlyElementsOf(byIdDescending(ids));
     }
 
     // --- erasure ---------------------------------------------------------------------------------------------------
@@ -929,27 +853,12 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("select count(*) from blog_reports where reporter_id = :id", "id", leaver)).isZero();
         assertThat(count("select count(*) from blog_reports where target_id = :t", "t", closedPost)).isEqualTo(1);
         assertThat(queueEntry(staff, BlogTargetType.POST, openPost)).isEmpty();
-        // The action stays; the report it pointed at may be gone, and then it points at none.
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", closedPost))
-                .isEqualTo(1);
+        // What the moderator decided stays: the post hidden, its reason, and the report of the reader who stayed.
+        assertThat(statusOf("blog_posts", closedPost)).isEqualTo("HIDDEN");
+        assertThat(noteOf(closedPost)).isEqualTo("Because HIDE");
         SignedIn.as(jdbc, staff);
-        assertThat(moderationService.target(BlogTargetType.POST, closedPost).actions()).hasSize(1);
-    }
-
-    @Test
-    void anActionStaysWhenTheReportItClosedIsDeletedWithItsReporter() {
-        UUID leaver = fixture.learner();
-        UUID staff = fixture.staff("Mod");
-        UUID post = insertPost(fixture.learner());
-        reportPost(leaver, post);
-        actOnPost(staff, post, BlogModerationActionType.HIDE);
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t and report_id is not null",
-                "t", post)).isEqualTo(1);
-
-        jdbc.sql("delete from users where id = :id").param("id", leaver).update();
-
-        assertThat(count("select count(*) from blog_moderation_actions where target_id = :t and report_id is null", "t",
-                post)).isEqualTo(1);
+        assertThat(moderationService.target(BlogTargetType.POST, closedPost).reports()).singleElement()
+                .satisfies(report -> assertThat(report.resolutionNote()).isEqualTo("Because HIDE"));
     }
 
     @Test
@@ -1012,7 +921,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void theDatabaseRefusesWhatTheEntitiesWouldRefuse() {
         UUID reader = fixture.learner();
-        UUID staff = fixture.staff("Mod");
 
         for (String badRow : new String[] { "'THEFT', 'OPEN'", "'SPAM', 'PENDING'" }) {
             assertThatThrownBy(() -> jdbc
@@ -1031,17 +939,23 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
                         + " values (:id, :r, 'USER', :t, 'SPAM')")
                 .param("id", UUID.randomUUID()).param("r", reader).param("t", UUID.randomUUID()).update())
                         .isInstanceOf(DataIntegrityViolationException.class);
-        for (String badAction : new String[] { "'DELETE', 'reason'", "'HIDE', '   '", "'HIDE', null" }) {
-            assertThatThrownBy(() -> jdbc
-                    .sql("insert into blog_moderation_actions (id, target_type, target_id, action,"
-                            + " reason, moderator_id) values (:id, 'POST', :t, " + badAction + ", :m)")
-                    .param("id", UUID.randomUUID()).param("t", UUID.randomUUID()).param("m", staff).update())
-                            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void theDatabaseKeepsANoteOnlyOnAPostThatIsDownAndNeverABlankOrOverlongOne() {
+        UUID published = insertPost(fixture.learner());
+        UUID hidden = insertPost(fixture.learner(), marker + " hidden", "HIDDEN");
+        String setNote = "update blog_posts set moderation_note = :n where id = :id";
+
+        assertThatThrownBy(() -> jdbc.sql(setNote).param("n", "Advertising").param("id", published).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+        for (String bad : new String[] { "", "   ", "x".repeat(501) }) {
+            assertThatThrownBy(() -> jdbc.sql(setNote).param("n", bad).param("id", hidden).update())
+                    .isInstanceOf(DataIntegrityViolationException.class);
         }
-        // DISMISS is one of the four.
-        jdbc.sql("insert into blog_moderation_actions (id, target_type, target_id, action, reason, moderator_id)"
-                + " values (:id, 'POST', :t, 'DISMISS', 'ok', :m)").param("id", UUID.randomUUID())
-                .param("t", UUID.randomUUID()).param("m", staff).update();
+        // A post that is down may have a note, or none (one hidden before notes were kept on the post).
+        jdbc.sql(setNote).param("n", "x".repeat(500)).param("id", hidden).update();
+        jdbc.sql("update blog_posts set moderation_note = null where id = :id").param("id", hidden).update();
     }
 
     // --- the two ways of closing a report --------------------------------------------------------------------------
@@ -1105,10 +1019,10 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     /**
      * What the lock is for: two moderators hide the same post at the same moment. Without it both read PUBLISHED and
      * the second dies of a version check, with an error that says nothing; with it the second waits for the first to
-     * commit, reads the post as hidden and is told so. Either way one action is recorded.
+     * commit, reads the post as hidden and is told so.
      */
     @Test
-    void twoModeratorsHidingTheSamePostAtOnceLeaveOneActionAndTheSecondIsToldItIsAlreadyHidden() throws Exception {
+    void twoModeratorsHidingTheSamePostAtOnceHideItOnceAndTheSecondIsToldItIsAlreadyHidden() throws Exception {
         UUID staffA = fixture.staff("Mod A");
         UUID staffB = fixture.staff("Mod B");
         UUID post = insertPost(fixture.learner());
@@ -1139,8 +1053,9 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             }
 
             assertThat(results).containsExactlyInAnyOrder("hidden", "BLOG_MODERATION_INVALID_TRANSITION");
-            assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post))
-                    .isEqualTo(1);
+            assertThat(
+                    count("select count(*) from blog_reports where target_id = :t and status = 'RESOLVED'", "t", post))
+                            .isEqualTo(1);
             assertThat(statusOf("blog_posts", post)).isEqualTo("HIDDEN");
         } finally {
             pool.shutdownNow();
@@ -1183,8 +1098,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             assertThat(
                     count("select count(*) from blog_comments where id = :id and edited_at is not null", "id", comment))
                             .isZero();
-            assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", comment))
-                    .isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }
@@ -1239,9 +1152,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             assertThat(hide.done().get(30, TimeUnit.SECONDS)).isNull();
             assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo("deleted");
             assertThat(count("select count(*) from blog_comments where id = :id", "id", comment)).isZero();
-            // What the moderator did stays on record.
-            assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", comment))
-                    .isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }
@@ -1272,8 +1182,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             assertThat(hide.done().get(30, TimeUnit.SECONDS)).isNull();
             assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo("deleted");
             assertThat(count("select count(*) from blog_posts where id = :id", "id", post)).isZero();
-            assertThat(count("select count(*) from blog_moderation_actions where target_id = :t", "t", post))
-                    .isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

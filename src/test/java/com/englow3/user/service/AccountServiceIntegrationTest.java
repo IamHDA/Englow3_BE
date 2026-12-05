@@ -110,10 +110,6 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     @Test
     void removesTheLearnerTheirAttemptsAndTheirSignIn() {
         sit(userId);
-        jdbc.sql("""
-                insert into user_subscriptions (user_id, plan, billing_period, current_period_end)
-                values (:u, 'PRO', 'MONTHLY', now() + interval '10 days')
-                """).param("u", userId).update();
         jdbc.sql("update users set avatar_object_key = 'me.png' where id = :u").param("u", userId).update();
 
         jdbc.sql(
@@ -130,7 +126,6 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("users", "id", userId)).isZero();
         assertThat(count("auth.users", "id", authId)).isZero();
         assertThat(count("exam_attempts", "user_id", userId)).isZero();
-        assertThat(count("user_subscriptions", "user_id", userId)).isZero();
         verify(storage).delete(anyString(), eq("me.png"));
     }
 
@@ -239,7 +234,7 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     @Test
     void waitsForAnAiJobThatIsStillRunning() {
         UUID target = UUID.randomUUID();
-        queue.enqueueSpeechAssessment(target, "{}", "erase:" + target, "v1", userId);
+        queue.enqueueTutorReply(target, "{}", "erase:" + target, "v1", userId);
 
         assertThatThrownBy(() -> account.erase(email)).isInstanceOf(ConflictException.class)
                 .hasMessageContaining("still running");
@@ -305,7 +300,6 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(data.get("account").get(0).get("email").asString()).isEqualTo(email);
         assertThat(data.get("examAttempts")).hasSize(2);
         data.get("examAttempts").forEach(row -> assertThat(row.get("user_id").asString()).isEqualTo(userId.toString()));
-        assertThat(data.get("subscription")).isEmpty();
         assertThat(data).containsKeys("flashcardReviews", "dictationAttempts", "tutorMessages", "answerGradings",
                 "answerReviewAssignments");
     }

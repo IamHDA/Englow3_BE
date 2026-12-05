@@ -1,6 +1,6 @@
 # Worker AI: năng lực xử lý và thời hạn
 
-Worker có hai slot độc lập: Tutor và chấm bài (Writing/Speaking/phát âm). Chỉ claim một job khi slot thực sự rảnh; không để batch đã đánh dấu RUNNING nằm chờ trong executor. Tổng mặc định là hai job trên một instance; tăng số instance sẽ tăng tổng concurrency và phải xét quota provider/DB.
+Worker có hai slot độc lập: Tutor và chấm bài (Writing/Speaking). Chỉ claim một job khi slot thực sự rảnh; không để batch đã đánh dấu RUNNING nằm chờ trong executor. Tổng mặc định là hai job trên một instance; tăng số instance sẽ tăng tổng concurrency và phải xét quota provider/DB.
 
 V055 thêm `lease_until` và index pending theo loại. Heartbeat riêng mỗi 10 giây, giữ nguyên `started_at` của claim để chặn kết quả cũ. Reclaim dùng khóa skip-locked; complete khóa job, kiểm tra claim và ghi kết quả nghiệp vụ cùng transaction ngắn. Handler không ghi kết quả trong lúc gọi provider nữa. Writer vẫn thuộc module sở hữu bảng.
 

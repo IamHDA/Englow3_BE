@@ -75,8 +75,6 @@ public class DailyPathServiceImpl implements DailyPathService {
         var setsToday = reads.fork(() -> pathQuery.setsStudiedSince(userId, startOfToday));
         var lessonsToday = reads.fork(() -> pathQuery.lessonsPractisedSince(userId, startOfToday));
         var quizzesToday = reads.fork(() -> pathQuery.quizzesAttemptedSince(userId, startOfToday));
-        var promptsToday = reads.fork(() -> pathQuery.promptsAssessedSince(userId, startOfToday));
-        var translationsToday = reads.fork(() -> pathQuery.translationSetsSince(userId, startOfToday));
         var dueSets = reads.fork(() -> pathQuery.dueSets(userId, now, TASKS_PER_KIND));
         var unfinishedLessons = reads.fork(() -> pathQuery.unfinishedLessons(userId,
                 dictationCompletionPolicy.completionThreshold(), TASKS_PER_KIND));
@@ -87,22 +85,17 @@ public class DailyPathServiceImpl implements DailyPathService {
         List<LocalDate> studyDays = studyDaysRead.get();
         var counters = countersRead.get();
         DailyPathQuery.ActivityTotals totals = counters.totals();
-        long totalXp = ExperiencePoints.totalXp(new ExperiencePoints.Activity(totals.flashcardReviews(),
-                totals.dictationSentences(), totals.quizAttempts(), totals.examAttempts(), totals.productiveAttempts(),
-                totals.pronunciationPrompts(), totals.translationSentences()));
+        long totalXp = ExperiencePoints
+                .totalXp(new ExperiencePoints.Activity(totals.flashcardReviews(), totals.dictationSentences(),
+                        totals.quizAttempts(), totals.examAttempts(), totals.productiveAttempts()));
         ExperiencePoints.Level level = ExperiencePoints.levelFor(totalXp);
 
         var plan = roadmapPlan.get();
-        // Only after the plan is known, and only when it schedules translation: what a set still pays depends on its
-        // sentences, which the roadmap does not carry.
-        Map<UUID, Long> untranslated = plan
-                .map(found -> pathQuery.untranslatedSentences(userId, translationSetIds(found))).orElse(Map.of());
-        var doneToday = new Today(setsToday.get(), lessonsToday.get(), quizzesToday.get(), promptsToday.get(),
-                translationsToday.get());
+        var doneToday = new Today(setsToday.get(), lessonsToday.get(), quizzesToday.get());
         return new DailyPathResult(StudyStreak.count(studyDays, today), level.totalXp(), level.level(),
                 level.xpIntoLevel(), level.levelCostXp(),
                 nodes(doneToday, dueSets.get(), unfinishedLessons.get(), unpassedQuizzes.get(), productiveTasks.get(),
-                        plan.orElse(null), untranslated),
+                        plan.orElse(null)),
                 quests(counters.quests(), studyDays, today),
                 plan.map(RoadmapTodayReader.TodayPlan::stageTitle).orElse(null));
     }
@@ -114,8 +107,7 @@ public class DailyPathServiceImpl implements DailyPathService {
      */
     private static List<DailyPlan.Node> nodes(Today today, List<DailyPathQuery.DueSet> dueSets,
             List<DailyPathQuery.PendingLesson> unfinishedLessons, List<DailyPathQuery.PendingQuiz> unpassedQuizzes,
-            List<DailyPathQuery.ProductiveTask> productiveTasks, RoadmapTodayReader.TodayPlan roadmap,
-            Map<UUID, Long> untranslated) {
+            List<DailyPathQuery.ProductiveTask> productiveTasks, RoadmapTodayReader.TodayPlan roadmap) {
         Map<UUID, Long> cardsPerSetToday = today.sets().stream().collect(
                 Collectors.toMap(DailyPathQuery.StudiedSet::setId, DailyPathQuery.StudiedSet::cardCount, Long::sum));
         Map<UUID, Long> sentencesPerLessonToday = today.lessons().stream().collect(Collectors.toMap(
@@ -130,7 +122,7 @@ public class DailyPathServiceImpl implements DailyPathService {
             productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday)
                     .forEach(task -> finished.add(new DailyPlan.Finished(productiveKind(task.skill()), task.examId(),
                             task.title(), 1, null, task.partId())));
-            roadmap.items().forEach(item -> roadmapCandidate(item, untranslated).ifPresent(candidates::add));
+            roadmap.items().forEach(item -> roadmapCandidate(item).ifPresent(candidates::add));
             if (roadmap.milestone() != null) {
                 candidates.add(new DailyPlan.Candidate(DailyTaskKind.MILESTONE, roadmap.milestone().milestoneId(),
                         "Bài kiểm tra cuối giai đoạn: " + roadmap.stageTitle(), 1, 0, null));
@@ -155,9 +147,8 @@ public class DailyPathServiceImpl implements DailyPathService {
     }
 
     /**
-     * Work finished today, one node per set, lesson, quiz, prompt or translation set. One row per attempt would list
-     * the same quiz three times for someone retaking it; the best of today reads as "you did this today, and this is
-     * how it went". Prompts and translation sets come already grouped, with the best of today, from the query.
+     * Work finished today, one node per set, lesson or quiz. One row per attempt would list the same quiz three times
+     * for someone retaking it; the best of today reads as "you did this today, and this is how it went".
      */
     static List<DailyPlan.Finished> finishedToday(Today today) {
         List<DailyPlan.Finished> finished = new ArrayList<>();
@@ -170,22 +161,12 @@ public class DailyPathServiceImpl implements DailyPathService {
                         (left, right) -> score(left) >= score(right) ? left : right, LinkedHashMap::new))
                 .values().forEach(quiz -> finished.add(new DailyPlan.Finished(DailyTaskKind.QUIZ, quiz.quizId(),
                         quiz.title(), 1, quiz.scorePercent())));
-        today.prompts().forEach(prompt -> finished.add(new DailyPlan.Finished(DailyTaskKind.PRONUNCIATION,
-                prompt.promptId(), prompt.title(), 1, prompt.bestPercent())));
-        today.translations().forEach(set -> finished.add(new DailyPlan.Finished(DailyTaskKind.TRANSLATION, set.setId(),
-                set.title(), set.sentenceCount(), set.scorePercent())));
         return finished;
     }
 
     /** What the learner finished today, as read for the daily path. */
     record Today(List<DailyPathQuery.StudiedSet> sets, List<DailyPathQuery.PractisedLesson> lessons,
-            List<DailyPathQuery.AttemptedQuiz> quizzes, List<DailyPathQuery.AssessedPrompt> prompts,
-            List<DailyPathQuery.TranslatedSet> translations) {
-    }
-
-    private static List<UUID> translationSetIds(RoadmapTodayReader.TodayPlan plan) {
-        return plan.items().stream().filter(item -> "TRANSLATION_SET".equals(item.kind()))
-                .map(RoadmapTodayReader.TodayItem::contentId).toList();
+            List<DailyPathQuery.AttemptedQuiz> quizzes) {
     }
 
     private static DailyTaskKind productiveKind(String skill) {
@@ -195,31 +176,23 @@ public class DailyPathServiceImpl implements DailyPathService {
     /**
      * A roadmap item as a daily-path candidate. An exam part is a Writing/Speaking node of its paper, keyed as the
      * suggestions of {@code productiveTasks} are (paper in {@code targetId}, part in {@code partId}), so the two never
-     * list the same part twice. A translation set counts its sentences not yet translated, from {@code untranslated},
-     * so the node's reward is what finishing it pays. A kind this does not know yields no node.
+     * list the same part twice. A kind this does not know yields no node.
      */
-    static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item,
-            Map<UUID, Long> untranslated) {
+    static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
         Integer percent = item.percentDone() == 0 ? null : item.percentDone();
         DailyTaskKind kind = switch (item.kind()) {
             case "FLASHCARD_SET" -> DailyTaskKind.FLASHCARD_REVIEW;
             case "DICTATION_LESSON" -> DailyTaskKind.DICTATION;
             case "QUIZ" -> DailyTaskKind.QUIZ;
-            case "SPEAKING_PROMPT" -> DailyTaskKind.PRONUNCIATION;
-            case "TRANSLATION_SET" -> DailyTaskKind.TRANSLATION;
             case "EXAM_PART" -> productiveKind(item.skill());
             default -> null;
         };
         if (kind == null || ("EXAM_PART".equals(item.kind()) && item.examId() == null)) {
             return Optional.empty();
         }
-        return Optional.of(switch (item.kind()) {
-            case "EXAM_PART" ->
-                    new DailyPlan.Candidate(kind, item.examId(), item.title(), 1, 0, percent, item.contentId());
-            case "TRANSLATION_SET" -> new DailyPlan.Candidate(kind, item.contentId(), item.title(),
-                    untranslated.getOrDefault(item.contentId(), 0L), 0, percent);
-            default -> new DailyPlan.Candidate(kind, item.contentId(), item.title(), 1, 0, percent);
-        });
+        return Optional.of("EXAM_PART".equals(item.kind())
+                ? new DailyPlan.Candidate(kind, item.examId(), item.title(), 1, 0, percent, item.contentId())
+                : new DailyPlan.Candidate(kind, item.contentId(), item.title(), 1, 0, percent));
     }
 
     private static List<DailyQuests.Quest> quests(DailyPathQuery.QuestCounts counts, List<LocalDate> studyDays,

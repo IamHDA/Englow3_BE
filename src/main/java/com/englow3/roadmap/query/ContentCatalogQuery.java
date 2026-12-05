@@ -19,11 +19,10 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Published content a roadmap may schedule. A declared, read-only cross-module read of {@code flashcard_sets},
- * {@code dictation_lessons}, {@code quizzes}, {@code speaking_prompts}, {@code translation_sets},
- * {@code translation_items}, {@code exams}, {@code exam_sections}, {@code section_parts}, {@code question_sets} and
- * {@code questions} (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path: one
- * catalogue across six modules is one query here rather than six contracts that would each answer a single caller.
- * Nothing here writes.
+ * {@code dictation_lessons}, {@code quizzes}, {@code exams}, {@code exam_sections}, {@code section_parts},
+ * {@code question_sets} and {@code questions} (recorded in {@code docs/module-map.md}), in the manner of the progress
+ * module's daily path: one catalogue across four modules is one query here rather than four contracts that would each
+ * answer a single caller. Nothing here writes.
  * <p>
  * Levels compare as text because the bands sort that way ('A1' &lt; 'A2' &lt; 'B1' ...).
  */
@@ -36,10 +35,6 @@ public class ContentCatalogQuery {
     /**
      * Up to {@code perKind} pieces of each kind between {@code from} and {@code to}, best-fitting level first. Content
      * with no level is offered after levelled content as general practice.
-     * <p>
-     * A translation set trains WRITING (putting Vietnamese into English) and takes about two minutes a sentence -
-     * writing it and reading the grade - clamped as dictation is. Sets have no certificate, so every learner is offered
-     * them.
      * <p>
      * Writing and Speaking come from the parts of published IELTS {@code MOCK} papers holding a written or spoken
      * response question, and only when {@code certificate} is IELTS: a roadmap has a certificate only for a learner
@@ -73,20 +68,6 @@ public class ContentCatalogQuery {
                   where q.status = 'PUBLISHED' and (q.target_level is null or q.target_level between :from and :to)
                     and (q.certificate_type is null or q.certificate_type = :certificate)
                   order by q.target_level is null, q.target_level, q.published_at desc nulls last
-                  limit :perKind)
-                union all
-                (select 'SPEAKING_PROMPT', p.id, p.title, p.target_level, 'PRONUNCIATION', 5
-                   from speaking_prompts p
-                  where p.status = 'PUBLISHED' and (p.target_level is null or p.target_level between :from and :to)
-                  order by p.target_level is null, p.target_level, p.published_at desc nulls last
-                  limit :perKind)
-                union all
-                (select 'TRANSLATION_SET', t.id, t.title, t.target_level, 'WRITING',
-                        least(30, greatest(5, 2 * (select count(*) from translation_items x
-                                                    where x.translation_set_id = t.id)))
-                   from translation_sets t
-                  where t.status = 'PUBLISHED' and (t.target_level is null or t.target_level between :from and :to)
-                  order by t.target_level is null, t.target_level, t.published_at desc nulls last
                   limit :perKind)
                 union all
                 (select 'EXAM_PART', p.id, e.title || ' - ' || p.title, e.target_level, s.section_type,

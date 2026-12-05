@@ -9,13 +9,13 @@ import com.englow3.blog.dto.result.ModerationTargetResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * A reported post or comment as a moderator sees it, in any status, with every report about it and the history of
- * moderation. {@code targetStatus} is the content's own status, or DELETED when the author has deleted it: then
- * {@code content} and {@code author} are null and the reports and actions remain.
+ * A reported post or comment as a moderator sees it, in any status, with every report about it. {@code targetStatus} is
+ * the content's own status, or DELETED when the author has deleted it: then {@code content} and {@code author} are null
+ * and the reports remain.
  */
 public record ModerationTargetResponse(String targetType, UUID targetId, String targetStatus,
         @Schema(nullable = true) Content content, @Schema(nullable = true) BlogAuthorResponse author,
-        List<Report> reports, List<Action> actions) {
+        List<Report> reports) {
 
     /**
      * For a comment, {@code title} and {@code postId} are those of the post it is on, and {@code images} and
@@ -30,10 +30,6 @@ public record ModerationTargetResponse(String targetType, UUID targetId, String 
             Instant createdAt, @Schema(nullable = true) Instant resolvedAt) {
     }
 
-    public record Action(UUID id, String action, String reason, @Schema(nullable = true) BlogAuthorResponse moderator,
-            Instant createdAt) {
-    }
-
     public static ModerationTargetResponse from(ModerationTargetResult result) {
         Content content = result.content() == null ? null
                 : new Content(result.content().title(), result.content().body(),
@@ -45,9 +41,7 @@ public record ModerationTargetResponse(String targetType, UUID targetId, String 
                         report.reason().name(), report.detail(), report.status().name(), report.resolutionNote(),
                         report.createdAt(), report.resolvedAt()))
                 .toList();
-        List<Action> actions = result.actions().stream().map(action -> new Action(action.id(), action.action().name(),
-                action.reason(), BlogAuthorResponse.from(action.moderator()), action.createdAt())).toList();
         return new ModerationTargetResponse(result.targetType().name(), result.targetId(), result.targetStatus(),
-                content, BlogAuthorResponse.from(result.author()), reports, actions);
+                content, BlogAuthorResponse.from(result.author()), reports);
     }
 }

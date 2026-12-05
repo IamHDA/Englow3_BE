@@ -24,7 +24,6 @@ import com.englow3.ai.service.AiJobWorkerQueue;
 import com.englow3.ai.service.AiJobQueued;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.time.StudyCalendar;
-import com.englow3.subscription.api.PlanEntitlements;
 
 import lombok.RequiredArgsConstructor;
 
@@ -45,7 +44,6 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
     private final StudyCalendar calendar;
     private final Clock clock;
     private final ApplicationEventPublisher events;
-    private final PlanEntitlements plans;
 
     @Value("${app.ai.queue-scope:local}")
     private String queueScope = "testing";
@@ -82,7 +80,7 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
     @Transactional(readOnly = true)
     public Usage usage(UUID userId) {
         long used = jobRepo.countRequestedSince(userId, calendar.startOfToday());
-        return new Usage(dailyRequestLimit(userId), (int) Math.min(Integer.MAX_VALUE, used),
+        return new Usage(dailyRequestLimit, (int) Math.min(Integer.MAX_VALUE, used),
                 calendar.today().plusDays(1).atStartOfDay(calendar.zone()).toInstant());
     }
 
@@ -174,7 +172,7 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
             return 0;
         }
         long used = jobRepo.countRequestedSince(userId, calendar.startOfToday());
-        return (int) Math.max(0, dailyRequestLimit(userId) - used);
+        return (int) Math.max(0, dailyRequestLimit - used);
     }
 
     /**
@@ -195,15 +193,9 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
         return false;
     }
 
-    /** The ceiling on the free plan, so a refusal that has no learner in hand can still say what it was. */
+    /** Every learner's ceiling: there is one plan, so this is the same for everyone. */
     public int dailyRequestLimit() {
         return dailyRequestLimit;
-    }
-
-    /** The ceiling for this learner: the paid plan's while it is in force, the free plan's otherwise. */
-    public int dailyRequestLimit(UUID userId) {
-        return plans.hasPaidPlan(userId) ? Math.max(dailyRequestLimit, plans.paidAiDailyRequestLimit())
-                : dailyRequestLimit;
     }
 
     /**
@@ -270,18 +262,6 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
 
     @Override
     @Transactional
-    public void enqueueSpeechAssessment(UUID attemptId, String inputPayload, String idempotencyKey,
-            String promptVersion, UUID requestedByUserId) {
-        lockBudget(requestedByUserId);
-        if (jobRepo.findByIdempotencyKey(idempotencyKey).isEmpty() && !hasDailyAllowance(requestedByUserId)) {
-            throw new ConflictException("SPEECH_DAILY_LIMIT_REACHED", "Today's AI allowance has been reached");
-        }
-        enqueue(AiJobType.SPEECH_ASSESSMENT, "SPEAKING_ATTEMPT", attemptId, inputPayload, idempotencyKey, promptVersion,
-                requestedByUserId);
-    }
-
-    @Override
-    @Transactional
     public void enqueueTutorReply(UUID messageId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId) {
         lockBudget(requestedByUserId);
@@ -295,18 +275,6 @@ public class AiJobQueueImpl implements AiJobQueue, AiJobWorkerQueue {
         }
         enqueue(AiJobType.TUTOR_REPLY, "TUTOR_MESSAGE", messageId, inputPayload, idempotencyKey, promptVersion,
                 requestedByUserId);
-    }
-
-    @Override
-    @Transactional
-    public void enqueueTranslationAssessment(UUID attemptId, String inputPayload, String idempotencyKey,
-            String promptVersion, UUID requestedByUserId) {
-        lockBudget(requestedByUserId);
-        if (jobRepo.findByIdempotencyKey(idempotencyKey).isEmpty() && !hasDailyAllowance(requestedByUserId)) {
-            throw new ConflictException("TRANSLATION_DAILY_LIMIT_REACHED", "Today's AI allowance has been reached");
-        }
-        enqueue(AiJobType.TRANSLATION_ASSESSMENT, "TRANSLATION_ATTEMPT", attemptId, inputPayload, idempotencyKey,
-                promptVersion, requestedByUserId);
     }
 
     @Override

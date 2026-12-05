@@ -71,8 +71,7 @@ class AiJobWorkerTest {
     }
 
     private static final List<String> TUTOR = List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION");
-    private static final List<String> GRADING = List.of("SPEECH_ASSESSMENT", "ROADMAP_GENERATION",
-            "TRANSLATION_ASSESSMENT", "ANSWER_GRADING");
+    private static final List<String> GRADING = List.of("ROADMAP_GENERATION", "ANSWER_GRADING");
     private static final List<String> GENERATION = List.of("CONTENT_GENERATION");
 
     private final AiJobWorkerQueue queue = mock(AiJobWorkerQueue.class);
@@ -110,10 +109,10 @@ class AiJobWorkerTest {
     }
 
     @Test
-    void slowSpeakingDoesNotBlockTutorAndDoesNotPreclaimMoreWork() throws Exception {
-        AiJob speaking = job(AiJobType.SPEECH_ASSESSMENT), tutor = job(AiJobType.TUTOR_REPLY);
+    void slowGradingDoesNotBlockTutorAndDoesNotPreclaimMoreWork() throws Exception {
+        AiJob grading = job(AiJobType.ANSWER_GRADING), tutor = job(AiJobType.TUTOR_REPLY);
         queueHandsOut(TUTOR, tutor);
-        queueHandsOut(GRADING, speaking);
+        queueHandsOut(GRADING, grading);
         CountDownLatch entered = new CountDownLatch(2), release = new CountDownLatch(1);
         Runnable block = () -> {
             entered.countDown();
@@ -123,7 +122,7 @@ class AiJobWorkerTest {
                 Thread.currentThread().interrupt();
             }
         };
-        try (var worker = worker(List.of(handler("TUTOR_REPLY", block), handler("SPEECH_ASSESSMENT", block)))) {
+        try (var worker = worker(List.of(handler("TUTOR_REPLY", block), handler("ANSWER_GRADING", block)))) {
             worker.drain();
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             worker.drain();
@@ -133,7 +132,7 @@ class AiJobWorkerTest {
             release.countDown();
         }
         verify(queue).record(eq(tutor.getId()), eq(tutor.getStartedAt()), any(), any());
-        verify(queue).record(eq(speaking.getId()), eq(speaking.getStartedAt()), any(), any());
+        verify(queue).record(eq(grading.getId()), eq(grading.getStartedAt()), any(), any());
     }
 
     @Test

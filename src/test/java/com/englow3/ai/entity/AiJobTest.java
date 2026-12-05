@@ -18,8 +18,8 @@ class AiJobTest {
     private static final short MAX_RETRIES = 3;
 
     private static AiJob pendingJob() {
-        return AiJob.pending(AiJobType.SPEECH_ASSESSMENT, "SPEAKING_ATTEMPT", UUID.randomUUID(), "azure",
-                "pronunciation-assessment", "v1", "{}", UUID.randomUUID().toString(), MAX_RETRIES);
+        return AiJob.pending(AiJobType.ANSWER_GRADING, "ANSWER_GRADING", UUID.randomUUID(), "ai-service",
+                "answer-grading", "v1", "{}", UUID.randomUUID().toString(), MAX_RETRIES);
     }
 
     private static AiJob runningJob() {

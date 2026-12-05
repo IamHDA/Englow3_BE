@@ -60,8 +60,8 @@ class AiJobSignalIntegrationTest extends PostgresIntegrationTest {
     @Test
     void repeatedDeliveryDoesNotEmitAnotherSignalOrSpendAnotherBudget() {
         UUID target = UUID.randomUUID();
-        queue.enqueueSpeechAssessment(target, "{}", "signal:" + target, "v1", learner);
-        queue.enqueueSpeechAssessment(target, "{}", "signal:" + target, "v1", learner);
+        queue.enqueueTutorReply(target, "{}", "signal:" + target, "v1", learner);
+        queue.enqueueTutorReply(target, "{}", "signal:" + target, "v1", learner);
         assertThat(signals.count.get()).isEqualTo(1);
     }
 

@@ -174,7 +174,7 @@ Log của Render và Vercel được giữ ngắn. Tạo log drain tới một d
 ## 2.5 Kiểm soát chi phí AI
 
 **Hiện trạng.** Đã có hạn mức theo từng người học mỗi ngày (`AI_DAILY_REQUEST_LIMIT`, mặc định 100) và hàng đợi giới hạn số việc đang chờ (`AI_MAX_OUTSTANDING_JOBS`, 200). **Đã thêm trong code:**
-- Hạn mức theo gói: gói Pro dùng `PLAN_PRO_AI_DAILY_LIMIT` (mặc định 300).
+- Chỉ có một gói: mọi người học dùng chung `AI_DAILY_REQUEST_LIMIT` (gói trả phí và `PLAN_PRO_*` đã bỏ ở V122).
 - **Trần toàn nền tảng mỗi ngày** `AI_PLATFORM_DAILY_REQUEST_LIMIT` (mặc định 0 = tắt). Khi tổng số yêu cầu AI trong ngày của môi trường đạt trần, mọi yêu cầu AI mới bị từ chối bằng cùng thông báo "đã hết hạn mức hôm nay" và BE ghi dòng cảnh báo `Platform AI ceiling reached`. Các tính năng không dùng AI vẫn hoạt động bình thường.
 
 ### Các bước

@@ -120,7 +120,7 @@ class ExamGradingAllowanceIntegrationTest extends PostgresIntegrationTest {
     private void spend(int calls) {
         for (int i = 0; i < calls; i++) {
             UUID target = UUID.randomUUID();
-            queue.enqueueSpeechAssessment(target, "{}", "speech:" + target, "v1", learner);
+            queue.enqueueTutorReply(target, "{}", "tutor:" + target, "v1", learner);
         }
     }
 
