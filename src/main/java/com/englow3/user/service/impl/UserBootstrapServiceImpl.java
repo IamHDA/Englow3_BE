@@ -8,10 +8,8 @@ import com.englow3.user.dto.result.OnboardingStateResult;
 import com.englow3.user.dto.result.UserBootstrapResult;
 import com.englow3.user.dto.result.UserInformationResult;
 import com.englow3.user.entity.LearnerProfile;
-import com.englow3.user.entity.LearningPurpose;
 import com.englow3.user.entity.Role;
 import com.englow3.user.repository.LearnerProfileRepository;
-import com.englow3.user.repository.LearningPurposeRepository;
 import com.englow3.user.repository.UserRepository;
 import com.englow3.user.service.UserBootstrapService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +19,6 @@ import lombok.RequiredArgsConstructor;
 public class UserBootstrapServiceImpl implements UserBootstrapService {
     private final UserRepository userRepo;
     private final LearnerProfileRepository learnerProfileRepo;
-    private final LearningPurposeRepository learningPurposeRepo;
     private final CurrentUser currentUser;
 
     @Override
@@ -35,8 +32,6 @@ public class UserBootstrapServiceImpl implements UserBootstrapService {
         // A read must not create a profile row for an account that has not started onboarding.
         var profile = learnerProfileRepo.findByUserId(user.getId())
                 .orElseGet(() -> LearnerProfile.forUser(user.getId()));
-        boolean certificate = learningPurposeRepo.findByPurposeCode(LearningPurpose.CERTIFICATE_CODE)
-                .map(purpose -> user.getLearningPurposeIds().contains(purpose.getId())).orElse(false);
-        return new UserBootstrapResult(information, OnboardingStateResult.of(user, profile, certificate));
+        return new UserBootstrapResult(information, OnboardingStateResult.of(user, profile, user.aimsAtCertificate()));
     }
 }

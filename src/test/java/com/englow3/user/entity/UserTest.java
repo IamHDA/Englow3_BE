@@ -17,7 +17,7 @@ class UserTest {
         @Test
         void completesWhenPurposeAndLevelArePresent() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1, 2));
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION));
 
             user.completeOnboarding(CertificateLevel.B2, true, CertificateType.IELTS);
 
@@ -28,7 +28,7 @@ class UserTest {
         @Test
         void staysCompletedWhenAStepIsAnsweredAgain() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1));
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION));
             user.completeOnboarding(CertificateLevel.B2, false, null);
 
             user.moveTo(OnboardingStep.LEARNING_GOAL);
@@ -39,11 +39,22 @@ class UserTest {
         @Test
         void replacesTheWholeLearningPurposeSelectionOnEachCall() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1, 2));
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION));
 
-            user.selectLearningPurposes(Set.of(3));
+            user.selectLearningPurposes(Set.of(LearningPurpose.WORK));
 
-            assertThat(user.getLearningPurposeIds()).containsExactly(3);
+            assertThat(user.getLearningPurposes()).containsExactly(LearningPurpose.WORK);
+        }
+
+        @Test
+        void aimsAtACertificateOnlyWhileThatPurposeIsSelected() {
+            User user = new User();
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.TRAVEL));
+            assertThat(user.aimsAtCertificate()).isTrue();
+
+            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL));
+
+            assertThat(user.aimsAtCertificate()).isFalse();
         }
 
         @Test
@@ -74,7 +85,7 @@ class UserTest {
         @Test
         void refusesToCompleteWithoutAKnownLevel() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1));
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(() -> user.completeOnboarding(null, false, null)).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ONBOARDING_LEVEL_REQUIRED");
@@ -84,7 +95,7 @@ class UserTest {
         @Test
         void refusesToCompleteWhenACertificateLearnerPickedNoCertificate() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1));
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(() -> user.completeOnboarding(CertificateLevel.B1, true, null))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())

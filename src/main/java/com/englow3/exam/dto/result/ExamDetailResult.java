@@ -31,15 +31,14 @@ import com.englow3.exam.entity.TargetLevel;
  */
 public record ExamDetailResult(UUID id, String title, String description, ExamType examType,
         CertificateType certificateType, CertificateVariant certificateVariant, TargetLevel targetLevel,
-        int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, ExamStatus status, int versionNumber,
-        UUID createdByUserId, Instant publishedAt, Instant createdAt, List<AdminSection> sections) {
+        int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, ExamStatus status, UUID createdByUserId,
+        Instant publishedAt, Instant createdAt, List<AdminSection> sections) {
 
     public static ExamDetailResult of(Exam exam, List<AdminSection> sections) {
         return new ExamDetailResult(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
                 exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
                 exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), exam.getStatus(),
-                exam.getVersionNumber(), exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(),
-                sections);
+                exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(), sections);
     }
 
     public record AdminSection(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,

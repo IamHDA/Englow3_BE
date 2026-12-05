@@ -35,7 +35,6 @@ import com.englow3.user.entity.LearningPurpose;
 import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.LearnerProfileRepository;
-import com.englow3.user.repository.LearningPurposeRepository;
 import com.englow3.user.repository.UserRepository;
 import com.englow3.user.service.impl.OnboardingServiceImpl;
 
@@ -52,14 +51,10 @@ class OnboardingServiceTest {
 
     private final LearnerProfileRepository learnerProfileRepo = mock(LearnerProfileRepository.class);
 
-    private final LearningPurposeRepository learningPurposeRepo = mock(LearningPurposeRepository.class);
-
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
-    private final OnboardingService service = new OnboardingServiceImpl(userRepo, learnerProfileRepo,
-            learningPurposeRepo,
-
-            currentUser, java.time.Clock.systemUTC());
+    private final OnboardingService service = new OnboardingServiceImpl(userRepo, learnerProfileRepo, currentUser,
+            java.time.Clock.systemUTC());
 
     private final UUID userId = UUID.randomUUID();
 
@@ -74,11 +69,6 @@ class OnboardingServiceTest {
         when(userRepo.findByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
         when(user.getId()).thenReturn(userId);
         when(learnerProfileRepo.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        LearningPurpose certificate = mock(LearningPurpose.class);
-        when(certificate.getId()).thenReturn(CERTIFICATE_PURPOSE_ID);
-        when(learningPurposeRepo.findByPurposeCode(LearningPurpose.CERTIFICATE_CODE))
-                .thenReturn(Optional.of(certificate));
     }
 
     @Nested
@@ -96,30 +86,25 @@ class OnboardingServiceTest {
 
         @Test
         void sendsACertificateLearnerToTheCertificateStep() {
-            Set<Integer> purposeIds = Set.of(CERTIFICATE_PURPOSE_ID);
-            when(learningPurposeRepo.findAllById(purposeIds)).thenReturn(List.of(mock(LearningPurpose.class)));
-            when(user.getLearningPurposeIds()).thenReturn(purposeIds);
+            when(user.aimsAtCertificate()).thenReturn(true);
 
-            service.selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds));
+            service.selectLearningPurposes(new SelectLearningPurposesCommand(Set.of(CERTIFICATE_PURPOSE_ID)));
 
-            verify(user).selectLearningPurposes(purposeIds);
+            verify(user).selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE));
             verify(user).moveTo(OnboardingStep.CERTIFICATE_TARGET);
         }
 
         @Test
         void sendsEveryOtherLearnerStraightToTheLevelStep() {
-            Set<Integer> purposeIds = Set.of(COMMUNICATION_PURPOSE_ID);
-            when(learningPurposeRepo.findAllById(purposeIds)).thenReturn(List.of(mock(LearningPurpose.class)));
-            when(user.getLearningPurposeIds()).thenReturn(purposeIds);
+            service.selectLearningPurposes(new SelectLearningPurposesCommand(Set.of(COMMUNICATION_PURPOSE_ID)));
 
-            service.selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds));
-
+            verify(user).selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION));
             verify(user).moveTo(OnboardingStep.CURRENT_LEVEL);
         }
 
         @Test
         void movesToTheGoalStepOnceALevelIsDeclared() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
 
             service.setCurrentLevel(new SetCurrentLevelCommand(CertificateLevel.B1));
 
@@ -128,7 +113,8 @@ class OnboardingServiceTest {
 
         @Test
         void handsTheCompletionRuleTheLevelAndCertificateItMustJudge() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B2);
             profile.aimAtCertificate(CertificateType.IELTS);
             profile.setGoal(CertificateType.IELTS, null, new BigDecimal("7"), null, null, 30);
@@ -153,8 +139,7 @@ class OnboardingServiceTest {
 
         @Test
         void rejectsALearningPurposeThatDoesNotExist() {
-            Set<Integer> purposeIds = Set.of(404);
-            when(learningPurposeRepo.findAllById(purposeIds)).thenReturn(List.of());
+            Set<Integer> purposeIds = Set.of(COMMUNICATION_PURPOSE_ID, 404);
 
             assertThatThrownBy(() -> service.selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds)))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
@@ -164,7 +149,7 @@ class OnboardingServiceTest {
 
         @Test
         void refusesACertificateTargetFromALearnerNotOnThatBranch() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(
                     () -> service.setCertificateTarget(new SetCertificateTargetCommand(CertificateType.IELTS)))
@@ -175,7 +160,7 @@ class OnboardingServiceTest {
 
         @Test
         void reportsThatTheQuizIsNotAvailableWhenANonCertificateLearnerDoesNotKnowTheirLevel() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(() -> service.setCurrentLevel(new SetCurrentLevelCommand(null)))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -184,7 +169,8 @@ class OnboardingServiceTest {
 
         @Test
         void reportsThatThePlacementTestIsNotAvailableWhenACertificateLearnerDoesNotKnowTheirLevel() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
 
             assertThatThrownBy(() -> service.setCurrentLevel(new SetCurrentLevelCommand(null)))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -193,7 +179,7 @@ class OnboardingServiceTest {
 
         @Test
         void refusesTheGoalStepBeforeTheLevelIsKnown() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(() -> service.setLearningGoal(new SetLearningGoalCommand(null, null, null, null)))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -202,7 +188,7 @@ class OnboardingServiceTest {
 
         @Test
         void rejectsAScoreGoalFromALearnerWithNoCertificateToAimAt() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
             profile.declareCurrentLevel(CertificateLevel.B1);
 
             assertThatThrownBy(() -> service.setLearningGoal(new SetLearningGoalCommand(null, new BigDecimal("5"),
@@ -214,7 +200,8 @@ class OnboardingServiceTest {
         /** The two scores were once saved the wrong way round: a learner at 400 aiming for 800 read back 800 → 400. */
         @Test
         void keepsTheCurrentAndTargetScoresWhereTheLearnerPutThem() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B1);
 
             service.setLearningGoal(new SetLearningGoalCommand(CertificateType.TOEIC, new BigDecimal("400"),
@@ -226,7 +213,8 @@ class OnboardingServiceTest {
 
         @Test
         void refusesALevelTargetFromACertificateLearner() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B1);
 
             assertThatThrownBy(() -> service.setLearningGoal(
@@ -238,7 +226,7 @@ class OnboardingServiceTest {
 
         @Test
         void keepsALevelTargetAndStudyTimeFromAnyoneElse() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of());
+            when(user.getLearningPurposes()).thenReturn(Set.of());
             profile.declareCurrentLevel(CertificateLevel.A2);
 
             service.setLearningGoal(
@@ -251,7 +239,7 @@ class OnboardingServiceTest {
         /** Without a purpose the flow cannot know whether a certificate step belonged in between. */
         @Test
         void refusesTheLevelStepBeforeAPurposeIsChosen() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of());
+            when(user.getLearningPurposes()).thenReturn(Set.of());
 
             assertThatThrownBy(() -> service.setCurrentLevel(new SetCurrentLevelCommand(CertificateLevel.B1)))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -261,7 +249,8 @@ class OnboardingServiceTest {
         /** An IELTS 45 is a TOEIC habit or a typo, not a goal - and a goal no one can reach misleads every screen. */
         @Test
         void refusesAScoreTheCertificateCannotAward() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B1);
 
             assertThatThrownBy(() -> service.setLearningGoal(new SetLearningGoalCommand(CertificateType.IELTS, null,
@@ -276,7 +265,8 @@ class OnboardingServiceTest {
 
         @Test
         void refusesATargetNoHigherThanTheScoreAlreadyHeld() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B1);
 
             assertThatThrownBy(() -> service.setLearningGoal(new SetLearningGoalCommand(CertificateType.TOEIC,
@@ -290,7 +280,7 @@ class OnboardingServiceTest {
         /** A declared level is not a measured one: the tutor is told which it is, and must not be told wrong. */
         @Test
         void aDeclaredLevelNoLongerClaimsTheEarlierPlacement() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(COMMUNICATION_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
             profile.recordPlacement(CertificateLevel.B1, UUID.randomUUID());
 
             var state = service.setCurrentLevel(new SetCurrentLevelCommand(CertificateLevel.C1));
@@ -323,7 +313,8 @@ class OnboardingServiceTest {
 
         @Test
         void refusesMissingCertificateGoalOnSaveAndOnCompletion() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.declareCurrentLevel(CertificateLevel.B1);
             profile.aimAtCertificate(CertificateType.IELTS);
             assertThatThrownBy(
@@ -336,7 +327,8 @@ class OnboardingServiceTest {
 
         @Test
         void preservesMeasuredScoreWhenTheGoalFormDoesNotResendIt() {
-            when(user.getLearningPurposeIds()).thenReturn(Set.of(CERTIFICATE_PURPOSE_ID));
+            when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.CERTIFICATE));
+            when(user.aimsAtCertificate()).thenReturn(true);
             profile.aimAtCertificate(CertificateType.IELTS);
             profile.recordPlacement(CertificateLevel.B2, UUID.randomUUID(), new BigDecimal("6"));
             service.setLearningGoal(new SetLearningGoalCommand(CertificateType.IELTS, null, new BigDecimal("7"), null));

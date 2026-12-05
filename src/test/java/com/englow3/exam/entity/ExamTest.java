@@ -30,7 +30,6 @@ class ExamTest {
 
             assertThat(exam.getId()).isNotNull();
             assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
-            assertThat(exam.getVersionNumber()).isEqualTo(1);
             assertThat(exam.getPublishedAt()).isNull();
             assertThat(exam.getCreatedByUserId()).isEqualTo(ADMIN_ID);
         }

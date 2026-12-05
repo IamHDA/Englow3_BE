@@ -42,9 +42,8 @@ class UserBootstrapIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql(
                 "insert into learner_profiles(id,user_id,current_level,target_certificate_type,target_score) values(:id,:user,'B1','IELTS',6.5)")
                 .param("id", UUID.randomUUID()).param("user", user).update();
-        jdbc.sql(
-                "insert into user_learning_purposes(user_id,learning_purpose_id) select :user,id from learning_purposes where purpose_code='CERTIFICATE'")
-                .param("user", user).update();
+        jdbc.sql("insert into user_learning_purposes(user_id,purpose) values(:user,'CERTIFICATE')").param("user", user)
+                .update();
         jdbc.sql("insert into user_target_skills(user_id,skill) values(:user,'SPEAKING')").param("user", user).update();
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);

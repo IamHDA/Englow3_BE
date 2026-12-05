@@ -404,9 +404,9 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
         return False
     cur.execute(
         f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
-                        target_level, duration_seconds, max_raw_score, pass_score, status, version_number,
+                        target_level, duration_seconds, max_raw_score, pass_score, status,
                         created_by_user_id, published_at)
-                    values (%s, %s, %s, 'PLACEMENT', null, null, null, 1500, %s, null, %s, 1, ({author_sql}),
+                    values (%s, %s, %s, 'PLACEMENT', null, null, null, 1500, %s, null, %s, ({author_sql}),
                             case when %s = 'PUBLISHED' then now() end)""",
         (
             exam["id"],

@@ -1,31 +1,41 @@
 package com.englow3.user.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.Getter;
+import java.util.Arrays;
+import java.util.Optional;
 
-@Entity
-@Table(name = "learning_purposes")
-@Getter
-public class LearningPurpose {
+/**
+ * Why a learner studies English. Only {@link #CERTIFICATE} changes behaviour - it sends the learner down the
+ * certificate branch of onboarding; the rest are labels the goal reader hands to the roadmap and blog.
+ * <p>
+ * Until V121 this was a {@code learning_purposes} table filled by a repeatable seed migration. Nothing but that
+ * migration ever wrote it, so changing the list needed a deploy either way, and every read paid a lookup to learn which
+ * row was the certificate one. {@code user_learning_purposes.purpose} now stores the name, with a check constraint in
+ * place of the foreign key.
+ * <p>
+ * {@code id} is the number the HTTP API has always used for a purpose - the seed gave the six rows 1 to 6 in this order
+ * - kept so web and mobile clients that send {@code purposeIds} keep working unchanged. It never reaches the database.
+ */
+public enum LearningPurpose {
+    CERTIFICATE(1, "Luyện thi chứng chỉ"), COMMUNICATION(2, "Giao tiếp hằng ngày"), WORK(3, "Tiếng Anh cho công việc"),
+    STUDY_ABROAD(4, "Du học"), SCHOOL(5, "Học tốt trên trường"), TRAVEL(6, "Du lịch");
 
-    /** The purpose that sends a learner down the placement-test branch. */
-    public static final String CERTIFICATE_CODE = "CERTIFICATE";
+    private final int id;
+    private final String displayName;
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id;
+    LearningPurpose(int id, String displayName) {
+        this.id = id;
+        this.displayName = displayName;
+    }
 
-    @Column(name = "purpose_code", nullable = false)
-    private String purposeCode;
+    public int getId() {
+        return id;
+    }
 
-    @Column(name = "display_name", nullable = false)
-    private String displayName;
+    public String getDisplayName() {
+        return displayName;
+    }
 
-    protected LearningPurpose() {
+    public static Optional<LearningPurpose> fromId(int id) {
+        return Arrays.stream(values()).filter(purpose -> purpose.id == id).findFirst();
     }
 }

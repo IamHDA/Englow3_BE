@@ -711,9 +711,12 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - `GET .../sections` không nộp section hết giờ, nên section vẫn `IN_PROGRESS` tối đa cỡ một chu kỳ quét sau khi hết giờ. Link
   `audioUrl` được ký lại mỗi lần đọc nên đổi theo từng lần thăm dò; trình phát đang chạy có thể bị nạp lại (màn nên giữ `src`
   đang phát).
-- Giới hạn bài viết là 30000 ký tự cho khớp màn hình, nhưng `ai_service` giới hạn một `content` ở 20000 (`ai_service/app/schemas.py`),
-  nên bài dài hơn khoảng 20000 ký tự làm AI chấm lỗi và chuyển sang giáo viên (`NEEDS_REVIEW`). Ở bước 6 màn hình cũng nên giữ
-  `src` của bản ghi đang phát qua lần thăm dò 10 giây, vì `audioUrl` được ký lại ở mỗi lần đọc.
+- ~~Bài viết dài hơn khoảng 20000 ký tự làm AI chấm lỗi~~ **Kiểm lại 2026-12-05: không đúng.** Giới hạn 20000 ở
+  `ai_service/app/schemas.py` là của `ChatTurn.content` (tin nhắn tutor). Chấm bài gửi bài viết trong `user_prompt`
+  (`AnswerGradingHandler` → `LlmClient.generateStructured`), giới hạn 200000, nên bài 30000 ký tự - mức chung của web, mobile,
+  `SubmitExamAttemptRequest` và cột `text` - được chấm bình thường. `test_a_full_length_essay_fits_the_grading_request` giữ
+  điều này; đừng chuyển bài viết sang `messages`. Ở bước 6 màn hình cũng nên giữ `src` của bản ghi đang phát qua lần thăm dò
+  10 giây, vì `audioUrl` được ký lại ở mỗi lần đọc.
 - Niêm phong một bản ghi mới không hợp lệ làm mất bản ghi hợp lệ đã niêm phong trước đó của câu đó (cùng khóa); người học ghi lại.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.

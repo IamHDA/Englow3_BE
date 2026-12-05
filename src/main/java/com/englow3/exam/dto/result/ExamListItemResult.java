@@ -23,13 +23,13 @@ import com.englow3.exam.entity.TargetLevel;
  * that costs more than it saves.
  */
 public record ExamListItemResult(UUID id, String title, ExamType examType, CertificateType certificateType,
-        CertificateVariant certificateVariant, TargetLevel targetLevel, ExamStatus status, int versionNumber,
-        UUID createdByUserId, Instant publishedAt, Instant createdAt, Instant submittedForReviewAt, String reviewNote) {
+        CertificateVariant certificateVariant, TargetLevel targetLevel, ExamStatus status, UUID createdByUserId,
+        Instant publishedAt, Instant createdAt, Instant submittedForReviewAt, String reviewNote) {
 
     public static ExamListItemResult of(Exam exam) {
         return new ExamListItemResult(exam.getId(), exam.getTitle(), exam.getExamType(), exam.getCertificateType(),
-                exam.getCertificateVariant(), exam.getTargetLevel(), exam.getStatus(), exam.getVersionNumber(),
-                exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(),
-                exam.getReview().getSubmittedForReviewAt(), exam.getReview().getReviewNote());
+                exam.getCertificateVariant(), exam.getTargetLevel(), exam.getStatus(), exam.getCreatedByUserId(),
+                exam.getPublishedAt(), exam.getCreatedAt(), exam.getReview().getSubmittedForReviewAt(),
+                exam.getReview().getReviewNote());
     }
 }

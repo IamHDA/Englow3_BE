@@ -19,7 +19,7 @@ import lombok.Getter;
 
 /**
  * The one content entity with rules. No {@code @Setter} / {@code @Data}: those would regenerate setters for exactly the
- * fields the rules guard - {@code status}, {@code publishedAt}, {@code versionNumber}.
+ * fields the rules guard - {@code status} and {@code publishedAt}.
  */
 @Entity
 @Table(name = "exams")
@@ -88,10 +88,6 @@ public class Exam extends BasePersistedEntity {
     @Column(nullable = false)
     private ExamStatus status;
 
-    /** The paper's own content version, which an edit after publish bumps - not an optimistic lock. */
-    @Column(name = "version_number", nullable = false)
-    private int versionNumber;
-
     @Column(name = "created_by_user_id", nullable = false, updatable = false)
     private UUID createdByUserId;
 
@@ -140,7 +136,6 @@ public class Exam extends BasePersistedEntity {
         exam.maxRawScore = maxRawScore;
         exam.passScore = passScore;
         exam.status = ExamStatus.DRAFT;
-        exam.versionNumber = 1;
         exam.createdByUserId = createdByUserId;
         return exam;
     }
@@ -165,7 +160,7 @@ public class Exam extends BasePersistedEntity {
      * Correcting the shell, draft only. A published paper is immutable on purpose: its attempts' answers and scores
      * point at its questions, so an edit afterwards would let a sat paper change underneath its own results. Allowing
      * it later needs real paper versioning - a published version the attempts keep pointing at - which does not exist
-     * yet; {@code version_number} stays 1 until it does.
+     * yet. A counter that never moved ({@code exams.version_number}) was dropped by V121 rather than kept for it.
      */
     public void updateDraft(String title, String description, ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,

@@ -73,8 +73,9 @@ public class User {
 
     @ElementCollection
     @CollectionTable(name = "user_learning_purposes", joinColumns = @JoinColumn(name = "user_id"))
-    @Column(name = "learning_purpose_id", nullable = false)
-    private Set<Integer> learningPurposeIds = new HashSet<>();
+    @Column(name = "purpose", nullable = false)
+    @Enumerated(EnumType.STRING)
+    private Set<LearningPurpose> learningPurposes = new HashSet<>();
 
     @ElementCollection
     @CollectionTable(name = "user_target_skills", joinColumns = @JoinColumn(name = "user_id"))
@@ -115,12 +116,17 @@ public class User {
         this.birthDate = birthDate;
     }
 
-    public void selectLearningPurposes(Set<Integer> purposeIds) {
-        if (purposeIds.isEmpty()) {
+    public void selectLearningPurposes(Set<LearningPurpose> purposes) {
+        if (purposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
-        learningPurposeIds.clear();
-        learningPurposeIds.addAll(purposeIds);
+        learningPurposes.clear();
+        learningPurposes.addAll(purposes);
+    }
+
+    /** Whether the learner is on the certificate branch of onboarding. */
+    public boolean aimsAtCertificate() {
+        return learningPurposes.contains(LearningPurpose.CERTIFICATE);
     }
 
     /** An empty set means "I don't know yet" - a legitimate answer. */
@@ -144,7 +150,7 @@ public class User {
 
     public void completeOnboarding(CertificateLevel currentLevel, boolean certificatePurposeSelected,
             CertificateType certificateType) {
-        if (learningPurposeIds.isEmpty()) {
+        if (learningPurposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
         if (currentLevel == null) {

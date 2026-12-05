@@ -471,10 +471,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     }
 
     private void purpose(String code) {
-        jdbc.sql("""
-                insert into user_learning_purposes (user_id, learning_purpose_id)
-                select :user, id from learning_purposes where purpose_code = :code
-                """).param("user", learner).param("code", code).update();
+        jdbc.sql("insert into user_learning_purposes (user_id, purpose) values (:user, :code)").param("user", learner)
+                .param("code", code).update();
     }
 
     private void answerWith(String plan) throws Exception {
