@@ -960,24 +960,32 @@ class ExamAttemptServiceTest {
     }
 
     @Test
-    void aSectionedPracticeCannotBeReplacedWhileItIsOpen() {
+    void replacingAnOpenSectionedPracticeSetsItAsideFromItsSectionsAndStartsAnother() {
         Exam exam = publishedExam();
         ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, userId, Set.of(UUID.randomUUID()), 1,
                 BigDecimal.TEN, null, CLOCK.instant());
+        AttemptSectionResult open = AttemptSectionResult.notStarted(practice.getId(), SectionType.WRITING,
+                BigDecimal.TEN, 1);
         UUID writing = UUID.randomUUID();
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(outlineQuery.load(exam.getId())).thenReturn(List.of(outlinePart(writing, SectionType.WRITING)));
         when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.PRACTICE, ExamAttemptStatus.IN_PROGRESS))
                         .thenReturn(Optional.of(practice));
+        when(attemptRepo.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+        when(sectionResultRepo.findByExamAttemptId(practice.getId())).thenReturn(List.of(open));
+        when(attemptRepo.save(any(ExamAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(gradingQuery.load(any(ExamAttempt.class))).thenReturn(List.of(inSection(SectionType.WRITING)));
 
-        assertThatThrownBy(() -> service.start(new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
+        var result = service.start(new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.PRACTICE, Set.of(writing), null,
-                com.englow3.exam.dto.command.StartExamAttemptCommand.OpenAttempt.REPLACE)))
-                        .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                        .isEqualTo("ATTEMPT_NOT_REPLACEABLE");
-        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
-        verify(attemptRepo, never()).save(any());
+                com.englow3.exam.dto.command.StartExamAttemptCommand.OpenAttempt.REPLACE));
+
+        assertThat(practice.getStatus()).isNotEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        assertThat(result.id()).isNotEqualTo(practice.getId());
+        assertThat(result.resumed()).isFalse();
+        // Set aside, not handed in: nothing of the old practice is stored as answers or scored.
+        verify(answerRepo, never()).saveAll(any());
     }
 
     @Test
@@ -1038,6 +1046,7 @@ class ExamAttemptServiceTest {
         when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
                         .thenReturn(Optional.of(active));
+        when(attemptRepo.findByIdForUpdate(active.getId())).thenReturn(Optional.of(active));
 
         assertThatThrownBy(() -> service.start(new com.englow3.exam.dto.command.StartExamAttemptCommand(exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, null, null,

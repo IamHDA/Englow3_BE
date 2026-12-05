@@ -356,6 +356,27 @@ public class ExamAttempt {
     }
 
     /**
+     * Ends a practice handed in section by section because the learner started another one on the same paper. A
+     * practice is history only, so it is closed rather than handed in: a section not yet handed in is closed with what
+     * it has, no draft is sent for marking, and the attempt ends EXPIRED as if its own clock had run out. What was
+     * already handed in keeps its marks.
+     * <p>
+     * A full attempt with a submission window is the test itself and cannot be set aside: it is finished section by
+     * section or ends at its deadline (D-IELTS-10).
+     */
+    public void setAside(Collection<AttemptSectionResult> sections) {
+        if (!isPractice()) {
+            throw new ConflictException("ATTEMPT_NOT_REPLACEABLE",
+                    "An attempt with a submission window is handed in section by section; it cannot be replaced");
+        }
+        if (status != ExamAttemptStatus.IN_PROGRESS) {
+            return;
+        }
+        sections.forEach(AttemptSectionResult::closeUnfinished);
+        status = ExamAttemptStatus.EXPIRED;
+    }
+
+    /**
      * Whether every section is submitted or skipped. The attempt's sections are the paper's, so all of them are
      * required except a skipped one. No sections at all is not complete: that would score an attempt nobody sat.
      */

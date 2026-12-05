@@ -691,6 +691,42 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void aPracticeSetAsideClosesWhatWasNotHandedInAndEnds() {
+        ExamAttempt practice = sectionedPractice(null);
+        AttemptSectionResult listening = submitted(practice, SectionType.LISTENING, NOW.plusSeconds(60));
+        AttemptSectionResult writing = opened(practice, SectionType.WRITING, NOW.plusSeconds(120));
+        AttemptSectionResult speaking = section(practice, SectionType.SPEAKING);
+
+        practice.setAside(List.of(listening, writing, speaking));
+
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.EXPIRED);
+        assertThat(speaking.getStatus()).isEqualTo(AttemptSectionStatus.EXPIRED);
+    }
+
+    @Test
+    void aPracticeAlreadyOverIsLeftAsItIsWhenSetAside() {
+        ExamAttempt practice = sectionedPractice(null);
+        AttemptSectionResult writing = submitted(practice, SectionType.WRITING, NOW.plusSeconds(60));
+        practice.settle(List.of(writing), NOW.plusSeconds(60));
+
+        practice.setAside(List.of(writing));
+
+        assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
+    }
+
+    @Test
+    void aFullAttemptWithAWindowCannotBeSetAside() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);
+
+        assertRefused(() -> attempt.setAside(List.of(listening)), "ATTEMPT_NOT_REPLACEABLE");
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+    }
+
+    @Test
     void aSectionOfAPracticeCannotBeOpenedOnceThePracticeIsOver() {
         ExamAttempt practice = sectionedPractice(900);
         AttemptSectionResult writing = section(practice, SectionType.WRITING);

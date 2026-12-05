@@ -155,6 +155,13 @@ public class AttemptSectionResult extends BasePersistedEntity {
         }
     }
 
+    /** Closes a section the learner will not finish: one never opened, or one open but not handed in. */
+    void closeUnfinished() {
+        if (status == AttemptSectionStatus.NOT_STARTED || status == AttemptSectionStatus.IN_PROGRESS) {
+            status = AttemptSectionStatus.EXPIRED;
+        }
+    }
+
     void skip() {
         if (status != AttemptSectionStatus.NOT_STARTED) {
             throw new ConflictException("SECTION_NOT_SKIPPABLE",

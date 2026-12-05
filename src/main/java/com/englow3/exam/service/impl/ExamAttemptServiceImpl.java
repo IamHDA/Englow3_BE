@@ -196,13 +196,11 @@ public class ExamAttemptServiceImpl implements ExamAttemptService {
                         ? "A practice of this exam is still open; resume it or finish it before starting another"
                         : "A full attempt at this exam is still open; resume it or finish it before starting another");
             }
-            if (open.getDeadlineAt() != null) {
-                throw new ConflictException("ATTEMPT_NOT_REPLACEABLE",
-                        "An attempt with a submission window is handed in section by section; it cannot be replaced");
-            }
-            // Finalized now, from what was saved - the same as submitting it, which is what the learner chose.
             ExamAttempt locked = attemptRepo.findByIdForUpdate(open.getId()).orElseThrow();
-            if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+            if (locked.isSectioned()) {
+                locked.setAside(sectionResultRepo.findByExamAttemptId(locked.getId()));
+            } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+                // Finalized now, from what was saved - the same as submitting it, which is what the learner chose.
                 scoreAttempt(locked, storedAnswers(locked.getId()), now);
             }
             attemptRepo.flush();
