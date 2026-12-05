@@ -717,7 +717,10 @@ chọn khác: đề thi sát thật và chấm Writing/Speaking đáng tin. Hệ
 - Niêm phong một bản ghi mới không hợp lệ làm mất bản ghi hợp lệ đã niêm phong trước đó của câu đó (cùng khóa); người học ghi lại.
 - Hai section cùng loại trong một đề dùng chung một bản ghi section (ràng buộc duy nhất của bảng).
 - Lỗi nhập chữ quá dài trên luồng nộp cả lượt (TOEIC) đổi từ lỗi validation sang `TEXT_ANSWER_TOO_LONG`.
-- Lượt luyện Writing/Speaking đang mở (có section) không thay thế được (`ATTEMPT_NOT_REPLACEABLE`, như lượt có khung nộp
+- ~~Lượt luyện Writing/Speaking đang mở (có section) không thay thế được~~ **Đã đổi 2026-12-05:** `REPLACE` gác lượt luyện
+  có section lại (`ExamAttempt.setAside`): section chưa nộp đóng `EXPIRED`, không gửi nháp đi chấm; section đã nộp giữ điểm;
+  lượt thành `EXPIRED`. Lượt FULL có khung nộp bài vẫn `ATTEMPT_NOT_REPLACEABLE`. Ghi chú cũ: lượt luyện Writing/Speaking
+  đang mở (có section) không thay thế được (`ATTEMPT_NOT_REPLACEABLE`, như lượt có khung nộp
   bài): người học muốn đổi sang part khác phải nộp tiếp (nộp trống thì section được 0 điểm và lượt kết thúc) hoặc chờ hết
   hạn của lượt (tối đa 24 giờ nếu không đặt giờ). Cho `REPLACE` đóng lượt luyện chưa có bài nào được nộp là việc nhỏ khi
   làm màn luyện (web).

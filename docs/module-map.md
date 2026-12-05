@@ -129,8 +129,10 @@ answers, and section results.
     and the criterion report staying in `grading`'s `current`. A scored practice is announced as
     `ExamSittingScored(..., full = false)`, which the roadmap ignores, and never records a placement. `result` reads
     like any scored attempt (sections, points, the chosen parts' review) and `ATTEMPT_RESULT_NOT_READY` until SCORED.
-  - **Not replaceable:** an open sectioned practice cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`, as for an attempt with a
-    submission window); it is resumed, handed in, or ends at its deadline.
+  - **Replacing it:** starting another practice of the paper with `REPLACE` sets the open one aside
+    (`ExamAttempt.setAside`, 2026-12-05): sections not handed in are closed `EXPIRED` without sending their drafts for
+    marking, handed-in sections keep their marks, and the attempt ends `EXPIRED`. A FULL attempt with a submission window
+    still cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`).
 - **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
   commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
   lock; the event is not durable, so `reconcileMarks(attemptId)` reads `AnswerGrader.current` for the attempt's answers
