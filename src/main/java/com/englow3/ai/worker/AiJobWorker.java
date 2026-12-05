@@ -86,8 +86,7 @@ public class AiJobWorker implements AutoCloseable {
     @Scheduled(fixedDelayString = "${app.ai.worker.fixed-delay:2s}")
     public void drain() {
         dispatch(tutorBusy, List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION"));
-        dispatch(gradingBusy,
-                List.of("SPEECH_ASSESSMENT", "ROADMAP_GENERATION", "TRANSLATION_ASSESSMENT", "ANSWER_GRADING"));
+        dispatch(gradingBusy, List.of("ROADMAP_GENERATION", "ANSWER_GRADING"));
         // Its own lane: a generation step can take a couple of minutes and must not hold up a learner's grade.
         dispatch(generationBusy, List.of("CONTENT_GENERATION"));
     }

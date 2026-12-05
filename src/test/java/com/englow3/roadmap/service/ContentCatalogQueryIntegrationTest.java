@@ -116,46 +116,6 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         }
     }
 
-    /**
-     * Published translation sets at the stage's levels (or with none) are offered to every learner, with minutes from
-     * their sentence count; drafts and sets at other levels are not.
-     */
-    @Test
-    void offersPublishedTranslationSetsAtTheStagesLevels() {
-        LearnerFixture fixture = new LearnerFixture(jdbc);
-        UUID author = fixture.learner();
-        UUID set = fixture.translationSet("C1 translation " + author, author, "PUBLISHED", "C1");
-        for (int i = 1; i <= 4; i++) {
-            fixture.translationItem(set, i);
-        }
-        UUID longSet = fixture.translationSet("Long translation " + author, author, "PUBLISHED", "C1");
-        for (int i = 1; i <= 20; i++) {
-            fixture.translationItem(longSet, i);
-        }
-        UUID general = fixture.translationSet("Mixed translation " + author, author, "PUBLISHED", null);
-        fixture.translationItem(general, 1);
-        UUID draft = fixture.translationSet("Draft translation " + author, author, "DRAFT", "C1");
-        UUID easy = fixture.translationSet("A1 translation " + author, author, "PUBLISHED", "A1");
-
-        for (String certificate : new String[] { "IELTS", "TOEIC", null }) {
-            var offered = catalog.candidates(CefrLevel.C1, CefrLevel.C1, certificate, 500).stream()
-                    .filter(c -> c.kind() == RoadmapContentKind.TRANSLATION_SET).toList();
-
-            assertThat(offered).as("certificate %s", certificate).extracting(Candidate::id)
-                    .contains(set, longSet, general).doesNotContain(draft, easy);
-            assertThat(offered).filteredOn(c -> c.id().equals(set)).singleElement().satisfies(c -> {
-                assertThat(c.title()).isEqualTo("C1 translation " + author);
-                assertThat(c.level()).isEqualTo(CefrLevel.C1);
-                assertThat(c.skill()).isEqualTo("WRITING");
-                assertThat(c.estimatedMinutes()).as("two minutes a sentence").isEqualTo(8);
-            });
-            assertThat(offered).filteredOn(c -> c.id().equals(longSet)).singleElement()
-                    .satisfies(c -> assertThat(c.estimatedMinutes()).as("clamped").isEqualTo(30));
-            assertThat(offered).filteredOn(c -> c.id().equals(general)).singleElement()
-                    .satisfies(c -> assertThat(c.estimatedMinutes()).as("at least five").isEqualTo(5));
-        }
-    }
-
     /** A part of {@code paper} in a new section of {@code type}, holding one writing or speaking prompt. */
     private UUID responsePart(ExamFixture exams, UUID paper, String sectionType, int orderNo, String title,
             String questionType, String taskType) {

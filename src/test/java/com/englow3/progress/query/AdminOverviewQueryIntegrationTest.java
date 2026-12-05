@@ -38,8 +38,7 @@ class AdminOverviewQueryIntegrationTest extends PostgresIntegrationTest {
     @Test
     void listsEveryKindOfContent() {
         assertThat(query.contentCounts()).extracting(AdminOverviewQuery.ContentCounts::kind).containsExactly(
-                "FLASHCARD_SET", "QUIZ", "DICTATION_LESSON", "SPEAKING_PROMPT", "EXAM", "WRITING_ASSESSMENT",
-                "SPEAKING_ASSESSMENT");
+                "FLASHCARD_SET", "QUIZ", "DICTATION_LESSON", "EXAM", "WRITING_ASSESSMENT", "SPEAKING_ASSESSMENT");
     }
 
     /** Writing and Speaking prompts are the productive questions inside exam papers, counted by the paper's status. */

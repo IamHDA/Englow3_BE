@@ -14,8 +14,6 @@
 -- What this makes usable without any further setup:
 --   - flashcards     yes, minus pronunciation audio
 --   - quizzes        yes, completely
---   - speaking       yes - the reference is read by the browser's own voice,
---                    and the learner's recording is made in the browser
 --   - dictation      no. Dictation is listening, and the clips are not here.
 --                    Upload four files to the learning bucket under the keys
 --                    below and it works:
@@ -212,28 +210,6 @@ begin
             (gen_random_uuid(), lesson_id, 4, 'Do I need to collect my luggage here?',
              'Tôi có cần lấy hành lý ở đây không?',
              'dictation/airport/4.wav', 3, 8, 'D I n t c m l h?', 'luggage', 'Do I need to ___ ___ ___ ___');
-    end if;
-
-    ----------------------------------------------------------------- speaking
-    if not exists (select 1 from speaking_prompts where slug = 'minimal-pair-seat-sit') then
-        insert into speaking_prompts (id, slug, title, category, target_level, reference_text, ipa_transcript,
-                                      translation_vi, phoneme_target, tips, status, created_by_user_id,
-                                      published_at)
-        values
-            (gen_random_uuid(), 'minimal-pair-seat-sit', 'Cặp âm /iː/ và /ɪ/', 'Minimal Pairs', 'A2',
-             'Please sit on this seat and leave your sheet on the ship.',
-             '/pliːz sɪt ɒn ðɪs siːt ænd liːv jɔː ʃiːt ɒn ðə ʃɪp/',
-             'Xin ngồi vào chiếc ghế này và để tờ giấy của bạn trên con tàu.',
-             '/iː/ vs /ɪ/',
-             '["Âm /iː/: kéo khoé miệng sang hai bên như đang cười nhẹ, giữ hơi dài.", "Âm /ɪ/: thả lỏng miệng, phát âm ngắn và dứt khoát."]'::jsonb,
-             'PUBLISHED', author_id, now()),
-            (gen_random_uuid(), 'th-voiced-unvoiced', 'Âm kẹp lưỡi /θ/ và /ð/', 'Minimal Pairs', 'B1',
-             'I think that these three brothers are thirty.',
-             '/aɪ θɪŋk ðæt ðiːz θriː ˈbrʌðərz ɑːr ˈθɜːrti/',
-             'Tôi nghĩ rằng ba anh em này ba mươi tuổi.',
-             '/θ/ vs /ð/',
-             '["Đặt đầu lưỡi chạm nhẹ giữa hai hàm răng, đừng đẩy thành âm /t/ hay /s/.", "/ð/ có rung thanh quản, /θ/ thì không - đặt tay lên cổ để kiểm tra."]'::jsonb,
-             'PUBLISHED', author_id, now());
     end if;
 
     raise notice 'Local content fixture applied.';

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.englow3.blog.dto.command.ModerationQueueFilter;
 import com.englow3.blog.dto.request.ModerationActionRequest;
-import com.englow3.blog.dto.response.ModerationActionResponse;
 import com.englow3.blog.dto.response.ModerationQueueItemResponse;
 import com.englow3.blog.dto.response.ModerationTargetResponse;
 import com.englow3.blog.entity.BlogQueueSort;
@@ -70,15 +69,6 @@ public class AdminBlogModerationController {
             @Valid @RequestBody ModerationActionRequest request) {
         return ResponseEntity
                 .ok(ModerationTargetResponse.from(moderationService.act(targetType(type), id, request.toCommand())));
-    }
-
-    /** What moderators did, newest first. */
-    @GetMapping("/actions")
-    public ResponseEntity<PageResponse<ModerationActionResponse>> actions(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        PageRequest paging = PageRequest.of(Math.max(0, page), Math.max(1, size));
-        return ResponseEntity
-                .ok(PageResponse.from(moderationService.recentActions(paging).map(ModerationActionResponse::from)));
     }
 
     /** The path says it in lower case, the way a URL does; anything but the two words is refused. */

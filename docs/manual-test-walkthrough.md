@@ -90,8 +90,8 @@ psql "postgresql://postgres:postgres@localhost:5432/postgres" \
 Script yêu cầu đã có ít nhất một tài khoản — nếu chưa, nó báo lỗi rõ ràng thay
 vì tự tạo một user mà Supabase không biết. Chạy lại nhiều lần không sao.
 
-Nội dung nạp vào: 1 bộ 8 thẻ từ, 1 bài trắc nghiệm đủ 5 dạng câu hỏi, 1 bài
-nghe chép 4 câu, 2 câu luyện nói. Mười đề thi có sẵn từ data pipeline.
+Nội dung nạp vào: 1 bộ 8 thẻ từ, 1 bài trắc nghiệm đủ 5 dạng câu hỏi và 1 bài
+nghe chép 4 câu. Mười đề thi có sẵn từ data pipeline.
 
 ---
 
@@ -145,22 +145,7 @@ Vẫn xem được: danh sách bài, tiến độ từng bài, và màn **ôn c�
 (`.../review`) — màn này liệt kê những câu bạn chấm thấp nhất trên toàn bộ bài
 học, kèm câu bạn gõ lần trước.
 
-### 5.6 Luyện nói — `/study/pronunciation`
-
-> **Chấm điểm chưa chạy được**: cần khoá Azure Speech. Xem mục 6.
-
-Phần chạy được không cần khoá:
-
-- Bấm **Nghe câu mẫu** — giọng tổng hợp của trình duyệt đọc câu.
-- Bấm **Bắt đầu ghi âm**, nói, rồi **Dừng**. Trình duyệt xin quyền micro.
-- Nghe lại bản vừa ghi ngay tại chỗ.
-- Bản ghi được đóng gói WAV 16 kHz trong trình duyệt và tải thẳng lên MinIO
-  qua URL ký sẵn. Mở console MinIO (`http://localhost:9001`, `minioadmin` /
-  `minioadmin`) → bucket `speaking` → thấy file của bạn.
-
-Sau đó màn hình quay chờ rồi báo hết giờ, vì không có worker nào chấm.
-
-### 5.7 Lộ trình hằng ngày — `/study/daily-path`
+### 5.6 Lộ trình hằng ngày — `/study/daily-path`
 
 Màn này tổng hợp mọi thứ bạn vừa làm: chuỗi ngày học, điểm kinh nghiệm, các
 việc còn dở.
@@ -171,7 +156,7 @@ thẻ còn lại**. Nếu bạn học hết thẻ đến hạn, trạm đó chuy
 Mục tiêu trong ngày cũng là số thật: "Trả hết thẻ đến hạn" hiện `3/12`, không
 phải một con số cố định.
 
-### 5.8 Quản trị đề thi — `/admin/exams`
+### 5.7 Quản trị đề thi — `/admin/exams`
 
 Đăng nhập bằng tài khoản `STAFF`:
 
@@ -189,15 +174,12 @@ phải một con số cố định.
 7. `STAFF` sửa rồi gửi duyệt lại. `ADMIN` bấm **Duyệt** → đề được phát hành
    trong cùng một bước.
 
-### 5.9 Quản trị nội dung học — `/admin/content`
+### 5.8 Quản trị nội dung học — `/admin/content`
 
-Cùng quy trình, cho 4 loại: bộ thẻ từ, bài trắc nghiệm, bài nghe chép, câu
-luyện nói. Chuyển loại bằng thanh tab.
+Cùng quy trình, cho 3 loại: bộ thẻ từ, bài trắc nghiệm, bài nghe chép. Chuyển
+loại bằng thanh tab.
 
-Chú ý cột **Nội dung**: câu luyện nói hiện dấu gạch ngang thay vì một con số —
-nó là một câu, không phải một tập hợp, nên "1 mục" sẽ là sự thật vô nghĩa.
-
-### 5.10 Thử vượt quyền
+### 5.9 Thử vượt quyền
 
 Bằng tài khoản `LEARNER`, mở `http://localhost:3000/admin/exams`. Phải thấy
 thông báo không có quyền, không phải danh sách rỗng.
@@ -224,7 +206,8 @@ mc cp cau-1.wav local/learning/dictation/airport/1.wav
 # ... lặp cho 2.wav, 3.wav, 4.wav
 ```
 
-**Chấm điểm phát âm.** Cần khoá Azure Speech. Sau khi có:
+**Chấm phần Speaking của đề IELTS và chép lời ghi âm của Tutor.** Cả hai cần
+chép lời qua Azure Speech. Sau khi có khoá:
 
 ```bash
 # Englow3_BE/.env
@@ -239,7 +222,7 @@ AI_SERVICE_INTERNAL_API_KEY=<đúng chuỗi ở trên>
 ```
 
 `AI_ENABLED=true` là thứ bật worker; khi tắt, bản ghi vẫn tải lên được nhưng
-không có gì chấm. Đường ống đã viết xong và có test cho mọi quyết định nó đưa
+không có gì chép lời hay chấm. Đường ống đã viết xong và có test cho mọi quyết định nó đưa
 ra dựa trên câu trả lời của provider — nhưng **chưa từng gọi provider thật**.
 
 **Phát âm thẻ từ.** Cùng lý do với nghe chép: chưa có file trong bucket

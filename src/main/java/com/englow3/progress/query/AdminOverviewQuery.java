@@ -14,9 +14,9 @@ import lombok.RequiredArgsConstructor;
  * The figures on the administrator's overview: what is waiting on review, how much is live, and whether anyone is using
  * it.
  * <p>
- * A declared cross-module read (see {@code docs/module-map.md}): it counts {@code speaking_prompts}, {@code exams}, the
- * Writing and Speaking questions inside exam papers, {@code exam_attempts} and {@code users} alongside this module's
- * own tables. Read-only, and in two round trips rather than one per figure - the page asks for about twenty numbers.
+ * A declared cross-module read (see {@code docs/module-map.md}): it counts {@code exams}, the Writing and Speaking
+ * questions inside exam papers, {@code exam_attempts} and {@code users} alongside this module's own tables. Read-only,
+ * and in two round trips rather than one per figure - the page asks for about twenty numbers.
  */
 @Component
 @RequiredArgsConstructor
@@ -53,10 +53,6 @@ public class AdminOverviewQuery {
                 select 'DICTATION_LESSON', count(*) filter (where status = 'DRAFT'),
                        count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
                   from dictation_lessons
-                union all
-                select 'SPEAKING_PROMPT', count(*) filter (where status = 'DRAFT'),
-                       count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
-                  from speaking_prompts
                 union all
                 select 'EXAM', count(*) filter (where status = 'DRAFT'),
                        count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')

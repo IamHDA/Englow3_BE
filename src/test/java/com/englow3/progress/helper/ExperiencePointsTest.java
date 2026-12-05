@@ -35,21 +35,6 @@ class ExperiencePointsTest {
         assertThat(DailyPlan.xpFor(DailyTaskKind.SPEAKING, 1)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
     }
 
-    /**
-     * Pronunciation pays per prompt-day and translation per sentence-day; the counter adds them at their own rates and
-     * a node advertises the same figures.
-     */
-    @Test
-    void paysPronunciationAndTranslationAtTheRatesTheDailyPathAdvertises() {
-        assertThat(ExperiencePoints.totalXp(new Activity(0, 0, 0, 0, 0, 4, 7))).isEqualTo(
-                4L * ExperiencePoints.PRONUNCIATION_PROMPT_XP + 7L * ExperiencePoints.TRANSLATION_SENTENCE_XP);
-        assertThat(ExperiencePoints.PRONUNCIATION_PROMPT_XP).isEqualTo(10);
-        assertThat(ExperiencePoints.TRANSLATION_SENTENCE_XP).isEqualTo(10);
-        assertThat(DailyPlan.xpFor(DailyTaskKind.PRONUNCIATION, 1)).isEqualTo(ExperiencePoints.PRONUNCIATION_PROMPT_XP);
-        assertThat(DailyPlan.xpFor(DailyTaskKind.TRANSLATION, 5))
-                .isEqualTo(5L * ExperiencePoints.TRANSLATION_SENTENCE_XP);
-    }
-
     /** A learner who has done nothing is level 1, not level 0 - there is no level 0 to be on. */
     @Test
     void startsEveryoneAtLevelOne() {

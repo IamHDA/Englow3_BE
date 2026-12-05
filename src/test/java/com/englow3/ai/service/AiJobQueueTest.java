@@ -24,13 +24,12 @@ import com.englow3.ai.entity.AiJobType;
 import com.englow3.ai.repository.AiJobRepository;
 import com.englow3.ai.service.impl.AiJobQueueImpl;
 import com.englow3.shared.time.StudyCalendar;
-import com.englow3.subscription.api.PlanEntitlements;
 
 class AiJobQueueTest {
     private final AiJobRepository jobRepo = mock(AiJobRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
     private final AiJobQueueImpl queue = new AiJobQueueImpl(jobRepo, new StudyCalendar(clock, "UTC"), clock,
-            mock(ApplicationEventPublisher.class), mock(PlanEntitlements.class));
+            mock(ApplicationEventPublisher.class));
 
     private final UUID learner = UUID.randomUUID();
     private final UUID grading = UUID.randomUUID();
@@ -73,16 +72,11 @@ class AiJobQueueTest {
     }
 
     @Test
-    void remainingAllowanceUsesThePaidPlanCeiling() {
-        PlanEntitlements plans = mock(PlanEntitlements.class);
-        AiJobQueueImpl paid = new AiJobQueueImpl(jobRepo, new StudyCalendar(clock, "UTC"), clock,
-                mock(ApplicationEventPublisher.class), plans);
-        ReflectionTestUtils.setField(paid, "dailyRequestLimit", 10);
-        when(plans.hasPaidPlan(learner)).thenReturn(true);
-        when(plans.paidAiDailyRequestLimit()).thenReturn(50);
-        when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(12L);
+    void remainingAllowanceIsTheLimitLessWhatWasSpentToday() {
+        ReflectionTestUtils.setField(queue, "dailyRequestLimit", 10);
+        when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(4L);
 
-        assertThat(paid.remainingDailyAllowance(learner)).isEqualTo(38);
+        assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(6);
     }
 
     @Test

@@ -3,10 +3,7 @@ package com.englow3.progress.query;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import com.englow3.shared.persistence.SqlTime;
@@ -23,14 +20,7 @@ import lombok.RequiredArgsConstructor;
  * {@code exam_attempts}, which the exam module owns, because a streak that ignores exams would tell a learner who spent
  * two hours on a mock paper that they had not studied. Both are read-only and both are recorded in
  * {@code docs/module-map.md}; nothing here writes outside {@code learning}. {@link #productiveTasks} likewise reads the
- * exam paper tree and the learner's profile and purposes, and the pronunciation and translation reads reach into
- * {@code speaking_prompts}/{@code speaking_attempts} and {@code translation_sets}/{@code translation_items}/
- * {@code translation_attempts}.
- * <p>
- * Pronunciation counts once a recording is {@code ASSESSED}, on the day of {@code assessed_at}; a failed or
- * never-uploaded recording counts for nothing. Translation counts once an attempt is {@code GRADED}, on the day it was
- * submitted ({@code created_at}); a queued attempt is not counted yet, because it may still fail, and a failed one
- * never is. The study days, the experience totals and today's finished work all apply these same rules.
+ * exam paper tree and the learner's profile and purposes.
  */
 @Component
 @RequiredArgsConstructor
@@ -67,14 +57,6 @@ public class DailyPathQuery {
                     join exam_attempts a on a.id = r.exam_attempt_id
                    where a.user_id = :userId and a.mode = 'PRACTICE' and r.status = 'SUBMITTED'
                      and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from
-                  union all
-                  select cast(assessed_at at time zone :zone as date)
-                    from speaking_attempts
-                   where user_id = :userId and status = 'ASSESSED' and assessed_at >= :from
-                  union all
-                  select cast(created_at at time zone :zone as date)
-                    from translation_attempts
-                   where user_id = :userId and status = 'GRADED' and created_at >= :from
                 ) activity
                  order by day desc
                 """).param("zone", calendar.zoneId()).param("userId", userId).param("from", SqlTime.at(from))
@@ -86,7 +68,6 @@ public class DailyPathQuery {
         return jdbcClient.sql("""
                 select f.total as flashcard_reviews,d.total as dictation_sentences,q.total as quiz_attempts,
                   e.total as exam_attempts,a.total as productive_attempts,
-                  p.total as pronunciation_prompts,t.total as translation_sentences,
                   f.today as cards_reviewed,r.due as cards_due,q.passed as quizzes_passed,d.today as sentences_typed
                 from (select count(*) filter(where reviewed_at>=:epoch) as total,
                         count(*) filter(where reviewed_at>=:today) as today
@@ -103,22 +84,13 @@ public class DailyPathQuery {
                           join exam_attempts pa on pa.id=r.exam_attempt_id
                         where pa.user_id=:userId and pa.mode='PRACTICE' and r.status='SUBMITTED'
                           and r.section_type in ('WRITING','SPEAKING') and r.submitted_at>=:epoch) a
-                cross join (select count(*) as total from (select distinct speaking_prompt_id,
-                          cast(assessed_at at time zone :zone as date)
-                        from speaking_attempts
-                        where user_id=:userId and status='ASSESSED' and assessed_at>=:epoch) pd) p
-                cross join (select count(*) as total from (select distinct translation_item_id,
-                          cast(created_at at time zone :zone as date)
-                        from translation_attempts
-                        where user_id=:userId and status='GRADED' and created_at>=:epoch) sd) t
                 cross join (select count(*) as due from flashcard_reviews where user_id=:userId and due_at<=:now) r
-                """).param("userId", userId).param("zone", calendar.zoneId()).param("epoch", SqlTime.at(Instant.EPOCH))
+                """).param("userId", userId).param("epoch", SqlTime.at(Instant.EPOCH))
                 .param("today", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
                 .query((rs, n) -> new ProgressCounters(
                         new ActivityTotals(rs.getLong("flashcard_reviews"), rs.getLong("dictation_sentences"),
                                 rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
-                                rs.getLong("productive_attempts"), rs.getLong("pronunciation_prompts"),
-                                rs.getLong("translation_sentences")),
+                                rs.getLong("productive_attempts")),
                         new QuestCounts(rs.getLong("cards_reviewed"), rs.getLong("cards_due"),
                                 rs.getLong("quizzes_passed"), rs.getLong("sentences_typed"))))
                 .single();
@@ -130,7 +102,6 @@ public class DailyPathQuery {
     /**
      * Units of work done since {@code from}, which is what the experience counter is computed from. One round trip with
      * a subquery per kind rather than a call per kind: the page needs them all and they share nothing to join on.
-     * Pronunciation counts distinct prompt-days and translation distinct sentence-days, in the study calendar's zone.
      */
     public ActivityTotals activityTotals(UUID userId, Instant from) {
         return jdbcClient.sql("""
@@ -147,22 +118,11 @@ public class DailyPathQuery {
                   (select count(*) from attempt_section_results r
                       join exam_attempts pa on pa.id = r.exam_attempt_id
                     where pa.user_id = :userId and pa.mode = 'PRACTICE' and r.status = 'SUBMITTED'
-                      and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from) as productive_attempts,
-                  (select count(*) from (
-                      select distinct speaking_prompt_id, cast(assessed_at at time zone :zone as date)
-                        from speaking_attempts
-                       where user_id = :userId and status = 'ASSESSED' and assessed_at >= :from
-                    ) prompt_days) as pronunciation_prompts,
-                  (select count(*) from (
-                      select distinct translation_item_id, cast(created_at at time zone :zone as date)
-                        from translation_attempts
-                       where user_id = :userId and status = 'GRADED' and created_at >= :from
-                    ) sentence_days) as translation_sentences
-                """).param("userId", userId).param("zone", calendar.zoneId()).param("from", SqlTime.at(from))
+                      and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from) as productive_attempts
+                """).param("userId", userId).param("from", SqlTime.at(from))
                 .query((rs, rowNum) -> new ActivityTotals(rs.getLong("flashcard_reviews"),
                         rs.getLong("dictation_sentences"), rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
-                        rs.getLong("productive_attempts"), rs.getLong("pronunciation_prompts"),
-                        rs.getLong("translation_sentences")))
+                        rs.getLong("productive_attempts")))
                 .single();
     }
 
@@ -325,73 +285,6 @@ public class DailyPathQuery {
     }
 
     /**
-     * Prompts with a recording assessed since {@code from}, most recently assessed first, with the best pronunciation
-     * score among those recordings - "you did this today, and this is how it went", as for a quiz retaken.
-     */
-    public List<AssessedPrompt> promptsAssessedSince(UUID userId, Instant from) {
-        return jdbcClient.sql("""
-                select p.id, p.title, count(*) as attempt_count,
-                       cast(round(max(a.pronunciation_percent)) as integer) as best_percent
-                  from speaking_attempts a
-                  join speaking_prompts p on p.id = a.speaking_prompt_id
-                 where a.user_id = :userId and a.status = 'ASSESSED' and a.assessed_at >= :from
-                 group by p.id, p.title
-                 order by max(a.assessed_at) desc, p.id
-                """).param("userId", userId).param("from", SqlTime.at(from))
-                .query((rs, rowNum) -> new AssessedPrompt(rs.getObject("id", UUID.class), rs.getString("title"),
-                        rs.getLong("attempt_count"), rs.getObject("best_percent", Integer.class)))
-                .list();
-    }
-
-    /**
-     * Sets with sentences submitted since {@code from} and graded, by how many sentences. The score is each sentence's
-     * best grade since {@code from}, averaged over those sentences: a set is not graded as a whole, and a retry should
-     * not drag down the sentence it improved.
-     */
-    public List<TranslatedSet> translationSetsSince(UUID userId, Instant from) {
-        return jdbcClient.sql("""
-                select s.id, s.title, count(*) as sentence_count,
-                       cast(round(avg(best.score)) as integer) as score_percent
-                  from (
-                    select a.translation_set_id, a.translation_item_id, max(a.score) as score
-                      from translation_attempts a
-                     where a.user_id = :userId and a.status = 'GRADED' and a.created_at >= :from
-                     group by a.translation_set_id, a.translation_item_id
-                  ) best
-                  join translation_sets s on s.id = best.translation_set_id
-                 group by s.id, s.title
-                 order by sentence_count desc, s.title
-                """).param("userId", userId).param("from", SqlTime.at(from))
-                .query((rs, rowNum) -> new TranslatedSet(rs.getObject("id", UUID.class), rs.getString("title"),
-                        rs.getLong("sentence_count"), rs.getObject("score_percent", Integer.class)))
-                .list();
-    }
-
-    /**
-     * Sentences of each set the learner has no graded attempt at - what finishing the set still pays for. A set with
-     * none left, or that does not exist, is absent.
-     */
-    public Map<UUID, Long> untranslatedSentences(UUID userId, Collection<UUID> setIds) {
-        Map<UUID, Long> remaining = new HashMap<>();
-        if (setIds.isEmpty()) {
-            return remaining;
-        }
-        jdbcClient.sql("""
-                select i.translation_set_id, count(*) as remaining
-                  from translation_items i
-                 where i.translation_set_id in (:setIds)
-                   and not exists (select 1 from translation_attempts a
-                                    where a.translation_item_id = i.id and a.user_id = :userId
-                                      and a.status = 'GRADED')
-                 group by i.translation_set_id
-                """).param("userId", userId).param("setIds", setIds).query((rs, rowNum) -> {
-            remaining.put(rs.getObject("translation_set_id", UUID.class), rs.getLong("remaining"));
-            return null;
-        }).list();
-        return remaining;
-    }
-
-    /**
      * Writing and Speaking parts of published IELTS mock papers for a learner whose goal is IELTS (certificate purpose
      * and an IELTS target, as {@code LearnerGoalReader} reads it); nobody else gets any. A part is practised once a
      * practice attempt of the learner covers it and that attempt's section for the part's skill is handed in. Shows the
@@ -438,24 +331,13 @@ public class DailyPathQuery {
 
     /**
      * {@code productiveAttempts} is Writing/Speaking work handed in: a SUBMITTED Writing/Speaking section of a PRACTICE
-     * attempt (D-EXAM-1). {@code pronunciationPrompts} is distinct (prompt, day) pairs with an assessed recording and
-     * {@code translationSentences} distinct (sentence, day) pairs with a graded attempt.
+     * attempt (D-EXAM-1).
      */
     public record ActivityTotals(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
-            long productiveAttempts, long pronunciationPrompts, long translationSentences) {
+            long productiveAttempts) {
         public ActivityTotals(long a, long b, long c, long d) {
             this(a, b, c, d, 0);
         }
-
-        public ActivityTotals(long a, long b, long c, long d, long e) {
-            this(a, b, c, d, e, 0, 0);
-        }
-    }
-
-    public record AssessedPrompt(UUID promptId, String title, long attemptCount, Integer bestPercent) {
-    }
-
-    public record TranslatedSet(UUID setId, String title, long sentenceCount, Integer scorePercent) {
     }
 
     public record QuestCounts(long cardsReviewedToday, long cardsDueNow, long quizzesPassedToday,

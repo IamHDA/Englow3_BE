@@ -86,15 +86,6 @@ class SecurityConfigTest {
         }
 
         /**
-         * The pricing page is public marketing; it is the one /api route a visitor may read. This slice has no handler
-         * for it, so "let through" shows as 404 where "turned away" would be 401.
-         */
-        @Test
-        void letsAVisitorReachThePlanCatalogue() throws Exception {
-            mockMvc.perform(get("/api/plans")).andExpect(status().isNotFound());
-        }
-
-        /**
          * A browser cannot send a token on a socket, so the HTTP layer lets the chat handshake through and the
          * handshake interceptor checks the ticket. No handler is registered in this slice, so "let through" shows as
          * 404 where "turned away" would be 401.
@@ -115,9 +106,8 @@ class SecurityConfigTest {
         }
 
         @Test
-        void keepsAccountAndSubscriptionEndpointsAuthenticated() throws Exception {
+        void keepsAccountEndpointsAuthenticated() throws Exception {
             mockMvc.perform(get("/api/user/me/export")).andExpect(status().isUnauthorized());
-            mockMvc.perform(get("/api/user/me/subscription")).andExpect(status().isUnauthorized());
             mockMvc.perform(
                     org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/user/me/erase"))
                     .andExpect(status().isUnauthorized());
@@ -142,11 +132,10 @@ class SecurityConfigTest {
                     .andExpect(status().isUnauthorized());
         }
 
-        /** Granting a plan is an administrator's act; staff and learners are turned away at the filter. */
+        /** Every admin route is staff work at least; a learner is turned away at the filter. */
         @Test
-        void keepsPlanGrantsOutOfReachOfLearners() throws Exception {
-            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                    .put("/api/admin/subscriptions")
+        void keepsAdminRoutesOutOfReachOfLearners() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/users")
                     .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
                             .user("test").roles("LEARNER")))
                     .andExpect(status().isForbidden());

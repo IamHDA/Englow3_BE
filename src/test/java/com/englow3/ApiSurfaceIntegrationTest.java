@@ -36,14 +36,12 @@ class ApiSurfaceIntegrationTest extends PostgresIntegrationTest {
                 .perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var paths = mapper.readTree(spec).path("paths");
 
-        for (var endpoint : Map
-                .ofEntries(Map.entry("/api/admin/flashcards/sets", "post"),
-                        Map.entry("/api/admin/flashcards/sets/{id}/cards", "post"),
-                        Map.entry("/api/admin/quizzes", "post"), Map.entry("/api/admin/quizzes/{id}/questions", "post"),
-                        Map.entry("/api/admin/dictation/lessons", "post"),
-                        Map.entry("/api/admin/dictation/lessons/{id}/sentences", "post"),
-                        Map.entry("/api/admin/speaking/prompts", "post"), Map.entry("/api/admin/exams", "post"),
-                        Map.entry("/api/admin/exams/{id}/content", "put"), Map.entry("/api/tutor/conversations", "get"))
+        for (var endpoint : Map.ofEntries(Map.entry("/api/admin/flashcards/sets", "post"),
+                Map.entry("/api/admin/flashcards/sets/{id}/cards", "post"), Map.entry("/api/admin/quizzes", "post"),
+                Map.entry("/api/admin/quizzes/{id}/questions", "post"),
+                Map.entry("/api/admin/dictation/lessons", "post"),
+                Map.entry("/api/admin/dictation/lessons/{id}/sentences", "post"), Map.entry("/api/admin/exams", "post"),
+                Map.entry("/api/admin/exams/{id}/content", "put"), Map.entry("/api/tutor/conversations", "get"))
                 .entrySet()) {
             assertThat(paths.path(endpoint.getKey()).has(endpoint.getValue()))
                     .as("retired %s %s", endpoint.getValue(), endpoint.getKey()).isFalse();
@@ -63,7 +61,7 @@ class ApiSurfaceIntegrationTest extends PostgresIntegrationTest {
                 .isEqualTo("importPersonalCards");
 
         for (String base : new String[] { "/api/admin/flashcards/sets", "/api/admin/quizzes",
-                "/api/admin/dictation/lessons", "/api/admin/speaking/prompts", "/api/admin/exams" }) {
+                "/api/admin/dictation/lessons", "/api/admin/exams" }) {
             assertThat(paths.path(base).has("get")).as("catalogue %s", base).isTrue();
             assertThat(paths.path(base + "/authoring").has("post")).as("create %s", base).isTrue();
             assertThat(paths.path(base + "/{id}/authoring").has("get")).as("read %s", base).isTrue();

@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
+import com.englow3.blog.helper.ModerationReason;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
@@ -28,6 +29,9 @@ import lombok.Getter;
  * hidden or removed it can be neither edited nor interacted with, though its author can still read it and delete it. A
  * moderator hides it (reversible), restores a hidden one, or removes it (permanent): {@link #hide}, {@link #restore}
  * and {@link #remove} are the only ways out of PUBLISHED and the only way back, and none of them is the author's.
+ * <p>
+ * {@code moderationNote} is the reason the moderator gave for the latest hide or removal, shown to the author while the
+ * post is down; restoring clears it.
  * <p>
  * {@code authorId} is null once the author's account is erased: the post stays, as by a deleted user, and nobody is its
  * author any more. {@code version} makes an author's edit fail rather than silently undo a moderator's decision made
@@ -69,6 +73,9 @@ public class BlogPost extends BasePersistedEntity {
 
     @Column(name = "edited_at")
     private Instant editedAt;
+
+    @Column(name = "moderation_note", length = ModerationReason.MAX_LENGTH)
+    private String moderationNote;
 
     @ElementCollection
     @CollectionTable(name = "blog_post_tags", joinColumns = @JoinColumn(name = "post_id"))
@@ -112,33 +119,34 @@ public class BlogPost extends BasePersistedEntity {
         this.updatedAt = now;
     }
 
-    /** Moderation: takes a published post out of sight. It can be restored. */
-    public void hide(Instant now) {
+    /** Moderation: takes a published post out of sight, telling its author why. It can be restored. */
+    public void hide(String reason, Instant now) {
         if (status != BlogPostStatus.PUBLISHED) {
             throw invalidTransition("Only a published post can be hidden");
         }
-        moderate(BlogPostStatus.HIDDEN, now);
+        moderate(BlogPostStatus.HIDDEN, ModerationReason.valid(reason), now);
     }
 
-    /** Moderation: puts a hidden post back. A removed post stays removed. */
+    /** Moderation: puts a hidden post back. A removed post stays removed. Nothing is left to explain, so no note. */
     public void restore(Instant now) {
         if (status != BlogPostStatus.HIDDEN) {
             throw invalidTransition("Only a hidden post can be restored");
         }
-        moderate(BlogPostStatus.PUBLISHED, now);
+        moderate(BlogPostStatus.PUBLISHED, null, now);
     }
 
-    /** Moderation: takes a published or hidden post down for good. */
-    public void remove(Instant now) {
+    /** Moderation: takes a published or hidden post down for good, telling its author why. */
+    public void remove(String reason, Instant now) {
         if (status == BlogPostStatus.REMOVED) {
             throw invalidTransition("The post is already removed");
         }
-        moderate(BlogPostStatus.REMOVED, now);
+        moderate(BlogPostStatus.REMOVED, ModerationReason.valid(reason), now);
     }
 
     /** Not {@code editedAt}: that is when the author last changed the text, which a moderator did not. */
-    private void moderate(BlogPostStatus newStatus, Instant now) {
+    private void moderate(BlogPostStatus newStatus, String note, Instant now) {
         this.status = newStatus;
+        this.moderationNote = note;
         this.updatedAt = now;
     }
 

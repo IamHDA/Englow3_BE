@@ -25,9 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -35,12 +33,10 @@ import com.englow3.blog.dto.command.ModerationActionCommand;
 import com.englow3.blog.dto.command.ModerationQueueFilter;
 import com.englow3.blog.dto.projection.QueueRow;
 import com.englow3.blog.dto.projection.TargetPreviewRow;
-import com.englow3.blog.dto.result.ModerationActionResult;
 import com.englow3.blog.dto.result.ModerationQueueItemResult;
 import com.englow3.blog.dto.result.ModerationTargetResult;
 import com.englow3.blog.entity.BlogComment;
 import com.englow3.blog.entity.BlogCommentStatus;
-import com.englow3.blog.entity.BlogModerationAction;
 import com.englow3.blog.entity.BlogModerationActionType;
 import com.englow3.blog.entity.BlogPost;
 import com.englow3.blog.entity.BlogPostStatus;
@@ -51,7 +47,6 @@ import com.englow3.blog.entity.BlogReportStatus;
 import com.englow3.blog.entity.BlogTargetType;
 import com.englow3.blog.query.BlogModerationQueueQuery;
 import com.englow3.blog.repository.BlogCommentRepository;
-import com.englow3.blog.repository.BlogModerationActionRepository;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.repository.BlogReportRepository;
 import com.englow3.blog.service.BlogModerationService;
@@ -65,8 +60,8 @@ import com.englow3.user.api.UserDirectory;
 
 /**
  * Orchestration only: the order things are asked and written in, and what is not touched when something refuses. The
- * rules of {@link BlogPost}, {@link BlogComment}, {@link BlogReport} and {@link BlogModerationAction} have their own
- * tests; where a refusal comes from a real entity here, the test is about what the service then does not do.
+ * rules of {@link BlogPost}, {@link BlogComment} and {@link BlogReport} have their own tests; where a refusal comes
+ * from a real entity here, the test is about what the service then does not do.
  */
 class BlogModerationServiceTest {
 
@@ -75,13 +70,12 @@ class BlogModerationServiceTest {
     private final BlogPostRepository postRepo = mock(BlogPostRepository.class);
     private final BlogCommentRepository commentRepo = mock(BlogCommentRepository.class);
     private final BlogReportRepository reportRepo = mock(BlogReportRepository.class);
-    private final BlogModerationActionRepository actionRepo = mock(BlogModerationActionRepository.class);
     private final BlogModerationQueueQuery queueQuery = mock(BlogModerationQueueQuery.class);
     private final BlogImageLinks imageLinks = mock(BlogImageLinks.class);
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
     private final BlogModerationService service = new BlogModerationServiceImpl(userDirectory, publicProfileReader,
-            postRepo, commentRepo, reportRepo, actionRepo, queueQuery, imageLinks, clock);
+            postRepo, commentRepo, reportRepo, queueQuery, imageLinks, clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID author = UUID.randomUUID();
@@ -90,7 +84,6 @@ class BlogModerationServiceTest {
     @BeforeEach
     void setUp() {
         when(userDirectory.requireCurrentUserId()).thenReturn(me);
-        when(actionRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(publicProfileReader.profiles(any())).thenAnswer(invocation -> {
             Map<UUID, PublicProfile> profiles = new java.util.HashMap<>();
             for (UUID id : (Collection<UUID>) invocation.getArgument(0)) {
@@ -122,28 +115,14 @@ class BlogModerationServiceTest {
         ReflectionTestUtils.setField(post, "status", status);
     }
 
-    private BlogReport openReport(BlogTargetType type, UUID target) {
-        BlogReport report = BlogReport.open(reporter, type, target, BlogReportReason.SPAM, null, now.minusSeconds(600));
-        when(reportRepo.findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(type, target,
-                BlogReportStatus.OPEN)).thenReturn(Optional.of(report));
-        return report;
-    }
-
     private ModerationActionCommand command(BlogModerationActionType action) {
         return new ModerationActionCommand(action, "  Because I said so  ");
     }
 
-    private BlogModerationAction savedAction() {
-        ArgumentCaptor<BlogModerationAction> saved = ArgumentCaptor.forClass(BlogModerationAction.class);
-        verify(actionRepo).save(saved.capture());
-        return saved.getValue();
-    }
-
-    private void nothingIsLockedClosedOrRecorded() {
+    private void nothingIsLockedOrClosed() {
         verify(postRepo, never()).findByIdForUpdate(any());
         verify(commentRepo, never()).findByIdForUpdate(any());
         verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
-        verify(actionRepo, never()).save(any());
     }
 
     // --- act: hide, restore, remove --------------------------------------------------------------------------------
@@ -152,30 +131,19 @@ class BlogModerationServiceTest {
     class ChangingContent {
 
         @Test
-        void hidingLocksThePostBeforeChangingItThenRecordsTheActionAndClosesTheReportsAsResolved() {
+        void hidingLocksThePostBeforeChangingItThenClosesTheReportsAsResolvedWithTheReason() {
             BlogPost post = postBy(author);
-            BlogReport lastOpen = openReport(BlogTargetType.POST, post.getId());
 
             service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.HIDE));
 
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.HIDDEN);
             assertThat(post.getUpdatedAt()).isEqualTo(now);
-            InOrder order = inOrder(postRepo, reportRepo, actionRepo);
+            assertThat(post.getModerationNote()).isEqualTo("Because I said so");
+            InOrder order = inOrder(postRepo, reportRepo);
             order.verify(postRepo).existsByIdAndAuthorId(post.getId(), me);
             order.verify(postRepo).findByIdForUpdate(post.getId());
-            order.verify(reportRepo).findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(
-                    BlogTargetType.POST, post.getId(), BlogReportStatus.OPEN);
-            order.verify(actionRepo).save(any(BlogModerationAction.class));
             order.verify(reportRepo).closeOpen(BlogTargetType.POST, post.getId(), BlogReportStatus.RESOLVED, me,
                     "Because I said so", now);
-            BlogModerationAction action = savedAction();
-            assertThat(action.getAction()).isEqualTo(BlogModerationActionType.HIDE);
-            assertThat(action.getTargetType()).isEqualTo(BlogTargetType.POST);
-            assertThat(action.getTargetId()).isEqualTo(post.getId());
-            assertThat(action.getModeratorId()).isEqualTo(me);
-            assertThat(action.getReason()).isEqualTo("Because I said so");
-            assertThat(action.getReportId()).isEqualTo(lastOpen.getId());
-            assertThat(action.getCreatedAt()).isEqualTo(now);
         }
 
         @Test
@@ -185,39 +153,26 @@ class BlogModerationServiceTest {
             service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.REMOVE));
 
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.REMOVED);
+            assertThat(post.getModerationNote()).isEqualTo("Because I said so");
             verify(reportRepo).closeOpen(BlogTargetType.POST, post.getId(), BlogReportStatus.RESOLVED, me,
                     "Because I said so", now);
-            assertThat(savedAction().getAction()).isEqualTo(BlogModerationActionType.REMOVE);
         }
 
         @Test
-        void restoringRecordsTheActionButLeavesTheReportsAlone() {
+        void restoringLeavesTheReportsAloneAndClearsTheNote() {
             BlogPost post = postBy(author);
-            setStatus(post, BlogPostStatus.HIDDEN);
+            post.hide("Spam", now.minusSeconds(60));
 
             service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.RESTORE));
 
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.PUBLISHED);
+            assertThat(post.getModerationNote()).isNull();
             verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
-            assertThat(savedAction().getAction()).isEqualTo(BlogModerationActionType.RESTORE);
-        }
-
-        @Test
-        void aModeratorMayActOnContentThatWasNeverReportedAndTheActionPointsAtNoReport() {
-            BlogPost post = postBy(author);
-            when(reportRepo.findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(any(), any(), any()))
-                    .thenReturn(Optional.empty());
-
-            service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.HIDE));
-
-            assertThat(savedAction().getReportId()).isNull();
-            assertThat(post.getStatus()).isEqualTo(BlogPostStatus.HIDDEN);
         }
 
         @Test
         void aCommentIsLockedAndChangedTheSameWay() {
             BlogComment comment = commentBy(author, UUID.randomUUID());
-            BlogReport lastOpen = openReport(BlogTargetType.COMMENT, comment.getId());
 
             service.act(BlogTargetType.COMMENT, comment.getId(), command(BlogModerationActionType.HIDE));
 
@@ -227,12 +182,11 @@ class BlogModerationServiceTest {
             order.verify(commentRepo).findByIdForUpdate(comment.getId());
             order.verify(reportRepo).closeOpen(BlogTargetType.COMMENT, comment.getId(), BlogReportStatus.RESOLVED, me,
                     "Because I said so", now);
-            assertThat(savedAction().getReportId()).isEqualTo(lastOpen.getId());
             verify(postRepo, never()).findByIdForUpdate(any());
         }
 
         @Test
-        void contentThatDoesNotExistIsNotFoundAndNothingIsRecordedOrClosed() {
+        void contentThatDoesNotExistIsNotFoundAndNothingIsClosed() {
             UUID missing = UUID.randomUUID();
             when(postRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
@@ -241,21 +195,18 @@ class BlogModerationServiceTest {
                             e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
 
             verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
-            verify(actionRepo, never()).save(any());
         }
 
         @Test
-        void aChangeTheEntityRefusesIsNeverRecordedAndClosesNoReport() {
+        void aChangeTheEntityRefusesClosesNoReport() {
             BlogPost post = postBy(author);
             setStatus(post, BlogPostStatus.REMOVED);
-            openReport(BlogTargetType.POST, post.getId());
 
             assertThatThrownBy(
                     () -> service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.RESTORE)))
                             .isInstanceOf(ConflictException.class);
 
             verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
-            verify(actionRepo, never()).save(any());
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.REMOVED);
         }
 
@@ -280,28 +231,23 @@ class BlogModerationServiceTest {
     class Dismissing {
 
         @Test
-        void theOpenReportsAreClosedAsDismissedOneActionIsRecordedAndTheContentIsNeitherLockedNorChanged() {
+        void theOpenReportsAreClosedAsDismissedAndTheContentIsNeitherLockedNorChanged() {
             BlogPost post = postBy(author);
-            BlogReport lastOpen = openReport(BlogTargetType.POST, post.getId());
             when(reportRepo.closeOpen(any(), any(), any(), any(), any(), any())).thenReturn(3);
 
             service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.DISMISS));
 
             verify(reportRepo).closeOpen(BlogTargetType.POST, post.getId(), BlogReportStatus.DISMISSED, me,
                     "Because I said so", now);
-            BlogModerationAction action = savedAction();
-            assertThat(action.getAction()).isEqualTo(BlogModerationActionType.DISMISS);
-            assertThat(action.getReportId()).isEqualTo(lastOpen.getId());
-            assertThat(action.getReason()).isEqualTo("Because I said so");
             verify(postRepo, never()).findByIdForUpdate(any());
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.PUBLISHED);
+            assertThat(post.getModerationNote()).isNull();
         }
 
+        /** None ever, or another moderator closed them between the read and the statement: either way, nothing. */
         @Test
-        void nothingToCloseIsRefusedAndNothingIsRecordedAndNothingIsLocked() {
+        void nothingToCloseIsRefusedAndNothingIsLocked() {
             BlogPost post = postBy(author);
-            openReport(BlogTargetType.POST, post.getId());
-            // Another moderator closed them between the read and the statement.
             when(reportRepo.closeOpen(any(), any(), any(), any(), any(), any())).thenReturn(0);
 
             assertThatThrownBy(
@@ -309,42 +255,26 @@ class BlogModerationServiceTest {
                             .isInstanceOfSatisfying(ConflictException.class,
                                     e -> assertThat(e.getCode()).isEqualTo("BLOG_NO_OPEN_REPORTS"));
 
-            verify(actionRepo, never()).save(any());
             verify(postRepo, never()).findByIdForUpdate(any());
-        }
-
-        @Test
-        void noOpenReportToStartWithIsRefusedBeforeAnythingIsClosed() {
-            BlogPost post = postBy(author);
-            when(reportRepo.findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(any(), any(), any()))
-                    .thenReturn(Optional.empty());
-
-            assertThatThrownBy(
-                    () -> service.act(BlogTargetType.POST, post.getId(), command(BlogModerationActionType.DISMISS)))
-                            .isInstanceOfSatisfying(ConflictException.class,
-                                    e -> assertThat(e.getCode()).isEqualTo("BLOG_NO_OPEN_REPORTS"));
-
-            verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
-            verify(actionRepo, never()).save(any());
         }
 
         /** The author deleted the post after it was reported; the reports are all that is left, and can be cleared. */
         @Test
         void contentItsAuthorHasDeletedCanStillHaveItsReportsDismissed() {
             UUID gone = UUID.randomUUID();
-            openReport(BlogTargetType.POST, gone);
             when(reportRepo.closeOpen(any(), any(), any(), any(), any(), any())).thenReturn(2);
             when(postRepo.findWithTagsById(gone)).thenReturn(Optional.empty());
-            when(actionRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(BlogTargetType.POST, gone))
-                    .thenReturn(List.of(BlogModerationAction.record(BlogTargetType.POST, gone,
-                            BlogModerationActionType.DISMISS, "Gone", me, null, now)));
+            when(reportRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(BlogTargetType.POST, gone))
+                    .thenReturn(List.of(BlogReport.open(reporter, BlogTargetType.POST, gone, BlogReportReason.SPAM,
+                            null, now.minusSeconds(600))));
 
             ModerationTargetResult result = service.act(BlogTargetType.POST, gone,
                     command(BlogModerationActionType.DISMISS));
 
             assertThat(result.targetStatus()).isEqualTo("DELETED");
             assertThat(result.content()).isNull();
-            assertThat(savedAction().getAction()).isEqualTo(BlogModerationActionType.DISMISS);
+            verify(reportRepo).closeOpen(BlogTargetType.POST, gone, BlogReportStatus.DISMISSED, me, "Because I said so",
+                    now);
         }
     }
 
@@ -364,9 +294,7 @@ class BlogModerationServiceTest {
                                 e -> assertThat(e.getCode()).isEqualTo("BLOG_MODERATION_OWN_CONTENT"));
             }
 
-            nothingIsLockedClosedOrRecorded();
-            verify(reportRepo, never()).findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(any(),
-                    any(), any());
+            nothingIsLockedOrClosed();
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.PUBLISHED);
         }
 
@@ -380,7 +308,7 @@ class BlogModerationServiceTest {
                         .isInstanceOf(ForbiddenException.class);
             }
 
-            nothingIsLockedClosedOrRecorded();
+            nothingIsLockedOrClosed();
             assertThat(comment.getStatus()).isEqualTo(BlogCommentStatus.VISIBLE);
         }
 
@@ -395,7 +323,7 @@ class BlogModerationServiceTest {
                                 e -> assertThat(e.getCode()).isEqualTo("BLOG_MODERATION_REASON_INVALID"));
             }
 
-            verifyNoInteractions(postRepo, commentRepo, reportRepo, actionRepo);
+            verifyNoInteractions(postRepo, commentRepo, reportRepo);
         }
     }
 
@@ -530,19 +458,16 @@ class BlogModerationServiceTest {
     class TheTargetView {
 
         @Test
-        void aPostIsShownWithItsReportsAndHistoryAndEveryPersonIsLookedUpOnce() {
+        void aPostIsShownWithItsReportsAndEveryPersonIsLookedUpOnce() {
             BlogPost post = postBy(author);
             BlogReport report = BlogReport.open(reporter, BlogTargetType.POST, post.getId(), BlogReportReason.SPAM,
                     "an advert", now.minusSeconds(60));
             when(reportRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(BlogTargetType.POST, post.getId()))
                     .thenReturn(List.of(report));
-            when(actionRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(BlogTargetType.POST, post.getId()))
-                    .thenReturn(List.of(BlogModerationAction.record(BlogTargetType.POST, post.getId(),
-                            BlogModerationActionType.DISMISS, "Fine", me, report.getId(), now)));
 
             ModerationTargetResult result = service.target(BlogTargetType.POST, post.getId());
 
-            verify(publicProfileReader, times(1)).profiles(Set.of(author, reporter, me));
+            verify(publicProfileReader, times(1)).profiles(Set.of(author, reporter));
             assertThat(result.targetStatus()).isEqualTo("PUBLISHED");
             assertThat(result.author().userId()).isEqualTo(author);
             assertThat(result.content().title()).isEqualTo("A title");
@@ -552,10 +477,6 @@ class BlogModerationServiceTest {
                 assertThat(shown.reporter().userId()).isEqualTo(reporter);
                 assertThat(shown.detail()).isEqualTo("an advert");
                 assertThat(shown.status()).isEqualTo(BlogReportStatus.OPEN);
-            });
-            assertThat(result.actions()).singleElement().satisfies(shown -> {
-                assertThat(shown.moderator().userId()).isEqualTo(me);
-                assertThat(shown.action()).isEqualTo(BlogModerationActionType.DISMISS);
             });
         }
 
@@ -617,55 +538,6 @@ class BlogModerationServiceTest {
             ModerationTargetResult result = service.target(BlogTargetType.POST, orphan.getId());
 
             assertThat(result.author()).isNull();
-            verifyNoInteractions(publicProfileReader);
-        }
-    }
-
-    // --- history ---------------------------------------------------------------------------------------------------
-
-    @Nested
-    class TheHistory {
-
-        @Test
-        void moderatorsAreLookedUpOnceForThePageAndAPageIsAtMostFifty() {
-            UUID otherModerator = UUID.randomUUID();
-            BlogModerationAction first = BlogModerationAction.record(BlogTargetType.POST, UUID.randomUUID(),
-                    BlogModerationActionType.HIDE, "Spam", me, null, now);
-            BlogModerationAction second = BlogModerationAction.record(BlogTargetType.COMMENT, UUID.randomUUID(),
-                    BlogModerationActionType.DISMISS, "Fine", otherModerator, null, now);
-            ArgumentCaptor<org.springframework.data.domain.Pageable> paging = ArgumentCaptor
-                    .forClass(org.springframework.data.domain.Pageable.class);
-            when(actionRepo.findAllByOrderByCreatedAtDescIdDesc(paging.capture()))
-                    .thenReturn(new PageImpl<>(List.of(first, second)));
-
-            List<ModerationActionResult> actions = service.recentActions(PageRequest.of(3, 500)).getContent();
-
-            assertThat(paging.getValue().getPageSize()).isEqualTo(50);
-            assertThat(paging.getValue().getPageNumber()).isEqualTo(3);
-            verify(publicProfileReader, times(1)).profiles(Set.of(me, otherModerator));
-            assertThat(actions).extracting(ModerationActionResult::action)
-                    .containsExactly(BlogModerationActionType.HIDE, BlogModerationActionType.DISMISS);
-            assertThat(actions.get(0).moderator().userId()).isEqualTo(me);
-            assertThat(actions.get(1).reason()).isEqualTo("Fine");
-        }
-
-        @Test
-        void aPageFurtherOnThanTheDatabaseCanSkipIsEmptyWithTheRealTotalAndIsNeverQueried() {
-            when(actionRepo.count()).thenReturn(7L);
-
-            var page = service.recentActions(PageRequest.of(Integer.MAX_VALUE / 2, 50));
-
-            assertThat(page.getContent()).isEmpty();
-            assertThat(page.getTotalElements()).isEqualTo(7);
-            verify(actionRepo, never()).findAllByOrderByCreatedAtDescIdDesc(any());
-        }
-
-        @Test
-        void anEmptyHistoryAsksNobodyForProfiles() {
-            when(actionRepo.findAllByOrderByCreatedAtDescIdDesc(any())).thenReturn(new PageImpl<>(List.of()));
-
-            assertThat(service.recentActions(PageRequest.of(0, 20)).getContent()).isEmpty();
-
             verifyNoInteractions(publicProfileReader);
         }
     }

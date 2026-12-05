@@ -13,7 +13,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
@@ -26,11 +25,9 @@ import com.englow3.blog.dto.projection.QueueRow;
 import com.englow3.blog.dto.projection.TargetPreviewRow;
 import com.englow3.blog.dto.result.BlogAuthorResult;
 import com.englow3.blog.dto.result.BlogTagResult;
-import com.englow3.blog.dto.result.ModerationActionResult;
 import com.englow3.blog.dto.result.ModerationQueueItemResult;
 import com.englow3.blog.dto.result.ModerationTargetResult;
 import com.englow3.blog.entity.BlogComment;
-import com.englow3.blog.entity.BlogModerationAction;
 import com.englow3.blog.entity.BlogModerationActionType;
 import com.englow3.blog.entity.BlogPost;
 import com.englow3.blog.entity.BlogQueueSort;
@@ -38,9 +35,9 @@ import com.englow3.blog.entity.BlogReport;
 import com.englow3.blog.entity.BlogReportStatus;
 import com.englow3.blog.entity.BlogTargetType;
 import com.englow3.blog.helper.BlogMarkdown;
+import com.englow3.blog.helper.ModerationReason;
 import com.englow3.blog.query.BlogModerationQueueQuery;
 import com.englow3.blog.repository.BlogCommentRepository;
-import com.englow3.blog.repository.BlogModerationActionRepository;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.repository.BlogReportRepository;
 import com.englow3.blog.service.BlogModerationService;
@@ -80,7 +77,6 @@ public class BlogModerationServiceImpl implements BlogModerationService {
     private final BlogPostRepository postRepo;
     private final BlogCommentRepository commentRepo;
     private final BlogReportRepository reportRepo;
-    private final BlogModerationActionRepository actionRepo;
     private final BlogModerationQueueQuery queueQuery;
     private final BlogImageLinks imageLinks;
     private final Clock clock;
@@ -171,16 +167,13 @@ public class BlogModerationServiceImpl implements BlogModerationService {
     private ModerationTargetResult describe(BlogTargetType type, UUID targetId) {
         Optional<Loaded> loaded = load(type, targetId);
         List<BlogReport> reports = reportRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(type, targetId);
-        List<BlogModerationAction> actions = actionRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(type,
-                targetId);
-        if (loaded.isEmpty() && reports.isEmpty() && actions.isEmpty()) {
+        if (loaded.isEmpty() && reports.isEmpty()) {
             throw targetNotFound(type, targetId);
         }
 
         Set<UUID> personIds = new HashSet<>();
         loaded.map(Loaded::authorId).ifPresent(personIds::add);
         reports.forEach(report -> personIds.add(report.getReporterId()));
-        actions.forEach(action -> personIds.add(action.getModeratorId()));
         personIds.remove(null);
         Map<UUID, PublicProfile> profiles = profilesOf(personIds);
 
@@ -189,13 +182,9 @@ public class BlogModerationServiceImpl implements BlogModerationService {
                         authorOf(report.getReporterId(), profiles), report.getReason(), report.getDetail(),
                         report.getStatus(), report.getResolutionNote(), report.getCreatedAt(), report.getResolvedAt()))
                 .toList();
-        List<ModerationTargetResult.Action> actionResults = actions
-                .stream().map(action -> new ModerationTargetResult.Action(action.getId(), action.getAction(),
-                        action.getReason(), authorOf(action.getModeratorId(), profiles), action.getCreatedAt()))
-                .toList();
         return new ModerationTargetResult(type, targetId, loaded.map(Loaded::status).orElse(DELETED),
                 loaded.map(Loaded::content).orElse(null),
-                loaded.map(found -> authorOf(found.authorId(), profiles)).orElse(null), reportResults, actionResults);
+                loaded.map(found -> authorOf(found.authorId(), profiles)).orElse(null), reportResults);
     }
 
     private Optional<Loaded> load(BlogTargetType type, UUID targetId) {
@@ -226,7 +215,7 @@ public class BlogModerationServiceImpl implements BlogModerationService {
     public ModerationTargetResult act(BlogTargetType type, UUID targetId, ModerationActionCommand command) {
         UUID me = userDirectory.requireCurrentUserId();
         // Both refusals come before anything is locked or written, whatever the action is.
-        String reason = BlogModerationAction.validReason(command.reason());
+        String reason = ModerationReason.valid(command.reason());
         requireNotOwnContent(type, targetId, me);
 
         Instant now = Instant.now(clock);
@@ -261,22 +250,21 @@ public class BlogModerationServiceImpl implements BlogModerationService {
      */
     private void change(BlogModerationActionType action, BlogTargetType type, UUID targetId, String reason, UUID me,
             Instant now) {
-        lockAndApply(action, type, targetId, now);
-        UUID reportId = lastOpenReport(type, targetId).map(BlogReport::getId).orElse(null);
-        actionRepo.save(BlogModerationAction.record(type, targetId, action, reason, me, reportId, now));
+        lockAndApply(action, type, targetId, reason, now);
         if (action != BlogModerationActionType.RESTORE) {
             reportRepo.closeOpen(type, targetId, BlogReportStatus.RESOLVED, me, reason, now);
         }
     }
 
-    private void lockAndApply(BlogModerationActionType action, BlogTargetType type, UUID targetId, Instant now) {
+    private void lockAndApply(BlogModerationActionType action, BlogTargetType type, UUID targetId, String reason,
+            Instant now) {
         switch (type) {
             case POST -> {
                 BlogPost post = postRepo.findByIdForUpdate(targetId).orElseThrow(() -> targetNotFound(type, targetId));
                 switch (action) {
-                    case HIDE -> post.hide(now);
+                    case HIDE -> post.hide(reason, now);
                     case RESTORE -> post.restore(now);
-                    case REMOVE -> post.remove(now);
+                    case REMOVE -> post.remove(reason, now);
                     case DISMISS -> throw dismissIsNotAChange();
                 }
             }
@@ -299,37 +287,9 @@ public class BlogModerationServiceImpl implements BlogModerationService {
      * there never was one or another moderator has just closed them.
      */
     private void dismiss(BlogTargetType type, UUID targetId, String reason, UUID me, Instant now) {
-        UUID reportId = lastOpenReport(type, targetId).map(BlogReport::getId)
-                .orElseThrow(BlogModerationServiceImpl::noOpenReports);
         if (reportRepo.closeOpen(type, targetId, BlogReportStatus.DISMISSED, me, reason, now) == 0) {
             throw noOpenReports();
         }
-        actionRepo.save(BlogModerationAction.record(type, targetId, BlogModerationActionType.DISMISS, reason, me,
-                reportId, now));
-    }
-
-    private Optional<BlogReport> lastOpenReport(BlogTargetType type, UUID targetId) {
-        return reportRepo.findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(type, targetId,
-                BlogReportStatus.OPEN);
-    }
-
-    // --- history ---------------------------------------------------------------------------------------------------
-
-    @Override
-    @Transactional(readOnly = true)
-    public Page<ModerationActionResult> recentActions(Pageable page) {
-        Pageable pageable = PageRequest.of(page.getPageNumber(), pageSize(page));
-        if (pageable.getOffset() > Integer.MAX_VALUE) {
-            // Past anything the database can skip over: the empty page it gets is the right answer, and the total is
-            // still the real one.
-            return new PageImpl<>(List.of(), pageable, actionRepo.count());
-        }
-        Page<BlogModerationAction> actions = actionRepo.findAllByOrderByCreatedAtDescIdDesc(pageable);
-        Set<UUID> moderatorIds = actions.stream().map(BlogModerationAction::getModeratorId).collect(Collectors.toSet());
-        Map<UUID, PublicProfile> profiles = profilesOf(moderatorIds);
-        return actions.map(action -> new ModerationActionResult(action.getId(), action.getTargetType(),
-                action.getTargetId(), action.getAction(), action.getReason(),
-                authorOf(action.getModeratorId(), profiles), action.getCreatedAt()));
     }
 
     // --- shared ----------------------------------------------------------------------------------------------------

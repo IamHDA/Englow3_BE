@@ -50,18 +50,14 @@ import com.englow3.blog.dto.projection.PostTagRow;
 import com.englow3.blog.dto.result.BlogPostDetailResult;
 import com.englow3.blog.dto.result.BlogPostSummaryResult;
 import com.englow3.blog.dto.result.BlogTagResult;
-import com.englow3.blog.entity.BlogModerationAction;
-import com.englow3.blog.entity.BlogModerationActionType;
 import com.englow3.blog.entity.BlogPost;
 import com.englow3.blog.entity.BlogPostImage;
 import com.englow3.blog.entity.BlogPostSort;
 import com.englow3.blog.entity.BlogPostStatus;
 import com.englow3.blog.entity.BlogSkill;
 import com.englow3.blog.entity.BlogTagKind;
-import com.englow3.blog.entity.BlogTargetType;
 import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.repository.BlogCommentRepository;
-import com.englow3.blog.repository.BlogModerationActionRepository;
 import com.englow3.blog.repository.BlogPostImageRepository;
 import com.englow3.blog.repository.BlogPostLikeRepository;
 import com.englow3.blog.repository.BlogPostRepository;
@@ -94,7 +90,6 @@ class BlogPostServiceTest {
     private final BlogCommentRepository commentRepo = mock(BlogCommentRepository.class);
     private final BlogPostImageRepository imageRepo = mock(BlogPostImageRepository.class);
     private final BlogPostLikeRepository likeRepo = mock(BlogPostLikeRepository.class);
-    private final BlogModerationActionRepository actionRepo = mock(BlogModerationActionRepository.class);
     private final BlogPostListQuery listQuery = mock(BlogPostListQuery.class);
     /** Real: it only makes summaries of rows, through the two mocks it is given. */
     private final BlogPostSummaries summaries = new BlogPostSummaries(listQuery, publicProfileReader);
@@ -107,7 +102,7 @@ class BlogPostServiceTest {
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
     private final BlogPostService service = new BlogPostServiceImpl(userDirectory, friendshipReader,
-            publicProfileReader, readRule, postRepo, commentRepo, imageRepo, likeRepo, actionRepo, listQuery, summaries,
+            publicProfileReader, readRule, postRepo, commentRepo, imageRepo, likeRepo, listQuery, summaries,
             objectStorage, imageLinks, rateLimiter, transactions, clock);
 
     /** True only while a callback given to the transaction template is running. */
@@ -782,55 +777,50 @@ class BlogPostServiceTest {
         }
 
         @Test
-        void theAuthorOfAHiddenPostSeesTheReasonOfTheLastHideOrRemoval() {
+        void theAuthorOfAHiddenPostSeesTheReasonItWasHiddenFor() {
             BlogPost post = existingPost(me, 4);
-            hide(post);
+            post.hide("Links to a shop", now);
             postIsLoadable(post);
-            UUID moderator = UUID.randomUUID();
-            when(actionRepo.findFirstByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDescIdDesc(any(), any(), any()))
-                    .thenReturn(Optional.of(BlogModerationAction.record(BlogTargetType.POST, post.getId(),
-                            BlogModerationActionType.HIDE, "Links to a shop", moderator, null, now)));
 
-            BlogPostDetailResult result = service.get(post.getId());
-
-            assertThat(result.moderationNote()).isEqualTo("Links to a shop");
-            // Only hiding and removing are reasons a post is down: not a dismissal, not a restore.
-            verify(actionRepo).findFirstByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDescIdDesc(
-                    BlogTargetType.POST, post.getId(),
-                    List.of(BlogModerationActionType.HIDE, BlogModerationActionType.REMOVE));
+            assertThat(service.get(post.getId()).moderationNote()).isEqualTo("Links to a shop");
         }
 
         @Test
-        void aHiddenPostWithNoRecordedActionHasNoNote() {
+        void theAuthorOfARemovedPostSeesTheReasonItWasRemovedFor() {
+            BlogPost post = existingPost(me, 4);
+            post.remove("Copied from a textbook", now);
+            postIsLoadable(post);
+
+            assertThat(service.get(post.getId()).moderationNote()).isEqualTo("Copied from a textbook");
+        }
+
+        @Test
+        void aHiddenPostWithNoRecordedReasonHasNoNote() {
             BlogPost post = existingPost(me, 4);
             hide(post);
             postIsLoadable(post);
-            when(actionRepo.findFirstByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDescIdDesc(any(), any(), any()))
-                    .thenReturn(Optional.empty());
 
             assertThat(service.get(post.getId()).moderationNote()).isNull();
         }
 
         @Test
-        void aPublishedPostHasNoNoteAndNobodyIsAskedForOne() {
-            BlogPost post = existingPost(me, 0);
+        void aRestoredPostHasNoNote() {
+            BlogPost post = existingPost(me, 4);
+            post.hide("Links to a shop", now);
+            post.restore(now.plusSeconds(60));
             postIsLoadable(post);
 
             assertThat(service.get(post.getId()).moderationNote()).isNull();
-
-            verifyNoInteractions(actionRepo);
         }
 
         /** Only the author gets a post that is not published; the note is theirs alone, whatever the rule would say. */
         @Test
         void aReaderWhoIsNotTheAuthorIsNeverGivenTheNote() {
             BlogPost post = existingPost(other, 0);
-            hide(post);
+            post.hide("Links to a shop", now);
             postIsLoadable(post);
 
             assertThat(service.get(post.getId()).moderationNote()).isNull();
-
-            verifyNoInteractions(actionRepo);
         }
     }
 

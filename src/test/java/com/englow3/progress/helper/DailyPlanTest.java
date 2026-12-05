@@ -146,68 +146,28 @@ class DailyPlanTest {
 
     /** Every kind has a place in the order, so none falls to the front by being unknown to the list. */
     @Test
-    void ordersEveryKindAndPutsTranslationWithTheShortExercises() {
+    void ordersEveryKindAndPutsTheShortExercisesAheadOfTheLongParts() {
         assertThat(DailyPlan.KIND_ORDER).containsExactlyInAnyOrder(DailyTaskKind.values());
 
-        UUID set = UUID.randomUUID();
-        UUID prompt = UUID.randomUUID();
         UUID exam = UUID.randomUUID();
+        UUID set = UUID.randomUUID();
         List<Node> nodes = DailyPlan.build(List.of(),
-                List.of(new Candidate(DailyTaskKind.PRONUNCIATION, prompt, "Ship or sheep", 1, 0, null),
+                List.of(new Candidate(DailyTaskKind.SPEAKING, exam, "Mock - Part 2", 1, 0, null, UUID.randomUUID()),
                         new Candidate(DailyTaskKind.WRITING, exam, "Mock - Task 1", 1, 0, null, UUID.randomUUID()),
-                        new Candidate(DailyTaskKind.TRANSLATION, set, "At the market", 6, 0, null),
-                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null)));
+                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null),
+                        new Candidate(DailyTaskKind.FLASHCARD_REVIEW, set, "Travel", 12, 0, null)));
 
-        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.QUIZ, DailyTaskKind.TRANSLATION,
-                DailyTaskKind.WRITING, DailyTaskKind.PRONUNCIATION);
+        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.QUIZ,
+                DailyTaskKind.WRITING, DailyTaskKind.SPEAKING);
     }
 
-    /** A pronunciation node is one prompt and pays the per-prompt rate; a translation node pays per sentence left. */
+    /** A card or a sentence pays per unit left; a quiz, a Writing/Speaking part and a milestone pay once. */
     @Test
-    void advertisesPronunciationPerPromptAndTranslationPerSentence() {
-        UUID set = UUID.randomUUID();
-        UUID prompt = UUID.randomUUID();
-        List<Node> nodes = DailyPlan.buildInPlanOrder(List.of(),
-                List.of(new Candidate(DailyTaskKind.PRONUNCIATION, prompt, "Ship or sheep", 1, 0, null),
-                        new Candidate(DailyTaskKind.TRANSLATION, set, "At the market", 6, 0, 25)));
-
-        assertThat(nodes).extracting(Node::xpReward).containsExactly((long) ExperiencePoints.PRONUNCIATION_PROMPT_XP,
-                6L * ExperiencePoints.TRANSLATION_SENTENCE_XP);
-    }
-
-    /**
-     * A prompt pays once a day. One assessed today that the roadmap still schedules (its score is under the target)
-     * shows once, as the outstanding node, and promises nothing more until tomorrow.
-     */
-    @Test
-    void aPromptAlreadyAssessedTodayIsListedOnceAndPromisesNothingMore() {
-        UUID prompt = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
-        List<Node> nodes = DailyPlan.buildInPlanOrder(
-                List.of(new Finished(DailyTaskKind.PRONUNCIATION, prompt, "Ship or sheep", 1, 55)),
-                List.of(new Candidate(DailyTaskKind.PRONUNCIATION, prompt, "Ship or sheep", 1, 0, 55),
-                        new Candidate(DailyTaskKind.PRONUNCIATION, other, "Think or sink", 1, 0, null)));
-
-        assertThat(nodes).extracting(Node::targetId).containsExactly(prompt, other);
-        assertThat(nodes).extracting(Node::status).containsExactly(DailyTaskStatus.CURRENT, DailyTaskStatus.UPCOMING);
-        assertThat(nodes).extracting(Node::xpReward).containsExactly(0L,
-                (long) ExperiencePoints.PRONUNCIATION_PROMPT_XP);
-    }
-
-    /** Finished translation and pronunciation work is a tick with today's best, and pays nothing more on the node. */
-    @Test
-    void listsTodaysTranslationAndPronunciationAsCompleted() {
-        UUID set = UUID.randomUUID();
-        UUID prompt = UUID.randomUUID();
-        List<Node> nodes = DailyPlan.build(
-                List.of(new Finished(DailyTaskKind.TRANSLATION, set, "At the market", 4, 81),
-                        new Finished(DailyTaskKind.PRONUNCIATION, prompt, "Ship or sheep", 1, 72)),
-                List.of(new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null)));
-
-        assertThat(nodes).extracting(Node::status).containsExactly(DailyTaskStatus.COMPLETED, DailyTaskStatus.COMPLETED,
-                DailyTaskStatus.CURRENT);
-        assertThat(nodes).extracting(Node::completionPercent).containsExactly(81, 72, null);
-        assertThat(nodes.get(0).xpReward()).isZero();
-        assertThat(nodes.get(1).xpReward()).isZero();
+    void advertisesWhatFinishingEachKindOfNodePays() {
+        assertThat(DailyPlan.xpFor(DailyTaskKind.FLASHCARD_REVIEW, 12))
+                .isEqualTo(12L * ExperiencePoints.FLASHCARD_REVIEW_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.DICTATION, 6)).isEqualTo(6L * ExperiencePoints.DICTATION_SENTENCE_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.QUIZ, 10)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.MILESTONE, 1)).isEqualTo(ExperiencePoints.EXAM_ATTEMPT_XP);
     }
 }

@@ -21,7 +21,6 @@
   - Du lịch.
   - Học tập.
   - Luyện thi chứng chỉ.
-  - Cải thiện phát âm.
 - Người dùng chọn trình độ hiện tại hoặc chọn làm bài kiểm tra đầu vào.
 - Nếu mục tiêu là luyện thi, người dùng chọn:
   - Loại chứng chỉ: IELTS, TOEIC.
@@ -59,20 +58,13 @@
 - Đánh dấu hoàn thành bài học.
 - Ôn tập ngắt quãng (spaced repetition) cho Flashcard.
 
-### 1.6. Luyện nói và phân tích giọng nói
+### 1.6. Luyện nói
 
-- Người dùng chọn đoạn văn, câu mẫu hoặc chủ đề hội thoại.
-- Ghi âm trực tiếp trên web và tải audio lên Object Storage.
-- Chuyển giọng nói thành văn bản.
-- AI phân tích:
-  - Độ chính xác phát âm.
-  - Độ trôi chảy.
-  - Trọng âm và ngữ điệu.
-  - Ngữ pháp và từ vựng trong câu nói.
-- Hiển thị điểm tổng và lỗi theo từng từ/câu.
-- Cho phép nghe lại bản ghi của người dùng và audio mẫu.
-- Đề xuất bài luyện tiếp theo dựa trên lỗi phát âm thường gặp.
-- Lưu lịch sử luyện nói để so sánh tiến bộ.
+- Luyện nói qua các part Speaking của đề IELTS (mục 1.7): ghi âm trực tiếp trên web, tải audio lên Object Storage,
+  chuyển giọng nói thành văn bản và AI chấm theo tiêu chí IELTS.
+- Hỏi AI Tutor bằng giọng nói (mục 1.8).
+- Đã bỏ khỏi sản phẩm (2026-12-05): luyện phát âm theo câu mẫu với điểm từng từ, luyện dịch Việt - Anh, và gói trả
+  phí. Mọi người học dùng chung một hạn mức AI mỗi ngày.
 
 ### 1.7. Luyện đề
 
@@ -166,7 +158,7 @@
 - Xem danh sách bài đăng và bình luận.
 - Duyệt, từ chối, ẩn hoặc xóa nội dung vi phạm.
 - Xử lý báo cáo từ người dùng.
-- Ghi lại lý do và lịch sử kiểm duyệt.
+- Ghi lại lý do kiểm duyệt: trên các báo cáo được đóng, và cho tác giả của bài bị ẩn hoặc gỡ.
 
 ### 2.4. Hỗ trợ người dùng
 
@@ -237,7 +229,7 @@
 2. Onboarding: mục tiêu, level và chứng chỉ nếu cần.
 3. Kiểm tra đầu vào.
 4. Flashcard, Quiz và Dictation cơ bản.
-5. Luyện nói, lưu audio và AI phân tích giọng nói.
+5. Luyện nói qua part Speaking của đề IELTS, lưu audio và AI chấm.
 6. Luyện đề và lưu lịch sử kết quả.
 7. AI Tutor cơ bản.
 8. Dashboard tiến độ.

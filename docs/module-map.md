@@ -29,8 +29,7 @@ skills, and onboarding.
   prevent profile/onboarding writes from overwriting a concurrent role change.
 - **Author scopes:** Staff see their private authored content and published shared
   material; only their own editable content can be changed. Admin sees all authors.
-  The rule covers exams, quizzes, flashcards, dictation, pronunciation, translation,
-  and generation requests. Background generation names its actor explicitly.
+  The rule covers exams, quizzes, flashcards, dictation and generation requests. Background generation names its actor explicitly.
 - **Goals and measurements:** certificate goals require a valid target score; general
   goals require a higher CEFR level unless already C2. Completion and goal writes enforce
   the same requirements. Scoreless goal edits preserve an existing measured score;
@@ -40,8 +39,8 @@ skills, and onboarding.
   replace a final result of the same sitting. Learner profiles use optimistic versions.
 - **Account export:** declared read-only joins include roadmap
   stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
-  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids), quiz answers and
-  pronunciation words, friendships involving the caller (sent, received or accepted), and
+  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids), quiz answers,
+  friendships involving the caller (sent, received or accepted), and
   blocks placed by the caller. Blocks placed by other accounts are never exported.
   The export uses one repeatable-read snapshot and reports its
   per-kind row limit and possibly truncated sections in `exportMetadata`.
@@ -482,11 +481,10 @@ by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
-  dictation and exam tables, pronunciation from `speaking_prompts`/`speaking_attempts`, translation from
-  `translation_sets`/`translation_items`/`translation_attempts`, and for Writing/Speaking suggestions the exam paper tree
+  dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
   `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
-  `AdminOverviewQuery` reads user, speaking, exam (including the paper tree for Writing/Speaking
+  `AdminOverviewQuery` reads user, exam (including the paper tree for Writing/Speaking
   questions), flashcard, quiz and dictation tables. Both are documented read-only
   joins; no `progress` code writes those tables.
 - **Writing and Speaking suggestions (D-EXAM-1 step 5c):** `DailyPathQuery.productiveTasks` suggests parts of
@@ -502,21 +500,12 @@ by the existing connection pool through `ParallelReads`.
 - **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` (keys kept for the clients) count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
   questions held by exam papers, split by the status of their paper (drafts, pending review, published).
 - **Study days and XP rates:** a day is a study day when the learner rated a flashcard, typed a dictation sentence,
-  had a quiz attempt SCORED, a FULL exam attempt SCORED, a Writing/Speaking practice section SUBMITTED (below), a
-  pronunciation recording `ASSESSED` (dated at `speaking_attempts.assessed_at`), or a translation attempt `GRADED`
-  (dated at its submission, `translation_attempts.created_at`), all in the study calendar's zone. A recording that
-  failed assessment (`FAILED`) or was never uploaded or assessed counts for nothing, nor does a translation that is
-  still `QUEUED` (it may yet fail) or whose grading `FAILED`. XP (`progress.helper.ExperiencePoints`): card review 2,
-  dictation sentence 5, quiz attempt 20, Writing/Speaking practice section 20, scored FULL exam 100, pronunciation
-  **10 per prompt per day** with an assessed recording (re-recording a prompt the same day pays nothing more), and
-  translation **10 per sentence per day** with a graded attempt (a translation attempt is one sentence, not a set, so
-  the quiz rate per attempt would make a ten-sentence set worth two mock exams; re-submitting a sentence the same day
-  pays nothing more, and re-grading never creates an attempt). The streak, the totals and today's finished list apply
-  the same rules. Today's finished list shows each prompt assessed today (best pronunciation score of today) and each
-  translation set with sentences graded today (sentences counted, each sentence's best grade of today averaged) as
-  COMPLETED; a roadmap candidate for the same target replaces the tick. A `PRONUNCIATION` node advertises 10 XP, or 0
-  when that prompt was already assessed today; a `TRANSLATION` node advertises 10 per sentence of the set not yet
-  graded. Daily quests are unchanged; "study all of the last seven days" counts the new study days.
+  had a quiz attempt SCORED, a FULL exam attempt SCORED or a Writing/Speaking practice section SUBMITTED (below), all
+  in the study calendar's zone. XP (`progress.helper.ExperiencePoints`): card review 2, dictation sentence 5, quiz
+  attempt 20, Writing/Speaking practice section 20, scored FULL exam 100. The streak, the totals and today's finished
+  list apply the same rules; a roadmap candidate for the same target replaces a tick in today's finished list.
+  Pronunciation practice (10 XP per prompt-day) and translation practice (10 XP per sentence-day) paid here until V122
+  took both features out, so their past work no longer counts towards XP or the streak.
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
   Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
   `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20) and the day of its
@@ -526,11 +515,9 @@ by the existing connection pool through `ParallelReads`.
 - **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
   current stage's unfinished content due by this week of the stage (from
   `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
-  content is done. Without one, the general rules above choose the work (they suggest no pronunciation or
-  translation; only a roadmap schedules those). Item kinds map to task kinds: `FLASHCARD_SET` -> `FLASHCARD_REVIEW`,
-  `DICTATION_LESSON` -> `DICTATION`, `QUIZ` -> `QUIZ`, `SPEAKING_PROMPT` -> `PRONUNCIATION`, `TRANSLATION_SET` ->
-  `TRANSLATION` (units = sentences without a graded attempt, read by `DailyPathQuery.untranslatedSentences` once the
-  plan is known), `EXAM_PART` -> `WRITING`/`SPEAKING`. A roadmap item of kind `EXAM_PART`
+  content is done. Without one, the general rules above choose the work. Item kinds map to task kinds:
+  `FLASHCARD_SET` -> `FLASHCARD_REVIEW`, `DICTATION_LESSON` -> `DICTATION`, `QUIZ` -> `QUIZ`, `EXAM_PART` ->
+  `WRITING`/`SPEAKING`; an item of a kind this does not know gives no node. A roadmap item of kind `EXAM_PART`
   (D-EXAM-1 step 5d) is a WRITING/SPEAKING node with `targetId` = exam id and `partId` = part id, as the suggestions
   above; node identity includes the part, so the two never list one part twice.
 - **Derived, not stored:** plans, experience, levels, streaks, and quests are
@@ -605,19 +592,14 @@ of how the plan changed.
   (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
   daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
   `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
-  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ`, `SPEAKING_PROMPT`, `EXAM_PART` and (V120) `TRANSLATION_SET`;
-  V117 deleted the legacy `ASSESSMENT_TASK` rows and the kind.
-- **Translation items (V120):** a roadmap item of kind `TRANSLATION_SET` is a published `translation_sets` row
-  (`skill` WRITING). `ContentCatalogQuery.candidates` offers published sets at the stage's levels (or with no level),
-  to every learner (sets have no certificate), estimating two minutes a sentence clamped to 5-30. Progress is the share
-  of the set's sentences with a `GRADED` attempt of the learner (the "graded / total" the translation library shows;
-  queued and failed attempts do not count). The daily path shows it as a `TRANSLATION` node.
+  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ` and `EXAM_PART`. V117 deleted the legacy `ASSESSMENT_TASK` rows
+  and the kind; V122 did the same for `SPEAKING_PROMPT` and `TRANSLATION_SET` when pronunciation and translation
+  practice were taken out.
 - **Cross-module read:** `ContentCatalogQuery` reads published
-  `flashcard_sets`, `dictation_lessons`, `quizzes`, `speaking_prompts`, `translation_sets` (with `translation_items` for
-  the sentence count), `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
+  `flashcard_sets`, `dictation_lessons`, `quizzes`, `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
   reads the certificate-less rows of `score_conversions`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
-  `quiz_attempts`, `speaking_attempts`, `translation_items`, `translation_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
+  `quiz_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
   `exam_attempts` and `attempt_section_results`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
@@ -640,7 +622,8 @@ and nothing about what any of those mean.
   except `ROADMAP_GENERATION`, which has its own per-learner daily limit and `CONTENT_GENERATION`, which
   staff ask for. `ANSWER_GRADING` (marking an exam's Writing and Speaking answers) is counted, but `enqueueAnswerGrading`
   never refuses: `grading` checks `remainingDailyAllowance` under `lockBudget` and routes the answer to a teacher when it
-  is spent, since a hand-in cannot be turned away. `remainingDailyAllowance(userId)` is the limit (paid plan aware) less
+  is spent, since a hand-in cannot be turned away. `remainingDailyAllowance(userId)` is the limit (`AI_DAILY_REQUEST_LIMIT`, the same for every
+  learner since paid plans were removed) less
   the requests counted since the start of the learner's day, zero while the platform ceiling is reached;
   `hasDailyAllowance` is whether it is above zero. The per-minute guard of the tutor counts the same set of jobs.
 - **Entry points:** none. Other modules enqueue; nothing outside the worker reads.
@@ -658,7 +641,7 @@ and nothing about what any of those mean.
   to the learner as failed.
 - **Claiming:** `for update skip locked`, so two workers never take the same row.
 - **Daily budget:** owned here, because every provider call passes through this
-  table. Each job records who asked (`requested_by_user_id`), and speaking and the
+  table. Each job records who asked (`requested_by_user_id`), and grading and the
   tutor both ask the queue rather than counting their own work - which is what they
   used to do, each against the full limit, letting a learner spend it twice.
 - **Giving up:** when a job ends without a result - a refusal, the last retry, a
@@ -666,49 +649,6 @@ and nothing about what any of those mean.
   handler's `onGaveUp`, and that is the only place the learner is told. Telling
   them from inside a handler's run covered one of those four and left the other
   three waiting forever.
-
-## `translation`
-
-Owns Vietnamese-to-English translation practice: sets of sentences to translate,
-and each learner's graded attempts.
-
-- **Tables:** `translation_sets`, `translation_items`, `translation_attempts`.
-- **Entry points:** the learner library, practice and attempt history under
-  `/api/translation`, plus the admin authoring API under `/api/admin/translation`.
-- **Review workflow:** the same shape as the other authored content, through its
-  own status enum. Sentences are replaced wholesale on save, which is safe because
-  only a never-published set is editable.
-- **Grading:** a `TRANSLATION_ASSESSMENT` job through `ai`, counted against the
-  shared daily allowance. `TranslationRubric` validates the model's four part
-  scores and computes the total and verdict itself. The reference translation is
-  returned only once the attempt is no longer waiting.
-- **Account data:** `AccountServiceImpl` includes `translation_attempts` in the
-  personal export (declared read-only); attempts cascade with the user row.
-- **Read by:** `progress` (`DailyPathQuery`: a `GRADED` attempt is a study day on the day it was submitted and earns
-  10 XP per sentence per day; today's sets on the daily path; untranslated sentences of a scheduled set) and `roadmap`
-  (`ContentCatalogQuery` offers published sets; `ItemProgressQuery` measures a set as the share of sentences graded).
-  Both are read-only queries; only this module writes the tables.
-
-## `speaking`
-
-Owns pronunciation practice: what there is to say, the recording of someone saying
-it, and what the speech assessment made of it.
-
-- **Tables:** `speaking_prompts`, `speaking_attempts`, `speaking_attempt_words`.
-- **Entry points:** the learner catalogue and attempt lifecycle, plus the admin
-  authoring API.
-- **Authoring contract:** `/prompts/authoring` and `/prompts/{id}/authoring`
-  replace the old create-prompt HTTP endpoint.
-- **Review workflow:** the same shape used by flashcard, quiz, and dictation,
-  through its own status enum. Persistence types do not cross module boundaries,
-  so the review columns are repeated here rather than borrowed.
-- **Files:** recordings go from the browser straight to object storage through a
-  presigned PUT bound to the declared size; nothing streams through the API.
-- **AI:** enqueues through `ai`. It never calls a provider itself.
-- **Read by:** `progress` (`DailyPathQuery`: an `ASSESSED` recording is a study day on the day of `assessed_at` and earns
-  10 XP per prompt per day; prompts assessed today on the daily path; `AdminOverviewQuery` counts prompts) and
-  `roadmap` (`ContentCatalogQuery` offers published prompts; `ItemProgressQuery` takes the best pronunciation score).
-  Both are read-only queries; only this module writes the tables.
 
 ## `grading`
 
@@ -1103,19 +1043,23 @@ moderation by Staff and Admin (`/api/admin/blog`). Owns knowledge-sharing posts,
 saves, reports and moderation.
 
 - **Subdomain:** supporting.
-- **Owns writes to:** `blog_posts` (title, Markdown body, author, status, version),
-  `blog_post_tags`, `blog_post_images`, `blog_comments`, `blog_post_likes`, `blog_post_saves`, `blog_reports`
-  (a reader's report of a post or a comment) and `blog_moderation_actions` (the append-only history
-  of what moderators did). Comments are flat - no replies. A report and an action name their
-  target by `(target_type, target_id)` with no foreign key, because the target is a post or a
-  comment and its author may delete it.
+- **Owns writes to:** `blog_posts` (title, Markdown body, author, status, version, and the
+  `moderation_note` its author is shown while it is down), `blog_post_tags`, `blog_post_images`,
+  `blog_comments`, `blog_post_likes`, `blog_post_saves` and `blog_reports` (a reader's report of a
+  post or a comment, closed with the moderator's note). Comments are flat - no replies. A report
+  names its target by `(target_type, target_id)` with no foreign key, because the target is a post
+  or a comment and its author may delete it. There is no separate log of moderation: V122 dropped
+  `blog_moderation_actions`.
 - **Who:** every signed-in account posts, comments, likes and saves; nothing is readable
   without signing in (no route under `/api/blog` is public). Staff and Admin moderate through
   `/api/admin/blog`, a separate controller in this module - never content they wrote themselves.
 - **Publishing:** a post is visible as soon as it is posted; moderation follows
   reports. Moderators hide (reversible) or remove (permanent) a post or comment, or
-  dismiss its reports, always with a reason, recorded in `blog_moderation_actions`: all four
-  actions are recorded, a dismissal included. Only moderation sets `HIDDEN` or `REMOVED`.
+  dismiss its reports, always with a reason (`helper.ModerationReason`, 1-500 characters). The
+  reason becomes the resolution note of every report the action closes and, for a post hidden or
+  removed, the post's `moderation_note`; a restore clears the note. A reason given where neither
+  applies (a restore, or hiding a comment nobody reported) is not kept. Only moderation sets
+  `HIDDEN` or `REMOVED`.
 - **What an author sees:** their own posts and comments in every status, with the
   status shown, so a hidden or removed post is found in their own list rather than
   only by its link. Everyone else sees published posts and visible comments. In the API this
@@ -1145,8 +1089,9 @@ saves, reports and moderation.
   sets `updated_at` and never `edited_at`, which is the author's. `BlogReport` - one open report
   per reporter and target, closed once (resolved or dismissed); after it is closed the same
   reader may report that content again, because an edit can make dismissed content a problem
-  later; the note is at most 500 characters. `BlogModerationAction` - recorded, never changed;
-  the reason is 1-500 characters. Likes, saves and tags are plain rows; images are plain rows whose
+  later; the note is at most 500 characters. A post's `moderation_note` is set by its hide or
+  removal and cleared by its restore, and the database allows one only on a post that is down
+  (`ck_blog_posts_moderation_note`). Likes, saves and tags are plain rows; images are plain rows whose
   `post_id` is written only by a conditional update.
 - **Blocks:** posts and comments by anyone blocked either way are left out of a
   learner's lists, and neither side can comment on, like or open the other's posts, via
@@ -1225,8 +1170,8 @@ saves, reports and moderation.
   set to null) - confirmed by the product owner on 2026-11-16, the same choice as
   chat; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
   `uploader_id` and is swept after a day); the erased user's reports are deleted by cascade,
-  while the moderation history stays (an action then points at no report). `moderator_id` and
-  `resolved_by_user_id` are `on delete restrict`: Staff accounts are removed by an Admin and cannot
+  while what moderators decided stays on the content (its status and note). `resolved_by_user_id`
+  is `on delete restrict`: Staff accounts are removed by an Admin and cannot
   erase themselves (`AccountServiceImpl` refuses), so they never block a learner's erasure. The
   privacy policy has to say so.
 - **Reports and moderation:** a reader reports a post they can read (published) or a visible
@@ -1235,13 +1180,14 @@ saves, reports and moderation.
   The queue is grouped by content: a post reported by five people is one row, with the number of
   open reports and their reasons, oldest first or most reported first. An action applies to the
   content and closes every open report of it at once with one `update`: hide and remove resolve
-  them, dismiss dismisses them and leaves the content alone, restore leaves them. Every action
-  records the most recent open report it closed. A moderator never acts on content they wrote -
+  them, dismiss dismisses them and leaves the content alone, restore leaves them. Dismissing
+  content with no open report is refused (`BLOG_NO_OPEN_REPORTS`). A moderator never acts on content they wrote -
   `BLOG_MODERATION_OWN_CONTENT`, checked before anything is locked or written, for all four
   actions - and another moderator does. Content its author deleted after it was reported stays in
   the queue as `DELETED` until someone dismisses it. The author of a hidden or removed post is
-  given the reason of the last hide or removal as `moderationNote` on the post (no one else
-  is: Staff read content through the admin routes, which show every status).
+  given the reason of the last hide or removal as `moderationNote` on the post, read from
+  `blog_posts.moderation_note` (no one else is: Staff read content through the admin routes,
+  which show every status).
 - **Talks to:** `friendship` via `FriendshipReader` (the blocked set for a list, whether two
   accounts are blocked for one post); `user` via `UserDirectory` (the caller's id),
   `PublicProfileReader` (name and picture for a whole page of authors in one call) and
@@ -1251,8 +1197,7 @@ saves, reports and moderation.
   `posts/{id}/comments`, `comments/{id}`, `images`, `tags`, and the reports
   `posts/{id}/reports` and `comments/{id}/reports`. `/api/admin/blog` (Staff and Admin, in
   `AdminBlogModerationController`) - `queue`, `targets/{post|comment}/{id}` (the content in any
-  status with every report and the history), `targets/{post|comment}/{id}/actions` and `actions`
-  (what moderators did).
+  status with every report and its resolution note) and `targets/{post|comment}/{id}/actions`.
 - **Read path:** the post list - optional tag, title, author and sort filters with paging -
   lives in `blog/query/BlogPostListQuery`, read-only, `JdbcClient`, every value bound and no empty
   collection ever given to `in`; the same query reads the saved list and the rows of the posts

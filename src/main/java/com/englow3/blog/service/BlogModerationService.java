@@ -7,7 +7,6 @@ import org.springframework.data.domain.Pageable;
 
 import com.englow3.blog.dto.command.ModerationActionCommand;
 import com.englow3.blog.dto.command.ModerationQueueFilter;
-import com.englow3.blog.dto.result.ModerationActionResult;
 import com.englow3.blog.dto.result.ModerationQueueItemResult;
 import com.englow3.blog.dto.result.ModerationTargetResult;
 import com.englow3.blog.entity.BlogTargetType;
@@ -33,14 +32,12 @@ public interface BlogModerationService {
     ModerationTargetResult target(BlogTargetType type, UUID targetId);
 
     /**
-     * Hides (reversible), restores, removes (permanent) or dismisses the reports of a post or comment, with a reason,
-     * and records it. Hiding and removing close every open report of the content as resolved, dismissing closes them as
-     * dismissed and leaves the content alone, restoring leaves the reports as they are. Refused for content the
-     * moderator wrote ({@code BLOG_MODERATION_OWN_CONTENT}) before anything is locked or written. Returns the content
-     * as it is afterwards.
+     * Hides (reversible), restores, removes (permanent) or dismisses the reports of a post or comment, with a reason.
+     * Hiding and removing close every open report of the content as resolved, dismissing closes them as dismissed and
+     * leaves the content alone, restoring leaves the reports as they are; the reason is the note of every report
+     * closed, and of a post hidden or removed. Refused for content the moderator wrote
+     * ({@code BLOG_MODERATION_OWN_CONTENT}) before anything is locked or written. Returns the content as it is
+     * afterwards.
      */
     ModerationTargetResult act(BlogTargetType type, UUID targetId, ModerationActionCommand command);
-
-    /** The history of everything moderators did, newest first. */
-    Page<ModerationActionResult> recentActions(Pageable page);
 }

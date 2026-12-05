@@ -46,12 +46,6 @@ public interface AiJobQueue {
 
     int dailyRequestLimit();
 
-    /** The same ceiling for one learner - higher while a paid plan is in force. */
-    int dailyRequestLimit(UUID userId);
-
-    void enqueueSpeechAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
-            UUID requestedByUserId);
-
     void enqueueTutorReply(UUID messageId, String inputPayload, String idempotencyKey, String promptVersion,
             UUID requestedByUserId);
 
@@ -73,9 +67,6 @@ public interface AiJobQueue {
      * generation module bounds how many requests a day each may make.
      */
     void enqueueContentGeneration(UUID requestId, String inputPayload, String idempotencyKey, UUID requestedByUserId);
-
-    void enqueueTranslationAssessment(UUID attemptId, String inputPayload, String idempotencyKey, String promptVersion,
-            UUID requestedByUserId);
 
     /**
      * Asks for an exam's Writing or Speaking answer to be marked. Counted against the learner's daily allowance like

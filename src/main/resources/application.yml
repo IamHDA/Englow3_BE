@@ -85,14 +85,6 @@ springdoc:
   default-flat-param-object: true
 
 app:
-  payments:
-    enabled: ${PAYMENTS_ENABLED:false}
-    return-base-url: ${PAYMENTS_RETURN_BASE_URL:}
-    payos:
-      client-id: ${PAYOS_CLIENT_ID:}
-      api-key: ${PAYOS_API_KEY:}
-      checksum-key: ${PAYOS_CHECKSUM_KEY:}
-      base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
   # AI marks a learner's Writing/Speaking answer by default; a teacher marks it when this is off, when the AI fails or
   # when the learner's daily AI allowance is spent. The ASSESSMENT_* names are the old ones, read while an environment
   # still sets them.
@@ -145,14 +137,6 @@ app:
       region: ${S3_REGION:us-east-1}
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
-
-  # What a paid plan changes. The free plan's AI allowance is app.ai.daily-request-limit below. Prices are placeholders
-  # shown on the pricing page and are not charged by anything yet: no payment provider is connected.
-  plans:
-    pro:
-      ai-daily-limit: ${PLAN_PRO_AI_DAILY_LIMIT:300}
-      price-vnd-monthly: ${PLAN_PRO_PRICE_MONTHLY:99000}
-      price-vnd-yearly: ${PLAN_PRO_PRICE_YEARLY:990000}
 
   ai:
     enabled: ${AI_ENABLED:false}

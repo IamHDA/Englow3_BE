@@ -21,10 +21,6 @@ import lombok.RequiredArgsConstructor;
  * <li>Flashcard set: share of its cards reviewed at least once.</li>
  * <li>Dictation lesson: share of its sentences attempted.</li>
  * <li>Quiz: best scored percentage.</li>
- * <li>Speaking prompt: best pronunciation score.</li>
- * <li>Translation set: share of its sentences with a graded attempt - completion of the set, as for the dictation
- * lesson and flashcard set it resembles, and the same "graded / total" the translation library shows beside each set. A
- * queued or failed attempt has no grade yet, so it does not count.</li>
  * <li>Exam part (Writing/Speaking): 100 once a {@code PRACTICE} attempt of the learner covers the part and that
  * attempt's section for the part's skill is {@code SUBMITTED} (the daily path's rule for a practised part), else
  * 0.</li>
@@ -79,20 +75,6 @@ public class ItemProgressQuery {
                     select quiz_id as id, max(score_percentage) as percent from quiz_attempts
                      where user_id = :userId and status = 'SCORED' and quiz_id in (:ids)
                      group by quiz_id
-                    """;
-            case SPEAKING_PROMPT -> """
-                    select speaking_prompt_id as id, max(pronunciation_percent) as percent from speaking_attempts
-                     where user_id = :userId and status = 'ASSESSED' and speaking_prompt_id in (:ids)
-                     group by speaking_prompt_id
-                    """;
-            case TRANSLATION_SET -> """
-                    select i.translation_set_id as id,
-                           100.0 * count(distinct a.translation_item_id) / nullif(count(distinct i.id), 0) as percent
-                      from translation_items i
-                      left join translation_attempts a
-                        on a.translation_item_id = i.id and a.user_id = :userId and a.status = 'GRADED'
-                     where i.translation_set_id in (:ids)
-                     group by i.translation_set_id
                     """;
             case EXAM_PART -> """
                     select p.id as id, 100 as percent

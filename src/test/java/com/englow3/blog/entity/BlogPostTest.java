@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.englow3.blog.helper.ModerationReason;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
@@ -279,6 +280,7 @@ class BlogPostTest {
     class Moderating {
 
         private static final Instant MODERATED = Instant.parse("2026-11-16T12:00:00Z");
+        private static final String REASON = "Links to a shop";
 
         private void refusedAsAnInvalidTransition(Runnable move) {
             assertThatThrownBy(move::run).isInstanceOfSatisfying(ConflictException.class,
@@ -289,7 +291,7 @@ class BlogPostTest {
         void aPublishedPostCanBeHiddenAndRestored() {
             BlogPost post = post();
 
-            post.hide(MODERATED);
+            post.hide(REASON, MODERATED);
             assertThat(post.getStatus()).isEqualTo(BlogPostStatus.HIDDEN);
 
             post.restore(MODERATED.plusSeconds(60));
@@ -301,8 +303,8 @@ class BlogPostTest {
             BlogPost published = post();
             BlogPost hidden = inStatus(post(), BlogPostStatus.HIDDEN);
 
-            published.remove(MODERATED);
-            hidden.remove(MODERATED);
+            published.remove(REASON, MODERATED);
+            hidden.remove(REASON, MODERATED);
 
             assertThat(published.getStatus()).isEqualTo(BlogPostStatus.REMOVED);
             assertThat(hidden.getStatus()).isEqualTo(BlogPostStatus.REMOVED);
@@ -313,7 +315,7 @@ class BlogPostTest {
             BlogPost post = post();
             post.edit(author, "Edited title", "Edited body", Set.of(), EDITED);
 
-            post.hide(MODERATED);
+            post.hide(REASON, MODERATED);
 
             assertThat(post.getUpdatedAt()).isEqualTo(MODERATED);
             assertThat(post.getEditedAt()).isEqualTo(EDITED);
@@ -322,16 +324,56 @@ class BlogPostTest {
             assertThat(post.getUpdatedAt()).isEqualTo(MODERATED.plusSeconds(60));
             assertThat(post.getEditedAt()).isEqualTo(EDITED);
 
-            post.remove(MODERATED.plusSeconds(120));
+            post.remove(REASON, MODERATED.plusSeconds(120));
             assertThat(post.getUpdatedAt()).isEqualTo(MODERATED.plusSeconds(120));
             assertThat(post.getEditedAt()).isEqualTo(EDITED);
+        }
+
+        @Test
+        void hidingOrRemovingKeepsTheReasonForTheAuthorAndRestoringClearsIt() {
+            BlogPost post = post();
+            assertThat(post.getModerationNote()).isNull();
+
+            post.hide("  Links to a shop  ", MODERATED);
+            assertThat(post.getModerationNote()).isEqualTo("Links to a shop");
+
+            post.restore(MODERATED.plusSeconds(60));
+            assertThat(post.getModerationNote()).isNull();
+
+            post.remove("Copied from a textbook", MODERATED.plusSeconds(120));
+            assertThat(post.getModerationNote()).isEqualTo("Copied from a textbook");
+        }
+
+        @Test
+        void aMoveWithoutAUsableReasonIsRefusedAndChangesNothing() {
+            BlogPost post = post();
+
+            for (String reason : new String[] { null, "   ", "x".repeat(ModerationReason.MAX_LENGTH + 1) }) {
+                assertThatThrownBy(() -> post.hide(reason, MODERATED)).isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("BLOG_MODERATION_REASON_INVALID"));
+                assertThatThrownBy(() -> post.remove(reason, MODERATED)).isInstanceOf(BadRequestException.class);
+            }
+
+            assertThat(post.getStatus()).isEqualTo(BlogPostStatus.PUBLISHED);
+            assertThat(post.getModerationNote()).isNull();
+            assertThat(post.getUpdatedAt()).isEqualTo(POSTED);
+        }
+
+        @Test
+        void aReasonOfTheFullWidthIsKept() {
+            BlogPost post = post();
+            String longest = "x".repeat(ModerationReason.MAX_LENGTH);
+
+            post.hide(longest, MODERATED);
+
+            assertThat(post.getModerationNote()).isEqualTo(longest);
         }
 
         @Test
         void moderationLeavesTheTextAndTheTagsAlone() {
             BlogPost post = post();
 
-            post.hide(MODERATED);
+            post.hide(REASON, MODERATED);
 
             assertThat(post.getTitle()).isEqualTo("Ten tips for IELTS writing");
             assertThat(post.getBody()).isEqualTo("Body in **Markdown**");
@@ -340,8 +382,8 @@ class BlogPostTest {
 
         @Test
         void aPostThatIsNotPublishedCannotBeHidden() {
-            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.HIDDEN).hide(MODERATED));
-            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.REMOVED).hide(MODERATED));
+            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.HIDDEN).hide(REASON, MODERATED));
+            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.REMOVED).hide(REASON, MODERATED));
         }
 
         @Test
@@ -352,7 +394,7 @@ class BlogPostTest {
 
         @Test
         void aRemovedPostCannotBeRemovedAgain() {
-            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.REMOVED).remove(MODERATED));
+            refusedAsAnInvalidTransition(() -> inStatus(post(), BlogPostStatus.REMOVED).remove(REASON, MODERATED));
         }
 
         @Test
