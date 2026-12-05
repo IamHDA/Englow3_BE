@@ -267,13 +267,17 @@ public class ExamAttempt {
     /**
      * Opens a section, in any order, once. The section's own clock runs {@code limitSeconds} from now but never past
      * the attempt's deadline.
+     * <p>
+     * A practice has no section clocks: it runs on the clock the learner chose when starting it, or on none, and every
+     * section it covers stays open until the practice itself ends. A learner who chose "no limit" is never shown a
+     * countdown; one who chose an hour has that hour for all the parts, not the paper's minutes for each.
      */
     public void openSection(AttemptSectionResult section, int limitSeconds, Instant now) {
         requireInProgress();
         if (deadlineAt != null && !now.isBefore(deadlineAt)) {
             throw new ConflictException("ATTEMPT_DEADLINE_PASSED", "The deadline to open a section has passed");
         }
-        Instant clockEnd = now.plusSeconds(limitSeconds);
+        Instant clockEnd = isPractice() ? expiresAt : now.plusSeconds(limitSeconds);
         section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
     }
 

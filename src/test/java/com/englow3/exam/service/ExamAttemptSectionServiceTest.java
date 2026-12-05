@@ -2067,18 +2067,6 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void anUntimedPracticeOpensASectionOnTheClockItsPaperGivesIt() {
-        practice(ExamType.MOCK, null, null, SectionType.SPEAKING);
-        when(examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), SectionType.SPEAKING))
-                .thenReturn(Optional
-                        .of(ExamSection.create(exam.getId(), SectionType.SPEAKING, 1, BigDecimal.TEN, true, 840)));
-
-        service.openSection(attempt.getId(), SectionType.SPEAKING);
-
-        assertThat(section(SectionType.SPEAKING).getExpiresAt()).isEqualTo(NOW.plusSeconds(840));
-    }
-
-    @Test
     void marksTakenInScoreAPracticeWithoutABandAndAnnounceItAsNotFull() {
         practice(ExamType.MOCK, CertificateType.IELTS, null, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
@@ -2133,7 +2121,9 @@ class ExamAttemptSectionServiceTest {
 
     @Test
     void sweepHandsInTheDraftOfAPracticeSectionWhoseClockRanOutOnTheChosenPartsOnly() {
-        practice(ExamType.MOCK, null, null, SectionType.WRITING);
+        // A practice's sections run on its own clock: this one ran out a minute ago.
+        startedAt = NOW.minusSeconds(SECTION_SECONDS + 60);
+        practice(ExamType.MOCK, null, SECTION_SECONDS, SectionType.WRITING);
         GradingQuestion chosen = essay("Discuss both views", "Notes", 250);
         when(gradingQuery.load(attempt)).thenReturn(List.of(chosen));
         Instant clockRanOutAt = openedAndOverdue(SectionType.WRITING, 60);
@@ -2155,7 +2145,9 @@ class ExamAttemptSectionServiceTest {
 
     @Test
     void sweepIgnoresADraftAnswerToAQuestionOfAPartThePracticeDidNotChoose() {
-        practice(ExamType.MOCK, null, null, SectionType.WRITING);
+        // A practice's sections run on its own clock: this one ran out a minute ago.
+        startedAt = NOW.minusSeconds(SECTION_SECONDS + 60);
+        practice(ExamType.MOCK, null, SECTION_SECONDS, SectionType.WRITING);
         GradingQuestion chosen = essay("Discuss", "Notes", 250);
         GradingQuestion notChosen = task(ResponseTaskType.TASK_1, "Chart");
         when(gradingQuery.load(attempt)).thenReturn(List.of(chosen));

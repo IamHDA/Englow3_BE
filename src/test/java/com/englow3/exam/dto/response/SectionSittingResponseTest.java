@@ -17,6 +17,7 @@ import com.englow3.exam.dto.result.SectionSittingResult.AnswerResult;
 import com.englow3.exam.dto.result.SectionSittingResult.SectionState;
 import com.englow3.exam.entity.AnswerGradingStatus;
 import com.englow3.exam.entity.AttemptSectionStatus;
+import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.SectionType;
 
@@ -40,7 +41,7 @@ class SectionSittingResponseTest {
         UUID question = UUID.randomUUID();
         Instant at = Instant.parse("2026-12-02T10:00:00Z");
         SectionSittingResult result = new SectionSittingResult(UUID.randomUUID(), UUID.randomUUID(), "Paper",
-                ExamAttemptStatus.AWAITING_GRADES, true, at, at.plusSeconds(3600), 4,
+                ExamAttemptStatus.AWAITING_GRADES, true, ExamAttemptMode.PRACTICE, null, at, at.plusSeconds(3600), 4,
                 List.of(new SubmittedAnswer(question, List.of(), null, question)),
                 List.of(new SectionState(UUID.randomUUID(), SectionType.SPEAKING, AttemptSectionStatus.SUBMITTED, at,
                         at, at, new BigDecimal("5.5"), BigDecimal.TEN, new BigDecimal("6.0"), 3)),
@@ -51,9 +52,11 @@ class SectionSittingResponseTest {
         JsonNode json = mapper.valueToTree(SectionSittingResponse.from(result));
 
         assertThat(fieldsOf(json)).containsExactlyInAnyOrder("attemptId", "examId", "title", "status", "sectioned",
-                "deadlineAt", "gradingDeadlineAt", "draftVersion", "draftAnswers", "sections", "answers", "overallBand",
-                "estimated");
+                "mode", "timeLimitSeconds", "deadlineAt", "gradingDeadlineAt", "draftVersion", "draftAnswers",
+                "sections", "answers", "overallBand", "estimated");
         assertThat(json.path("status").asString()).isEqualTo("AWAITING_GRADES");
+        assertThat(json.path("mode").asString()).isEqualTo("PRACTICE");
+        assertThat(json.path("timeLimitSeconds").isNull()).isTrue();
         assertThat(json.path("deadlineAt").asString()).isEqualTo("2026-12-02T10:00:00Z");
         assertThat(json.path("draftVersion").asInt()).isEqualTo(4);
         assertThat(json.path("overallBand").isNull()).isTrue();

@@ -115,8 +115,9 @@ answers, and section results.
   unchanged (no section rows, no deadline, submitted whole and scored at once).
   - **Sections:** one `attempt_section_results` row for each skill the chosen parts belong to, each totalled over the
     chosen parts' questions only, waiting to be opened in any order. `deadline_at` is the practice's own expiry (the
-    learner's limit, or `UNTIMED_PRACTICE_WINDOW`), which is what caps every section's clock in
-    `ExamAttempt.openSection`; so settling, the sweeper, marks and the grading window need no change. Whether an attempt
+    learner's limit, or `UNTIMED_PRACTICE_WINDOW`), and it *is* every section's clock: `ExamAttempt.openSection` gives
+    a practice's section the practice's expiry, never the paper's per-section limit, so "no limit" shows no countdown
+    and a chosen hour covers all the chosen parts (2026-12-05); so settling, the sweeper, marks and the grading window need no change. Whether an attempt
     is sectioned is still `deadline_at is not null`, and the start response lists `sections` as it does for a windowed
     attempt (the parts named as for any practice); no new field or mode.
   - **The part filter** lives in one place, `ExamGradingQuery.load(ExamAttempt)`: the whole paper, or a practice's chosen
