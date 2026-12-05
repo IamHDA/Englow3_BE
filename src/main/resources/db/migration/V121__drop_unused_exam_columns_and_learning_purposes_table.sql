@@ -1,9 +1,18 @@
--- Two leftovers from the first schema.
+-- Leftovers from the first schema.
 --
 -- exams.version_number was set to 1 on insert and never moved: nothing incremented it, nothing read it but the
 -- responses that echoed it. Concurrent edits are caught by authoring_version, which does move. A published-revision
 -- counter, if one is ever needed, should be designed then rather than kept as a column that only ever says 1.
 alter table exams drop column version_number;
+
+-- metadata jsonb on section_parts, question_sets and questions was never mapped or read by the application. Only the
+-- data pipeline wrote it: provenance ids from the generator batches, a CEFR tag on placement questions, and the TOEIC
+-- Listening transcripts that data_pipeline/generators/record_toeic_listening.py re-records from. Those transcripts
+-- were exported to a file before this ran, and that script reads the file, never the database. Anything a screen
+-- needs later should get a real, typed column rather than a bag nobody checks.
+alter table section_parts drop column metadata;
+alter table question_sets drop column metadata;
+alter table questions drop column metadata;
 
 -- learning_purposes was a lookup table written only by the repeatable seed migration, so changing the list needed a
 -- deploy either way, and every caller had to look up which row was CERTIFICATE before it could tell a certificate

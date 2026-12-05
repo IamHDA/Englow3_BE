@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Re-record TOEIC Listening audio with natural voices, and replace the files in storage.
 
-The published TOEIC papers keep each group's transcript in question_sets.metadata.transcript, and
-its recording at question_sets.audio_object_key. This script works from an export of those two
-columns, so it never talks to the database itself:
+Each published TOEIC group keeps its recording at question_sets.audio_object_key. Its transcript is not
+in the database: question_sets.metadata, which held it, was dropped by V121 after the transcripts were
+exported to a file (toeic_listening_transcripts.json, kept outside the repository). For a new paper,
+build the same list from the source set's audio.script. This script works from that file, so it never
+talks to the database itself:
 
     [{"key": "toeic/listening/audio/grp_x.mp3", "part": 3, "transcript": "W: ...\\nM: ..."}, ...]
 

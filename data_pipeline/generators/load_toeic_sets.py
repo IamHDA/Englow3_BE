@@ -5,7 +5,7 @@ Mỗi đề thành một exam MOCK TOEIC LR: hai kỹ năng (Listening, Reading)
 question_set (audio, ảnh, đoạn văn), mỗi câu 4,95 điểm để mỗi kỹ năng cộng đúng 495 và cả đề 990.
 
 Part 1 và 2 giống đề thật: đáp án chỉ nghe, không in chữ. Lựa chọn để trống, chỉ còn chữ cái A-D; câu nói nằm trong
-giải thích, xem được sau khi nộp. Script nghe (transcript) lưu ở metadata của question_set, không gửi cho người học lúc làm bài.
+giải thích, xem được sau khi nộp. Script nghe (transcript) không nạp vào DB: nó chỉ nằm trong file đề nguồn (audio.script).
 
 Không xoá gì: đề nào đã có (cùng id, sinh từ batch_id) thì bỏ qua. Media không tải lên ở đây - xem --print-media.
 
@@ -93,8 +93,6 @@ def build(document: dict) -> dict:
                 "content": "\n\n".join(p["text"].strip() for p in passages) or None,
                 "audio_object_key": object_key(audio.get("audio_url")),
                 "image_object_key": object_key(group.get("image_url")),
-                "metadata": json.dumps({"source_group_id": group_id, "transcript": audio.get("script")},
-                                       ensure_ascii=False),
             })
             for q_order, question in enumerate(group["questions"], 1):
                 question_id = uid(exam_id, "question", question["item_id"])
@@ -116,7 +114,6 @@ def build(document: dict) -> dict:
                     "content": content, "difficulty_level": difficulty(question.get("difficulty_prior")),
                     "skill_type": skill, "question_category": question.get("question_type"), "order_no": q_order,
                     "max_raw_score": POINTS, "explanation": explanation,
-                    "metadata": json.dumps({"source_item_id": question["item_id"]}),
                 })
                 for o_order, option in enumerate(question["options"], 1):
                     spoken = part in PROMPTS
@@ -171,14 +168,14 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
                        values (%(id)s, %(exam_section_id)s, %(order_no)s, %(title)s)""", r)
     for r in rows["sets"]:
         cur.execute("""insert into question_sets (id, section_part_id, order_no, content, audio_object_key,
-                           image_object_key, metadata) values (%(id)s, %(section_part_id)s, %(order_no)s, %(content)s,
-                           %(audio_object_key)s, %(image_object_key)s, %(metadata)s::jsonb)""", r)
+                           image_object_key) values (%(id)s, %(section_part_id)s, %(order_no)s, %(content)s,
+                           %(audio_object_key)s, %(image_object_key)s)""", r)
     for r in rows["questions"]:
         cur.execute("""insert into questions (id, question_set_id, question_type, content, difficulty_level,
-                           skill_type, question_category, order_no, max_raw_score, explanation, metadata)
+                           skill_type, question_category, order_no, max_raw_score, explanation)
                        values (%(id)s, %(question_set_id)s, %(question_type)s, %(content)s, %(difficulty_level)s,
-                           %(skill_type)s, %(question_category)s, %(order_no)s, %(max_raw_score)s, %(explanation)s,
-                           %(metadata)s::jsonb)""", r)
+                           %(skill_type)s, %(question_category)s, %(order_no)s, %(max_raw_score)s, %(explanation)s)""",
+                    r)
     for r in rows["options"]:
         cur.execute("""insert into question_options (id, question_id, content, order_no, is_correct, explanation)
                        values (%(id)s, %(question_id)s, %(content)s, %(order_no)s, %(is_correct)s, %(explanation)s)""",
