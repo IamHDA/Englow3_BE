@@ -18,7 +18,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import lombok.Getter;
 
 /**
@@ -53,8 +52,6 @@ public class LearningRoadmap extends BasePersistedEntity {
     private UUID pendingJobToken;
     @Enumerated(EnumType.STRING)
     private AdjustmentReason pendingReason;
-    @Version
-    private long version;
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;

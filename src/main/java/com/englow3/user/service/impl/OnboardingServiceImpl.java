@@ -56,7 +56,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional
     public OnboardingStateResult selectLearningPurposes(SelectLearningPurposesCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         Set<LearningPurpose> purposes = EnumSet.noneOf(LearningPurpose.class);
         for (Integer id : command.purposeIds()) {
             purposes.add(
@@ -76,7 +76,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional
     public OnboardingStateResult setCertificateTarget(SetCertificateTargetCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         if (!isCertificateLearner(user)) {
             throw new BadRequestException("CERTIFICATE_TARGET_NOT_APPLICABLE",
                     "Only a learner with the certificate purpose picks a certificate to aim for");
@@ -91,7 +91,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional
     public OnboardingStateResult setCurrentLevel(SetCurrentLevelCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         if (command.level() == null) {
             throw levelAssessmentUnavailable(isCertificateLearner(user));
         }
@@ -111,7 +111,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional
     public OnboardingStateResult setLearningGoal(SetLearningGoalCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         LearnerProfile profile = profileOf(user);
         boolean certificateLearner = isCertificateLearner(user);
         if (profile.getCurrentLevel() == null) {
@@ -152,14 +152,14 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Transactional
     public OnboardingStateResult selectTargetSkills(SelectTargetSkillsCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         user.selectTargetSkills(command.skills() == null ? Set.of() : command.skills());
         return state(user, profileOf(user));
     }
 
     @Transactional
     public OnboardingStateResult complete() {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
         LearnerProfile profile = profileOf(user);
 
         boolean certificateLearner = isCertificateLearner(user);
@@ -193,6 +193,16 @@ public class OnboardingServiceImpl implements OnboardingService {
     private User requireCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
         return userRepo.findByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
+                "No user is linked to auth provider id %s".formatted(authProviderId)));
+    }
+
+    /**
+     * The signed-in user for a write, its row locked to the end of the transaction. The user row is locked before the
+     * profile row, in the same order as {@code PlacementRecorder}, so the two never wait on each other in a circle.
+     */
+    private User lockCurrentUser() {
+        UUID authProviderId = currentUser.authProviderId();
+        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
                 "No user is linked to auth provider id %s".formatted(authProviderId)));
     }
 

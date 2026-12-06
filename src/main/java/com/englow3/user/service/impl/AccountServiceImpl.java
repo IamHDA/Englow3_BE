@@ -99,7 +99,6 @@ public class AccountServiceImpl implements AccountService {
         out.put("answerReviewAssignments", rows("answer_review_assignments",
                 "grading_id in (select id from answer_gradings where submitted_by = :u)", userId));
         out.put("dictationAttempts", rows("dictation_attempts", "user_id = :u", userId));
-        out.put("tours", rows("user_tour_completions", "user_id=:u", userId));
         out.put("flashcardSets", rows("flashcard_sets", "created_by_user_id = :u and kind = 'PERSONAL'", userId));
         out.put("flashcards", rows("flashcards",
                 "flashcard_set_id in (select id from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL')",

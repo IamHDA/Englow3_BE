@@ -54,7 +54,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
      */
     @Transactional
     public void record(UUID userId, UUID attemptId, BigDecimal scorePercentage, java.time.Instant measuredAt) {
-        User user = userRepo.findById(userId).orElse(null);
+        User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
             return;
         }
@@ -77,7 +77,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
     @Transactional
     public void recordLevelCheck(UUID userId, UUID examAttemptId, String level, java.time.Instant measuredAt) {
         CertificateLevel measured = CertificateLevel.valueOf(level);
-        User user = userRepo.findById(userId).orElse(null);
+        User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
             return;
         }
@@ -96,7 +96,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
     public void recordIeltsBand(UUID userId, UUID examAttemptId, String level, BigDecimal band,
             java.time.Instant measuredAt, boolean finalResult) {
         CertificateLevel measured = CertificateLevel.valueOf(level);
-        User user = userRepo.findById(userId).orElse(null);
+        User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
             return;
         }

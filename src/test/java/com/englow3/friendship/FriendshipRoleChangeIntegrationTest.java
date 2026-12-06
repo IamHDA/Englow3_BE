@@ -66,7 +66,7 @@ class FriendshipRoleChangeIntegrationTest extends PostgresIntegrationTest {
 
     private void changeSenderRole(Role expected, Role replacement) {
         SignedIn.as(jdbc, admin, "ROLE_ADMIN");
-        adminUsers.changeRole(sender, expected, replacement, "Regression: social role transition");
+        adminUsers.changeRole(sender, expected, replacement);
     }
 
     @Test

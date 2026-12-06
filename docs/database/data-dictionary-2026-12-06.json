@@ -2,9 +2,9 @@
  "project": "Englow3",
  "schema": "englow3",
  "observedDate": "2026-12-06",
- "latestFlywayVersion": "128",
- "tableCount": 59,
- "columnCount": 607,
+ "latestFlywayVersion": "129",
+ "tableCount": 57,
+ "columnCount": 593,
  "tables": [
   {
    "table_name": "learner_profiles",
@@ -327,139 +327,6 @@
    "exam_related": false
   },
   {
-   "table_name": "user_role_changes",
-   "comment": null,
-   "columns": [
-    {
-     "name": "id",
-     "type": "uuid",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": true,
-     "identity": "",
-     "generated": "",
-     "description": "ID định danh bản ghi.",
-     "foreign_keys": []
-    },
-    {
-     "name": "user_id",
-     "type": "uuid",
-     "comment": null,
-     "default": null,
-     "nullable": true,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "ID người dùng sở hữu hoặc gắn với bản ghi.",
-     "foreign_keys": [
-      {
-       "table": "englow3.users",
-       "column": "id",
-       "rule": "ON DELETE SET NULL"
-      }
-     ]
-    },
-    {
-     "name": "actor_id",
-     "type": "uuid",
-     "comment": null,
-     "default": null,
-     "nullable": true,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "ID người thực hiện thao tác.",
-     "foreign_keys": [
-      {
-       "table": "englow3.users",
-       "column": "id",
-       "rule": "ON DELETE SET NULL"
-      }
-     ]
-    },
-    {
-     "name": "previous_role",
-     "type": "character varying(10)",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Vai trò trước khi thay đổi.",
-     "foreign_keys": []
-    },
-    {
-     "name": "new_role",
-     "type": "character varying(10)",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Vai trò mới sau thay đổi.",
-     "foreign_keys": []
-    },
-    {
-     "name": "reason",
-     "type": "character varying(2000)",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Lý do thực hiện thao tác, báo cáo hoặc điều chỉnh.",
-     "foreign_keys": []
-    },
-    {
-     "name": "created_at",
-     "type": "timestamp with time zone",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Thời điểm tạo bản ghi.",
-     "foreign_keys": []
-    }
-   ],
-   "constraints": [
-    {
-     "name": "user_role_changes_new_role_check",
-     "type": "c",
-     "definition": "CHECK (new_role::text = ANY (ARRAY['LEARNER'::character varying, 'STAFF'::character varying, 'ADMIN'::character varying]::text[]))"
-    },
-    {
-     "name": "user_role_changes_previous_role_check",
-     "type": "c",
-     "definition": "CHECK (previous_role::text = ANY (ARRAY['LEARNER'::character varying, 'STAFF'::character varying, 'ADMIN'::character varying]::text[]))"
-    },
-    {
-     "name": "user_role_changes_actor_id_fkey",
-     "type": "f",
-     "definition": "FOREIGN KEY (actor_id) REFERENCES englow3.users(id) ON DELETE SET NULL"
-    },
-    {
-     "name": "user_role_changes_user_id_fkey",
-     "type": "f",
-     "definition": "FOREIGN KEY (user_id) REFERENCES englow3.users(id) ON DELETE SET NULL"
-    },
-    {
-     "name": "user_role_changes_pkey",
-     "type": "p",
-     "definition": "PRIMARY KEY (id)"
-    }
-   ],
-   "group": "account",
-   "group_label": "Tài khoản và hồ sơ",
-   "purpose": "Lịch sử thay đổi vai trò tài khoản, người thực hiện và lý do.",
-   "exam_related": false
-  },
-  {
    "table_name": "user_target_skills",
    "comment": null,
    "columns": [
@@ -521,109 +388,6 @@
    "group": "account",
    "group_label": "Tài khoản và hồ sơ",
    "purpose": "Các kỹ năng mà người dùng muốn tập trung cải thiện.",
-   "exam_related": false
-  },
-  {
-   "table_name": "user_tour_completions",
-   "comment": null,
-   "columns": [
-    {
-     "name": "id",
-     "type": "uuid",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": true,
-     "identity": "",
-     "generated": "",
-     "description": "ID định danh bản ghi.",
-     "foreign_keys": []
-    },
-    {
-     "name": "user_id",
-     "type": "uuid",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "ID người dùng sở hữu hoặc gắn với bản ghi.",
-     "foreign_keys": [
-      {
-       "table": "englow3.users",
-       "column": "id",
-       "rule": "ON DELETE CASCADE"
-      }
-     ]
-    },
-    {
-     "name": "role",
-     "type": "character varying(20)",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Vai trò mà bộ hướng dẫn đã hoàn thành áp dụng: LEARNER, STAFF hoặc ADMIN.",
-     "foreign_keys": []
-    },
-    {
-     "name": "version",
-     "type": "integer",
-     "comment": null,
-     "default": null,
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Phiên bản nội dung hướng dẫn sử dụng đã được người dùng hoàn thành.",
-     "foreign_keys": []
-    },
-    {
-     "name": "completed_at",
-     "type": "timestamp with time zone",
-     "comment": null,
-     "default": "now()",
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Thời điểm hoàn thành bản ghi/quy trình.",
-     "foreign_keys": []
-    }
-   ],
-   "constraints": [
-    {
-     "name": "user_tour_completions_role_check",
-     "type": "c",
-     "definition": "CHECK (role::text = ANY (ARRAY['LEARNER'::character varying, 'STAFF'::character varying, 'ADMIN'::character varying]::text[]))"
-    },
-    {
-     "name": "user_tour_completions_version_check",
-     "type": "c",
-     "definition": "CHECK (version > 0)"
-    },
-    {
-     "name": "user_tour_completions_user_id_fkey",
-     "type": "f",
-     "definition": "FOREIGN KEY (user_id) REFERENCES englow3.users(id) ON DELETE CASCADE"
-    },
-    {
-     "name": "user_tour_completions_pkey",
-     "type": "p",
-     "definition": "PRIMARY KEY (id)"
-    },
-    {
-     "name": "uq_user_tour_completions_user_role_version",
-     "type": "u",
-     "definition": "UNIQUE (user_id, role, version)"
-    }
-   ],
-   "group": "account",
-   "group_label": "Tài khoản và hồ sơ",
-   "purpose": "Ghi nhận người dùng đã hoàn thành phiên bản hướng dẫn sử dụng ứng với vai trò nào.",
    "exam_related": false
   },
   {
@@ -787,15 +551,15 @@
      "foreign_keys": []
     },
     {
-     "name": "version",
-     "type": "bigint",
+     "name": "tour_completed_at",
+     "type": "timestamp with time zone",
      "comment": null,
-     "default": "0",
-     "nullable": false,
+     "default": null,
+     "nullable": true,
      "primary_key": false,
      "identity": "",
      "generated": "",
-     "description": "Phiên bản dòng tài khoản dùng tránh cập nhật hồ sơ ghi đè thay đổi vai trò đồng thời.",
+     "description": "Thời điểm người dùng xem xong tour hướng dẫn của vai trò hiện tại; NULL là chưa xem. Đổi vai trò thì về lại NULL, vì mỗi vai trò có tour riêng.",
      "foreign_keys": []
     }
    ],
@@ -5334,18 +5098,6 @@
      "foreign_keys": []
     },
     {
-     "name": "version",
-     "type": "bigint",
-     "comment": null,
-     "default": "0",
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Phiên bản dòng dữ liệu, thường dùng phát hiện cập nhật đồng thời; ý nghĩa cụ thể tùy bảng.",
-     "foreign_keys": []
-    },
-    {
      "name": "created_at",
      "type": "timestamp with time zone",
      "comment": null,
@@ -7381,18 +7133,6 @@
      "identity": "",
      "generated": "",
      "description": "Hạn hoàn thành/nộp toàn bộ quy trình hoặc lượt thi.",
-     "foreign_keys": []
-    },
-    {
-     "name": "version",
-     "type": "bigint",
-     "comment": null,
-     "default": "0",
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Phiên bản dòng dữ liệu, thường dùng phát hiện cập nhật đồng thời; ý nghĩa cụ thể tùy bảng.",
      "foreign_keys": []
     }
    ],

@@ -15,6 +15,22 @@ class UserTest {
     @Nested
     class Success {
 
+        /** Each role has its own tour: a new role starts with its tour unseen, the same role keeps it seen. */
+        @Test
+        void aRoleChangeAsksForTheNewRolesTour() {
+            User user = new User();
+            user.changeRole(null, Role.LEARNER);
+            user.completeTour(java.time.Instant.parse("2026-12-06T08:00:00Z"));
+            user.completeTour(java.time.Instant.parse("2026-12-07T08:00:00Z"));
+            assertThat(user.getTourCompletedAt()).isEqualTo(java.time.Instant.parse("2026-12-06T08:00:00Z"));
+
+            user.changeRole(Role.LEARNER, Role.LEARNER);
+            assertThat(user.hasCompletedTour()).isTrue();
+
+            user.changeRole(Role.LEARNER, Role.STAFF);
+            assertThat(user.hasCompletedTour()).isFalse();
+        }
+
         @Test
         void completesWhenPurposeAndLevelArePresent() {
             User user = new User();

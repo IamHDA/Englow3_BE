@@ -43,7 +43,11 @@ class UserServiceTest {
 
     private final ObjectStorageClient objectStorageClient = mock(ObjectStorageClient.class);
 
-    private final UserService service = new UserServiceImpl(userRepo, currentUser, objectStorageClient, BUCKET);
+    private final org.springframework.transaction.support.TransactionTemplate transactions = mock(
+            org.springframework.transaction.support.TransactionTemplate.class);
+
+    private final UserService service = new UserServiceImpl(userRepo, currentUser, objectStorageClient, BUCKET,
+            transactions);
 
     private final UUID userId = UUID.randomUUID();
 
@@ -54,6 +58,10 @@ class UserServiceTest {
         UUID authProviderId = UUID.randomUUID();
         when(currentUser.authProviderId()).thenReturn(authProviderId);
         when(userRepo.findByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
+        when(userRepo.lockByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
+        when(transactions.execute(any())).thenAnswer(
+                invocation -> invocation.<org.springframework.transaction.support.TransactionCallback<?>> getArgument(0)
+                        .doInTransaction(null));
         when(user.getId()).thenReturn(userId);
         when(userRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }

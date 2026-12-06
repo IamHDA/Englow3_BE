@@ -31,11 +31,12 @@ import lombok.Getter;
 @org.hibernate.annotations.DynamicUpdate
 @Getter
 public class User {
-    @jakarta.persistence.Version
-    private long version;
-
     @Id
     private UUID id;
+
+    /** When the user finished the guided tour of their current role; null until then, and again after a role change. */
+    @Column(name = "tour_completed_at")
+    private Instant tourCompletedAt;
 
     /** Read-only: the database stamps it when the Supabase trigger creates the row. It is the wall's "joined" date. */
     @Column(name = "created_at", insertable = false, updatable = false)
@@ -90,7 +91,20 @@ public class User {
     public void changeRole(Role expected, Role replacement) {
         if (role != expected)
             throw new ConflictException("USER_ROLE_CHANGED", "The role changed; reload before editing");
+        if (role != replacement)
+            // Each role has its own tour, so the new role's tour is still to be seen.
+            tourCompletedAt = null;
         role = java.util.Objects.requireNonNull(replacement);
+    }
+
+    /** The guided tour of the user's current role has been seen; seeing it again changes nothing. */
+    public void completeTour(Instant now) {
+        if (tourCompletedAt == null)
+            tourCompletedAt = now;
+    }
+
+    public boolean hasCompletedTour() {
+        return tourCompletedAt != null;
     }
 
     public void changeFullName(String fullName) {

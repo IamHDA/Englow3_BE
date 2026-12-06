@@ -8,8 +8,8 @@ and package structure live in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 Owns authentication-linked identity, learner profile, learning purposes, target
 skills, and onboarding.
 
-- **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`,
-  `user_tour_completions`, `user_role_changes`. The purpose list itself is the `LearningPurpose`
+- **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`. V129 dropped
+  `user_role_changes` (role changes are not audited) and `user_tour_completions`. The purpose list itself is the `LearningPurpose`
   enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
 - **Primary purpose (V127):** each chosen purpose is a row of `user_learning_purposes` (the
   `LearningPurposeChoice` embeddable of `User`), and exactly one row is `is_primary`: a learner with several purposes
@@ -17,6 +17,8 @@ skills, and onboarding.
   level-check paper the learner sits. `User.selectLearningPurposes` holds the rule and replaces the whole set; a
   partial unique index holds it in the database. Learners who chose before V127 got the first purpose in enum order.
   No work field is asked yet: nothing would use it until there is practice content by field.
+- **Guided tour:** `users.tour_completed_at` records that the user saw the tour of their current role
+  (`User.completeTour`); `User.changeRole` clears it, since each role has its own tour.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
   `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
   account is staff, and join date for the wall; never email, goals or scores.
@@ -26,11 +28,13 @@ skills, and onboarding.
 - **Authentication:** Supabase issues JWTs. The backend maps the token subject to
   `users.auth_provider_id`; application code does not manage passwords or sessions.
 - **Role administration:** `/api/admin/users` is Admin-only. Role changes require the
-  expected previous role and an audit reason; changing one's own role is refused.
+  expected previous role; changing one's own role is refused. No history is kept.
   Privileged HTTP requests compare JWT authorities with the current database role;
   changed privileges are rejected with `ROLE_CHANGED` until sign-in refreshes the claim.
-  Learner requests make no additional role lookup. `users.version` and dynamic updates
-  prevent profile/onboarding writes from overwriting a concurrent role change.
+  Learner requests make no additional role lookup. Every writer of a user row loads it locked
+  (`UserRepository.lockById` / `lockByAuthProviderId`, select ... for update) and dynamic updates write only the
+  changed columns, so profile/onboarding writes cannot overwrite a concurrent role change. The user row is locked
+  before the learner profile row everywhere. `users.version` was dropped in V129.
 - **Author scopes:** Staff see their private authored content and published shared
   material; only their own editable content can be changed. Admin sees all authors.
   The rule covers exams, flashcards and dictation.
@@ -91,7 +95,8 @@ answers, and section results.
   and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
   (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (a Listening or Reading section's
   answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
-  the attempt's row lock, then calls `ExamAttempt.settle`; endpoints are
+  the attempt's row lock (`ExamAttemptRepository.findByIdForUpdate`, which every attempt writer uses; the optimistic
+  `exam_attempts.version` was dropped in V129), then calls `ExamAttempt.settle`; endpoints are
   `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`, each answering with the sitting (see
   "Learner routes" below). Such an attempt is not submitted whole and is
   excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
@@ -531,7 +536,9 @@ by the existing connection pool through `ParallelReads`.
 Each sitting can pass at most one milestone of a roadmap, for every mock paper,
 IELTS included. Settlement checks consumed result IDs under the roadmap
 lock; timestamp equality never allows reuse. Explicit mock attachment also checks
-the sitting's start time, rather than its later grading time.
+the sitting's start time, rather than its later grading time. Every roadmap writer
+takes that lock (`LearningRoadmapRepository.findByIdForUpdate`, roadmap before
+milestone); the optimistic `learning_roadmaps.version` was dropped in V129.
 
 Owns each learner's plan towards their goal: stages, the content scheduled in each,
 the milestone that closes each stage, the level check, and the history

@@ -74,8 +74,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Every write takes the attempt's row lock, so two requests on one attempt cannot both see the sections as they were;
- * {@code @Version} on the attempt catches a writer that skipped it.
+ * Every write takes the attempt's row lock ({@code findByIdForUpdate}), so two requests on one attempt cannot both see
+ * the sections as they were.
  * <p>
  * Opening a Writing or Speaking section is refused with GRADING_DAILY_LIMIT_REACHED when the learner's remaining daily
  * AI allowance is smaller than the productive questions the attempt covers in it, since marking them spends it. The

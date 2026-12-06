@@ -287,8 +287,7 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
                    set started_at = now() - interval '3 hours', expires_at = now() - interval '2 hours'
                  where exam_attempt_id = :id and section_type = 'WRITING'
                 """).param("id", attemptId).update();
-        long version = jdbc.sql("select version from exam_attempts where id = :id").param("id", attemptId)
-                .query(Long.class).single();
+        String before = attemptRow();
 
         SectionSittingResult sitting = sections.inspect(attemptId);
 
@@ -299,11 +298,16 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
                 select count(*) from answer_gradings g join attempt_answers a on a.id = g.answer_id
                  where a.exam_attempt_id = :id
                 """)).isZero();
-        assertThat(jdbc.sql("select version from exam_attempts where id = :id").param("id", attemptId).query(Long.class)
-                .single()).isEqualTo(version);
+        assertThat(attemptRow()).isEqualTo(before);
         // And the draft is shut for a section whose time is up, though the sweep has not closed it yet.
         assertThatThrownBy(() -> sections.saveDraft(new SaveExamDraftCommand(attemptId, 1,
                 List.of(new SubmittedAnswer(essayQuestion, List.of(), "Too late"))), SectionType.WRITING)).satisfies(
                         failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("SECTION_EXPIRED"));
+    }
+
+    /** The whole attempt row as text: unchanged text means no column was written. */
+    private String attemptRow() {
+        return jdbc.sql("select row_to_json(a)::text from exam_attempts a where id = :id").param("id", attemptId)
+                .query(String.class).single();
     }
 }

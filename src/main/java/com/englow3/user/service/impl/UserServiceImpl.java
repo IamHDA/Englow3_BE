@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.englow3.shared.error.BadRequestException;
@@ -37,13 +38,19 @@ public class UserServiceImpl implements UserService {
     private final CurrentUser currentUser;
     private final ObjectStorageClient objectStorageClient;
     private final String avatarBucket;
+    private final TransactionTemplate transactions;
 
     public UserServiceImpl(UserRepository userRepo, CurrentUser currentUser, ObjectStorageClient objectStorageClient,
-            @Value("${app.storage.avatar-bucket}") String avatarBucket) {
+            @Value("${app.storage.avatar-bucket}") String avatarBucket, TransactionTemplate transactions) {
         this.userRepo = userRepo;
         this.currentUser = currentUser;
         this.objectStorageClient = objectStorageClient;
         this.avatarBucket = avatarBucket;
+        this.transactions = transactions;
+    }
+
+    /** A swapped picture: the profile as saved, and the key it replaced, to delete once the change is committed. */
+    private record Swapped(UserInformationResult result, String replaced) {
     }
 
     @Transactional(readOnly = true)
@@ -53,7 +60,7 @@ public class UserServiceImpl implements UserService {
 
     @Transactional
     public UserInformationResult updateBasicInfo(UpdateUserBasicInfoCommand command) {
-        User user = requireCurrentUser();
+        User user = lockCurrentUser();
 
         user.changeFullName(command.fullName());
         user.rename(command.displayName());
@@ -63,30 +70,37 @@ public class UserServiceImpl implements UserService {
         return UserInformationResult.of(user);
     }
 
-    /** Not one transaction, like the banner: the old file is deleted from storage, which no transaction covers. */
+    /**
+     * The key is swapped in a short transaction on the locked row, so two changes at once each replace the key the
+     * other left and no file still in use is deleted. The old file is deleted from storage after the commit, which no
+     * transaction covers.
+     */
     public UserInformationResult choosePresetAvatar(String presetId) {
         String key = AvatarPreset.storedKey(presetId);
-        User user = requireCurrentUser();
-        String replaced = user.getAvatarObjectKey();
-        user.changeAvatar(key);
-
-        UserInformationResult result = UserInformationResult.of(userRepo.save(user));
+        Swapped swapped = transactions.execute(status -> {
+            User user = lockCurrentUser();
+            String replaced = user.getAvatarObjectKey();
+            user.changeAvatar(key);
+            return new Swapped(UserInformationResult.of(userRepo.save(user)), replaced);
+        });
         // A picture uploaded before presets existed is a file in the bucket; a preset is not.
-        if (!AvatarPreset.isPreset(replaced)) {
-            deleteQuietly(replaced);
+        if (!AvatarPreset.isPreset(swapped.replaced())) {
+            deleteQuietly(swapped.replaced());
         }
-        return result;
+        return swapped.result();
     }
 
+    /** The upload happens before the row is locked, so the lock is never held while the file travels. */
     public UserInformationResult changeBanner(MultipartFile image) {
-        User user = requireCurrentUser();
-        String objectKey = upload(image, user.getId(), "banner");
-        String replaced = user.getBannerObjectKey();
-        user.changeBanner(objectKey);
-
-        UserInformationResult result = UserInformationResult.of(userRepo.save(user));
-        deleteQuietly(replaced);
-        return result;
+        String objectKey = upload(image, requireCurrentUser().getId(), "banner");
+        Swapped swapped = transactions.execute(status -> {
+            User user = lockCurrentUser();
+            String replaced = user.getBannerObjectKey();
+            user.changeBanner(objectKey);
+            return new Swapped(UserInformationResult.of(userRepo.save(user)), replaced);
+        });
+        deleteQuietly(swapped.replaced());
+        return swapped.result();
     }
 
     /**
@@ -139,6 +153,13 @@ public class UserServiceImpl implements UserService {
     private User requireCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
         return userRepo.findByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
+                "No user is linked to auth provider id %s".formatted(authProviderId)));
+    }
+
+    /** The signed-in user for a write, its row locked to the end of the transaction. */
+    private User lockCurrentUser() {
+        UUID authProviderId = currentUser.authProviderId();
+        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
                 "No user is linked to auth provider id %s".formatted(authProviderId)));
     }
 }

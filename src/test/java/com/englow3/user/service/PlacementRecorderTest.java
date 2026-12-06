@@ -42,7 +42,7 @@ class PlacementRecorderTest {
     @BeforeEach
     void setUp() {
         profile = LearnerProfile.forUser(userId);
-        when(userRepo.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepo.lockById(userId)).thenReturn(Optional.of(user));
         when(learnerProfileRepo.lockByUserId(userId)).thenReturn(Optional.of(profile));
     }
 
@@ -105,7 +105,7 @@ class PlacementRecorderTest {
         /** The exam is already scored by the time we get here - a missing profile must not roll that back. */
         @Test
         void staysSilentWhenTheUserRowIsMissing() {
-            when(userRepo.findById(userId)).thenReturn(Optional.empty());
+            when(userRepo.lockById(userId)).thenReturn(Optional.empty());
 
             recorder.record(userId, attemptId, new BigDecimal("62"), java.time.Instant.now());
 

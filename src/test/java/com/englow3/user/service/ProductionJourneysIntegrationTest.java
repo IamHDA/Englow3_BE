@@ -62,18 +62,13 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void roleChangesAreAuditedAndRejectStaleUpdatesAndSelfDemotion() {
+    void roleChangesRejectStaleUpdatesAndSelfDemotion() {
         UUID admin = person("ADMIN"), learner = person("LEARNER");
         SignedIn.as(jdbc, admin, "ADMIN");
-        assertThat(userAdmin.changeRole(learner, Role.LEARNER, Role.STAFF, "Assign editorial duties").role())
-                .isEqualTo(Role.STAFF);
-        assertThat(userAdmin.roleHistory(learner)).singleElement().satisfies(e -> {
-            assertThat(e.actorId()).isEqualTo(admin);
-            assertThat(e.previousRole()).isEqualTo(Role.LEARNER);
-        });
-        assertThatThrownBy(() -> userAdmin.changeRole(learner, Role.LEARNER, Role.ADMIN, "Stale view"))
+        assertThat(userAdmin.changeRole(learner, Role.LEARNER, Role.STAFF).role()).isEqualTo(Role.STAFF);
+        assertThatThrownBy(() -> userAdmin.changeRole(learner, Role.LEARNER, Role.ADMIN))
                 .isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> userAdmin.changeRole(admin, Role.ADMIN, Role.LEARNER, "Self demotion"))
+        assertThatThrownBy(() -> userAdmin.changeRole(admin, Role.ADMIN, Role.LEARNER))
                 .isInstanceOf(ConflictException.class);
     }
 

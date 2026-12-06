@@ -67,6 +67,7 @@ class OnboardingServiceTest {
         UUID authProviderId = UUID.randomUUID();
         when(currentUser.authProviderId()).thenReturn(authProviderId);
         when(userRepo.findByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
+        when(userRepo.lockByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
         when(user.getId()).thenReturn(userId);
         when(learnerProfileRepo.findByUserId(userId)).thenReturn(Optional.of(profile));
         when(learnerProfileRepo.lockByUserId(userId)).thenReturn(Optional.of(profile));

@@ -23,7 +23,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import lombok.Getter;
 
 @Entity
@@ -58,9 +57,6 @@ public class ExamAttempt {
      */
     @Column(name = "deadline_at", updatable = false)
     private Instant deadlineAt;
-
-    @Version
-    private long version;
 
     @Column(name = "submitted_at")
     private Instant submittedAt;
