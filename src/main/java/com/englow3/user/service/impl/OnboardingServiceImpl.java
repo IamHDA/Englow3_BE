@@ -198,7 +198,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     /** The profile row is not created at signup - the first onboarding write creates it. */
     private LearnerProfile profileOf(User user) {
-        return learnerProfileRepo.findByUserId(user.getId())
+        return learnerProfileRepo.lockByUserId(user.getId())
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(user.getId())));
     }
 

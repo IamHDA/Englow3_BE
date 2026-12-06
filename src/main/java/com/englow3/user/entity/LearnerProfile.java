@@ -64,8 +64,6 @@ public class LearnerProfile extends BasePersistedEntity {
     private UUID levelCheckAttemptId;
     private Instant levelMeasuredAt;
     private boolean levelMeasurementFinal;
-    @jakarta.persistence.Version
-    private long version;
 
     static final int MIN_DAILY_MINUTES = 10;
     static final int MAX_DAILY_MINUTES = 240;

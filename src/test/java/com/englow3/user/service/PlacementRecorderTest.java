@@ -43,7 +43,7 @@ class PlacementRecorderTest {
     void setUp() {
         profile = LearnerProfile.forUser(userId);
         when(userRepo.findById(userId)).thenReturn(Optional.of(user));
-        when(learnerProfileRepo.findByUserId(userId)).thenReturn(Optional.of(profile));
+        when(learnerProfileRepo.lockByUserId(userId)).thenReturn(Optional.of(profile));
     }
 
     @Nested
@@ -109,7 +109,7 @@ class PlacementRecorderTest {
 
             recorder.record(userId, attemptId, new BigDecimal("62"), java.time.Instant.now());
 
-            verify(learnerProfileRepo, never()).findByUserId(userId);
+            verify(learnerProfileRepo, never()).lockByUserId(userId);
         }
     }
 }

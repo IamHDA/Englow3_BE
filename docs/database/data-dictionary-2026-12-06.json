@@ -2,9 +2,9 @@
  "project": "Englow3",
  "schema": "englow3",
  "observedDate": "2026-12-06",
- "latestFlywayVersion": "127",
+ "latestFlywayVersion": "128",
  "tableCount": 59,
- "columnCount": 608,
+ "columnCount": 607,
  "tables": [
   {
    "table_name": "learner_profiles",
@@ -200,18 +200,6 @@
      "identity": "",
      "generated": "",
      "description": "Phép đo trình độ đã là kết quả cuối cùng hay còn tạm thời.",
-     "foreign_keys": []
-    },
-    {
-     "name": "version",
-     "type": "bigint",
-     "comment": null,
-     "default": "0",
-     "nullable": false,
-     "primary_key": false,
-     "identity": "",
-     "generated": "",
-     "description": "Phiên bản dòng dữ liệu, thường dùng phát hiện cập nhật đồng thời; ý nghĩa cụ thể tùy bảng.",
      "foreign_keys": []
     }
    ],

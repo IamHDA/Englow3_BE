@@ -69,6 +69,7 @@ class OnboardingServiceTest {
         when(userRepo.findByAuthProviderId(authProviderId)).thenReturn(Optional.of(user));
         when(user.getId()).thenReturn(userId);
         when(learnerProfileRepo.findByUserId(userId)).thenReturn(Optional.of(profile));
+        when(learnerProfileRepo.lockByUserId(userId)).thenReturn(Optional.of(profile));
     }
 
     @Nested
@@ -117,6 +118,8 @@ class OnboardingServiceTest {
             service.setCurrentLevel(new SetCurrentLevelCommand(CertificateLevel.B1));
 
             verify(user).moveTo(OnboardingStep.LEARNING_GOAL);
+            // A write locks the profile row, so a test result recorded at the same moment cannot be overwritten.
+            verify(learnerProfileRepo).lockByUserId(userId);
         }
 
         @Test

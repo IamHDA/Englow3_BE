@@ -59,7 +59,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
             return;
         }
 
-        LearnerProfile profile = learnerProfileRepo.findByUserId(userId)
+        LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
 
         if (!profile.acceptMeasurement(attemptId, measuredAt, true))
@@ -81,7 +81,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         if (user == null) {
             return;
         }
-        LearnerProfile profile = learnerProfileRepo.findByUserId(userId)
+        LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
         if (!profile.acceptMeasurement(examAttemptId, measuredAt, true))
             return;
@@ -100,7 +100,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         if (user == null) {
             return;
         }
-        LearnerProfile profile = learnerProfileRepo.findByUserId(userId)
+        LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
         if (profile.getTargetCertificateType() != com.englow3.user.entity.CertificateType.IELTS
                 || !profile.acceptMeasurement(examAttemptId, measuredAt, finalResult))

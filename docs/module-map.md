@@ -40,7 +40,10 @@ skills, and onboarding.
   changing certificate clears scores from the previous scale. `PlacementRecorder` requires
   the original measurement time and distinguishes provisional/final IELTS callbacks.
   Older results cannot replace newer measurements, and provisional callbacks cannot
-  replace a final result of the same sitting. Learner profiles use optimistic versions.
+  replace a final result of the same sitting. Every profile writer (onboarding answers,
+  `PlacementRecorder`) loads it with `LearnerProfileRepository.lockByUserId`, a row lock held to the end
+  of the transaction, so a measurement and an onboarding answer saved together run one after the other;
+  the optimistic `version` column was dropped in V128.
 - **Account export:** declared read-only joins include roadmap
   stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
   (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids),
@@ -1093,8 +1096,6 @@ gone rather than kept: all three describe a state that no longer exists (quizzes
 - **AI grading** of anything the objective answer key cannot mark, beyond Writing and
   Speaking (done in `grading`). `exam_sections.is_scored_by_criteria` is exam-owned and unused by
   the current flow.
-- **`@Version` columns** on `LearnerProfile` and `ExamAttempt`. The design calls
-  for them; neither a migration nor an entity has one.
 - **`spring.servlet.multipart.max-file-size`** is 12MB, raised for exam listening
   audio. Speaking no longer needs it raised further - recordings go straight to
   object storage through a presigned PUT and never pass through this application -
