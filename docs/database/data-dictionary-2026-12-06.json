@@ -2,9 +2,9 @@
  "project": "Englow3",
  "schema": "englow3",
  "observedDate": "2026-12-06",
- "latestFlywayVersion": "126",
+ "latestFlywayVersion": "127",
  "tableCount": 59,
- "columnCount": 606,
+ "columnCount": 608,
  "tables": [
   {
    "table_name": "learner_profiles",
@@ -302,6 +302,18 @@
      "generated": "",
      "description": "Tên mục đích học theo enum LearningPurpose (CERTIFICATE, COMMUNICATION, WORK, STUDY_ABROAD, SCHOOL, TRAVEL); CHECK thay cho khóa ngoại tới bảng learning_purposes đã bỏ ở V121.",
      "foreign_keys": []
+    },
+    {
+     "name": "is_primary",
+     "type": "boolean",
+     "comment": null,
+     "default": "false",
+     "nullable": false,
+     "primary_key": false,
+     "identity": "",
+     "generated": "",
+     "description": "Mục đích này có phải mục đích chính của người học không. Mỗi người học có đúng một dòng TRUE (index duy nhất có điều kiện); mục đích chính quyết định đề kiểm tra trình độ được giao.",
+     "foreign_keys": []
     }
    ],
    "constraints": [
@@ -323,7 +335,7 @@
    ],
    "group": "account",
    "group_label": "Tài khoản và hồ sơ",
-   "purpose": "Bảng liên kết nhiều mục đích học với một người dùng. Mục đích là một giá trị cố định của enum LearningPurpose, lưu bằng tên.",
+   "purpose": "Bảng liên kết nhiều mục đích học với một người dùng, và đánh dấu mục đích chính. Mục đích là một giá trị cố định của enum LearningPurpose, lưu bằng tên.",
    "exam_related": false
   },
   {
@@ -7848,9 +7860,26 @@
      "generated": "",
      "description": "Cửa sổ thời gian cho phép nộp các section của đề, tính bằng giây.",
      "foreign_keys": []
+    },
+    {
+     "name": "learning_purpose",
+     "type": "character varying(30)",
+     "comment": null,
+     "default": null,
+     "nullable": true,
+     "primary_key": false,
+     "identity": "",
+     "generated": "",
+     "description": "Mục đích học mà một đề LEVEL_CHECK được viết cho (COMMUNICATION, WORK, STUDY_ABROAD, SCHOOL, TRAVEL); NULL là đề chung, và luôn NULL ở các loại đề khác. Người học được ưu tiên đề đúng mục đích chính, không có thì dùng đề chung.",
+     "foreign_keys": []
     }
    ],
    "constraints": [
+    {
+     "name": "ck_exams_learning_purpose",
+     "type": "c",
+     "definition": "CHECK (learning_purpose IS NULL OR exam_type::text = 'LEVEL_CHECK'::text AND (learning_purpose::text = ANY (ARRAY['COMMUNICATION'::character varying, 'WORK'::character varying, 'STUDY_ABROAD'::character varying, 'SCHOOL'::character varying, 'TRAVEL'::character varying]::text[])))"
+    },
     {
      "name": "exams_submission_window_seconds_check",
      "type": "c",
