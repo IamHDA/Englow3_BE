@@ -19,7 +19,7 @@ class UserTest {
         void completesWhenPurposeAndLevelArePresent() {
             User user = new User();
             user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION),
-                    LearningPurpose.CERTIFICATE, null, null);
+                    LearningPurpose.CERTIFICATE);
 
             user.completeOnboarding(CertificateLevel.B2, true, CertificateType.IELTS);
 
@@ -30,7 +30,7 @@ class UserTest {
         @Test
         void staysCompletedWhenAStepIsAnsweredAgain() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null, null, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
             user.completeOnboarding(CertificateLevel.B2, false, null);
 
             user.moveTo(OnboardingStep.LEARNING_GOAL);
@@ -42,9 +42,9 @@ class UserTest {
         void replacesTheWholeLearningPurposeSelectionOnEachCall() {
             User user = new User();
             user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION),
-                    LearningPurpose.CERTIFICATE, null, null);
+                    LearningPurpose.CERTIFICATE);
 
-            user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null, WorkField.IT, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null);
 
             assertThat(user.getLearningPurposes()).containsExactly(LearningPurpose.WORK);
         }
@@ -53,10 +53,10 @@ class UserTest {
         void aimsAtACertificateOnlyWhileThatPurposeIsSelected() {
             User user = new User();
             user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.TRAVEL),
-                    LearningPurpose.CERTIFICATE, null, null);
+                    LearningPurpose.CERTIFICATE);
             assertThat(user.aimsAtCertificate()).isTrue();
 
-            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null, null, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null);
 
             assertThat(user.aimsAtCertificate()).isFalse();
         }
@@ -64,22 +64,9 @@ class UserTest {
         @Test
         void aSinglePurposeComesFirstWithoutBeingNamed() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null, null, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null);
 
             assertThat(user.primaryLearningPurpose()).contains(LearningPurpose.TRAVEL);
-        }
-
-        @Test
-        void keepsTheWorkFieldOnTheWorkPurposeAndTheLearnersOwnWordsForOther() {
-            User user = new User();
-            user.selectLearningPurposes(Set.of(LearningPurpose.WORK, LearningPurpose.TRAVEL), LearningPurpose.TRAVEL,
-                    WorkField.OTHER, "  Logistics  ");
-
-            assertThat(user.primaryLearningPurpose()).contains(LearningPurpose.TRAVEL);
-            assertThat(user.workField()).isEqualTo(WorkField.OTHER);
-            assertThat(user.workFieldOther()).isEqualTo("Logistics");
-            assertThat(user.getPurposeChoices()).filteredOn(c -> c.purpose() == LearningPurpose.TRAVEL)
-                    .allSatisfy(c -> assertThat(c.workField()).isNull());
         }
 
         @Test
@@ -110,7 +97,7 @@ class UserTest {
         @Test
         void refusesToCompleteWithoutAKnownLevel() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null, null, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
 
             assertThatThrownBy(() -> user.completeOnboarding(null, false, null)).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ONBOARDING_LEVEL_REQUIRED");
@@ -120,7 +107,7 @@ class UserTest {
         @Test
         void refusesToCompleteWhenACertificateLearnerPickedNoCertificate() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null, null, null);
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
 
             assertThatThrownBy(() -> user.completeOnboarding(CertificateLevel.B1, true, null))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -133,41 +120,19 @@ class UserTest {
             User user = new User();
             Set<LearningPurpose> two = Set.of(LearningPurpose.COMMUNICATION, LearningPurpose.TRAVEL);
 
-            assertThatThrownBy(() -> user.selectLearningPurposes(two, null, null, null))
-                    .isInstanceOf(BadRequestException.class)
+            assertThatThrownBy(() -> user.selectLearningPurposes(two, null)).isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("code", "PRIMARY_PURPOSE_REQUIRED");
-            assertThatThrownBy(() -> user.selectLearningPurposes(two, LearningPurpose.WORK, null, null))
+            assertThatThrownBy(() -> user.selectLearningPurposes(two, LearningPurpose.WORK))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("code", "PRIMARY_PURPOSE_NOT_SELECTED");
-        }
-
-        @Test
-        void wantsAWorkFieldWithTheWorkPurposeOnly() {
-            User user = new User();
-
-            assertThatThrownBy(() -> user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null, null, null))
-                    .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("code", "WORK_FIELD_REQUIRED");
-            assertThatThrownBy(
-                    () -> user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null, WorkField.IT, null))
-                            .isInstanceOf(BadRequestException.class)
-                            .hasFieldOrPropertyWithValue("code", "WORK_FIELD_NOT_APPLICABLE");
-            assertThatThrownBy(
-                    () -> user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null, WorkField.OTHER, " "))
-                            .isInstanceOf(BadRequestException.class)
-                            .hasFieldOrPropertyWithValue("code", "WORK_FIELD_OTHER_REQUIRED");
-            assertThatThrownBy(
-                    () -> user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null, WorkField.IT, "Logistics"))
-                            .isInstanceOf(BadRequestException.class)
-                            .hasFieldOrPropertyWithValue("code", "WORK_FIELD_OTHER_NOT_APPLICABLE");
         }
 
         @Test
         void rejectsAnEmptyLearningPurposeSelection() {
             User user = new User();
 
-            assertThatThrownBy(() -> user.selectLearningPurposes(Set.of(), null, null, null))
-                    .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                    .isEqualTo("ONBOARDING_PURPOSE_REQUIRED");
+            assertThatThrownBy(() -> user.selectLearningPurposes(Set.of(), null)).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ONBOARDING_PURPOSE_REQUIRED");
         }
 
     }

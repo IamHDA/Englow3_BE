@@ -11,14 +11,12 @@ skills, and onboarding.
 - **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`,
   `user_tour_completions`, `user_role_changes`. The purpose list itself is the `LearningPurpose`
   enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
-- **Purpose details (V127):** each chosen purpose is a row of `user_learning_purposes` (the
-  `LearningPurposeChoice` embeddable of `User`). Exactly one row is `is_primary`: a learner with several purposes
-  names it (`primaryPurposeId`, `PRIMARY_PURPOSE_REQUIRED` otherwise), a single purpose is it. The `WORK` row
-  carries the learner's field (`WorkField`: IT, BUSINESS, HOSPITALITY, HEALTHCARE, FINANCE, ENGINEERING,
-  EDUCATION, OTHER; required with the work purpose, refused without it) and, for `OTHER` only, the learner's own
-  words (`work_field_other`, at most 100 characters). `User.selectLearningPurposes` holds these rules and
-  replaces the whole set; check constraints and a partial unique index hold them in the database. Learners who
-  chose before V127 got the first purpose in enum order as primary and no work field until they save again.
+- **Primary purpose (V127):** each chosen purpose is a row of `user_learning_purposes` (the
+  `LearningPurposeChoice` embeddable of `User`), and exactly one row is `is_primary`: a learner with several purposes
+  names it (`primaryPurposeId`, `PRIMARY_PURPOSE_REQUIRED` otherwise), a single purpose is it. It decides which
+  level-check paper the learner sits. `User.selectLearningPurposes` holds the rule and replaces the whole set; a
+  partial unique index holds it in the database. Learners who chose before V127 got the first purpose in enum order.
+  No work field is asked yet: nothing would use it until there is practice content by field.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
   `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
   account is staff, and join date for the wall; never email, goals or scores.

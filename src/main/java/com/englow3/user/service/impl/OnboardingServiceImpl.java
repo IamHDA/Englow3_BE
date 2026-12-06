@@ -68,7 +68,7 @@ public class OnboardingServiceImpl implements OnboardingService {
                 : LearningPurpose.fromId(command.primaryPurposeId())
                         .orElseThrow(() -> new NotFoundException("LEARNING_PURPOSE_NOT_FOUND",
                                 "One or more learning purposes do not exist"));
-        user.selectLearningPurposes(purposes, primary, command.workField(), command.workFieldOther());
+        user.selectLearningPurposes(purposes, primary);
         user.moveTo(isCertificateLearner(user) ? OnboardingStep.CERTIFICATE_TARGET : OnboardingStep.CURRENT_LEVEL);
 
         return state(user, profileOf(user));

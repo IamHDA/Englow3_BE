@@ -1,14 +1,15 @@
 package com.englow3.user.entity;
 
+import java.util.Objects;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
 /**
- * One purpose a learner chose, as a row of {@code user_learning_purposes}: whether it is the one that comes first, and
- * for {@link LearningPurpose#WORK} which field the learner works in. Built by {@link User#selectLearningPurposes} only,
- * which keeps the choices of one learner coherent.
+ * One purpose a learner chose, as a row of {@code user_learning_purposes}, and whether it is the one that comes first.
+ * Built by {@link User#selectLearningPurposes} only, which keeps exactly one choice of a learner first.
  * <p>
  * Equal by every column: Hibernate tells the rows of the set apart by their values.
  */
@@ -22,21 +23,12 @@ public class LearningPurposeChoice {
     @Column(name = "is_primary", nullable = false)
     private boolean primary;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "work_field")
-    private WorkField workField;
-
-    @Column(name = "work_field_other")
-    private String workFieldOther;
-
     protected LearningPurposeChoice() {
     }
 
-    LearningPurposeChoice(LearningPurpose purpose, boolean primary, WorkField workField, String workFieldOther) {
+    LearningPurposeChoice(LearningPurpose purpose, boolean primary) {
         this.purpose = purpose;
         this.primary = primary;
-        this.workField = workField;
-        this.workFieldOther = workFieldOther;
     }
 
     public LearningPurpose purpose() {
@@ -47,22 +39,13 @@ public class LearningPurposeChoice {
         return primary;
     }
 
-    public WorkField workField() {
-        return workField;
-    }
-
-    public String workFieldOther() {
-        return workFieldOther;
-    }
-
     @Override
     public boolean equals(Object other) {
-        return other instanceof LearningPurposeChoice that && purpose == that.purpose && primary == that.primary
-                && workField == that.workField && java.util.Objects.equals(workFieldOther, that.workFieldOther);
+        return other instanceof LearningPurposeChoice that && purpose == that.purpose && primary == that.primary;
     }
 
     @Override
     public int hashCode() {
-        return java.util.Objects.hash(purpose, primary, workField, workFieldOther);
+        return Objects.hash(purpose, primary);
     }
 }

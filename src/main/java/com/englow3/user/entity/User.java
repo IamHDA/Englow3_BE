@@ -119,11 +119,9 @@ public class User {
 
     /**
      * Replaces the learner's purposes. With more than one, the learner names the one that comes first; with one, it is
-     * that one. The work purpose comes with the field the learner works in, and only it does; {@link WorkField#OTHER}
-     * comes with the learner's own words for it, which no other field takes.
+     * that one.
      */
-    public void selectLearningPurposes(Set<LearningPurpose> purposes, LearningPurpose primary, WorkField workField,
-            String workFieldOther) {
+    public void selectLearningPurposes(Set<LearningPurpose> purposes, LearningPurpose primary) {
         if (purposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
@@ -136,29 +134,10 @@ public class User {
             throw new BadRequestException("PRIMARY_PURPOSE_NOT_SELECTED",
                     "The purpose that comes first must be one of those chosen");
         }
-        boolean work = purposes.contains(LearningPurpose.WORK);
-        if (work && workField == null) {
-            throw new BadRequestException("WORK_FIELD_REQUIRED", "Choose the field you work in");
-        }
-        if (!work && workField != null) {
-            throw new BadRequestException("WORK_FIELD_NOT_APPLICABLE", "A work field goes with the work purpose only");
-        }
-        String other = workFieldOther == null || workFieldOther.isBlank() ? null : workFieldOther.strip();
-        if (workField == WorkField.OTHER && other == null) {
-            throw new BadRequestException("WORK_FIELD_OTHER_REQUIRED", "Say which field you work in");
-        }
-        if (workField != WorkField.OTHER && other != null) {
-            throw new BadRequestException("WORK_FIELD_OTHER_NOT_APPLICABLE",
-                    "Your own description goes with the \"other\" field only");
-        }
         Set<LearningPurposeChoice> choices = new HashSet<>();
-        for (LearningPurpose purpose : purposes) {
-            boolean isWork = purpose == LearningPurpose.WORK;
-            choices.add(new LearningPurposeChoice(purpose, purpose == first, isWork ? workField : null,
-                    isWork ? other : null));
-        }
-        // A new set rather than clear-and-add: Hibernate then deletes the learner's rows and writes the new ones,
-        // instead of matching old rows by their values, which a null work field does not do reliably.
+        purposes.forEach(purpose -> choices.add(new LearningPurposeChoice(purpose, purpose == first)));
+        // A new set rather than clear-and-add: Hibernate then deletes the learner's rows and writes the new ones in
+        // one go, so the unique index on the first purpose never sees two rows marked first.
         purposeChoices = choices;
     }
 
@@ -168,24 +147,10 @@ public class User {
         return purposes;
     }
 
-    /** The purpose that comes first; empty before any is chosen, and for a choice saved before V127 asked for one. */
+    /** The purpose that comes first; empty before any is chosen. */
     public Optional<LearningPurpose> primaryLearningPurpose() {
         return purposeChoices.stream().filter(LearningPurposeChoice::primary).map(LearningPurposeChoice::purpose)
                 .findFirst();
-    }
-
-    /** The field a learner who studies for work is in; null without the work purpose. */
-    public WorkField workField() {
-        return workChoice().map(LearningPurposeChoice::workField).orElse(null);
-    }
-
-    /** The learner's own words for an {@link WorkField#OTHER} field; null otherwise. */
-    public String workFieldOther() {
-        return workChoice().map(LearningPurposeChoice::workFieldOther).orElse(null);
-    }
-
-    private Optional<LearningPurposeChoice> workChoice() {
-        return purposeChoices.stream().filter(choice -> choice.purpose() == LearningPurpose.WORK).findFirst();
     }
 
     /** Whether the learner is on the certificate branch of onboarding. */
