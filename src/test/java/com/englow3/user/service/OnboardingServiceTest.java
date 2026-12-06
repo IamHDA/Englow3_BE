@@ -34,6 +34,7 @@ import com.englow3.user.entity.LearnerProfile;
 import com.englow3.user.entity.LearningPurpose;
 import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.User;
+import com.englow3.user.entity.WorkField;
 import com.englow3.user.repository.LearnerProfileRepository;
 import com.englow3.user.repository.UserRepository;
 import com.englow3.user.service.impl.OnboardingServiceImpl;
@@ -88,18 +89,29 @@ class OnboardingServiceTest {
         void sendsACertificateLearnerToTheCertificateStep() {
             when(user.aimsAtCertificate()).thenReturn(true);
 
-            service.selectLearningPurposes(new SelectLearningPurposesCommand(Set.of(CERTIFICATE_PURPOSE_ID)));
+            service.selectLearningPurposes(
+                    new SelectLearningPurposesCommand(Set.of(CERTIFICATE_PURPOSE_ID), null, null, null));
 
-            verify(user).selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE));
+            verify(user).selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE), null, null, null);
             verify(user).moveTo(OnboardingStep.CERTIFICATE_TARGET);
         }
 
         @Test
         void sendsEveryOtherLearnerStraightToTheLevelStep() {
-            service.selectLearningPurposes(new SelectLearningPurposesCommand(Set.of(COMMUNICATION_PURPOSE_ID)));
+            service.selectLearningPurposes(
+                    new SelectLearningPurposesCommand(Set.of(COMMUNICATION_PURPOSE_ID), null, null, null));
 
-            verify(user).selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION));
+            verify(user).selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null, null, null);
             verify(user).moveTo(OnboardingStep.CURRENT_LEVEL);
+        }
+
+        @Test
+        void handsTheEntityThePurposeThatComesFirstAndTheWorkField() {
+            service.selectLearningPurposes(new SelectLearningPurposesCommand(Set.of(COMMUNICATION_PURPOSE_ID, 3), 3,
+                    WorkField.HEALTHCARE, null));
+
+            verify(user).selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION, LearningPurpose.WORK),
+                    LearningPurpose.WORK, WorkField.HEALTHCARE, null);
         }
 
         @Test
@@ -141,10 +153,11 @@ class OnboardingServiceTest {
         void rejectsALearningPurposeThatDoesNotExist() {
             Set<Integer> purposeIds = Set.of(COMMUNICATION_PURPOSE_ID, 404);
 
-            assertThatThrownBy(() -> service.selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds)))
-                    .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("LEARNING_PURPOSE_NOT_FOUND");
-            verify(user, never()).selectLearningPurposes(anySet());
+            assertThatThrownBy(() -> service
+                    .selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds, null, null, null)))
+                            .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
+                            .isEqualTo("LEARNING_PURPOSE_NOT_FOUND");
+            verify(user, never()).selectLearningPurposes(anySet(), any(), any(), any());
         }
 
         @Test

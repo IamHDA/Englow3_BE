@@ -36,6 +36,7 @@ public class LearnerGoalReaderImpl implements LearnerGoalReader {
                 name(profile.getTargetCertificateType()), profile.getCurrentScore(), profile.getTargetScore(),
                 name(profile.getTargetLevel()), profile.getTargetDate(), profile.getDailyStudyMinutes(),
                 user.getLearningPurposes().stream().map(Enum::name).sorted().toList(),
+                user.primaryLearningPurpose().map(Enum::name).orElse(null),
                 user.getTargetSkills().stream().map(Enum::name).sorted().toList());
     }
 

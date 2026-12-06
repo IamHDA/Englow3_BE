@@ -62,6 +62,7 @@ public class AdminExamServiceImpl implements AdminExamService {
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
                 command.passScore(), userDirectory.requireCurrentUserId());
         setSubmissionWindow(exam, command.submissionWindowSeconds());
+        exam.meantFor(command.learningPurpose());
         return ExamResult.of(examRepo.save(exam));
     }
 
@@ -81,7 +82,7 @@ public class AdminExamServiceImpl implements AdminExamService {
         checkAccess(e);
         var metadata = new CreateExamCommand(e.getTitle(), e.getDescription(), e.getExamType(), e.getCertificateType(),
                 e.getCertificateVariant(), e.getTargetLevel(), e.getDurationSeconds(), e.getMaxRawScore(),
-                e.getPassScore(), e.getSubmissionWindowSeconds());
+                e.getPassScore(), e.getSubmissionWindowSeconds(), e.getLearningPurpose());
         var sections = paper.sections().stream().map(s -> new UpdateExamContentCommand.SectionCommand(s.sectionType(),
                 s.orderNo(), s.maxRawScore(), s.scoredByCriteria(), s.timeLimitSeconds(),
                 s.parts().stream().map(p -> new UpdateExamContentCommand.PartCommand(p.orderNo(), p.title(),
@@ -152,6 +153,7 @@ public class AdminExamServiceImpl implements AdminExamService {
             e.updateDraft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
                     m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore());
             setSubmissionWindow(e, m.submissionWindowSeconds());
+            e.meantFor(m.learningPurpose());
         }
         contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
         examRepo.flush();
@@ -198,6 +200,7 @@ public class AdminExamServiceImpl implements AdminExamService {
                 m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore(),
                 userDirectory.requireCurrentUserId());
         setSubmissionWindow(draft, m.submissionWindowSeconds());
+        draft.meantFor(m.learningPurpose());
         contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));
     }
 

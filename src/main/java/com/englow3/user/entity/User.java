@@ -2,10 +2,13 @@ package com.englow3.user.entity;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 
 import jakarta.persistence.CollectionTable;
@@ -73,9 +76,7 @@ public class User {
 
     @ElementCollection
     @CollectionTable(name = "user_learning_purposes", joinColumns = @JoinColumn(name = "user_id"))
-    @Column(name = "purpose", nullable = false)
-    @Enumerated(EnumType.STRING)
-    private Set<LearningPurpose> learningPurposes = new HashSet<>();
+    private Set<LearningPurposeChoice> purposeChoices = new HashSet<>();
 
     @ElementCollection
     @CollectionTable(name = "user_target_skills", joinColumns = @JoinColumn(name = "user_id"))
@@ -116,17 +117,80 @@ public class User {
         this.birthDate = birthDate;
     }
 
-    public void selectLearningPurposes(Set<LearningPurpose> purposes) {
+    /**
+     * Replaces the learner's purposes. With more than one, the learner names the one that comes first; with one, it is
+     * that one. The work purpose comes with the field the learner works in, and only it does; {@link WorkField#OTHER}
+     * comes with the learner's own words for it, which no other field takes.
+     */
+    public void selectLearningPurposes(Set<LearningPurpose> purposes, LearningPurpose primary, WorkField workField,
+            String workFieldOther) {
         if (purposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
-        learningPurposes.clear();
-        learningPurposes.addAll(purposes);
+        LearningPurpose first = primary != null ? primary : purposes.size() == 1 ? purposes.iterator().next() : null;
+        if (first == null) {
+            throw new BadRequestException("PRIMARY_PURPOSE_REQUIRED",
+                    "Choose which of the learning purposes comes first");
+        }
+        if (!purposes.contains(first)) {
+            throw new BadRequestException("PRIMARY_PURPOSE_NOT_SELECTED",
+                    "The purpose that comes first must be one of those chosen");
+        }
+        boolean work = purposes.contains(LearningPurpose.WORK);
+        if (work && workField == null) {
+            throw new BadRequestException("WORK_FIELD_REQUIRED", "Choose the field you work in");
+        }
+        if (!work && workField != null) {
+            throw new BadRequestException("WORK_FIELD_NOT_APPLICABLE", "A work field goes with the work purpose only");
+        }
+        String other = workFieldOther == null || workFieldOther.isBlank() ? null : workFieldOther.strip();
+        if (workField == WorkField.OTHER && other == null) {
+            throw new BadRequestException("WORK_FIELD_OTHER_REQUIRED", "Say which field you work in");
+        }
+        if (workField != WorkField.OTHER && other != null) {
+            throw new BadRequestException("WORK_FIELD_OTHER_NOT_APPLICABLE",
+                    "Your own description goes with the \"other\" field only");
+        }
+        Set<LearningPurposeChoice> choices = new HashSet<>();
+        for (LearningPurpose purpose : purposes) {
+            boolean isWork = purpose == LearningPurpose.WORK;
+            choices.add(new LearningPurposeChoice(purpose, purpose == first, isWork ? workField : null,
+                    isWork ? other : null));
+        }
+        // A new set rather than clear-and-add: Hibernate then deletes the learner's rows and writes the new ones,
+        // instead of matching old rows by their values, which a null work field does not do reliably.
+        purposeChoices = choices;
+    }
+
+    public Set<LearningPurpose> getLearningPurposes() {
+        Set<LearningPurpose> purposes = EnumSet.noneOf(LearningPurpose.class);
+        purposeChoices.forEach(choice -> purposes.add(choice.purpose()));
+        return purposes;
+    }
+
+    /** The purpose that comes first; empty before any is chosen, and for a choice saved before V127 asked for one. */
+    public Optional<LearningPurpose> primaryLearningPurpose() {
+        return purposeChoices.stream().filter(LearningPurposeChoice::primary).map(LearningPurposeChoice::purpose)
+                .findFirst();
+    }
+
+    /** The field a learner who studies for work is in; null without the work purpose. */
+    public WorkField workField() {
+        return workChoice().map(LearningPurposeChoice::workField).orElse(null);
+    }
+
+    /** The learner's own words for an {@link WorkField#OTHER} field; null otherwise. */
+    public String workFieldOther() {
+        return workChoice().map(LearningPurposeChoice::workFieldOther).orElse(null);
+    }
+
+    private Optional<LearningPurposeChoice> workChoice() {
+        return purposeChoices.stream().filter(choice -> choice.purpose() == LearningPurpose.WORK).findFirst();
     }
 
     /** Whether the learner is on the certificate branch of onboarding. */
     public boolean aimsAtCertificate() {
-        return learningPurposes.contains(LearningPurpose.CERTIFICATE);
+        return getLearningPurposes().contains(LearningPurpose.CERTIFICATE);
     }
 
     /** An empty set means "I don't know yet" - a legitimate answer. */
@@ -150,7 +214,7 @@ public class User {
 
     public void completeOnboarding(CertificateLevel currentLevel, boolean certificatePurposeSelected,
             CertificateType certificateType) {
-        if (learningPurposes.isEmpty()) {
+        if (purposeChoices.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
         if (currentLevel == null) {

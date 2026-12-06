@@ -31,6 +31,41 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private ContentCatalogQuery catalog;
 
+    /**
+     * A level check is a paper written for the learner's first purpose, then the general paper; one the learner has not
+     * sat comes before one they have. A paper for another purpose is the last resort.
+     */
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void choosesALevelCheckPaperByTheLearnersFirstPurpose() {
+        jdbc.sql("update exams set status = 'DRAFT' where exam_type = 'LEVEL_CHECK'").update();
+        UUID author = new LearnerFixture(jdbc).learner();
+        ExamFixture exams = new ExamFixture(jdbc);
+        UUID work = levelCheck(exams, author, "WORK", 3);
+        UUID general = levelCheck(exams, author, null, 2);
+        UUID travel = levelCheck(exams, author, "TRAVEL", 1);
+
+        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of())).contains(work);
+        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work))).contains(general);
+        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work, general))).contains(work);
+        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of())).contains(general);
+        assertThat(catalog.levelCheckPaper(null, java.util.List.of())).contains(general);
+
+        jdbc.sql("update exams set status = 'DRAFT' where id = :id").param("id", general).update();
+        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of())).contains(travel);
+        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of(travel))).contains(work);
+    }
+
+    private UUID levelCheck(ExamFixture exams, UUID author, String purpose, int minutesAgo) {
+        UUID paper = exams.publishedExam("Level check " + purpose + " " + author, author);
+        jdbc.sql("""
+                update exams set exam_type = 'LEVEL_CHECK', learning_purpose = :purpose,
+                                 published_at = now() + interval '1 day' - make_interval(mins => :minutes)
+                 where id = :id
+                """).param("purpose", purpose).param("minutes", minutesAgo).param("id", paper).update();
+        return paper;
+    }
+
     /** An IELTS learner gets general practice and IELTS practice, never TOEIC practice. */
     @Test
     void offersGeneralContentAndTheLearnersOwnCertificateOnly() {

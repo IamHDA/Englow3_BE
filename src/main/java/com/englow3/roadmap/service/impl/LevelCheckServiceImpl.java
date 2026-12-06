@@ -42,7 +42,8 @@ public class LevelCheckServiceImpl implements LevelCheckService {
         // LEVEL_CHECK papers are not in the learner catalogue, so this is the only way in; a level check would set the
         // profile level of a certificate learner, who is measured by the placement test. Milestone level checks only
         // exist on level roadmaps, whose learners are not certificate learners.
-        if (goalReader.read(userId).map(LearnerGoalReader.Goal::certificateLearner).orElse(false)) {
+        Optional<LearnerGoalReader.Goal> goal = goalReader.read(userId);
+        if (goal.map(LearnerGoalReader.Goal::certificateLearner).orElse(false)) {
             throw new BadRequestException("LEVEL_CHECK_NOT_FOR_CERTIFICATE",
                     "Certificate learners take the placement test instead");
         }
@@ -52,7 +53,8 @@ public class LevelCheckServiceImpl implements LevelCheckService {
             return new StartedLevelCheckResult(latest.get().attemptId(), latest.get().examId(), true);
         }
         UUID examId = latest.filter(open -> "IN_PROGRESS".equals(open.status())).map(Sitting::examId)
-                .or(() -> catalog.levelCheckPaper(
+                // A paper written for the purpose the learner put first, the general paper otherwise.
+                .or(() -> catalog.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
                         sittings.examIdsOfFullSittings(userId, LevelCheckRecorderImpl.LEVEL_CHECK_PAPER)))
                 .orElseThrow(
                         () -> new NotFoundException("LEVEL_CHECK_PAPER_NOT_FOUND", "No level test is published yet"));

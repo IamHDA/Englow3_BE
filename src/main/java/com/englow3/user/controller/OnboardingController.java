@@ -48,8 +48,9 @@ class OnboardingController {
     @PutMapping("/learning-purposes")
     ResponseEntity<OnboardingStateResponse> selectLearningPurposes(
             @Valid @RequestBody SelectLearningPurposesRequest request) {
-        return ResponseEntity.ok(OnboardingStateResponse.from(
-                onboardingService.selectLearningPurposes(new SelectLearningPurposesCommand(request.purposeIds()))));
+        return ResponseEntity.ok(OnboardingStateResponse
+                .from(onboardingService.selectLearningPurposes(new SelectLearningPurposesCommand(request.purposeIds(),
+                        request.primaryPurposeId(), request.workField(), request.workFieldOther()))));
     }
 
     @PutMapping("/certificate-target")

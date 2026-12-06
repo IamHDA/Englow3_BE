@@ -68,7 +68,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(signedIn);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(List.of())).thenReturn(Optional.of(paper));
+        when(catalog.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
         when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
 
         var started = service.start();
@@ -84,7 +84,7 @@ class LevelCheckServiceImplTest {
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.of(sitting("SCORED", List.of())));
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of(paper));
         UUID other = UUID.randomUUID();
-        when(catalog.levelCheckPaper(List.of(paper))).thenReturn(Optional.of(other));
+        when(catalog.levelCheckPaper(null, List.of(paper))).thenReturn(Optional.of(other));
         when(starter.start(other)).thenReturn(new FullAttemptStarter.Started(UUID.randomUUID(), other, false));
 
         assertThat(service.start().examId()).isEqualTo(other);
@@ -100,7 +100,7 @@ class LevelCheckServiceImplTest {
 
         assertThat(started.examAttemptId()).isEqualTo(attempt);
         assertThat(started.resumed()).isTrue();
-        verify(catalog, never()).levelCheckPaper(any());
+        verify(catalog, never()).levelCheckPaper(any(), any());
     }
 
     @Test
@@ -121,7 +121,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(learner);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(any())).thenReturn(Optional.empty());
+        when(catalog.levelCheckPaper(any(), any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(service::start).isInstanceOf(NotFoundException.class);
     }
@@ -188,9 +188,25 @@ class LevelCheckServiceImplTest {
     }
 
     private static LearnerGoalReader.Goal goal(boolean certificateLearner) {
+        return goal(certificateLearner, null);
+    }
+
+    private static LearnerGoalReader.Goal goal(boolean certificateLearner, String primaryPurpose) {
         return new LearnerGoalReader.Goal(UUID.randomUUID(), "B1", certificateLearner,
                 certificateLearner ? "IELTS" : null, null, null, certificateLearner ? null : "B2", null, 60, List.of(),
-                List.of());
+                primaryPurpose, List.of());
+    }
+
+    @Test
+    void asksForAPaperWrittenForThePurposeTheLearnerPutFirst() {
+        when(userDirectory.requireCurrentUserId()).thenReturn(learner);
+        when(goalReader.read(learner)).thenReturn(Optional.of(goal(false, "TRAVEL")));
+        when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
+        when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
+        when(catalog.levelCheckPaper("TRAVEL", List.of())).thenReturn(Optional.of(paper));
+        when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
+
+        assertThat(service.start().examId()).isEqualTo(paper);
     }
 
     @Test
@@ -208,7 +224,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(learner);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(List.of())).thenReturn(Optional.of(paper));
+        when(catalog.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
         when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
 
         when(goalReader.read(learner)).thenReturn(Optional.of(goal(false)));

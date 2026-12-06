@@ -65,6 +65,11 @@ public class Exam extends BasePersistedEntity {
     @Column(name = "target_level")
     private TargetLevel targetLevel;
 
+    /** The learners a level-check paper is written for; null for the general paper and for every other type. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "learning_purpose")
+    private ExamPurpose learningPurpose;
+
     @Column(name = "duration_seconds", nullable = false)
     private int durationSeconds;
 
@@ -177,6 +182,19 @@ public class Exam extends BasePersistedEntity {
         this.durationSeconds = durationSeconds;
         this.maxRawScore = maxRawScore;
         this.passScore = passScore;
+    }
+
+    /**
+     * Writes the paper for the learners of one purpose, or for every learner with null. Only a level-check paper is
+     * chosen by purpose, so set after the type, which it checks.
+     */
+    public void meantFor(ExamPurpose purpose) {
+        requireEditable();
+        if (purpose != null && examType != ExamType.LEVEL_CHECK) {
+            throw new BadRequestException("EXAM_PURPOSE_NOT_APPLICABLE",
+                    "Only a level-check paper is written for a learning purpose");
+        }
+        this.learningPurpose = purpose;
     }
 
     /** A window shorter than this is no time to sit a paper in; one longer leaves an attempt open for good. */

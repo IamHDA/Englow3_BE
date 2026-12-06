@@ -17,7 +17,8 @@ talks to the database itself:
 machine by default or `--engine openai`. `upload` first
 downloads every file it is about to replace into output/audio/toeic-backup/, then overwrites the
 object at the same key, so the papers pick up the new audio without any database change and the
-old recording can be put back with `upload --restore`.
+old recording can be put back with `upload --restore`. A key with no object yet (a new paper) is
+uploaded without a backup.
 
 How each part is read, as on the real test: Part 1 one voice reading statements (A)-(D) with a
 pause after each; Part 2 one voice asking, another answering (A)-(C); Part 3 the speakers of the
@@ -211,6 +212,8 @@ def s3_client():
 
 
 def upload(groups: list[dict], bucket: str, restore: bool) -> None:
+    from botocore.exceptions import ClientError
+
     s3 = s3_client()
     source = BACKUP if restore else OUT
     missing = [g["key"] for g in groups if not local_path(g["key"], source).is_file()]
@@ -221,7 +224,12 @@ def upload(groups: list[dict], bucket: str, restore: bool) -> None:
         key = group["key"]
         backup = local_path(key, BACKUP)
         if not restore and not backup.is_file():
-            s3.download_file(bucket, key, str(backup))
+            try:
+                s3.download_file(bucket, key, str(backup))
+            except ClientError as error:
+                # A new paper's key has nothing to back up; any other failure stops before overwriting.
+                if error.response.get("Error", {}).get("Code") not in ("404", "NoSuchKey"):
+                    raise
         s3.upload_file(str(local_path(key, source)), bucket, key,
                        ExtraArgs={"ContentType": "audio/mpeg", "CacheControl": "max-age=300"})
         if i % 50 == 0 or i == len(groups):

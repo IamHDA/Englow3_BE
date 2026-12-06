@@ -11,6 +11,14 @@ skills, and onboarding.
 - **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`,
   `user_tour_completions`, `user_role_changes`. The purpose list itself is the `LearningPurpose`
   enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
+- **Purpose details (V127):** each chosen purpose is a row of `user_learning_purposes` (the
+  `LearningPurposeChoice` embeddable of `User`). Exactly one row is `is_primary`: a learner with several purposes
+  names it (`primaryPurposeId`, `PRIMARY_PURPOSE_REQUIRED` otherwise), a single purpose is it. The `WORK` row
+  carries the learner's field (`WorkField`: IT, BUSINESS, HOSPITALITY, HEALTHCARE, FINANCE, ENGINEERING,
+  EDUCATION, OTHER; required with the work purpose, refused without it) and, for `OTHER` only, the learner's own
+  words (`work_field_other`, at most 100 characters). `User.selectLearningPurposes` holds these rules and
+  replaces the whole set; check constraints and a partial unique index hold them in the database. Learners who
+  chose before V127 got the first purpose in enum order as primary and no work field until they save again.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
   `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
   account is staff, and join date for the wall; never email, goals or scores.
@@ -55,7 +63,7 @@ skills, and onboarding.
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
   level check, keyed by the level-check exam attempt (recording it again changes nothing); `user.api.LearnerGoalReader` hands the roadmap and `blog` (for recommendations) the goal,
-  level, certificate, target skills, daily study minutes and purposes as plain values, as strings: the
+  level, certificate, target skills, daily study minutes, purposes and the primary purpose as plain values, as strings: the
   reader maps them to its own enums. User entities,
   repositories, and service implementations remain internal.
 - **Files:** profile images use the shared storage client, while object-key meaning
@@ -293,7 +301,11 @@ answers, and section results.
   Active-attempt previews are read-only and do not start or reset a clock.
 - **Level checks:** `exam_type = LEVEL_CHECK` papers (Reading for vocabulary and grammar, Listening, Speaking) are
   full-sitting only and stay out of the learner catalogue; the learner may skip Speaking
-  (`ExamAttempt.skipSection`). `exam.api.ScoredExamAttemptReader` reports a learner's sitting as per-section
+  (`ExamAttempt.skipSection`). A level-check paper may be written for the learners of one purpose
+  (`exams.learning_purpose`, `ExamPurpose`: COMMUNICATION, WORK, STUDY_ABROAD, SCHOOL, TRAVEL; V127); null is the
+  general paper. `Exam.meantFor` refuses a purpose on any other type (`EXAM_PURPOSE_NOT_APPLICABLE`), and the
+  admin editor saves it with the paper's metadata. A purpose paper keeps the general paper's spread of questions
+  over the levels, so the same conversions read every paper. `exam.api.ScoredExamAttemptReader` reports a learner's sitting as per-section
   points and status for the roadmap's milestones and level check, without exposing exam entities: a section with
   no marks yet (not handed in, skipped, or Speaking awaiting marks) has `awarded` null, and `latestFull` /
   `examIdsOfFullSittings` / `scoredFullSince` give the roadmap the learner's latest attempt of a paper type, the
@@ -547,7 +559,8 @@ of how the plan changed.
   stages are never replaced. A different goal supersedes the plan.
 - **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
   not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
-  learner has not sat where there is one, else the open attempt; a certificate learner is refused with
+  learner has not sat where there is one, else the open attempt; `ContentCatalogQuery.levelCheckPaper` prefers a
+  paper written for the learner's primary purpose, then the general paper, then one for another purpose; a certificate learner is refused with
   `LEVEL_CHECK_NOT_FOR_CERTIFICATE`, since the level would overwrite their placement) and `latest` shows the learner's newest attempt:
   its own status, each section's band so far, the written parts alone as a provisional level while Speaking
   awaits marks, the final level once scored, and whether Speaking was skipped. `LevelCheckRecorder` runs when

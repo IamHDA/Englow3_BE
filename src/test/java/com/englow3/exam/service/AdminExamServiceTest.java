@@ -191,7 +191,7 @@ class AdminExamServiceTest {
     private static CreateExamCommand withWindow(CreateExamCommand base, Integer windowSeconds) {
         return new CreateExamCommand(base.title(), base.description(), base.examType(), base.certificateType(),
                 base.certificateVariant(), base.targetLevel(), base.durationSeconds(), base.maxRawScore(),
-                base.passScore(), windowSeconds);
+                base.passScore(), windowSeconds, null);
     }
 
     @Test
@@ -213,6 +213,6 @@ class AdminExamServiceTest {
     private static CreateExamCommand command() {
         return new CreateExamCommand("TOEIC Practice Test 1", "Two skills, seven parts", ExamType.MOCK,
                 CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("200.00"),
-                new BigDecimal("600.0"), null);
+                new BigDecimal("600.0"), null, null);
     }
 }

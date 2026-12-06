@@ -51,7 +51,8 @@ class RequestNullElementsTest {
 
     @Test
     void refusesANullPurposeOrSkill() {
-        assertThat(VALIDATOR.validate(new SelectLearningPurposesRequest(new HashSet<>(withNull())))).isNotEmpty();
+        assertThat(VALIDATOR.validate(new SelectLearningPurposesRequest(new HashSet<>(withNull()), null, null, null)))
+                .isNotEmpty();
         assertThat(VALIDATOR.validate(new SelectTargetSkillsRequest(new HashSet<>(withNull())))).isNotEmpty();
     }
 

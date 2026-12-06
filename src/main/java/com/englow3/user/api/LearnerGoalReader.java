@@ -26,11 +26,13 @@ public interface LearnerGoalReader {
      *            CEFR band, null for a certificate goal
      * @param purposeCodes
      *            the learning purposes chosen, by code
+     * @param primaryPurpose
+     *            the code of the purpose that comes first, null when none is marked
      * @param targetSkills
      *            the skills the learner asked to focus on
      */
     record Goal(UUID userId, String currentLevel, boolean certificateLearner, String targetCertificate,
             BigDecimal currentScore, BigDecimal targetScore, String targetLevel, LocalDate targetDate,
-            Integer dailyStudyMinutes, List<String> purposeCodes, List<String> targetSkills) {
+            Integer dailyStudyMinutes, List<String> purposeCodes, String primaryPurpose, List<String> targetSkills) {
     }
 }

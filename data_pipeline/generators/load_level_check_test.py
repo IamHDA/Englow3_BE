@@ -5,6 +5,10 @@
 độ"). Backend đổi phần trăm điểm của từng kỹ năng ra trình độ CEFR theo bảng score_conversions không gắn chứng chỉ, rồi
 gộp lại; cần cả READING (từ vựng, ngữ pháp, đọc hiểu) lẫn LISTENING mới có kết quả, SPEAKING thì tuỳ đề.
 
+"learningPurpose" trong file đề (WORK, TRAVEL, ...; bỏ trống là đề chung) cho biết đề viết cho người học có mục đích
+chính nào; backend ưu tiên đề đúng mục đích, không có thì dùng đề chung. Đề theo mục đích phải có số câu mỗi trình độ ở
+từng kỹ năng giống hệt đề chung (level-check-v1), để cùng một bảng quy đổi đọc được mọi đề; bước kiểm tra sẽ chặn nếu lệch.
+
 File nguồn giữ đáp án đúng ở vị trí "answer"; khi nạp, thứ tự lựa chọn được xếp lại (cố định theo id câu) để đáp án đúng
 rải đều A-D trong mỗi kỹ năng. Audio phần nghe không tải lên ở đây: --groups ghi danh sách cho record_toeic_listening.py.
 
@@ -39,6 +43,7 @@ NAMESPACE = uuid.UUID("6b1f0c52-8e3a-4d7b-a9c4-1f2e5d8a7b36")
 POINT = Decimal("1.0")
 DIFFICULTY = {"A1": "EASY", "A2": "EASY", "B1": "MEDIUM", "B2": "HARD", "C1": "HARD", "C2": "HARD"}
 SKILLS = ("READING", "LISTENING", "SPEAKING")
+PURPOSES = ("COMMUNICATION", "WORK", "STUDY_ABROAD", "SCHOOL", "TRAVEL")
 LETTER_REFERENCE = re.compile(r"\b(đáp án|phương án|lựa chọn|option|answer)\s+[A-D]\b", re.IGNORECASE)
 
 
@@ -91,6 +96,7 @@ def build(paper: dict) -> dict:
                                  "order_no": s_order, "max_raw_score": POINT * count})
     total = sum((s["max_raw_score"] for s in rows["sections"]), Decimal("0"))
     rows["exam"] = {"id": exam_id, "title": paper["title"], "description": paper["description"],
+                    "learning_purpose": paper.get("learningPurpose"),
                     "duration_seconds": paper["durationSeconds"], "max_raw_score": total,
                     "question_count": len(rows["questions"])}
     return rows
@@ -101,6 +107,8 @@ def check(rows: dict) -> list[str]:
     types = [s["section_type"] for s in rows["sections"]]
     if not {"READING", "LISTENING"} <= set(types) or len(set(types)) != len(types) or not set(types) <= set(SKILLS):
         problems.append(f"sections {types}: a level check needs READING and LISTENING once each (SPEAKING optional)")
+    if rows["exam"]["learning_purpose"] not in (None, *PURPOSES):
+        problems.append(f"learningPurpose {rows['exam']['learning_purpose']!r} is not one of {PURPOSES} (or null)")
     if len(rows["exam"]["title"]) > 100:
         problems.append("title is longer than 100 characters")
     for q in rows["questions"]:
@@ -124,14 +132,32 @@ def check(rows: dict) -> list[str]:
                         any(q["id"] == o["question_id"] and q["question_set_id"] in sets for q in rows["questions"]))
         if right and max(right.values()) - min(right.get(n, 0) for n in range(1, 5)) > 1:
             problems.append(f"{s['section_type']}: right answers are not spread across A-D: {dict(right)}")
+    if rows["exam"]["learning_purpose"]:
+        general = levels_by_skill(build(json.loads(DEFAULT_PAPER.read_text(encoding="utf-8"))))
+        if levels_by_skill(rows) != general:
+            problems.append(f"levels per skill {levels_by_skill(rows)} differ from the general paper's {general}: a "
+                            "purpose paper must spread its questions over the levels the same way, so the same "
+                            "conversions read it")
     keys = [g["key"] for g in rows["groups"]]
     if len(set(keys)) != len(keys):
         problems.append("two recordings share an audio key")
     return problems
 
 
+def levels_by_skill(rows: dict) -> dict:
+    """How many questions of each level every section holds."""
+    out = {}
+    for s in rows["sections"]:
+        parts = {p["id"] for p in rows["parts"] if p["exam_section_id"] == s["id"]}
+        sets = {r["id"] for r in rows["sets"] if r["section_part_id"] in parts}
+        out[s["section_type"]] = dict(sorted(Counter(q["level"] for q in rows["questions"]
+                                                     if q["question_set_id"] in sets).items()))
+    return out
+
+
 def summary(rows: dict) -> str:
-    lines = [f"{rows['exam']['title']}: {rows['exam']['question_count']} câu, tối đa {rows['exam']['max_raw_score']} "
+    lines = [f"{rows['exam']['title']} ({rows['exam']['learning_purpose'] or 'đề chung'}): "
+             f"{rows['exam']['question_count']} câu, tối đa {rows['exam']['max_raw_score']} "
              f"điểm, {rows['exam']['duration_seconds'] // 60} phút"]
     for s in rows["sections"]:
         parts = {p["id"] for p in rows["parts"] if p["exam_section_id"] == s["id"]}
@@ -150,11 +176,11 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
     cur.execute(
         f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
                         target_level, duration_seconds, max_raw_score, pass_score, status,
-                        created_by_user_id, published_at)
+                        created_by_user_id, published_at, learning_purpose)
                     values (%s, %s, %s, 'LEVEL_CHECK', null, null, null, %s, %s, null, %s, ({author_sql}),
-                            case when %s = 'PUBLISHED' then now() end)""",
+                            case when %s = 'PUBLISHED' then now() end, %s)""",
         (exam["id"], exam["title"], exam["description"], exam["duration_seconds"], exam["max_raw_score"], status,
-         status),
+         status, exam["learning_purpose"]),
     )
     for r in rows["sections"]:
         cur.execute(

@@ -25,7 +25,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @org.springframework.data.repository.query.Param("role") com.englow3.user.entity.Role role,
             org.springframework.data.domain.Pageable page);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = { "learningPurposes", "targetSkills" })
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = { "purposeChoices", "targetSkills" })
     @org.springframework.data.jpa.repository.Query("select distinct u from User u where u.authProviderId=:authProviderId")
     Optional<User> findBootstrapByAuthProviderId(
             @org.springframework.data.repository.query.Param("authProviderId") UUID authProviderId);

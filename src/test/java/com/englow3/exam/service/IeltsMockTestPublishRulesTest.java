@@ -198,7 +198,7 @@ class IeltsMockTestPublishRulesTest {
         CreateExamRequest m = request.metadata();
         Exam exam = draftHeldByTheRepositories(new CreateExamRequest(m.title(), m.description(), m.examType(),
                 m.certificateType(), m.certificateVariant(), m.targetLevel(), LISTENING_AND_READING, m.maxRawScore(),
-                m.passScore(), m.submissionWindowSeconds()));
+                m.passScore(), m.submissionWindowSeconds(), null));
 
         assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -212,7 +212,7 @@ class IeltsMockTestPublishRulesTest {
         CreateExamRequest m = request.metadata();
         Exam exam = draftHeldByTheRepositories(new CreateExamRequest(m.title(), m.description(), m.examType(),
                 m.certificateType(), m.certificateVariant(), m.targetLevel(), m.durationSeconds(), m.maxRawScore(),
-                m.passScore(), null));
+                m.passScore(), null, null));
 
         assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())

@@ -71,7 +71,7 @@ class BlogRecommendationServiceTest {
 
     private static Goal goal(String level, String certificate, String... skills) {
         return new Goal(UUID.randomUUID(), level, certificate != null, certificate, BigDecimal.ZERO, BigDecimal.ONE,
-                null, null, 30, List.of(), List.of(skills));
+                null, null, 30, List.of(), null, List.of(skills));
     }
 
     private void declared(Goal goal) {

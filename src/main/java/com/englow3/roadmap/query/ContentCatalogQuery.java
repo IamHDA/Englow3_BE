@@ -1,5 +1,6 @@
 package com.englow3.roadmap.query;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -130,13 +131,32 @@ public class ContentCatalogQuery {
         return examIds;
     }
 
-    /** A published level-check paper, one the learner has not sat before where there is one. */
-    public Optional<UUID> levelCheckPaper(Collection<UUID> alreadyUsed) {
-        List<UUID> papers = jdbc.sql("""
-                select id from exams where status = 'PUBLISHED' and exam_type = 'LEVEL_CHECK'
-                 order by published_at desc nulls last limit 50
-                """).query(UUID.class).list();
-        return freshest(papers, alreadyUsed);
+    /**
+     * A published level-check paper for a learner whose first purpose is {@code purpose} (null when none is marked):
+     * <ol>
+     * <li>one written for that purpose, else a general one (no purpose), that the learner has not sat;</li>
+     * <li>when the learner has sat them all, the newest of those again;</li>
+     * <li>when there is neither, a paper written for another purpose, by the same rules - every level-check paper
+     * spreads its questions over the levels the same way, so any of them measures the level.</li>
+     * </ol>
+     */
+    public Optional<UUID> levelCheckPaper(String purpose, Collection<UUID> alreadyUsed) {
+        List<UUID> suited = new ArrayList<>();
+        List<UUID> others = new ArrayList<>();
+        jdbc.sql(
+                """
+                        select id, learning_purpose from exams where status = 'PUBLISHED' and exam_type = 'LEVEL_CHECK'
+                         order by case when learning_purpose = cast(:purpose as varchar) then 0 when learning_purpose is null then 1 else 2 end,
+                                  published_at desc nulls last
+                         limit 50
+                        """)
+                .param("purpose", purpose).query((rs, row) -> {
+                    String paperPurpose = rs.getString("learning_purpose");
+                    (paperPurpose == null || paperPurpose.equals(purpose) ? suited : others)
+                            .add(rs.getObject("id", UUID.class));
+                    return null;
+                }).list();
+        return freshest(suited.isEmpty() ? others : suited, alreadyUsed);
     }
 
     private static Optional<UUID> freshest(List<UUID> newestFirst, Collection<UUID> alreadyUsed) {
