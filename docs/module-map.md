@@ -557,8 +557,11 @@ of how the plan changed.
   stages are never replaced. A different goal supersedes the plan.
 - **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
   not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
-  learner has not sat where there is one, else the open attempt; `ContentCatalogQuery.levelCheckPaper` prefers a
-  paper written for the learner's primary purpose, then the general paper, then one for another purpose; a certificate learner is refused with
+  learner has not sat where there is one, else the open attempt; `ContentCatalogQuery.levelCheckPaper` keeps each
+  learner to one kind of paper: those written for their primary purpose where any is published, otherwise the general
+  papers, otherwise one for another purpose - never a second kind once theirs are all sat. The same start is the
+  onboarding entry test of a non-certificate learner at `CURRENT_LEVEL`, and its result moves them on to
+  `LEARNING_GOAL` through `PlacementRecorder.recordLevelCheck`; a certificate learner is refused with
   `LEVEL_CHECK_NOT_FOR_CERTIFICATE`, since the level would overwrite their placement) and `latest` shows the learner's newest attempt:
   its own status, each section's band so far, the written parts alone as a provisional level while Speaking
   awaits marks, the final level once scored, and whether Speaking was skipped. `LevelCheckRecorder` runs when

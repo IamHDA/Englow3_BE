@@ -141,22 +141,30 @@ public class ContentCatalogQuery {
      * </ol>
      */
     public Optional<UUID> levelCheckPaper(String purpose, Collection<UUID> alreadyUsed) {
-        List<UUID> suited = new ArrayList<>();
+        // One kind of paper per learner: those written for their purpose if any is published, otherwise the general
+        // papers, otherwise whatever there is. A learner never moves on to another kind once theirs are all sat - they
+        // sit the freshest of their own again.
+        List<UUID> ownPurpose = new ArrayList<>();
+        List<UUID> general = new ArrayList<>();
         List<UUID> others = new ArrayList<>();
-        jdbc.sql(
-                """
-                        select id, learning_purpose from exams where status = 'PUBLISHED' and exam_type = 'LEVEL_CHECK'
-                         order by case when learning_purpose = cast(:purpose as varchar) then 0 when learning_purpose is null then 1 else 2 end,
-                                  published_at desc nulls last
-                         limit 50
-                        """)
-                .param("purpose", purpose).query((rs, row) -> {
-                    String paperPurpose = rs.getString("learning_purpose");
-                    (paperPurpose == null || paperPurpose.equals(purpose) ? suited : others)
-                            .add(rs.getObject("id", UUID.class));
-                    return null;
-                }).list();
-        return freshest(suited.isEmpty() ? others : suited, alreadyUsed);
+        jdbc.sql("""
+                select id, learning_purpose from exams where status = 'PUBLISHED' and exam_type = 'LEVEL_CHECK'
+                 order by published_at desc nulls last
+                 limit 50
+                """).query((rs, row) -> {
+            String paperPurpose = rs.getString("learning_purpose");
+            UUID id = rs.getObject("id", UUID.class);
+            if (paperPurpose == null) {
+                general.add(id);
+            } else if (paperPurpose.equals(purpose)) {
+                ownPurpose.add(id);
+            } else {
+                others.add(id);
+            }
+            return null;
+        }).list();
+        List<UUID> kind = !ownPurpose.isEmpty() ? ownPurpose : !general.isEmpty() ? general : others;
+        return freshest(kind, alreadyUsed);
     }
 
     private static Optional<UUID> freshest(List<UUID> newestFirst, Collection<UUID> alreadyUsed) {

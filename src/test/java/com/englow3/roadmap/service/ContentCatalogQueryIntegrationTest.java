@@ -46,9 +46,10 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         UUID travel = levelCheck(exams, author, "TRAVEL", 1);
 
         assertThat(catalog.levelCheckPaper("WORK", java.util.List.of())).contains(work);
-        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work))).contains(general);
-        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work, general))).contains(work);
+        // A work learner only ever sits work papers, even once they have sat them all.
+        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work))).contains(work);
         assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of())).contains(general);
+        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of(general))).contains(general);
         assertThat(catalog.levelCheckPaper(null, java.util.List.of())).contains(general);
 
         jdbc.sql("update exams set status = 'DRAFT' where id = :id").param("id", general).update();
