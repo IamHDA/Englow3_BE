@@ -45,7 +45,7 @@ class RoadmapTodayReaderImplTest {
             milestoneRepo, itemProgress, catalog, calendar);
 
     private final UUID learner = UUID.randomUUID();
-    private final UUID quiz = UUID.randomUUID();
+    private final UUID lesson = UUID.randomUUID();
     private final UUID part = UUID.randomUUID();
     private final UUID exam = UUID.randomUUID();
     private RoadmapStage stage;
@@ -72,14 +72,14 @@ class RoadmapTodayReaderImplTest {
     @Test
     void anExamPartCarriesItsPaper() {
         when(itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()))
-                .thenReturn(List.of(item(RoadmapContentKind.QUIZ, quiz, 1, "GRAMMAR"),
+                .thenReturn(List.of(item(RoadmapContentKind.DICTATION_LESSON, lesson, 1, "LISTENING"),
                         item(RoadmapContentKind.EXAM_PART, part, 2, "WRITING")));
         when(catalog.examIdsOfParts(any())).thenReturn(Map.of(part, exam));
         when(itemProgress.percentDone(any(), any())).thenReturn(Map.of());
 
         var plan = reader.today(learner).orElseThrow();
 
-        assertThat(plan.items()).extracting(TodayItem::kind).containsExactly("QUIZ", "EXAM_PART");
+        assertThat(plan.items()).extracting(TodayItem::kind).containsExactly("DICTATION_LESSON", "EXAM_PART");
         TodayItem examPart = plan.items().get(1);
         assertThat(examPart.contentId()).isEqualTo(part);
         assertThat(examPart.examId()).isEqualTo(exam);

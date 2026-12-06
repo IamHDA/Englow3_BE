@@ -90,8 +90,7 @@ psql "postgresql://postgres:postgres@localhost:5432/postgres" \
 Script yêu cầu đã có ít nhất một tài khoản — nếu chưa, nó báo lỗi rõ ràng thay
 vì tự tạo một user mà Supabase không biết. Chạy lại nhiều lần không sao.
 
-Nội dung nạp vào: 1 bộ 8 thẻ từ, 1 bài trắc nghiệm đủ 5 dạng câu hỏi và 1 bài
-nghe chép 4 câu. Mười đề thi có sẵn từ data pipeline.
+Nội dung nạp vào: 1 bộ 8 thẻ từ và 1 bài nghe chép 4 câu. Mười đề thi có sẵn từ data pipeline.
 
 ---
 
@@ -126,17 +125,7 @@ Thử: chấm một thẻ **Again**, thoát ra, vào lại — thẻ đó phải
 Tab **Thống kê** hiện số thẻ đã học, tỷ lệ nhớ, chuỗi ngày — tất cả từ dữ liệu
 thật, nên lần đầu vào sẽ là số 0, không phải số đẹp.
 
-### 5.4 Trắc nghiệm — `/study/quiz`
-
-Bài mẫu có đủ 5 dạng: trắc nghiệm, điền từ, viết lại, sắp xếp, nối vế.
-
-Đáng thử nhất là **nối vế**: các vế bên phải được xáo trộn bằng seed lấy từ
-lượt làm bài. Tải lại trang — thứ tự phải **giữ nguyên**, không xáo lại (xáo
-lại là phát cho người học một câu đố khác).
-
-Nộp bài xem điểm và giải thích từng câu.
-
-### 5.5 Nghe chép — `/study/dictation`
+### 5.4 Nghe chép — `/study/dictation`
 
 > **Chưa chạy được**: fixture chỉ ghi khoá file âm thanh, chưa có file thật.
 > Xem mục 6.
@@ -145,7 +134,7 @@ Vẫn xem được: danh sách bài, tiến độ từng bài, và màn **ôn c�
 (`.../review`) — màn này liệt kê những câu bạn chấm thấp nhất trên toàn bộ bài
 học, kèm câu bạn gõ lần trước.
 
-### 5.6 Lộ trình hằng ngày — `/study/daily-path`
+### 5.5 Lộ trình hằng ngày — `/study/daily-path`
 
 Màn này tổng hợp mọi thứ bạn vừa làm: chuỗi ngày học, điểm kinh nghiệm, các
 việc còn dở.
@@ -156,7 +145,7 @@ thẻ còn lại**. Nếu bạn học hết thẻ đến hạn, trạm đó chuy
 Mục tiêu trong ngày cũng là số thật: "Trả hết thẻ đến hạn" hiện `3/12`, không
 phải một con số cố định.
 
-### 5.7 Quản trị đề thi — `/admin/exams`
+### 5.6 Quản trị đề thi — `/admin/exams`
 
 Đăng nhập bằng tài khoản `STAFF`:
 
@@ -174,12 +163,12 @@ phải một con số cố định.
 7. `STAFF` sửa rồi gửi duyệt lại. `ADMIN` bấm **Duyệt** → đề được phát hành
    trong cùng một bước.
 
-### 5.8 Quản trị nội dung học — `/admin/content`
+### 5.7 Quản trị nội dung học — `/admin/content`
 
-Cùng quy trình, cho 3 loại: bộ thẻ từ, bài trắc nghiệm, bài nghe chép. Chuyển
+Cùng quy trình, cho 2 loại: bộ thẻ từ, bài nghe chép. Chuyển
 loại bằng thanh tab.
 
-### 5.9 Thử vượt quyền
+### 5.8 Thử vượt quyền
 
 Bằng tài khoản `LEARNER`, mở `http://localhost:3000/admin/exams`. Phải thấy
 thông báo không có quyền, không phải danh sách rỗng.
@@ -233,7 +222,7 @@ ra dựa trên câu trả lời của provider — nhưng **chưa từng gọi p
 ## 7. Chạy toàn bộ kiểm thử
 
 Các route trong walkthrough không đổi sau khi tách module. Code backend tương ứng
-nay thuộc `flashcard`, `quiz`, `dictation`, và module read-only `progress`; không còn
+nay thuộc `flashcard`, `dictation`, và module read-only `progress` (trắc nghiệm đã bỏ ở V126); không còn
 package `com.englow3.learning`.
 
 ```bash

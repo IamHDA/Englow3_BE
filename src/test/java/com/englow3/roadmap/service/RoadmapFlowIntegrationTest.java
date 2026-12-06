@@ -68,15 +68,17 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     private RoadmapGenerationHandler handler;
     private LearnerFixture fixture;
     private UUID learner;
-    private UUID quiz;
+    private UUID lesson;
+    private UUID sentence;
 
     @BeforeEach
     void setUp() {
         handler = new RoadmapGenerationHandler(llm, writer, mapper);
         fixture = new LearnerFixture(jdbc);
         learner = fixture.learner();
-        quiz = fixture.publishedQuiz("Thì hiện tại đơn " + learner, learner);
-        jdbc.sql("update quizzes set target_level = 'A2' where id = :id").param("id", quiz).update();
+        lesson = fixture.publishedDictationLesson("Ở sân bay " + learner, learner);
+        sentence = fixture.dictationSentence(lesson, 1, "The gate is closed.");
+        jdbc.sql("update dictation_lessons set target_level = 'A2' where id = :id").param("id", lesson).update();
         SignedIn.as(jdbc, learner);
         jdbc.sql(
                 """
@@ -108,9 +110,9 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         answerWith("""
                 {"stages": [{"title": "Lên B1", "fromLevel": "A2", "toLevel": "B1",
                   "plannedStart": "%s", "plannedEnd": "%s",
-                  "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1, "targetPercent": 80}],
+                  "items": [{"kind": "DICTATION_LESSON", "contentId": "%s", "plannedWeek": 1, "targetPercent": 80}],
                   "milestone": {}}]}
-                """.formatted(today, today.plusWeeks(6), quiz));
+                """.formatted(today, today.plusWeeks(6), lesson));
         runJob(requested.id());
 
         RoadmapResult active = roadmapService.current().orElseThrow();
@@ -122,10 +124,11 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(stage.milestone().ready()).isFalse();
 
         var todayBefore = todayReader.today(learner).orElseThrow();
-        assertThat(todayBefore.items()).extracting(RoadmapTodayReader.TodayItem::contentId).containsExactly(quiz);
+        assertThat(todayBefore.items()).extracting(RoadmapTodayReader.TodayItem::contentId).containsExactly(lesson);
         assertThat(todayBefore.milestone()).as("not before the required work is done").isNull();
 
-        fixture.quizAttempt(learner, quiz, 90, true, Instant.now());
+        fixture.dictationAttempt(learner, lesson, sentence, "The gate is closed.", new BigDecimal("100"),
+                Instant.now());
         assertThat(roadmapService.current().orElseThrow().stages().getFirst().milestone().ready()).isTrue();
         var todayAfter = todayReader.today(learner).orElseThrow();
         assertThat(todayAfter.items()).isEmpty();
@@ -179,7 +182,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         RoadmapResult requested = roadmapService.create();
         answerWith("""
                 {"stages": [{"fromLevel": "A2", "toLevel": "B1", "plannedStart": "%s", "plannedEnd": "%s",
-                  "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1}], "milestone": {}}]}
+                  "items": [{"kind": "DICTATION_LESSON", "contentId": "%s", "plannedWeek": 1}], "milestone": {}}]}
                 """.formatted(calendar.today(), calendar.today().plusWeeks(4), UUID.randomUUID()));
 
         Outcome outcome = handler.run(UUID.randomUUID(), requested.id(), payload(requested.id()));
@@ -204,13 +207,13 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         answerWith("""
                 {"stages": [
                   {"fromLevel": "B1", "toLevel": "B2", "plannedStart": "%s", "plannedEnd": "%s",
-                   "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1}],
+                   "items": [{"kind": "DICTATION_LESSON", "contentId": "%s", "plannedWeek": 1}],
                    "milestone": {"examId": "%s", "requiredScore": 550}},
                   {"fromLevel": "B2", "toLevel": "B2", "plannedStart": "%s", "plannedEnd": "%s",
-                   "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1}],
+                   "items": [{"kind": "DICTATION_LESSON", "contentId": "%s", "plannedWeek": 1}],
                    "milestone": {"examId": "%s", "requiredScore": 650}}]}
-                """.formatted(today, today.plusWeeks(4), quiz, mock, today.plusWeeks(4).plusDays(1),
-                today.plusWeeks(10), quiz, mock));
+                """.formatted(today, today.plusWeeks(4), lesson, mock, today.plusWeeks(4).plusDays(1),
+                today.plusWeeks(10), lesson, mock));
         runJob(requested.id());
         UUID milestone = roadmapService.current().orElseThrow().stages().getFirst().milestone().id();
 
@@ -252,9 +255,9 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         LocalDate today = calendar.today();
         answerWith("""
                 {"stages": [{"fromLevel": "B1", "toLevel": "B2", "plannedStart": "%s", "plannedEnd": "%s",
-                   "items": [{"kind": "QUIZ", "contentId": "%s", "plannedWeek": 1}],
+                   "items": [{"kind": "DICTATION_LESSON", "contentId": "%s", "plannedWeek": 1}],
                    "milestone": {"examId": "%s", "requiredScore": 6.5}}]}
-                """.formatted(today, today.plusWeeks(4), quiz, paper));
+                """.formatted(today, today.plusWeeks(4), lesson, paper));
         runJob(requested.id());
         var milestone = roadmapService.current().orElseThrow().stages().getFirst().milestone();
         assertThat(milestone.examId()).isEqualTo(paper);

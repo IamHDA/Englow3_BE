@@ -5,12 +5,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -74,28 +72,24 @@ public class DailyPathServiceImpl implements DailyPathService {
         var countersRead = reads.fork(() -> pathQuery.counters(userId, startOfToday, now));
         var setsToday = reads.fork(() -> pathQuery.setsStudiedSince(userId, startOfToday));
         var lessonsToday = reads.fork(() -> pathQuery.lessonsPractisedSince(userId, startOfToday));
-        var quizzesToday = reads.fork(() -> pathQuery.quizzesAttemptedSince(userId, startOfToday));
         var dueSets = reads.fork(() -> pathQuery.dueSets(userId, now, TASKS_PER_KIND));
         var unfinishedLessons = reads.fork(() -> pathQuery.unfinishedLessons(userId,
                 dictationCompletionPolicy.completionThreshold(), TASKS_PER_KIND));
-        var unpassedQuizzes = reads.fork(() -> pathQuery.unpassedQuizzes(userId, TASKS_PER_KIND));
         var productiveTasks = reads.fork(() -> pathQuery.productiveTasks(userId, startOfToday, TASKS_PER_KIND * 2));
         var roadmapPlan = reads.fork(() -> roadmapToday.today(userId));
 
         List<LocalDate> studyDays = studyDaysRead.get();
         var counters = countersRead.get();
         DailyPathQuery.ActivityTotals totals = counters.totals();
-        long totalXp = ExperiencePoints
-                .totalXp(new ExperiencePoints.Activity(totals.flashcardReviews(), totals.dictationSentences(),
-                        totals.quizAttempts(), totals.examAttempts(), totals.productiveAttempts()));
+        long totalXp = ExperiencePoints.totalXp(new ExperiencePoints.Activity(totals.flashcardReviews(),
+                totals.dictationSentences(), totals.examAttempts(), totals.productiveAttempts()));
         ExperiencePoints.Level level = ExperiencePoints.levelFor(totalXp);
 
         var plan = roadmapPlan.get();
-        var doneToday = new Today(setsToday.get(), lessonsToday.get(), quizzesToday.get());
+        var doneToday = new Today(setsToday.get(), lessonsToday.get());
         return new DailyPathResult(StudyStreak.count(studyDays, today), level.totalXp(), level.level(),
                 level.xpIntoLevel(), level.levelCostXp(),
-                nodes(doneToday, dueSets.get(), unfinishedLessons.get(), unpassedQuizzes.get(), productiveTasks.get(),
-                        plan.orElse(null)),
+                nodes(doneToday, dueSets.get(), unfinishedLessons.get(), productiveTasks.get(), plan.orElse(null)),
                 quests(counters.quests(), studyDays, today),
                 plan.map(RoadmapTodayReader.TodayPlan::stageTitle).orElse(null));
     }
@@ -106,8 +100,8 @@ public class DailyPathServiceImpl implements DailyPathService {
      * Without one, the general rules pick the work.
      */
     private static List<DailyPlan.Node> nodes(Today today, List<DailyPathQuery.DueSet> dueSets,
-            List<DailyPathQuery.PendingLesson> unfinishedLessons, List<DailyPathQuery.PendingQuiz> unpassedQuizzes,
-            List<DailyPathQuery.ProductiveTask> productiveTasks, RoadmapTodayReader.TodayPlan roadmap) {
+            List<DailyPathQuery.PendingLesson> unfinishedLessons, List<DailyPathQuery.ProductiveTask> productiveTasks,
+            RoadmapTodayReader.TodayPlan roadmap) {
         Map<UUID, Long> cardsPerSetToday = today.sets().stream().collect(
                 Collectors.toMap(DailyPathQuery.StudiedSet::setId, DailyPathQuery.StudiedSet::cardCount, Long::sum));
         Map<UUID, Long> sentencesPerLessonToday = today.lessons().stream().collect(Collectors.toMap(
@@ -132,8 +126,6 @@ public class DailyPathServiceImpl implements DailyPathService {
         unfinishedLessons.forEach(lesson -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.DICTATION,
                 lesson.lessonId(), lesson.title(), lesson.remainingSentences(),
                 sentencesPerLessonToday.getOrDefault(lesson.lessonId(), 0L), lesson.completionPercent())));
-        unpassedQuizzes.forEach(quiz -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.QUIZ, quiz.quizId(),
-                quiz.title(), quiz.questionCount(), 0, quiz.bestScorePercent())));
 
         productiveTasks.forEach(task -> {
             var kind = productiveKind(task.skill());
@@ -147,8 +139,7 @@ public class DailyPathServiceImpl implements DailyPathService {
     }
 
     /**
-     * Work finished today, one node per set, lesson or quiz. One row per attempt would list the same quiz three times
-     * for someone retaking it; the best of today reads as "you did this today, and this is how it went".
+     * Work finished today, one node per set or lesson, however many sessions it took.
      */
     static List<DailyPlan.Finished> finishedToday(Today today) {
         List<DailyPlan.Finished> finished = new ArrayList<>();
@@ -156,17 +147,11 @@ public class DailyPathServiceImpl implements DailyPathService {
                 set.name(), set.cardCount(), set.recallPercent())));
         today.lessons().forEach(lesson -> finished.add(new DailyPlan.Finished(DailyTaskKind.DICTATION,
                 lesson.lessonId(), lesson.title(), lesson.sentenceCount(), lesson.accuracyPercent())));
-        today.quizzes().stream()
-                .collect(Collectors.toMap(DailyPathQuery.AttemptedQuiz::quizId, Function.identity(),
-                        (left, right) -> score(left) >= score(right) ? left : right, LinkedHashMap::new))
-                .values().forEach(quiz -> finished.add(new DailyPlan.Finished(DailyTaskKind.QUIZ, quiz.quizId(),
-                        quiz.title(), 1, quiz.scorePercent())));
         return finished;
     }
 
     /** What the learner finished today, as read for the daily path. */
-    record Today(List<DailyPathQuery.StudiedSet> sets, List<DailyPathQuery.PractisedLesson> lessons,
-            List<DailyPathQuery.AttemptedQuiz> quizzes) {
+    record Today(List<DailyPathQuery.StudiedSet> sets, List<DailyPathQuery.PractisedLesson> lessons) {
     }
 
     private static DailyTaskKind productiveKind(String skill) {
@@ -183,7 +168,6 @@ public class DailyPathServiceImpl implements DailyPathService {
         DailyTaskKind kind = switch (item.kind()) {
             case "FLASHCARD_SET" -> DailyTaskKind.FLASHCARD_REVIEW;
             case "DICTATION_LESSON" -> DailyTaskKind.DICTATION;
-            case "QUIZ" -> DailyTaskKind.QUIZ;
             case "EXAM_PART" -> productiveKind(item.skill());
             default -> null;
         };
@@ -202,10 +186,6 @@ public class DailyPathServiceImpl implements DailyPathService {
         long studyDaysThisWeek = studyDays.stream().filter(day -> !day.isBefore(weekStart)).count();
 
         return DailyQuests.forToday(new DailyQuests.TodayActivity(counts.cardsReviewedToday(), counts.cardsDueNow(),
-                counts.quizzesPassedToday(), counts.sentencesTypedToday(), studyDaysThisWeek));
-    }
-
-    private static int score(DailyPathQuery.AttemptedQuiz quiz) {
-        return quiz.scorePercent() == null ? -1 : quiz.scorePercent();
+                counts.sentencesTypedToday(), studyDaysThisWeek));
     }
 }

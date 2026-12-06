@@ -10,8 +10,8 @@ import com.englow3.progress.api.ExperiencePointsPolicy;
  * of counts.
  * <p>
  * Points are awarded for work done, never for being right. A learner who answers ten cards wrong did ten cards of work,
- * and paying out for correctness would turn this into a second, worse score - the real scores already live on the quiz
- * and exam results. The weights are proportional to effort, not to merit.
+ * and paying out for correctness would turn this into a second, worse score - the real scores already live on the exam
+ * results. The weights are proportional to effort, not to merit.
  */
 public final class ExperiencePoints {
 
@@ -21,8 +21,8 @@ public final class ExperiencePoints {
     /** One dictation sentence transcribed - typing a whole line is more work than rating a card. */
     public static final int DICTATION_SENTENCE_XP = 5;
 
-    /** One quiz submitted, whatever the score. */
-    public static final int QUIZ_ATTEMPT_XP = 20;
+    /** One Writing or Speaking practice section handed in, whatever the marks. */
+    public static final int PRODUCTIVE_ATTEMPT_XP = 20;
 
     /** One exam attempt scored. A full paper is an hour or more, so it is worth a session of anything else. */
     public static final int EXAM_ATTEMPT_XP = 100;
@@ -38,15 +38,8 @@ public final class ExperiencePoints {
     private ExperiencePoints() {
     }
 
-    /**
-     * Units of work done, as counted from the activity tables. Productive: Writing/Speaking hand-ins, paid at the quiz
-     * rate.
-     */
-    public record Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
-            long productiveAttempts) {
-        public Activity(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts) {
-            this(flashcardReviews, dictationSentences, quizAttempts, examAttempts, 0);
-        }
+    /** Units of work done, as counted from the activity tables. Productive: Writing/Speaking practice hand-ins. */
+    public record Activity(long flashcardReviews, long dictationSentences, long examAttempts, long productiveAttempts) {
 
         public static final Activity NONE = new Activity(0, 0, 0, 0);
     }
@@ -64,8 +57,7 @@ public final class ExperiencePoints {
 
     public static long totalXp(Activity activity) {
         return activity.flashcardReviews() * FLASHCARD_REVIEW_XP + activity.dictationSentences() * DICTATION_SENTENCE_XP
-                + activity.quizAttempts() * QUIZ_ATTEMPT_XP + activity.examAttempts() * EXAM_ATTEMPT_XP
-                + activity.productiveAttempts() * QUIZ_ATTEMPT_XP;
+                + activity.examAttempts() * EXAM_ATTEMPT_XP + activity.productiveAttempts() * PRODUCTIVE_ATTEMPT_XP;
     }
 
     /** Walks the curve rather than inverting it: the arithmetic is obvious at a glance and levels are small numbers. */

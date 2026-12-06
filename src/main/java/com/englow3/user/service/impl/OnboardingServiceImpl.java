@@ -206,8 +206,8 @@ public class OnboardingServiceImpl implements OnboardingService {
         return certificateLearner
                 ? new ConflictException("PLACEMENT_NOT_AVAILABLE",
                         "The placement test is not implemented yet - declare a level for now")
-                : new ConflictException("QUIZ_NOT_AVAILABLE",
-                        "The levelling quiz is not implemented yet - declare a level for now");
+                : new ConflictException("LEVEL_CHECK_NOT_AVAILABLE",
+                        "The level check is not offered during onboarding yet - declare a level for now");
     }
 
     private OnboardingStateResult state(User user, LearnerProfile profile) {

@@ -20,7 +20,6 @@ import lombok.RequiredArgsConstructor;
  * <ul>
  * <li>Flashcard set: share of its cards reviewed at least once.</li>
  * <li>Dictation lesson: share of its sentences attempted.</li>
- * <li>Quiz: best scored percentage.</li>
  * <li>Exam part (Writing/Speaking): 100 once a {@code PRACTICE} attempt of the learner covers the part and that
  * attempt's section for the part's skill is {@code SUBMITTED} (the daily path's rule for a practised part), else
  * 0.</li>
@@ -70,11 +69,6 @@ public class ItemProgressQuery {
                       left join dictation_attempts a on a.dictation_sentence_id = s.id and a.user_id = :userId
                      where s.dictation_lesson_id in (:ids)
                      group by s.dictation_lesson_id
-                    """;
-            case QUIZ -> """
-                    select quiz_id as id, max(score_percentage) as percent from quiz_attempts
-                     where user_id = :userId and status = 'SCORED' and quiz_id in (:ids)
-                     group by quiz_id
                     """;
             case EXAM_PART -> """
                     select p.id as id, 100 as percent

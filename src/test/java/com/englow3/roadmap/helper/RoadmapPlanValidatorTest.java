@@ -25,12 +25,12 @@ class RoadmapPlanValidatorTest {
 
     private static final LocalDate TODAY = LocalDate.parse("2026-11-02");
     private final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
-    private final UUID quiz = UUID.randomUUID();
+    private final UUID set = UUID.randomUUID();
     private final UUID lesson = UUID.randomUUID();
     private final UUID heavy = UUID.randomUUID();
     private final UUID paper = UUID.randomUUID();
     private final List<Candidate> candidates = List.of(
-            new Candidate(RoadmapContentKind.QUIZ, quiz, "Thì hiện tại", CefrLevel.A2, "GRAMMAR", 15),
+            new Candidate(RoadmapContentKind.FLASHCARD_SET, set, "Từ vựng hằng ngày", CefrLevel.A2, "VOCABULARY", 15),
             new Candidate(RoadmapContentKind.DICTATION_LESSON, lesson, "Ở sân bay", CefrLevel.B1, "LISTENING", 20),
             new Candidate(RoadmapContentKind.EXAM_PART, heavy, "IELTS Mock - Task 2", null, "WRITING", 200));
 
@@ -58,7 +58,7 @@ class RoadmapPlanValidatorTest {
     }
 
     private String twoStageLevelPlan() {
-        return "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(quiz, "QUIZ", 1), "{}") + ","
+        return "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(set, "FLASHCARD_SET", 1), "{}") + ","
                 + stage("B1", "B2", "2026-12-14", "2027-02-28", item(lesson, "DICTATION_LESSON", 2), "{}") + "]}";
     }
 
@@ -68,45 +68,47 @@ class RoadmapPlanValidatorTest {
 
         assertThat(stages).hasSize(2);
         assertThat(stages.get(1).milestone().requiredLevel()).isEqualTo(CefrLevel.B2);
-        assertThat(stages.get(0).items().getFirst().title()).isEqualTo("Thì hiện tại");
+        assertThat(stages.get(0).items().getFirst().title()).isEqualTo("Từ vựng hằng ngày");
         assertThat(stages.get(0).items().getFirst().targetPercent()).isEqualTo(80);
     }
 
     @Test
     void refusesContentThatWasNotOffered() throws Exception {
         String plan = "{'stages':["
-                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(UUID.randomUUID(), "QUIZ", 1), "{}") + "]}";
+                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(UUID.randomUUID(), "FLASHCARD_SET", 1), "{}")
+                + "]}";
         assertRefused(plan, levelGoal(), "not offered");
         String wrongKind = "{'stages':["
-                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(quiz, "FLASHCARD_SET", 1), "{}") + "]}";
+                + stage("A2", "B2", "2026-11-02", "2026-12-13", item(set, "DICTATION_LESSON", 1), "{}") + "]}";
         assertRefused(wrongKind, levelGoal(), "not offered");
     }
 
     @Test
     void refusesAGapInLevelsOrAPlanThatStopsShortOfTheGoal() throws Exception {
-        String gap = "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(quiz, "QUIZ", 1), "{}") + ","
-                + stage("B2", "C1", "2026-12-14", "2027-02-28", item(lesson, "DICTATION_LESSON", 1), "{}") + "]}";
+        String gap = "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(set, "FLASHCARD_SET", 1), "{}")
+                + "," + stage("B2", "C1", "2026-12-14", "2027-02-28", item(lesson, "DICTATION_LESSON", 1), "{}") + "]}";
         assertRefused(gap, levelGoal(), "expected B1");
-        String shortOfGoal = "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(quiz, "QUIZ", 1), "{}")
-                + "]}";
+        String shortOfGoal = "{'stages':["
+                + stage("A2", "B1", "2026-11-02", "2026-12-13", item(set, "FLASHCARD_SET", 1), "{}") + "]}";
         assertRefused(shortOfGoal, levelGoal(), "not the goal B2");
     }
 
     @Test
     void refusesDatesBeforeTodayOverlappingOrPastTheDeadline() throws Exception {
-        assertRefused("{'stages':[" + stage("A2", "B2", "2026-10-01", "2026-12-13", item(quiz, "QUIZ", 1), "{}") + "]}",
-                levelGoal(), "before");
-        String overlap = "{'stages':[" + stage("A2", "B1", "2026-11-02", "2026-12-13", item(quiz, "QUIZ", 1), "{}")
-                + "," + stage("B1", "B2", "2026-12-10", "2027-02-28", item(lesson, "DICTATION_LESSON", 1), "{}") + "]}";
+        assertRefused("{'stages':[" + stage("A2", "B2", "2026-10-01", "2026-12-13", item(set, "FLASHCARD_SET", 1), "{}")
+                + "]}", levelGoal(), "before");
+        String overlap = "{'stages':["
+                + stage("A2", "B1", "2026-11-02", "2026-12-13", item(set, "FLASHCARD_SET", 1), "{}") + ","
+                + stage("B1", "B2", "2026-12-10", "2027-02-28", item(lesson, "DICTATION_LESSON", 1), "{}") + "]}";
         assertRefused(overlap, levelGoal(), "before");
-        assertRefused("{'stages':[" + stage("A2", "B2", "2026-11-02", "2027-07-01", item(quiz, "QUIZ", 1), "{}") + "]}",
-                levelGoal(), "after the target date");
+        assertRefused("{'stages':[" + stage("A2", "B2", "2026-11-02", "2027-07-01", item(set, "FLASHCARD_SET", 1), "{}")
+                + "]}", levelGoal(), "after the target date");
     }
 
     @Test
     void refusesAWeekThatAsksForMoreTimeThanTheLearnerHas() throws Exception {
         String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-12-13",
-                item(quiz, "QUIZ", 1) + "," + item(heavy, "EXAM_PART", 1), "{}") + "]}";
+                item(set, "FLASHCARD_SET", 1) + "," + item(heavy, "EXAM_PART", 1), "{}") + "]}";
         assertRefused(plan, levelGoal(), "more than 210 available");
     }
 
@@ -124,14 +126,15 @@ class RoadmapPlanValidatorTest {
 
     @Test
     void refusesAnItemInAWeekTheStageDoesNotHave() throws Exception {
-        String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-11-15", item(quiz, "QUIZ", 3), "{}") + "]}";
+        String plan = "{'stages':[" + stage("A2", "B2", "2026-11-02", "2026-11-15", item(set, "FLASHCARD_SET", 3), "{}")
+                + "]}";
         assertRefused(plan, levelGoal(), "week 3 of 2");
     }
 
     @Test
     void aCertificatePlanEndsAtTheTargetScoreOnOfferedPapers() throws Exception {
         String ok = "{'stages':["
-                + stage("B1", "B2", "2026-11-02", "2026-12-13", item(quiz, "QUIZ", 1),
+                + stage("B1", "B2", "2026-11-02", "2026-12-13", item(set, "FLASHCARD_SET", 1),
                         "{'examId':'%s','requiredScore':5.5}".formatted(paper))
                 + "," + stage("B2", "B2", "2026-12-14", "2027-02-28", item(lesson, "DICTATION_LESSON", 1),
                         "{'examId':'%s','requiredScore':6.5}".formatted(paper))

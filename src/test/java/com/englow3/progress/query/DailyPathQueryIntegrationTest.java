@@ -87,21 +87,19 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
             assertThat(query.studyDays(learner, EPOCH)).hasSize(1);
         }
 
-        /** All four kinds count. A streak that ignored one would tell a learner a day they studied did not happen. */
+        /** Every kind counts. A streak that ignored one would tell a learner a day they studied did not happen. */
         @Test
         void countsEveryKindOfPractice() {
             UUID set = fixture.publishedFlashcardSet("Core", learner);
             UUID card = fixture.flashcard(set, 1, "agenda");
             UUID lesson = fixture.publishedDictationLesson("Airport", learner);
             UUID sentence = fixture.dictationSentence(lesson, 1, "The cat sat.");
-            UUID quiz = fixture.publishedQuiz("Tenses", learner);
 
             fixture.reviewLog(learner, card, set, "GOOD", daysAgo(1));
             fixture.dictationAttempt(learner, lesson, sentence, "The cat sat.", new BigDecimal("100.00"), daysAgo(2));
-            fixture.quizAttempt(learner, quiz, 80, true, daysAgo(3));
-            examAttempt(learner, "SCORED", daysAgo(4));
+            examAttempt(learner, "SCORED", daysAgo(3));
 
-            assertThat(query.studyDays(learner, EPOCH)).hasSize(4);
+            assertThat(query.studyDays(learner, EPOCH)).hasSize(3);
         }
 
         /**
@@ -161,26 +159,23 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
     @Nested
     class ActivityTotals {
 
-        /** What the experience counter is derived from. Every unit counted once, from four separate tables. */
+        /** What the experience counter is derived from. Every unit counted once, from its own table. */
         @Test
         void countsEachKindOfWorkSeparately() {
             UUID set = fixture.publishedFlashcardSet("Core", learner);
             UUID card = fixture.flashcard(set, 1, "agenda");
             UUID lesson = fixture.publishedDictationLesson("Airport", learner);
             UUID sentence = fixture.dictationSentence(lesson, 1, "The cat sat.");
-            UUID quiz = fixture.publishedQuiz("Tenses", learner);
 
             fixture.reviewLog(learner, card, set, "GOOD", daysAgo(1));
             fixture.reviewLog(learner, card, set, "AGAIN", daysAgo(1));
             fixture.dictationAttempt(learner, lesson, sentence, "x", new BigDecimal("50.00"), daysAgo(1));
-            fixture.quizAttempt(learner, quiz, 80, true, daysAgo(1));
             examAttempt(learner, "SCORED", daysAgo(1));
 
             var totals = query.activityTotals(learner, EPOCH);
 
             assertThat(totals.flashcardReviews()).isEqualTo(2);
             assertThat(totals.dictationSentences()).isEqualTo(1);
-            assertThat(totals.quizAttempts()).isEqualTo(1);
             assertThat(totals.examAttempts()).isEqualTo(1);
         }
 
@@ -253,53 +248,6 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
 
             assertThat(query.dueSets(learner, NOW, 3)).extracting(DailyPathQuery.DueSet::name).containsExactly("Big",
                     "Small");
-        }
-    }
-
-    @Nested
-    class Quizzes {
-
-        /** The pass mark is per quiz, so passing is read from the attempt rather than compared to one global number. */
-        @Test
-        void countsOnlyAttemptsThatPassed() {
-            UUID quiz = fixture.publishedQuiz("Tenses", learner);
-            fixture.quizAttempt(learner, quiz, 80, true, daysAgo(1));
-            fixture.quizAttempt(learner, quiz, 40, false, daysAgo(1));
-
-            assertThat(query.questCounts(learner, EPOCH, NOW).quizzesPassedToday()).isEqualTo(1);
-        }
-
-        /** A quiz already passed is not outstanding work, whatever else the learner did on it. */
-        @Test
-        void leavesOutAQuizTheLearnerHasPassed() {
-            UUID passed = fixture.publishedQuiz("Passed", learner);
-            UUID failed = fixture.publishedQuiz("Failed", learner);
-            fixture.quizAttempt(learner, passed, 80, true, daysAgo(1));
-            fixture.quizAttempt(learner, failed, 40, false, daysAgo(1));
-
-            assertThat(query.unpassedQuizzes(learner, 50)).extracting(DailyPathQuery.PendingQuiz::quizId)
-                    .contains(failed).doesNotContain(passed);
-        }
-
-        /** Never attempted is also unpassed, and the best score is null rather than zero - nothing was measured. */
-        @Test
-        void showsNoScoreForAQuizNobodyHasTried() {
-            UUID untried = fixture.publishedQuiz("Untried", learner);
-
-            // A generous limit, because quizzes are content and every test in this class shares the database. The
-            // assertion is about this quiz, not about where it lands in a list the rest of the suite also writes to.
-            assertThat(query.unpassedQuizzes(learner, 100)).filteredOn(quiz -> quiz.quizId().equals(untried))
-                    .singleElement().satisfies(quiz -> assertThat(quiz.bestScorePercent()).isNull());
-        }
-
-        /** The limit is what keeps the roadmap a plan rather than a backlog, so it has to actually bite. */
-        @Test
-        void handsBackNoMoreThanAsked() {
-            for (int i = 0; i < 5; i++) {
-                fixture.publishedQuiz("Limit " + i, learner);
-            }
-
-            assertThat(query.unpassedQuizzes(learner, 3)).hasSize(3);
         }
     }
 

@@ -17,22 +17,23 @@ class ExperiencePointsTest {
 
     @Test
     void weighsEachKindOfWorkSeparately() {
-        long total = ExperiencePoints.totalXp(new Activity(10, 4, 2, 1));
+        long total = ExperiencePoints.totalXp(new Activity(10, 4, 1, 2));
 
         assertThat(total)
                 .isEqualTo(10 * ExperiencePoints.FLASHCARD_REVIEW_XP + 4 * ExperiencePoints.DICTATION_SENTENCE_XP
-                        + 2 * ExperiencePoints.QUIZ_ATTEMPT_XP + ExperiencePoints.EXAM_ATTEMPT_XP);
+                        + ExperiencePoints.EXAM_ATTEMPT_XP + 2 * ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
     }
 
     /**
-     * A handed-in Writing/Speaking section pays the quiz rate, and a Writing/Speaking node advertises that same rate.
+     * A handed-in Writing/Speaking section pays the productive rate, and a Writing/Speaking node advertises that same
+     * rate.
      */
     @Test
     void paysProductiveHandInsAtTheRateTheDailyPathAdvertises() {
-        assertThat(ExperiencePoints.totalXp(new Activity(0, 0, 0, 0, 3)))
-                .isEqualTo(3L * ExperiencePoints.QUIZ_ATTEMPT_XP);
-        assertThat(DailyPlan.xpFor(DailyTaskKind.WRITING, 1)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
-        assertThat(DailyPlan.xpFor(DailyTaskKind.SPEAKING, 1)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
+        assertThat(ExperiencePoints.totalXp(new Activity(0, 0, 0, 3)))
+                .isEqualTo(3L * ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.WRITING, 1)).isEqualTo(ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.SPEAKING, 1)).isEqualTo(ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
     }
 
     /** A learner who has done nothing is level 1, not level 0 - there is no level 0 to be on. */

@@ -113,34 +113,6 @@ public final class LearnerFixture {
                 .param("setId", setId).param("rating", rating).param("reviewedAt", SqlTime.at(reviewedAt)).update();
     }
 
-    public UUID publishedQuiz(String title, UUID authorId) {
-        UUID id = UUID.randomUUID();
-        jdbc.sql("""
-                insert into quizzes (id, slug, title, description, category, time_limit_seconds,
-                                     passing_score_percent, status, created_by_user_id)
-                values (:id, :slug, :title, '', 'GRAMMAR', 600, 70, 'PUBLISHED', :authorId)
-                """).param("id", id).param("slug", "quiz-" + id).param("title", title).param("authorId", authorId)
-                .update();
-
-        return id;
-    }
-
-    /** A null {@code submittedAt} is an attempt still open - started, never handed in. */
-    public void quizAttempt(UUID userId, UUID quizId, Integer scorePercent, boolean passed, Instant submittedAt) {
-        Instant startedAt = submittedAt == null ? Instant.now() : submittedAt;
-        jdbc.sql("""
-                insert into quiz_attempts (id, quiz_id, user_id, status, started_at, expires_at, score, max_score,
-                                           score_percentage, correct_answer_count, question_count, passed,
-                                           submitted_at)
-                values (:id, :quizId, :userId, :status, :startedAt, :expiresAt, :scorePercent, 100,
-                        :scorePercent, 8, 10, :passed, :submittedAt)
-                """).param("id", UUID.randomUUID()).param("quizId", quizId).param("userId", userId)
-                .param("status", submittedAt == null ? "IN_PROGRESS" : "SCORED")
-                .param("startedAt", SqlTime.at(startedAt)).param("expiresAt", SqlTime.at(startedAt.plusSeconds(600)))
-                .param("scorePercent", scorePercent).param("passed", passed)
-                .param("submittedAt", SqlTime.at(submittedAt)).update();
-    }
-
     public UUID publishedDictationLesson(String title, UUID authorId) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""

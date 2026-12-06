@@ -15,8 +15,8 @@ import com.englow3.progress.entity.DailyTaskStatus;
  * awkward cases are all about which of two views of the same set wins, and that deserves to be pinned down without a
  * database.
  * <p>
- * Nothing here invents a task. Every node points at a set, lesson or quiz that exists, and the figures on it are counts
- * of rows.
+ * Nothing here invents a task. Every node points at a set, lesson, exam or milestone that exists, and the figures on it
+ * are counts of rows.
  */
 public final class DailyPlan {
 
@@ -27,11 +27,11 @@ public final class DailyPlan {
      * Work the learner still owes.
      *
      * @param unitsRemaining
-     *            cards due, sentences not cleared, or questions in an unpassed quiz
+     *            cards due or sentences not cleared; 1 for a Writing/Speaking part or a milestone
      * @param unitsDoneToday
      *            how much of it they have already got through today
      * @param completionPercent
-     *            how far through the whole set/lesson/quiz they are, or null when they have never touched it
+     *            how far through the whole set or lesson they are, or null when they have never touched it
      * @param partId
      *            the part of the paper {@code targetId} names that is to be practised (Writing and Speaking), else null
      */
@@ -58,11 +58,11 @@ public final class DailyPlan {
 
     /**
      * Scheduled work first. Spaced repetition is the only part of this product with a deadline - a card reviewed a week
-     * late is a card the schedule has lost - while a quiz or a dictation lesson is equally useful whenever it is done.
-     * The short exercises come ahead of the long Writing/Speaking parts they lead into.
+     * late is a card the schedule has lost - while a dictation lesson is equally useful whenever it is done. The short
+     * exercises come ahead of the long Writing/Speaking parts they lead into.
      */
     static final List<DailyTaskKind> KIND_ORDER = List.of(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.DICTATION,
-            DailyTaskKind.QUIZ, DailyTaskKind.WRITING, DailyTaskKind.SPEAKING, DailyTaskKind.MILESTONE);
+            DailyTaskKind.WRITING, DailyTaskKind.SPEAKING, DailyTaskKind.MILESTONE);
 
     /**
      * @param finished
@@ -127,9 +127,8 @@ public final class DailyPlan {
         return switch (kind) {
             case FLASHCARD_REVIEW -> unitsRemaining * ExperiencePoints.FLASHCARD_REVIEW_XP;
             case DICTATION -> unitsRemaining * ExperiencePoints.DICTATION_SENTENCE_XP;
-            // Per attempt, not per question: a long quiz is one submission. A Writing/Speaking node is one part,
-            // practised in its own attempt, whose handed-in section pays the same rate.
-            case QUIZ, WRITING, SPEAKING -> ExperiencePoints.QUIZ_ATTEMPT_XP;
+            // A Writing/Speaking node is one part, practised in its own attempt: its handed-in section pays once.
+            case WRITING, SPEAKING -> ExperiencePoints.PRODUCTIVE_ATTEMPT_XP;
             case MILESTONE -> ExperiencePoints.EXAM_ATTEMPT_XP;
         };
     }

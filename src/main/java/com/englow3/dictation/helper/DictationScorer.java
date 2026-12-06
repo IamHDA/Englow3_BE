@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Marks a transcription. Pure, like the flashcard scheduler and the quiz grader, so the rules can be tested without a
- * database. With {@link DictationTokenizer} it owns the one definition of what a word is and when two match. The
- * interface highlights the differences itself, but the number it displays is this one - a second implementation of "how
- * many words did they get right" is how two answers to the same question start disagreeing.
+ * Marks a transcription. Pure, like the flashcard scheduler, so the rules can be tested without a database. With
+ * {@link DictationTokenizer} it owns the one definition of what a word is and when two match. The interface highlights
+ * the differences itself, but the number it displays is this one - a second implementation of "how many words did they
+ * get right" is how two answers to the same question start disagreeing.
  */
 public final class DictationScorer {
 

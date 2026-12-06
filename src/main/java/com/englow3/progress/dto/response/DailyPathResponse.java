@@ -29,12 +29,12 @@ public record DailyPathResponse(int streakDays, long totalXp, int level, long xp
      * One stop on the roadmap.
      *
      * @param targetId
-     *            the set, lesson, quiz or exam to open - the client builds the link from this and the kind
+     *            the set, lesson, exam or milestone to open - the client builds the link from this and the kind
      * @param partId
      *            Writing and Speaking only: the part of the exam {@code targetId} to practise; null for every other
      *            kind
      * @param unitsRemaining
-     *            cards due, sentences left, or questions in the quiz
+     *            cards due or sentences left
      * @param unitsDoneToday
      *            how much of this one the learner has already done today
      * @param completionPercent

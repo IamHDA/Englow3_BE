@@ -42,8 +42,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Authoring dictation lessons. The flashcard and quiz equivalents were already covered; this is the third of the three,
- * and the only one whose sentences carry a hint that has to agree with how the answer is later marked.
+ * Authoring dictation lessons. The flashcard equivalent was already covered; this is the second of the two, and the
+ * only one whose sentences carry a hint that has to agree with how the answer is later marked.
  */
 class AdminDictationServiceTest {
 

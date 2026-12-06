@@ -47,6 +47,8 @@ class ApiSurfaceIntegrationTest extends PostgresIntegrationTest {
                     .as("retired %s %s", endpoint.getValue(), endpoint.getKey()).isFalse();
         }
         assertThat(paths.has("/api/admin/exams/{id}")).isFalse();
+        // Quizzes were taken out of the product (V126).
+        assertThat(paths.propertyNames()).noneMatch(path -> path.contains("/quizzes"));
 
         for (String endpoint : new String[] { "/api/flashcards/my-sets",
                 "/api/flashcards/my-sets/{id}/cards/import" }) {
@@ -60,8 +62,8 @@ class ApiSurfaceIntegrationTest extends PostgresIntegrationTest {
         assertThat(paths.path("/api/flashcards/my-sets/{id}/cards/import").path("post").path("operationId").asText())
                 .isEqualTo("importPersonalCards");
 
-        for (String base : new String[] { "/api/admin/flashcards/sets", "/api/admin/quizzes",
-                "/api/admin/dictation/lessons", "/api/admin/exams" }) {
+        for (String base : new String[] { "/api/admin/flashcards/sets", "/api/admin/dictation/lessons",
+                "/api/admin/exams" }) {
             assertThat(paths.path(base).has("get")).as("catalogue %s", base).isTrue();
             assertThat(paths.path(base + "/authoring").has("post")).as("create %s", base).isTrue();
             assertThat(paths.path(base + "/{id}/authoring").has("get")).as("read %s", base).isTrue();

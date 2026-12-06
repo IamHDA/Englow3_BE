@@ -3,7 +3,7 @@ package com.englow3.roadmap.helper;
 /** The instructions the roadmap generator runs under. Bump {@link #VERSION} whenever the text changes. */
 public final class RoadmapPrompt {
 
-    public static final String VERSION = "roadmap-v6";
+    public static final String VERSION = "roadmap-v7";
 
     public static final String SYSTEM = """
             You plan an English learner's study roadmap. You receive JSON with:
@@ -20,7 +20,7 @@ public final class RoadmapPrompt {
               "fromLevel": "B1", "toLevel": "B2",
               "focusSkills": ["LISTENING", "VOCABULARY"],
               "plannedStart": "YYYY-MM-DD", "plannedEnd": "YYYY-MM-DD",
-              "items": [{"kind": "QUIZ", "contentId": "<id from candidates>", "required": true,
+              "items": [{"kind": "DICTATION_LESSON", "contentId": "<id from candidates>", "required": true,
                          "targetPercent": 80, "plannedWeek": 1}],
               "milestone": {"examId": "<id from mockPapers, CERTIFICATE goals only>", "requiredScore": 5.5}
             }]}

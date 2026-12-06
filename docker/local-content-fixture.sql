@@ -13,7 +13,6 @@
 --
 -- What this makes usable without any further setup:
 --   - flashcards     yes, minus pronunciation audio
---   - quizzes        yes, completely
 --   - dictation      no. Dictation is listening, and the clips are not here.
 --                    Upload four files to the learning bucket under the keys
 --                    below and it works:
@@ -30,9 +29,7 @@ do $$
 declare
     author_id uuid;
     set_id uuid;
-    quiz_id uuid;
     lesson_id uuid;
-    question_id uuid;
 begin
     perform set_config('search_path', 'englow3', true);
 
@@ -90,99 +87,6 @@ begin
              'An early version of a document.', 'Bản nháp.',
              'Send me a first draft by Wednesday.', 'Gửi tôi bản nháp đầu tiên vào thứ Tư.',
              null, 'B1');
-    end if;
-
-    --------------------------------------------------------------------- quiz
-    -- One question of each of the five types, so every sitting screen has
-    -- something to render.
-    if not exists (select 1 from quizzes where slug = 'grammar-mixed-b1') then
-        quiz_id := gen_random_uuid();
-        insert into quizzes (id, slug, title, description, category, target_level, time_limit_seconds,
-                             passing_score_percent, status, created_by_user_id, published_at)
-        values (quiz_id, 'grammar-mixed-b1', 'Ngữ pháp tổng hợp B1',
-                'Năm dạng câu hỏi: trắc nghiệm, điền từ, viết lại, sắp xếp và nối vế.', 'Grammar', 'B1',
-                900, 60, 'PUBLISHED', author_id, now());
-
-        question_id := gen_random_uuid();
-        insert into quiz_questions (id, quiz_id, order_no, question_type, title, prompt, points, explanation)
-        values (question_id, quiz_id, 1, 'MULTIPLE_CHOICE', 'Thì hiện tại hoàn thành',
-                'She ____ in Hanoi since 2019.', 2,
-                '"Since 2019" nối tới hiện tại nên dùng hiện tại hoàn thành.');
-        insert into quiz_question_options (id, quiz_question_id, order_no, label, content, correct)
-        values
-            (gen_random_uuid(), question_id, 1, 'A', 'lives', false),
-            (gen_random_uuid(), question_id, 2, 'B', 'has lived', true),
-            (gen_random_uuid(), question_id, 3, 'C', 'lived', false),
-            (gen_random_uuid(), question_id, 4, 'D', 'is living', false);
-
-        question_id := gen_random_uuid();
-        insert into quiz_questions (id, quiz_id, order_no, question_type, title, prompt, points, explanation,
-                                    before_text, after_text)
-        values (question_id, quiz_id, 2, 'FILL_BLANK', 'Giới từ chỉ thời gian',
-                'Điền giới từ đúng.', 2, '"On" đi với thứ trong tuần và ngày cụ thể.',
-                'The meeting is', 'Monday morning.');
-        insert into quiz_question_tokens (id, quiz_question_id, role, order_no, value)
-        values
-            (gen_random_uuid(), question_id, 'ACCEPTED_ANSWER', 1, 'on'),
-            (gen_random_uuid(), question_id, 'ACCEPTED_ANSWER', 2, 'On');
-
-        question_id := gen_random_uuid();
-        insert into quiz_questions (id, quiz_id, order_no, question_type, title, prompt, points, explanation,
-                                    original_sentence, rewrite_keyword)
-        values (question_id, quiz_id, 3, 'REWRITE', 'Viết lại câu bị động',
-                'Viết lại câu dùng từ cho sẵn.', 3, 'Bị động: be + quá khứ phân từ.',
-                'Someone stole my bike last night.', 'was');
-        insert into quiz_question_tokens (id, quiz_question_id, role, order_no, value)
-        values
-            (gen_random_uuid(), question_id, 'WORD_BANK', 1, 'My'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 2, 'bike'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 3, 'was'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 4, 'stolen'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 5, 'last'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 6, 'night'),
-            (gen_random_uuid(), question_id, 'WORD_BANK', 7, 'yesterday'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 1, 'My'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 2, 'bike'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 3, 'was'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 4, 'stolen'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 5, 'last'),
-            (gen_random_uuid(), question_id, 'CORRECT_WORD', 6, 'night');
-
-        question_id := gen_random_uuid();
-        insert into quiz_questions (id, quiz_id, order_no, question_type, title, prompt, points, explanation)
-        values (question_id, quiz_id, 4, 'REORDER', 'Sắp xếp câu hỏi gián tiếp',
-                'Sắp xếp các từ thành câu đúng.', 3,
-                'Câu hỏi gián tiếp giữ trật tự chủ ngữ - động từ.');
-        insert into quiz_question_tokens (id, quiz_question_id, role, order_no, value)
-        values
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 1, 'where'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 2, 'is'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 3, 'me'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 4, 'the'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 5, 'Could'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 6, 'you'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 7, 'station'),
-            (gen_random_uuid(), question_id, 'SCRAMBLED', 8, 'tell'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 1, 'Could'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 2, 'you'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 3, 'tell'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 4, 'me'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 5, 'where'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 6, 'the'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 7, 'station'),
-            (gen_random_uuid(), question_id, 'CORRECT_ORDER', 8, 'is');
-
-        question_id := gen_random_uuid();
-        insert into quiz_questions (id, quiz_id, order_no, question_type, title, prompt, points, explanation)
-        values (question_id, quiz_id, 5, 'MATCHING', 'Nối vế câu điều kiện',
-                'Nối nửa đầu với nửa sau cho đúng.', 4,
-                'Mỗi loại câu điều kiện có một cặp thì riêng.');
-        insert into quiz_question_pairs (id, quiz_question_id, order_no, left_text, right_text)
-        values
-            (gen_random_uuid(), question_id, 1, 'If it rains tomorrow,', 'we will stay at home.'),
-            (gen_random_uuid(), question_id, 2, 'If I had more time,', 'I would learn the piano.'),
-            (gen_random_uuid(), question_id, 3, 'If you heat water to 100°C,', 'it boils.'),
-            (gen_random_uuid(), question_id, 4, 'If she had studied harder,', 'she would have passed.');
     end if;
 
     ---------------------------------------------------------------- dictation

@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds what is sent to the model. Pure, like the quiz grader and the dictation scorer, so what the tutor is asked can
- * be checked without a provider - which matters more here than elsewhere, because the request is the only part of this
- * feature the project controls.
+ * Builds what is sent to the model. Pure, like the dictation scorer, so what the tutor is asked can be checked without
+ * a provider - which matters more here than elsewhere, because the request is the only part of this feature the project
+ * controls.
  */
 public final class TutorPrompt {
 

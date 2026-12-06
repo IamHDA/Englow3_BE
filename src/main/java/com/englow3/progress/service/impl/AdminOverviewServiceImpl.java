@@ -37,6 +37,6 @@ public class AdminOverviewServiceImpl implements AdminOverviewService {
 
         return new AdminOverviewResult(content, pending, activity.learners(), activity.newLearners(),
                 activity.activeLearners(), activity.cardReviews(), activity.dictationSentences(),
-                activity.quizzesSubmitted(), activity.examsSubmitted(), PERIOD_DAYS);
+                activity.examsSubmitted(), PERIOD_DAYS);
     }
 }

@@ -17,7 +17,8 @@ class DailyPlanTest {
 
     private static final UUID SET = UUID.randomUUID();
     private static final UUID LESSON = UUID.randomUUID();
-    private static final UUID QUIZ = UUID.randomUUID();
+    private static final UUID EXAM = UUID.randomUUID();
+    private static final UUID PART = UUID.randomUUID();
 
     @Test
     void plansNothingForALearnerWithNoWorkAndNoHistory() {
@@ -28,7 +29,7 @@ class DailyPlanTest {
     void marksOnlyTheFirstOutstandingTaskAsCurrent() {
         List<Node> nodes = DailyPlan.build(List.of(),
                 List.of(new Candidate(DailyTaskKind.FLASHCARD_REVIEW, SET, "Core 500", 12, 0, 40),
-                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null)));
+                        new Candidate(DailyTaskKind.WRITING, EXAM, "Mock - Task 2", 1, 0, null, PART)));
 
         assertThat(nodes).extracting(Node::status).containsExactly(DailyTaskStatus.CURRENT, DailyTaskStatus.UPCOMING);
     }
@@ -37,12 +38,12 @@ class DailyPlanTest {
     @Test
     void putsScheduledReviewsAheadOfEverythingElse() {
         List<Node> nodes = DailyPlan.build(List.of(),
-                List.of(new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null),
+                List.of(new Candidate(DailyTaskKind.WRITING, EXAM, "Mock - Task 2", 1, 0, null, PART),
                         new Candidate(DailyTaskKind.DICTATION, LESSON, "Airport", 4, 0, 20),
                         new Candidate(DailyTaskKind.FLASHCARD_REVIEW, SET, "Core 500", 12, 0, 40)));
 
         assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW,
-                DailyTaskKind.DICTATION, DailyTaskKind.QUIZ);
+                DailyTaskKind.DICTATION, DailyTaskKind.WRITING);
     }
 
     /** The learner's roadmap decided the order; the plan keeps it, and lists a target once even if offered twice. */
@@ -51,12 +52,12 @@ class DailyPlanTest {
         UUID milestone = UUID.randomUUID();
         List<Node> nodes = DailyPlan.buildInPlanOrder(List.of(),
                 List.of(new Candidate(DailyTaskKind.FLASHCARD_REVIEW, SET, "Core 500", 12, 0, 40),
-                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 1, 0, null),
+                        new Candidate(DailyTaskKind.WRITING, EXAM, "Mock - Task 2", 1, 0, null, PART),
                         new Candidate(DailyTaskKind.DICTATION, LESSON, "Airport", 1, 0, 20),
                         new Candidate(DailyTaskKind.FLASHCARD_REVIEW, SET, "Core 500", 1, 0, 40),
                         new Candidate(DailyTaskKind.MILESTONE, milestone, "Kiểm tra", 1, 0, null)));
 
-        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.QUIZ,
+        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.WRITING,
                 DailyTaskKind.DICTATION, DailyTaskKind.MILESTONE);
         assertThat(nodes.getLast().xpReward()).isEqualTo(ExperiencePoints.EXAM_ATTEMPT_XP);
     }
@@ -64,7 +65,7 @@ class DailyPlanTest {
     @Test
     void listsWorkFinishedTodayAsCompletedBeforeWhatIsLeft() {
         List<Node> nodes = DailyPlan.build(List.of(new Finished(DailyTaskKind.DICTATION, LESSON, "Airport", 6, 88)),
-                List.of(new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null)));
+                List.of(new Candidate(DailyTaskKind.WRITING, EXAM, "Mock - Task 2", 1, 0, null, PART)));
 
         assertThat(nodes).extracting(Node::status).containsExactly(DailyTaskStatus.COMPLETED, DailyTaskStatus.CURRENT);
         assertThat(nodes).extracting(Node::order).containsExactly(1, 2);
@@ -93,7 +94,7 @@ class DailyPlanTest {
         UUID shared = UUID.randomUUID();
 
         List<Node> nodes = DailyPlan.build(List.of(new Finished(DailyTaskKind.DICTATION, shared, "Airport", 6, 88)),
-                List.of(new Candidate(DailyTaskKind.QUIZ, shared, "Tenses", 10, 0, null)));
+                List.of(new Candidate(DailyTaskKind.FLASHCARD_REVIEW, shared, "Core 500", 12, 0, null)));
 
         assertThat(nodes).hasSize(2);
     }
@@ -103,21 +104,22 @@ class DailyPlanTest {
         List<Node> nodes = DailyPlan.build(List.of(),
                 List.of(new Candidate(DailyTaskKind.FLASHCARD_REVIEW, SET, "Core 500", 12, 0, 40),
                         new Candidate(DailyTaskKind.DICTATION, LESSON, "Airport", 4, 0, 20),
-                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null)));
+                        new Candidate(DailyTaskKind.WRITING, EXAM, "Mock - Task 2", 1, 0, null, PART)));
 
         assertThat(nodes).extracting(Node::xpReward).containsExactly(12L * ExperiencePoints.FLASHCARD_REVIEW_XP,
-                4L * ExperiencePoints.DICTATION_SENTENCE_XP, (long) ExperiencePoints.QUIZ_ATTEMPT_XP);
+                4L * ExperiencePoints.DICTATION_SENTENCE_XP, (long) ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
     }
 
-    /** A quiz pays per submission, so a ten-question quiz and a thirty-question quiz are worth the same. */
+    /** A Writing/Speaking part pays per hand-in, however many questions the part holds. */
     @Test
-    void paysPerQuizRatherThanPerQuestion() {
-        assertThat(DailyPlan.xpFor(DailyTaskKind.QUIZ, 30)).isEqualTo(DailyPlan.xpFor(DailyTaskKind.QUIZ, 10));
+    void paysPerPartRatherThanPerQuestion() {
+        assertThat(DailyPlan.xpFor(DailyTaskKind.WRITING, 3)).isEqualTo(DailyPlan.xpFor(DailyTaskKind.WRITING, 1));
     }
 
     @Test
     void promisesNothingForWorkAlreadyDone() {
-        List<Node> nodes = DailyPlan.build(List.of(new Finished(DailyTaskKind.QUIZ, QUIZ, "Tenses", 1, 92)), List.of());
+        List<Node> nodes = DailyPlan.build(List.of(new Finished(DailyTaskKind.DICTATION, LESSON, "Airport", 6, 92)),
+                List.of());
 
         assertThat(nodes).singleElement().satisfies(node -> {
             assertThat(node.xpReward()).isZero();
@@ -154,20 +156,20 @@ class DailyPlanTest {
         List<Node> nodes = DailyPlan.build(List.of(),
                 List.of(new Candidate(DailyTaskKind.SPEAKING, exam, "Mock - Part 2", 1, 0, null, UUID.randomUUID()),
                         new Candidate(DailyTaskKind.WRITING, exam, "Mock - Task 1", 1, 0, null, UUID.randomUUID()),
-                        new Candidate(DailyTaskKind.QUIZ, QUIZ, "Tenses", 10, 0, null),
+                        new Candidate(DailyTaskKind.DICTATION, LESSON, "Airport", 4, 0, null),
                         new Candidate(DailyTaskKind.FLASHCARD_REVIEW, set, "Travel", 12, 0, null)));
 
-        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW, DailyTaskKind.QUIZ,
-                DailyTaskKind.WRITING, DailyTaskKind.SPEAKING);
+        assertThat(nodes).extracting(Node::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW,
+                DailyTaskKind.DICTATION, DailyTaskKind.WRITING, DailyTaskKind.SPEAKING);
     }
 
-    /** A card or a sentence pays per unit left; a quiz, a Writing/Speaking part and a milestone pay once. */
+    /** A card or a sentence pays per unit left; a Writing/Speaking part and a milestone pay once. */
     @Test
     void advertisesWhatFinishingEachKindOfNodePays() {
         assertThat(DailyPlan.xpFor(DailyTaskKind.FLASHCARD_REVIEW, 12))
                 .isEqualTo(12L * ExperiencePoints.FLASHCARD_REVIEW_XP);
         assertThat(DailyPlan.xpFor(DailyTaskKind.DICTATION, 6)).isEqualTo(6L * ExperiencePoints.DICTATION_SENTENCE_XP);
-        assertThat(DailyPlan.xpFor(DailyTaskKind.QUIZ, 10)).isEqualTo(ExperiencePoints.QUIZ_ATTEMPT_XP);
+        assertThat(DailyPlan.xpFor(DailyTaskKind.WRITING, 1)).isEqualTo(ExperiencePoints.PRODUCTIVE_ATTEMPT_XP);
         assertThat(DailyPlan.xpFor(DailyTaskKind.MILESTONE, 1)).isEqualTo(ExperiencePoints.EXAM_ATTEMPT_XP);
     }
 }

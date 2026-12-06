@@ -21,8 +21,8 @@ import com.englow3.user.entity.Role;
 import com.englow3.exam.service.*;
 import com.englow3.exam.dto.command.*;
 import com.englow3.exam.entity.SectionType;
-import com.englow3.quiz.service.AdminQuizService;
-import com.englow3.quiz.entity.QuizStatus;
+import com.englow3.dictation.service.AdminDictationService;
+import com.englow3.dictation.entity.DictationLessonStatus;
 import com.englow3.shared.error.*;
 
 @Transactional
@@ -32,7 +32,7 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     AdminUserService userAdmin;
     @Autowired
-    AdminQuizService quizzes;
+    AdminDictationService lessons;
     @Autowired
     ScoreConfigurationService conversions;
     @Autowired
@@ -80,16 +80,17 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     @Test
     void privateDraftsAreScopedInListsAndCannotBeReadByOtherStaff() {
         UUID first = person("STAFF"), second = person("STAFF");
-        UUID quiz = fixture.publishedQuiz("Private quiz " + first, first);
-        jdbc.sql("update quizzes set status='DRAFT' where id=:id").param("id", quiz).update();
+        UUID lesson = fixture.publishedDictationLesson("Private lesson " + first, first);
+        jdbc.sql("update dictation_lessons set status='DRAFT', published_at=null where id=:id").param("id", lesson)
+                .update();
         SignedIn.as(jdbc, second, "STAFF");
-        assertThatThrownBy(() -> quizzes.authoringDetail(quiz)).isInstanceOf(ForbiddenException.class);
-        assertThat(quizzes.searchForAuthoring(QuizStatus.DRAFT, "Private quiz " + first, PageRequest.of(0, 20)))
-                .isEmpty();
+        assertThatThrownBy(() -> lessons.authoringDetail(lesson)).isInstanceOf(ForbiddenException.class);
+        assertThat(lessons.searchForAuthoring(DictationLessonStatus.DRAFT, "Private lesson " + first,
+                PageRequest.of(0, 20))).isEmpty();
         SignedIn.as(jdbc, first, "STAFF");
-        assertThat(quizzes.authoringDetail(quiz).id()).isEqualTo(quiz);
+        assertThat(lessons.authoringDetail(lesson).id()).isEqualTo(lesson);
         SignedIn.as(jdbc, second, "ADMIN");
-        assertThat(quizzes.authoringDetail(quiz).id()).isEqualTo(quiz);
+        assertThat(lessons.authoringDetail(lesson).id()).isEqualTo(lesson);
     }
 
     @Test
@@ -157,10 +158,11 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql(
                 "insert into users(id,auth_provider_id,email,role,full_name,display_name,onboarding_step) select gen_random_uuid(),gen_random_uuid(),'load-'||gen_random_uuid()::text||'@example.test','LEARNER','Load Fixture','Load Fixture '||n,'COMPLETED' from generate_series(1,5000) n")
                 .update();
-        UUID quiz = fixture.publishedQuiz("Load fixture " + learner, admin);
+        UUID lesson = fixture.publishedDictationLesson("Load fixture " + learner, admin);
+        UUID sentence = fixture.dictationSentence(lesson, 1, "The train leaves at noon.");
         jdbc.sql(
-                "insert into quiz_attempts(id,quiz_id,user_id,status,started_at,expires_at,score,max_score,score_percentage,correct_answer_count,question_count,passed,submitted_at) select gen_random_uuid(),:quiz,:user,'SCORED',now()-n*interval '1 hour',now()-n*interval '1 hour'+interval '10 minutes',80,100,80,8,10,true,now()-n*interval '1 hour' from generate_series(1,5000) n")
-                .param("quiz", quiz).param("user", learner).update();
+                "insert into dictation_attempts(id,user_id,dictation_lesson_id,dictation_sentence_id,response,accuracy_percent,correct_word_count,total_word_count,attempted_at) select gen_random_uuid(),:user,:lesson,:sentence,'The train leaves at noon.',100,5,5,now()-n*interval '1 hour' from generate_series(1,5000) n")
+                .param("user", learner).param("lesson", lesson).param("sentence", sentence).update();
         UUID auth = jdbc.sql("select auth_provider_id from users where id=:id").param("id", admin).query(UUID.class)
                 .single();
         UUID learnerAuth = jdbc.sql("select auth_provider_id from users where id=:id").param("id", learner)

@@ -36,9 +36,8 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
     void offersGeneralContentAndTheLearnersOwnCertificateOnly() {
         LearnerFixture fixture = new LearnerFixture(jdbc);
         UUID author = fixture.learner();
-        UUID general = level(fixture.publishedQuiz("General " + author, author), "quizzes", null);
-        UUID ielts = level(fixture.publishedQuiz("IELTS " + author, author), "quizzes", "IELTS");
-        UUID toeic = level(fixture.publishedQuiz("TOEIC " + author, author), "quizzes", "TOEIC");
+        UUID generalLesson = level(fixture.publishedDictationLesson("General lesson " + author, author),
+                "dictation_lessons", null);
         UUID toeicLesson = level(fixture.publishedDictationLesson("TOEIC lesson " + author, author),
                 "dictation_lessons", "TOEIC");
         UUID ieltsLesson = level(fixture.publishedDictationLesson("IELTS lesson " + author, author),
@@ -46,7 +45,7 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
 
         var offered = catalog.candidates(CefrLevel.C2, CefrLevel.C2, "IELTS", 500).stream().map(Candidate::id).toList();
 
-        assertThat(offered).contains(general, ielts, ieltsLesson).doesNotContain(toeic, toeicLesson);
+        assertThat(offered).contains(generalLesson, ieltsLesson).doesNotContain(toeicLesson);
     }
 
     /** An IELTS milestone is passed on the overall band, so only papers with all four sections are offered. */

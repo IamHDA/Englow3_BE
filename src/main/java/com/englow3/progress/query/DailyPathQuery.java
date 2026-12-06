@@ -45,10 +45,6 @@ public class DailyPathQuery {
                    where user_id = :userId and attempted_at >= :from
                   union all
                   select cast(submitted_at at time zone :zone as date)
-                    from quiz_attempts
-                   where user_id = :userId and submitted_at >= :from and status = 'SCORED'
-                  union all
-                  select cast(submitted_at at time zone :zone as date)
                     from exam_attempts
                    where user_id = :userId and submitted_at >= :from and status = 'SCORED' and mode = 'FULL'
                   union all
@@ -66,18 +62,15 @@ public class DailyPathQuery {
     /** Lifetime XP and today's quests in one scan per activity table and one round trip. */
     public ProgressCounters counters(UUID userId, Instant startOfToday, Instant now) {
         return jdbcClient.sql("""
-                select f.total as flashcard_reviews,d.total as dictation_sentences,q.total as quiz_attempts,
+                select f.total as flashcard_reviews,d.total as dictation_sentences,
                   e.total as exam_attempts,a.total as productive_attempts,
-                  f.today as cards_reviewed,r.due as cards_due,q.passed as quizzes_passed,d.today as sentences_typed
+                  f.today as cards_reviewed,r.due as cards_due,d.today as sentences_typed
                 from (select count(*) filter(where reviewed_at>=:epoch) as total,
                         count(*) filter(where reviewed_at>=:today) as today
                       from flashcard_review_logs where user_id=:userId) f
                 cross join (select count(*) filter(where attempted_at>=:epoch) as total,
                         count(*) filter(where attempted_at>=:today) as today
                       from dictation_attempts where user_id=:userId) d
-                cross join (select count(*) filter(where submitted_at>=:epoch) as total,
-                        count(*) filter(where submitted_at>=:today and passed is true) as passed
-                      from quiz_attempts where user_id=:userId and status='SCORED') q
                 cross join (select count(*) as total from exam_attempts
                       where user_id=:userId and status='SCORED' and mode='FULL' and submitted_at>=:epoch) e
                 cross join (select count(*) as total from attempt_section_results r
@@ -89,10 +82,9 @@ public class DailyPathQuery {
                 .param("today", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
                 .query((rs, n) -> new ProgressCounters(
                         new ActivityTotals(rs.getLong("flashcard_reviews"), rs.getLong("dictation_sentences"),
-                                rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
-                                rs.getLong("productive_attempts")),
+                                rs.getLong("exam_attempts"), rs.getLong("productive_attempts")),
                         new QuestCounts(rs.getLong("cards_reviewed"), rs.getLong("cards_due"),
-                                rs.getLong("quizzes_passed"), rs.getLong("sentences_typed"))))
+                                rs.getLong("sentences_typed"))))
                 .single();
     }
 
@@ -110,8 +102,6 @@ public class DailyPathQuery {
                     where user_id = :userId and reviewed_at >= :from) as flashcard_reviews,
                   (select count(*) from dictation_attempts
                     where user_id = :userId and attempted_at >= :from) as dictation_sentences,
-                  (select count(*) from quiz_attempts
-                    where user_id = :userId and submitted_at >= :from and status = 'SCORED') as quiz_attempts,
                   (select count(*) from exam_attempts
                     where user_id = :userId and submitted_at >= :from and status = 'SCORED'
                       and mode = 'FULL') as exam_attempts,
@@ -121,17 +111,14 @@ public class DailyPathQuery {
                       and r.section_type in ('WRITING', 'SPEAKING') and r.submitted_at >= :from) as productive_attempts
                 """).param("userId", userId).param("from", SqlTime.at(from))
                 .query((rs, rowNum) -> new ActivityTotals(rs.getLong("flashcard_reviews"),
-                        rs.getLong("dictation_sentences"), rs.getLong("quiz_attempts"), rs.getLong("exam_attempts"),
+                        rs.getLong("dictation_sentences"), rs.getLong("exam_attempts"),
                         rs.getLong("productive_attempts")))
                 .single();
     }
 
     /**
-     * The four counts today's quests are measured against, in one round trip rather than four. Each query is a network
-     * round trip to the database, and on the daily path those add up to most of the time the page takes.
-     * <p>
-     * Quizzes count only attempts that reached the quiz's own pass mark - the mark is per quiz, so it is read from the
-     * row rather than compared to one global number.
+     * The three counts today's quests are measured against, in one round trip rather than three. Each query is a
+     * network round trip to the database, and on the daily path those add up to most of the time the page takes.
      */
     public QuestCounts questCounts(UUID userId, Instant startOfToday, Instant now) {
         return jdbcClient.sql("""
@@ -140,14 +127,11 @@ public class DailyPathQuery {
                     where user_id = :userId and reviewed_at >= :from) as cards_reviewed,
                   (select count(*) from flashcard_reviews
                     where user_id = :userId and due_at <= :now) as cards_due,
-                  (select count(*) from quiz_attempts
-                    where user_id = :userId and submitted_at >= :from
-                      and status = 'SCORED' and passed is true) as quizzes_passed,
                   (select count(*) from dictation_attempts
                     where user_id = :userId and attempted_at >= :from) as sentences_typed
                 """).param("userId", userId).param("from", SqlTime.at(startOfToday)).param("now", SqlTime.at(now))
                 .query((rs, rowNum) -> new QuestCounts(rs.getLong("cards_reviewed"), rs.getLong("cards_due"),
-                        rs.getLong("quizzes_passed"), rs.getLong("sentences_typed")))
+                        rs.getLong("sentences_typed")))
                 .single();
     }
 
@@ -192,47 +176,6 @@ public class DailyPathQuery {
                 .query((rs, rowNum) -> new StudiedSet(rs.getObject("id", UUID.class), rs.getString("name"),
                         rs.getLong("card_count"), rs.getInt("recall_percent")))
                 .list();
-    }
-
-    /**
-     * Published quizzes the learner has not passed, including ones they have never opened. Ordered so a quiz they came
-     * close on comes before one they have never seen: finishing something started beats starting something new.
-     */
-    public List<PendingQuiz> unpassedQuizzes(UUID userId, int limit) {
-        return jdbcClient.sql("""
-                select q.id, q.title,
-                       (select count(*) from quiz_questions where quiz_id = q.id) as question_count,
-                       best.score_percentage as best_score
-                  from quizzes q
-                  left join lateral (
-                    select max(a.score_percentage) as score_percentage
-                      from quiz_attempts a
-                     where a.quiz_id = q.id and a.user_id = :userId and a.status = 'SCORED'
-                  ) best on true
-                 where q.status = 'PUBLISHED'
-                   and coalesce(best.score_percentage, -1) < q.passing_score_percent
-                 order by best.score_percentage desc nulls last, q.title
-                 limit :limit
-                """).param("userId", userId).param("limit", limit).query((rs, rowNum) -> {
-            BigDecimal best = rs.getObject("best_score", BigDecimal.class);
-            return new PendingQuiz(rs.getObject("id", UUID.class), rs.getString("title"), rs.getLong("question_count"),
-                    best == null ? null : best.intValue());
-        }).list();
-    }
-
-    /** Quizzes submitted since {@code from}, newest first, with the score that submission earned. */
-    public List<AttemptedQuiz> quizzesAttemptedSince(UUID userId, Instant from) {
-        return jdbcClient.sql("""
-                select q.id, q.title, a.score_percentage
-                  from quiz_attempts a
-                  join quizzes q on q.id = a.quiz_id
-                 where a.user_id = :userId and a.submitted_at >= :from and a.status = 'SCORED'
-                 order by a.submitted_at desc
-                """).param("userId", userId).param("from", SqlTime.at(from)).query((rs, rowNum) -> {
-            BigDecimal score = rs.getObject("score_percentage", BigDecimal.class);
-            return new AttemptedQuiz(rs.getObject("id", UUID.class), rs.getString("title"),
-                    score == null ? null : score.intValue());
-        }).list();
     }
 
     /**
@@ -333,27 +276,17 @@ public class DailyPathQuery {
      * {@code productiveAttempts} is Writing/Speaking work handed in: a SUBMITTED Writing/Speaking section of a PRACTICE
      * attempt (D-EXAM-1).
      */
-    public record ActivityTotals(long flashcardReviews, long dictationSentences, long quizAttempts, long examAttempts,
+    public record ActivityTotals(long flashcardReviews, long dictationSentences, long examAttempts,
             long productiveAttempts) {
-        public ActivityTotals(long a, long b, long c, long d) {
-            this(a, b, c, d, 0);
-        }
     }
 
-    public record QuestCounts(long cardsReviewedToday, long cardsDueNow, long quizzesPassedToday,
-            long sentencesTypedToday) {
+    public record QuestCounts(long cardsReviewedToday, long cardsDueNow, long sentencesTypedToday) {
     }
 
     public record DueSet(UUID setId, String name, long dueCount, int completionPercent) {
     }
 
     public record StudiedSet(UUID setId, String name, long cardCount, int recallPercent) {
-    }
-
-    public record PendingQuiz(UUID quizId, String title, long questionCount, Integer bestScorePercent) {
-    }
-
-    public record AttemptedQuiz(UUID quizId, String title, Integer scorePercent) {
     }
 
     public record PendingLesson(UUID lessonId, String title, long remainingSentences, int completionPercent) {

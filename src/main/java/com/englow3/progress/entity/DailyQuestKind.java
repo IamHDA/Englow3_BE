@@ -9,9 +9,6 @@ public enum DailyQuestKind {
     /** Clear the cards the schedule made due today. */
     REVIEW_DUE_CARDS,
 
-    /** Reach the pass mark on any quiz today. */
-    PASS_A_QUIZ,
-
     /** Transcribe a number of dictation sentences today. */
     TYPE_SENTENCES,
 

@@ -42,12 +42,15 @@ class MigrationsIntegrationTest extends PostgresIntegrationTest {
                 .query(String.class).list();
 
         assertThat(tables).contains("users", "exams", "exam_attempts", "flashcard_sets", "flashcards",
-                "flashcard_reviews", "quizzes", "quiz_attempts", "dictation_lessons", "dictation_attempts", "ai_jobs",
-                "tutor_conversations", "tutor_messages");
+                "flashcard_reviews", "dictation_lessons", "dictation_attempts", "ai_jobs", "tutor_conversations",
+                "tutor_messages");
         // V122 took out paid plans, translation practice, pronunciation practice and the moderation log.
         assertThat(tables).doesNotContain("user_subscriptions", "payment_orders", "payment_receipts",
                 "translation_sets", "translation_items", "translation_attempts", "speaking_prompts",
                 "speaking_attempts", "speaking_attempt_words", "blog_moderation_actions");
+        // V126 took out quizzes.
+        assertThat(tables).doesNotContain("quizzes", "quiz_questions", "quiz_question_options", "quiz_question_tokens",
+                "quiz_question_pairs", "quiz_attempts", "quiz_attempt_answers");
     }
 
     /**

@@ -32,8 +32,8 @@ public final class DailyQuests {
      * @param studyDaysThisWeek
      *            distinct days with any activity in the last {@value #WEEK_DAYS} days
      */
-    public record TodayActivity(long cardsReviewedToday, long cardsDueNow, long quizzesPassedToday,
-            long sentencesTypedToday, long studyDaysThisWeek) {
+    public record TodayActivity(long cardsReviewedToday, long cardsDueNow, long sentencesTypedToday,
+            long studyDaysThisWeek) {
     }
 
     /** Progress is clamped to the target: a bar that reads 25/10 is a bar nobody designed. */
@@ -58,7 +58,6 @@ public final class DailyQuests {
             quests.add(Quest.of(DailyQuestKind.REVIEW_DUE_CARDS, activity.cardsReviewedToday(), reviewTarget));
         }
 
-        quests.add(Quest.of(DailyQuestKind.PASS_A_QUIZ, activity.quizzesPassedToday(), 1));
         quests.add(Quest.of(DailyQuestKind.TYPE_SENTENCES, activity.sentencesTypedToday(), DAILY_SENTENCE_GOAL));
         quests.add(Quest.of(DailyQuestKind.PRACTISE_EVERY_DAY, activity.studyDaysThisWeek(), WEEK_DAYS));
 

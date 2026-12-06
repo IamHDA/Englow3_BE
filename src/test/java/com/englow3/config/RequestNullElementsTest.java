@@ -13,8 +13,6 @@ import org.junit.jupiter.api.Test;
 import com.englow3.dictation.dto.request.AddDictationSentencesRequest;
 import com.englow3.exam.dto.request.SubmitExamAttemptRequest;
 import com.englow3.flashcard.dto.request.AddFlashcardsRequest;
-import com.englow3.quiz.dto.request.AddQuizQuestionsRequest;
-import com.englow3.quiz.dto.request.SubmitQuizAttemptRequest;
 import com.englow3.user.dto.request.SelectLearningPurposesRequest;
 import com.englow3.user.dto.request.SelectTargetSkillsRequest;
 
@@ -46,15 +44,9 @@ class RequestNullElementsTest {
     }
 
     @Test
-    void refusesANullAnswerInAQuizSubmission() {
-        assertThat(VALIDATOR.validate(new SubmitQuizAttemptRequest(withNull()))).isNotEmpty();
-    }
-
-    @Test
-    void refusesANullCardSentenceOrQuestion() {
+    void refusesANullCardOrSentence() {
         assertThat(VALIDATOR.validate(new AddFlashcardsRequest(withNull()))).isNotEmpty();
         assertThat(VALIDATOR.validate(new AddDictationSentencesRequest(withNull()))).isNotEmpty();
-        assertThat(VALIDATOR.validate(new AddQuizQuestionsRequest(withNull()))).isNotEmpty();
     }
 
     @Test
@@ -71,20 +63,10 @@ class RequestNullElementsTest {
     }
 
     @Test
-    void refusesACategoryOutsideTheFixedList() {
-        assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,
-                "Grammar", "B1", 600, (short) 60, null))).isNotEmpty();
-        assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,
-                "GRAMMAR", "B1", 600, (short) 60, null))).isEmpty();
-    }
-
-    @Test
     void refusesACertificateOtherThanIeltsOrToeic() {
-        assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,
-                "GRAMMAR", "B1", 600, (short) 60, "TOEFL"))).isNotEmpty();
-        assertThat(VALIDATOR.validate(new com.englow3.quiz.dto.request.CreateQuizRequest("slug", "Title", null,
-                "GRAMMAR", "B1", 600, (short) 60, "IELTS"))).isEmpty();
         assertThat(VALIDATOR.validate(new com.englow3.dictation.dto.request.CreateDictationLessonRequest("slug",
                 "Title", "Travel", "B1", "SAT"))).isNotEmpty();
+        assertThat(VALIDATOR.validate(new com.englow3.dictation.dto.request.CreateDictationLessonRequest("slug",
+                "Title", "Travel", "B1", "IELTS"))).isEmpty();
     }
 }

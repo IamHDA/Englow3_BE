@@ -16,7 +16,7 @@ và file attribution/licence.
 Nghĩa là repo giữ *cách tạo ra* dữ liệu, không giữ *dữ liệu*.
 
 **Lý do:**
-- Đề thi, flashcard, quiz là sản phẩm, không phải mã nguồn. Diff của 3000 dòng CSV
+- Đề thi, flashcard, bài nghe chép là sản phẩm, không phải mã nguồn. Diff của 3000 dòng CSV
   hay vài nghìn item JSON không ai đọc được, và làm repo phình theo mỗi lần regenerate.
 - Gỡ luôn nghĩa vụ share-alike: wordlist nguồn là CC BY-SA, nhưng share-alike chỉ
   phát sinh khi **phân phối**. Không đẩy lên repo công khai = không phân phối.

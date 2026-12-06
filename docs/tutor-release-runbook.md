@@ -8,9 +8,9 @@ a local worker consume the testing queue. Use a dedicated `englow_test_*` databa
 and a distinct `AI_QUEUE_SCOPE` for local acceptance.
 
 The Tutor owns delivery receipts, answer versions, curated resources, report
-review, private short recordings and chat-data deletion. Quiz still owns its
-answer keys, grading and practice attempts. Only the caller's SCORED quiz question
-can be supplied to Tutor. Scored exam context, including a Writing/Speaking answer
+review, private short recordings and chat-data deletion. Quizzes were removed
+(V126), so the only study context a conversation can carry is a scored exam
+question. Scored exam context, including a Writing/Speaking answer
 (its text or transcript) with its grading report, comes through the exam owner's API
 and includes only the selected question and its bounded related passage/instructions.
 Media URLs and storage keys are omitted. Chatting alone does not award practice XP.
@@ -72,7 +72,7 @@ exhaustion is a distinct terminal error, not a completed truncated answer.
 4. Deploy BFF/schema, then web. Verify generated OpenAPI/GraphQL contracts match.
 5. Use synthetic prompts with the existing three test roles. Verify durable
    receipt recovery, account isolation, report assignment/correction, published
-   resource withdrawal, Quiz completion checks and chat deletion.
+   resource withdrawal, exam completion checks and chat deletion.
 6. Enable streaming and voice separately after testing Vercel/Render buffering,
    time limits, HTTPS, private storage and microphone recovery on the actual URLs.
 7. Enable memory only after its bounded batches, explicit allowance cost, stream/
@@ -105,7 +105,7 @@ accounting and short-lived delivery IDs. Recording deletion is retried durably;
 recordings otherwise expire after 24 hours. JSON export contains conversations,
 versions, report status/learner notes and transcript metadata, not provider keys
 or reviewer-private notes. Export is paged and reflects the data as read; it is
-not a database backup or an export of the user's separate Quiz records.
+not a database backup or an export of the user's separate exam records.
 
 Application deletion does not attest to provider-side logs or backup retention;
 verify those deployment policies separately. Published learning materials and

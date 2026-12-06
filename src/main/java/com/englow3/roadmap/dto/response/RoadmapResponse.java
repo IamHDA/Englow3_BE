@@ -54,7 +54,7 @@ public record RoadmapResponse(UUID id, RoadmapStatus status, RoadmapGoalType goa
 
     /**
      * @param contentId
-     *            the set, lesson, quiz, prompt or exam part to open - the client links it by kind
+     *            the set, lesson or exam part to open - the client links it by kind
      * @param examId
      *            for an {@code EXAM_PART} item, the paper whose part {@code contentId} is; null for every other kind
      */

@@ -63,8 +63,7 @@ class TutorServiceTest {
             mock(com.englow3.user.api.LearnerContextReader.class),
             mock(com.englow3.tutor.service.TutorKnowledgeService.class),
             mock(com.englow3.tutor.repository.TutorReportRepository.class),
-            mock(com.englow3.tutor.repository.TutorDataRepository.class),
-            mock(com.englow3.quiz.api.SubmittedQuizContextReader.class), policy,
+            mock(com.englow3.tutor.repository.TutorDataRepository.class), policy,
             mock(com.englow3.exam.api.SubmittedExamContextReader.class),
             mock(com.englow3.tutor.repository.TutorMemoryRepository.class));
 

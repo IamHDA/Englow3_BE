@@ -159,12 +159,12 @@ class OnboardingServiceTest {
         }
 
         @Test
-        void reportsThatTheQuizIsNotAvailableWhenANonCertificateLearnerDoesNotKnowTheirLevel() {
+        void reportsThatTheLevelCheckIsNotAvailableWhenANonCertificateLearnerDoesNotKnowTheirLevel() {
             when(user.getLearningPurposes()).thenReturn(Set.of(LearningPurpose.COMMUNICATION));
 
             assertThatThrownBy(() -> service.setCurrentLevel(new SetCurrentLevelCommand(null)))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                    .isEqualTo("QUIZ_NOT_AVAILABLE");
+                    .isEqualTo("LEVEL_CHECK_NOT_AVAILABLE");
         }
 
         @Test

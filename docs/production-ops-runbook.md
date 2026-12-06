@@ -252,7 +252,7 @@ Log của Render và Vercel được giữ ngắn. Tạo log drain tới một d
 ### Gate latency trước khi mở production
 
 `ProductionJourneysIntegrationTest` chạy HTTP qua MockMvc/Spring Security và PostgreSQL
-thật, với 5.000 tài khoản thêm và 5.000 lượt quiz của người được đo. Mỗi endpoint có
+thật, với 5.000 tài khoản thêm và 5.000 lượt nghe chép của người được đo (trước V126 là lượt quiz). Mỗi endpoint có
 5 lượt warm-up và 40 mẫu, ghi `LATENCY_LOCAL` với p50/p95/max. Đây là benchmark local,
 không bao gồm xác minh chữ ký JWT, mạng Next/BFF/BE, cold start hoặc suy luận AI.
 

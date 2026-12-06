@@ -27,7 +27,7 @@ skills, and onboarding.
   prevent profile/onboarding writes from overwriting a concurrent role change.
 - **Author scopes:** Staff see their private authored content and published shared
   material; only their own editable content can be changed. Admin sees all authors.
-  The rule covers exams, quizzes, flashcards and dictation.
+  The rule covers exams, flashcards and dictation.
 - **Goals and measurements:** certificate goals require a valid target score; general
   goals require a higher CEFR level unless already C2. Completion and goal writes enforce
   the same requirements. Scoreless goal edits preserve an existing measured score;
@@ -37,7 +37,7 @@ skills, and onboarding.
   replace a final result of the same sitting. Learner profiles use optimistic versions.
 - **Account export:** declared read-only joins include roadmap
   stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
-  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids), quiz answers,
+  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids),
   friendships involving the caller (sent, received or accepted), and the caller's own blog
   posts, comments, images, tags, likes and saves (never another member's comments or reports).
   The export uses one repeatable-read snapshot and reports its
@@ -418,26 +418,14 @@ history, learner statistics, and flashcard batch import.
   progress on them, by cascade) are deleted by `AccountServiceImpl` before the user row,
   because `created_by_user_id` restricts; the export includes them.
 
-## `quiz`
+## `quiz` (removed)
 
-Owns quiz authoring, all five question shapes, attempts, deterministic matching
-shuffle, and grading.
-
-- **Tables:** `quizzes`, `quiz_questions`, `quiz_question_options`,
-  `quiz_question_tokens`, `quiz_question_pairs`, `quiz_attempts`, and
-  `quiz_attempt_answers`. Only this module writes them.
-- **Entry points:** administrator authoring/review APIs plus learner catalogue,
-  start/resume, submission, and result APIs.
-- **Authoring contract:** `/api/admin/quizzes/authoring` and `/{id}/authoring`
-  replace the old create-quiz/add-questions HTTP endpoints.
-- **Answer keys:** a paper delivered mid-attempt carries no correct answer. Each
-  audience gets its own projection rather than a shared record with fields blanked
-  out.
-- **Grading:** `helper.QuizGrader` compares case-insensitively with whitespace collapsed. A FILL_BLANK answer is
-  compared with `shared.text.AnswerMatcher` (the same notation rules as an exam's `TEXT_ENTRY`, e.g. `13` for
-  `thirteen`, a curly apostrophe for a straight one). REWRITE, REORDER and MATCHING keep the plain comparison: their
-  answers are assembled from the question's own tiles and halves, and folding notations would accept a word-order
-  mistake (`May 15` for `15 May`). The correct answer on the review screen is shown as authored.
+Quizzes were taken out of the product on 2026-12-06: V126 dropped `quizzes`, `quiz_questions`,
+`quiz_question_options`, `quiz_question_tokens`, `quiz_question_pairs`, `quiz_attempts` and `quiz_attempt_answers`,
+the roadmap's `QUIZ` items and kind, and the tutor's quiz-question context (`tutor_conversations.quiz_attempt_id`,
+`quiz_question_id`). Daily practice is flashcards and dictation, plus Writing/Speaking parts for IELTS learners; every
+test is an exam paper - mock papers for a certificate goal, the `LEVEL_CHECK` paper closing each stage of a level
+goal (`roadmap`).
 
 ## `dictation`
 
@@ -477,12 +465,12 @@ results are not globally cached. Other independent dashboard reads remain bounde
 by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
-- **Cross-module read:** `DailyPathQuery` reads activity from flashcard, quiz,
+- **Cross-module read:** `DailyPathQuery` reads activity from flashcard,
   dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
   `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
   `AdminOverviewQuery` reads user, exam (including the paper tree for Writing/Speaking
-  questions), flashcard, quiz and dictation tables. Both are documented read-only
+  questions), flashcard and dictation tables. Both are documented read-only
   joins; no `progress` code writes those tables.
 - **Writing and Speaking suggestions (D-EXAM-1 step 5c):** `DailyPathQuery.productiveTasks` suggests parts of
   published IELTS `MOCK` papers (certificate `IELTS`) whose questions are `WRITTEN_RESPONSE` or
@@ -497,15 +485,17 @@ by the existing connection pool through `ParallelReads`.
 - **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` (keys kept for the clients) count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
   questions held by exam papers, split by the status of their paper (drafts, pending review, published).
 - **Study days and XP rates:** a day is a study day when the learner rated a flashcard, typed a dictation sentence,
-  had a quiz attempt SCORED, a FULL exam attempt SCORED or a Writing/Speaking practice section SUBMITTED (below), all
-  in the study calendar's zone. XP (`progress.helper.ExperiencePoints`): card review 2, dictation sentence 5, quiz
-  attempt 20, Writing/Speaking practice section 20, scored FULL exam 100. The streak, the totals and today's finished
+  had a FULL exam attempt SCORED or a Writing/Speaking practice section SUBMITTED (below), all in the study calendar's
+  zone. XP (`progress.helper.ExperiencePoints`): card review 2, dictation sentence 5, Writing/Speaking practice
+  section 20, scored FULL exam 100. The streak, the totals and today's finished
   list apply the same rules; a roadmap candidate for the same target replaces a tick in today's finished list.
   Pronunciation practice (10 XP per prompt-day) and translation practice (10 XP per sentence-day) paid here until V122
-  took both features out, so their past work no longer counts towards XP or the streak.
+  took both features out, and quiz attempts (20 XP each, plus the "pass a quiz" daily quest) until V126 took quizzes
+  out, so their past work no longer counts towards XP or the streak. The daily quests are clearing due cards, typing
+  dictation sentences and studying every day of the week.
 - **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
   Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
-  `exam_attempts` row: each earns `QUIZ_ATTEMPT_XP` (20) and the day of its
+  `exam_attempts` row: each earns `PRODUCTIVE_ATTEMPT_XP` (20) and the day of its
   `submitted_at` is a study day. `DailyPathQuery` counts them as `productive_attempts`. An opened but unsubmitted section, Listening/Reading practice and FULL attempts
   add nothing of their own; a FULL attempt still counts once when SCORED. One section is paid once however many parts it
   covers, which equals the node's advertised reward because a node practises one part per attempt.
@@ -513,7 +503,7 @@ by the existing connection pool through `ParallelReads`.
   current stage's unfinished content due by this week of the stage (from
   `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
   content is done. Without one, the general rules above choose the work. Item kinds map to task kinds:
-  `FLASHCARD_SET` -> `FLASHCARD_REVIEW`, `DICTATION_LESSON` -> `DICTATION`, `QUIZ` -> `QUIZ`, `EXAM_PART` ->
+  `FLASHCARD_SET` -> `FLASHCARD_REVIEW`, `DICTATION_LESSON` -> `DICTATION`, `EXAM_PART` ->
   `WRITING`/`SPEAKING`; an item of a kind this does not know gives no node. A roadmap item of kind `EXAM_PART`
   (D-EXAM-1 step 5d) is a WRITING/SPEAKING node with `targetId` = exam id and `partId` = part id, as the suggestions
   above; node identity includes the part, so the two never list one part twice.
@@ -589,14 +579,14 @@ of how the plan changed.
   (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
   daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
   `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
-  allows `FLASHCARD_SET`, `DICTATION_LESSON`, `QUIZ` and `EXAM_PART`. V117 deleted the legacy `ASSESSMENT_TASK` rows
+  allows `FLASHCARD_SET`, `DICTATION_LESSON` and `EXAM_PART`. V117 deleted the legacy `ASSESSMENT_TASK` rows
   and the kind; V122 did the same for `SPEAKING_PROMPT` and `TRANSLATION_SET` when pronunciation and translation
-  practice were taken out.
+  practice were taken out, and V126 for `QUIZ` when quizzes were. A level-goal roadmap therefore schedules flashcards
+  and dictation, and each of its stages closes with the `LEVEL_CHECK` paper.
 - **Cross-module read:** `ContentCatalogQuery` reads published
-  `flashcard_sets`, `dictation_lessons`, `quizzes`, `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
+  `flashcard_sets`, `dictation_lessons`, `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
   reads the certificate-less rows of `score_conversions`; `ItemProgressQuery` reads `flashcards`,
-  `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`,
-  `quiz_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
+  `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
   `exam_attempts` and `attempt_section_results`. Both are
   documented read-only joins; no roadmap code writes those tables.
 - **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
@@ -744,8 +734,8 @@ Owns the AI tutor conversation.
   fences, immutable original answers with attached review corrections, and short
   database transactions. Explicitly edited questions create a new conversation.
 - **Learning context:** reads minimal level/goal data through `user.api` and a
-  selected SCORED quiz question through `quiz.api.SubmittedQuizContextReader`,
-  and a scored exam question through `exam.api.SubmittedExamContextReader`; for a Writing or Speaking
+  scored exam question through `exam.api.SubmittedExamContextReader` (a conversation can carry at most that one study
+  context; the quiz-question context went with quizzes in V126); for a Writing or Speaking
   question that context carries the learner's text (or the transcript) and the grading report from `grading.api.AnswerGrader`.
   Each owner checks caller ownership and completion before exposing review data.
   Exam context includes bounded related passage/instructions, not private media URLs;
@@ -1015,7 +1005,7 @@ These are technical packages, not business modules, and own no business tables.
 - `shared/text` reads English notation, with no business types or tables: `NumberWords` reads number words
   (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;
   `AnswerMatcher` decides whether a typed answer is another notation of an accepted one, for `exam`'s `TEXT_ENTRY`
-  and `quiz`'s FILL_BLANK grading.
+  grading.
 - `config` wires security, OpenAPI and storage clients.
 
 Business enums, business DTOs, authorization decisions, and table writes do not
@@ -1078,7 +1068,7 @@ Before introducing a table or module:
 
 Carried from the longer version of this file. Entries it held that described the
 `ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are
-gone rather than kept: all three describe a state that no longer exists.
+gone rather than kept: all three describe a state that no longer exists (quizzes have since been removed, V126).
 
 - **Unstructured DOCX exam import.** Prepared Excel/CSV folders now have an explicit
   table/media contract and row-level checks in the web importer. DOCX conversion

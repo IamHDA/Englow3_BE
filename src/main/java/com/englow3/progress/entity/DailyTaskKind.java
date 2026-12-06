@@ -9,9 +9,6 @@ public enum DailyTaskKind {
     /** A dictation lesson with sentences not yet cleared. */
     DICTATION,
 
-    /** A published quiz the learner has not passed yet. */
-    QUIZ,
-
     WRITING, SPEAKING,
 
     /** The test closing the current roadmap stage; the target is the milestone. */

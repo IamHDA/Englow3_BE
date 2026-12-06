@@ -128,7 +128,8 @@ models, teacher approval, or inference budgets:
 ## Role-flow release validation — 2026-11-11
 
 `ProductionJourneysIntegrationTest` exercised the real Spring HTTP/security stack
-through MockMvc and PostgreSQL 17. The measured learner has 5,000 scored quiz attempts;
+through MockMvc and PostgreSQL 17. The measured learner had 5,000 scored quiz attempts (dictation attempts since quizzes were
+removed in V126);
 the same test adds 5,000 accounts before measuring the administrator list. Each route
 has five warm-up requests and 40 measured sequential requests. The release verification
 recorded these p95 values:

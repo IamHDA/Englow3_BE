@@ -35,8 +35,6 @@ public class TutorConversation {
 
     @Column(name = "use_learning_context", nullable = false)
     private boolean useLearningContext = true;
-    private UUID quizAttemptId;
-    private UUID quizQuestionId;
     private UUID examAttemptId;
     private UUID examQuestionId;
 
@@ -45,22 +43,10 @@ public class TutorConversation {
             throw new BadRequestException("TUTOR_CONTEXT_INVALID", "Choose both exam attempt and question");
         if (attemptId == null)
             return;
-        if (quizAttemptId != null
-                || (examAttemptId != null && (!examAttemptId.equals(attemptId) || !examQuestionId.equals(questionId))))
+        if (examAttemptId != null && (!examAttemptId.equals(attemptId) || !examQuestionId.equals(questionId)))
             throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Start a new conversation for another exam question");
         examAttemptId = attemptId;
         examQuestionId = questionId;
-    }
-
-    public void linkSubmittedQuiz(UUID attemptId, UUID questionId) {
-        if ((attemptId == null) != (questionId == null))
-            throw new BadRequestException("TUTOR_CONTEXT_INVALID", "Choose both the attempt and question");
-        if (quizAttemptId != null && (!quizAttemptId.equals(attemptId) || !quizQuestionId.equals(questionId)))
-            throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Start a new conversation for another quiz question");
-        if (attemptId != null && examAttemptId != null)
-            throw new ConflictException("TUTOR_CONTEXT_CHANGE", "Choose only one source context");
-        quizAttemptId = attemptId;
-        quizQuestionId = questionId;
     }
 
     public void configureLearningContext(boolean enabled) {

@@ -19,10 +19,10 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Published content a roadmap may schedule. A declared, read-only cross-module read of {@code flashcard_sets},
- * {@code dictation_lessons}, {@code quizzes}, {@code exams}, {@code exam_sections}, {@code section_parts},
- * {@code question_sets} and {@code questions} (recorded in {@code docs/module-map.md}), in the manner of the progress
- * module's daily path: one catalogue across four modules is one query here rather than four contracts that would each
- * answer a single caller. Nothing here writes.
+ * {@code dictation_lessons}, {@code exams}, {@code exam_sections}, {@code section_parts}, {@code question_sets} and
+ * {@code questions} (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path: one
+ * catalogue across three modules is one query here rather than three contracts that would each answer a single caller.
+ * Nothing here writes.
  * <p>
  * Levels compare as text because the bands sort that way ('A1' &lt; 'A2' &lt; 'B1' ...).
  */
@@ -60,14 +60,6 @@ public class ContentCatalogQuery {
                   where d.status = 'PUBLISHED' and (d.target_level is null or d.target_level between :from and :to)
                     and (d.certificate_type is null or d.certificate_type = :certificate)
                   order by d.target_level is null, d.target_level, d.published_at desc nulls last
-                  limit :perKind)
-                union all
-                (select 'QUIZ', q.id, q.title, q.target_level, q.category,
-                        least(60, greatest(5, coalesce(q.time_limit_seconds / 60, 15)))
-                   from quizzes q
-                  where q.status = 'PUBLISHED' and (q.target_level is null or q.target_level between :from and :to)
-                    and (q.certificate_type is null or q.certificate_type = :certificate)
-                  order by q.target_level is null, q.target_level, q.published_at desc nulls last
                   limit :perKind)
                 union all
                 (select 'EXAM_PART', p.id, e.title || ' - ' || p.title, e.target_level, s.section_type,

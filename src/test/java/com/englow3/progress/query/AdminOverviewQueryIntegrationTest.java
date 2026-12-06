@@ -2,6 +2,7 @@ package com.englow3.progress.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -38,7 +39,7 @@ class AdminOverviewQueryIntegrationTest extends PostgresIntegrationTest {
     @Test
     void listsEveryKindOfContent() {
         assertThat(query.contentCounts()).extracting(AdminOverviewQuery.ContentCounts::kind).containsExactly(
-                "FLASHCARD_SET", "QUIZ", "DICTATION_LESSON", "EXAM", "WRITING_ASSESSMENT", "SPEAKING_ASSESSMENT");
+                "FLASHCARD_SET", "DICTATION_LESSON", "EXAM", "WRITING_ASSESSMENT", "SPEAKING_ASSESSMENT");
     }
 
     /** Writing and Speaking prompts are the productive questions inside exam papers, counted by the paper's status. */
@@ -105,16 +106,18 @@ class AdminOverviewQueryIntegrationTest extends PostgresIntegrationTest {
         UUID learner = fixture.learner();
         UUID set = fixture.publishedFlashcardSet("Core", learner);
         UUID card = fixture.flashcard(set, 1, "agenda");
-        UUID quiz = fixture.publishedQuiz("Tenses", learner);
+        UUID lesson = fixture.publishedDictationLesson("Airport", learner);
+        UUID sentence = fixture.dictationSentence(lesson, 1, "The gate is closed.");
 
         fixture.reviewLog(learner, card, set, "GOOD", Instant.now());
         fixture.reviewLog(learner, card, set, "AGAIN", Instant.now());
-        fixture.quizAttempt(learner, quiz, 80, true, Instant.now());
+        fixture.dictationAttempt(learner, lesson, sentence, "The gate is closed.", new BigDecimal("100"),
+                Instant.now());
 
         var after = query.activitySince(WEEK_AGO);
         assertThat(after.activeLearners() - before.activeLearners()).isEqualTo(1);
         assertThat(after.cardReviews() - before.cardReviews()).isEqualTo(2);
-        assertThat(after.quizzesSubmitted() - before.quizzesSubmitted()).isEqualTo(1);
+        assertThat(after.dictationSentences() - before.dictationSentences()).isEqualTo(1);
         assertThat(after.learners() - before.learners()).isEqualTo(1);
     }
 

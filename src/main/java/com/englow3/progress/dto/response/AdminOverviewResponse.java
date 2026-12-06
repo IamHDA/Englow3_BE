@@ -5,8 +5,8 @@ import java.util.List;
 import com.englow3.progress.dto.result.AdminOverviewResult;
 
 public record AdminOverviewResponse(List<ContentKindCounts> content, long pendingReviewTotal, long learners,
-        long newLearners, long activeLearners, long cardReviews, long dictationSentences, long quizzesSubmitted,
-        long examsSubmitted, int periodDays) {
+        long newLearners, long activeLearners, long cardReviews, long dictationSentences, long examsSubmitted,
+        int periodDays) {
 
     public record ContentKindCounts(String kind, long drafts, long pendingReview, long published) {
     }
@@ -18,7 +18,6 @@ public record AdminOverviewResponse(List<ContentKindCounts> content, long pendin
                                 row.published()))
                         .toList(),
                 result.pendingReviewTotal(), result.learners(), result.newLearners(), result.activeLearners(),
-                result.cardReviews(), result.dictationSentences(), result.quizzesSubmitted(), result.examsSubmitted(),
-                result.periodDays());
+                result.cardReviews(), result.dictationSentences(), result.examsSubmitted(), result.periodDays());
     }
 }

@@ -51,7 +51,6 @@
 ### 1.5. Học tập
 
 - Học bằng Flashcard theo chủ đề và trình độ.
-- Làm Quiz về từ vựng, ngữ pháp và đọc hiểu.
 - Luyện Dictation bằng audio và nhập nội dung nghe được.
 - Học ngữ pháp theo bài học và ví dụ.
 - Lưu từ vựng hoặc câu chưa thuộc vào danh sách ôn tập.
@@ -131,9 +130,9 @@
 
 ### 2.1. Quản lý nội dung học tập
 
-- Tạo, sửa, xóa và xuất bản Flashcard, Quiz, Dictation và bài học ngữ pháp.
+- Tạo, sửa, xóa và xuất bản Flashcard, Dictation và bài học ngữ pháp.
 - Gắn category, chứng chỉ, kỹ năng, level và độ khó.
-- Import Flashcard/Quiz từ XLSX hoặc CSV và hiển thị kết quả kiểm tra dữ liệu trước khi lưu.
+- Import Flashcard từ XLSX hoặc CSV và hiển thị kết quả kiểm tra dữ liệu trước khi lưu.
 - Tạo Dictation hoặc câu hỏi bằng AI dưới dạng bản nháp.
 - Nhân viên phải kiểm tra nội dung AI trước khi xuất bản chính thức.
 - Quản lý audio, transcript, đáp án và lời giải.
@@ -223,7 +222,7 @@
 1. Supabase authentication và hồ sơ người học.
 2. Onboarding: mục tiêu, level và chứng chỉ nếu cần.
 3. Kiểm tra đầu vào.
-4. Flashcard, Quiz và Dictation cơ bản.
+4. Flashcard và Dictation cơ bản.
 5. Luyện nói qua part Speaking của đề IELTS, lưu audio và AI chấm.
 6. Luyện đề và lưu lịch sử kết quả.
 7. AI Tutor cơ bản.

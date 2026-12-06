@@ -51,13 +51,15 @@ class DailyPathServiceImplTest {
 
     @Test
     void otherKindsKeepTheirContentIdAndHaveNoPart() {
-        UUID quiz = UUID.randomUUID();
+        UUID lesson = UUID.randomUUID();
 
         var candidate = DailyPathServiceImpl
-                .roadmapCandidate(new TodayItem("QUIZ", quiz, null, "Tenses", "GRAMMAR", 40, 80)).orElseThrow();
+                .roadmapCandidate(
+                        new TodayItem("DICTATION_LESSON", lesson, null, "At the airport", "LISTENING", 40, 80))
+                .orElseThrow();
 
-        assertThat(candidate.kind()).isEqualTo(DailyTaskKind.QUIZ);
-        assertThat(candidate.targetId()).isEqualTo(quiz);
+        assertThat(candidate.kind()).isEqualTo(DailyTaskKind.DICTATION);
+        assertThat(candidate.targetId()).isEqualTo(lesson);
         assertThat(candidate.partId()).isNull();
         assertThat(candidate.completionPercent()).isEqualTo(40);
     }
@@ -77,30 +79,29 @@ class DailyPathServiceImplTest {
     }
 
     /**
-     * A quiz attempted twice today is one finished node with the better score, and a roadmap candidate for the same
-     * quiz replaces it rather than listing the quiz twice.
+     * Each set and lesson worked on today is one finished node, and a roadmap candidate for the same lesson replaces it
+     * rather than listing the lesson twice.
      */
     @Test
     void workDoneTodayIsFinishedNodesUnlessStillScheduled() {
         UUID set = UUID.randomUUID();
         UUID lesson = UUID.randomUUID();
-        UUID quiz = UUID.randomUUID();
         var today = new DailyPathServiceImpl.Today(List.of(new DailyPathQuery.StudiedSet(set, "Travel", 12, 75)),
-                List.of(new DailyPathQuery.PractisedLesson(lesson, "At the airport", 8, 90)),
-                List.of(new DailyPathQuery.AttemptedQuiz(quiz, "Tenses", 60),
-                        new DailyPathQuery.AttemptedQuiz(quiz, "Tenses", 85)));
+                List.of(new DailyPathQuery.PractisedLesson(lesson, "At the airport", 8, 90)));
 
         var finished = DailyPathServiceImpl.finishedToday(today);
         assertThat(finished).extracting(DailyPlan.Finished::kind).containsExactly(DailyTaskKind.FLASHCARD_REVIEW,
-                DailyTaskKind.DICTATION, DailyTaskKind.QUIZ);
-        assertThat(finished).extracting(DailyPlan.Finished::completionPercent).containsExactly(75, 90, 85);
+                DailyTaskKind.DICTATION);
+        assertThat(finished).extracting(DailyPlan.Finished::completionPercent).containsExactly(75, 90);
 
         var stillScheduled = DailyPathServiceImpl
-                .roadmapCandidate(new TodayItem("QUIZ", quiz, null, "Tenses", "GRAMMAR", 85, 100)).orElseThrow();
+                .roadmapCandidate(
+                        new TodayItem("DICTATION_LESSON", lesson, null, "At the airport", "LISTENING", 90, 100))
+                .orElseThrow();
         var nodes = DailyPlan.buildInPlanOrder(finished, List.of(stillScheduled));
 
-        assertThat(nodes).extracting(DailyPlan.Node::targetId).containsExactly(set, lesson, quiz);
+        assertThat(nodes).extracting(DailyPlan.Node::targetId).containsExactly(set, lesson);
         assertThat(nodes).extracting(DailyPlan.Node::status).containsExactly(DailyTaskStatus.COMPLETED,
-                DailyTaskStatus.COMPLETED, DailyTaskStatus.CURRENT);
+                DailyTaskStatus.CURRENT);
     }
 }
