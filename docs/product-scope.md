@@ -69,9 +69,7 @@
 ### 1.7. Luyện đề
 
 - Người dùng chọn loại chứng chỉ, kỹ năng, trình độ và độ khó.
-- Có hai nguồn đề:
-  - Đề đã được nhân viên/admin kiểm duyệt.
-  - Đề cá nhân hóa do AI tạo.
+- Nguồn đề: đề đã được nhân viên/admin kiểm duyệt. Đề do AI tạo không còn nằm trong sản phẩm (xem 2.2).
 - Hỗ trợ làm từng phần hoặc mô phỏng bài thi đầy đủ.
 - Có đồng hồ đếm thời gian, lưu tạm đáp án và nộp bài.
 - Chấm điểm, hiển thị đáp án và giải thích.
@@ -146,6 +144,9 @@
 - Gửi đề để admin/người có quyền duyệt.
 - Quản lý phiên bản của đề và trạng thái `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`.
 - Quản lý ngân hàng câu hỏi để tránh tạo trùng hoặc lộ đề.
+- Đã bỏ khỏi sản phẩm (2026-12-06): nút "Tạo đề bằng AI" trong trang quản trị (server viết cả bộ đề IELTS bằng
+  model rồi gửi duyệt). Đề AI đã tạo trước đó vẫn là đề bình thường của người yêu cầu. Bộ sinh đề offline trong
+  `data_pipeline` vẫn dùng được; đề của nó được nạp dưới dạng nháp và duyệt như mọi đề khác.
 
 ### 2.3. Quản lý blog và báo cáo vi phạm
 
@@ -194,7 +195,7 @@
 
 ### 4.1. Xử lý tác vụ AI bất đồng bộ
 
-- Đưa tác vụ tạo đề, phân tích audio, Speech-to-Text và tạo feedback vào queue.
+- Đưa tác vụ phân tích audio, Speech-to-Text, chấm bài và tạo feedback vào queue.
 - Trạng thái nghiệp vụ: `PENDING`, `PROCESSING`, `SUCCEEDED`, `FAILED`.
 - Hỗ trợ retry, timeout và chống tạo job trùng.
 - Frontend nhận kết quả bằng polling, SSE hoặc WebSocket.

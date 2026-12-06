@@ -63,12 +63,6 @@ public interface AiJobQueue {
     boolean hasRoadmapAllowance(UUID userId);
 
     /**
-     * Asks for one step of a content generation request. Outside the learners' daily allowance - staff ask, and the
-     * generation module bounds how many requests a day each may make.
-     */
-    void enqueueContentGeneration(UUID requestId, String inputPayload, String idempotencyKey, UUID requestedByUserId);
-
-    /**
      * Asks for an exam's Writing or Speaking answer to be marked. Counted against the learner's daily allowance like
      * any other call, but never refused here: the caller checks {@link #remainingDailyAllowance} under
      * {@link #lockBudget} and sends the answer to a person when it is spent, because a hand-in cannot be turned away.

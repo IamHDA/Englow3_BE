@@ -272,8 +272,9 @@ Task 1/2 và Speaking → kiểm tra từng phần, gửi lỗi lại cho AI vi�
 bốn section** (Listening, Reading, Writing, Speaking) đúng khuôn editor trong `paper.json` → vẽ biểu đồ Task 1
 (`task1-chart.png`) → thu audio (`--record`) → nạp dạng nháp bằng `scripts/load_ielts_trial.py --set-dir`.
 Model: bất kỳ nhà cung cấp chuẩn OpenAI (`IELTS_LLM_BASE_URL`, `IELTS_LLM_API_KEY`, `IELTS_LLM_MODEL`).
-Nút "tạo bằng AI" trên server dùng cùng bộ dựng (`ai_service/app/generation/ielts/build.py`), nên hai đường
-ra cùng một đề; không còn `tasks.json`, bài `assessment` hay full test đi kèm.
+Bộ dựng nằm ở `ai_service/app/generation/ielts/build.py`; nút "tạo bằng AI" trên server từng dùng chung bộ dựng này
+nhưng đã bị bỏ (2026-12-06, V125), nên pipeline offline là đường duy nhất ra đề AI. Không còn `tasks.json`, bài
+`assessment` hay full test đi kèm.
 
 - [x] Viết đề gốc theo D-IELTS-1: AI viết nội dung mới, prompt cấm chép đề đã xuất bản; admin vẫn duyệt
   từng đề trước khi phát hành.
@@ -304,8 +305,7 @@ ra cùng một đề; không còn `tasks.json`, bài `assessment` hay full test 
 - [x] Kiểm tra: `tests/test_ielts_generation.py` chạy cả luồng với model giả (viết lại khi sai, loại khi
   sai mãi, chủ đề lặp) và kiểm tra đề ra đủ bốn section; `ai_service/tests/test_ielts_build.py` kiểm tra
   bộ dựng và so khuôn với đề thử đã commit; `data_pipeline/tests/test_load_ielts_trial.py` kiểm tra loader
-  (không cần mạng). `GenerationFlowIntegrationTest` chạy cả một yêu cầu "tạo bằng AI" ra một đề chờ duyệt
-  (dùng bộ mẫu `src/test/resources/ielts/ai-sample-mock-test`). `IeltsTrialPaperIntegrationTest.anAiWrittenSetLoadsPassesReviewAndCanBeSat`
+  (không cần mạng), kể cả bộ mẫu `src/test/resources/ielts/ai-sample-mock-test`. `IeltsTrialPaperIntegrationTest.anAiWrittenSetLoadsPassesReviewAndCanBeSat`
   dùng bộ cũ `ai-sample-set` (chỉ Listening + Reading) để kiểm tra một đề L+R vẫn nạp, duyệt và làm được.
 
 ---

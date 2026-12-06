@@ -211,8 +211,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         SaveAuthoringRequest request = mapper.readValue(read(set + "paper.json"), SaveAuthoringRequest.class);
         assertThat(validator.validate(request)).isEmpty();
         UUID examId = exams.createAuthoring(request).getBody().id();
-        // Generation's separate audio steps are covered by GenerationFlowIntegrationTest.
-        // Simulate those stored assets before attempting publication of this unrecorded JSON fixture.
+        // The fixture carries no recordings; stand in stored Listening audio so the paper can be published.
         jdbc.sql(
                 "update section_parts p set audio_object_key='exams/' || cast(:id as text) || '/fixture.mp3' from exam_sections s where p.exam_section_id=s.id and s.exam_id=:id and s.section_type='LISTENING'")
                 .param("id", examId).update();

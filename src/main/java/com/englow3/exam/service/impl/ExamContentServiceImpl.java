@@ -117,14 +117,6 @@ public class ExamContentServiceImpl implements ExamContentService {
         }
     }
 
-    public ExamMediaResult uploadMedia(UUID examId, byte[] content, String contentType) {
-        requireExam(examId).requireEditable();
-        if (content == null || content.length == 0) {
-            throw new BadRequestException("MEDIA_REQUIRED", "No media file was uploaded");
-        }
-        return store(examId, new java.io.ByteArrayInputStream(content), content.length, contentType);
-    }
-
     private ExamMediaResult store(UUID examId, java.io.InputStream input, long size, String contentType) {
         String extension = ALLOWED_MEDIA_TYPES.get(contentType);
         if (extension == null) {
@@ -154,17 +146,6 @@ public class ExamContentServiceImpl implements ExamContentService {
     public ExamDetailResult replaceContent(UpdateExamContentCommand command) {
         Exam exam = requireExam(command.examId());
         userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
-        return replaceContent(exam, command);
-    }
-
-    @Override
-    @Transactional
-    public ExamDetailResult replaceGeneratedContent(UpdateExamContentCommand command, UUID authorId) {
-        Exam exam = requireExam(command.examId());
-        if (authorId == null || !authorId.equals(exam.getCreatedByUserId())) {
-            throw new com.englow3.shared.error.ForbiddenException("CONTENT_NOT_OWNED",
-                    "Generated content must belong to the job's author");
-        }
         return replaceContent(exam, command);
     }
 

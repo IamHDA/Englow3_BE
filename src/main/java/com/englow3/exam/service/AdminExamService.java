@@ -21,12 +21,7 @@ public interface AdminExamService {
 
     AuthoringResult authoringDetail(UUID id);
 
-    AuthoringResult generatedAuthoringDetail(UUID id, UUID authorId);
-
     AuthoringResult saveAuthoring(SaveAuthoringCommand command);
-
-    /** As {@link #saveAuthoring(SaveAuthoringCommand)}, creating a new paper for {@code authorId}. */
-    AuthoringResult saveAuthoring(SaveAuthoringCommand command, UUID authorId);
 
     ExamResult create(CreateExamCommand command);
 

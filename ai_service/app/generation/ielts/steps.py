@@ -1,7 +1,7 @@
 """The steps of one IELTS full test, in order, and what each asks the model and checks.
 
-The backend's generation module runs them one at a time (one AI job each) and knows only their
-names; everything IELTS-specific about a step lives here.
+The offline generator (data_pipeline/generators/generate_ielts_set.py) runs them one at a time and
+knows only their names; everything IELTS-specific about a step lives here.
 """
 
 from __future__ import annotations

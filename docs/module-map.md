@@ -27,7 +27,7 @@ skills, and onboarding.
   prevent profile/onboarding writes from overwriting a concurrent role change.
 - **Author scopes:** Staff see their private authored content and published shared
   material; only their own editable content can be changed. Admin sees all authors.
-  The rule covers exams, quizzes, flashcards, dictation and generation requests. Background generation names its actor explicitly.
+  The rule covers exams, quizzes, flashcards and dictation.
 - **Goals and measurements:** certificate goals require a valid target score; general
   goals require a higher CEFR level unless already C2. Completion and goal writes enforce
   the same requirements. Scoreless goal edits preserve an existing measured score;
@@ -256,12 +256,11 @@ answers, and section results.
   is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
   3600 s, Task 1 and Task 2 as one `WRITTEN_RESPONSE` question each, 10 and 20 marks) and Speaking (840 s, Part 1-3 as
   one `SPOKEN_RESPONSE` question each, 10 marks), a seven-day `submissionWindowSeconds`, `durationSeconds` the sum of the
-  four section clocks. The offline loader (`scripts/load_ielts_trial.py`) and the server's "generate with AI" both take
-  that JSON as it is and attach the media afterwards: the Listening audio on the parts and the Writing Task 1 chart as
-  `imageObjectKey` of the question set holding the `TASK_1` question. Generation does this through
-  `api.GeneratedPaperWriter` (`createDraft`, `uploadAudio`/`attachListeningAudio`, `uploadImage`/`attachTask1Chart`,
-  `submitForReview`), each naming the author because the worker has no signed-in user; uploads run outside the
-  transactions that attach them. The committed trial paper is `src/test/resources/ielts/academic-trial-mock-test-1.json`.
+  four section clocks. The offline loader (`scripts/load_ielts_trial.py`) takes that JSON as it is and attaches the
+  media afterwards: the Listening audio on the parts and the Writing Task 1 chart as `imageObjectKey` of the question set
+  holding the `TASK_1` question. The server no longer writes papers with AI (V125 dropped `generation_requests`), so the
+  offline generator is the only producer. The committed trial paper is
+  `src/test/resources/ielts/academic-trial-mock-test-1.json`.
 - **Prepared-folder import:** the web client converts the supplied Excel/CSV tables
   and local media references into the same authoring contract, previews them, and
   saves a draft only after explicit confirmation. `POST /api/admin/exams/authoring/validate`
@@ -617,8 +616,7 @@ and nothing about what any of those mean.
 
 - **Tables:** `ai_jobs`.
 - **Allowance:** every job counts against the requesting learner's daily allowance
-  except `ROADMAP_GENERATION`, which has its own per-learner daily limit and `CONTENT_GENERATION`, which
-  staff ask for. `ANSWER_GRADING` (marking an exam's Writing and Speaking answers) is counted, but `enqueueAnswerGrading`
+  except `ROADMAP_GENERATION`, which has its own per-learner daily limit. `ANSWER_GRADING` (marking an exam's Writing and Speaking answers) is counted, but `enqueueAnswerGrading`
   never refuses: `grading` checks `remainingDailyAllowance` under `lockBudget` and routes the answer to a teacher when it
   is spent, since a hand-in cannot be turned away. `remainingDailyAllowance(userId)` is the limit (`AI_DAILY_REQUEST_LIMIT`, the same for every
   learner since paid plans were removed) less
@@ -770,88 +768,6 @@ Owns the AI tutor conversation.
 - **Operations:** Admin metrics expose queue/end-to-end p95, terminal error codes
   and known/missing token usage without returning raw prompts or answers.
 - **Release:** see `tutor-release-runbook.md`; memory, streaming and voice default off.
-
-## `generation`
-
-GenerationArtifacts commits the one paper draft and the assemble checkpoint in one short
-database transaction under a generation-request row lock. The finish step likewise commits
-the paper's review submission and its checkpoint together. A repeated job observes the
-advanced checkpoint and creates nothing. Job completion and terminal
-failure callbacks check both step and attempt; a late callback cannot fail newer work.
-Provider calls and media uploads remain outside those transactions.
-
-Owns AI content generation requests: an ADMIN or STAFF member presses "generate",
-the server writes a whole set with a model, and the result lands as a draft in the
-module that owns that content. Today the only kind is `IELTS_FULL_TEST`; the name is
-general because TOEIC papers, flashcards or quizzes are the next likely kinds.
-
-- **Subdomain:** supporting. It speeds up authoring; the product wins on the content
-  and the review behind it, which stay where they are.
-- **Owns writes to:** `generation_requests` - who asked, the kind, an optional
-  author's brief (free text, at most 1000 characters, steering topics, difficulty and
-  style), status, the step running and its attempt count, the components written so
-  far, the id of the paper it produced and the failure reason. The old `task_ids` and
-  `full_test_id` columns were dropped by V117.
-- **Owns no content:** the paper stays in `exam`. It is one four-section paper (Listening,
-  Reading, Writing, Speaking) built by `ai_service/app/generation/ielts/build.py`, the same
-  builder the offline pipeline uses. Generation creates it through `exam.api.GeneratedPaperWriter`
-  as a draft authored by the requester, attaches the chart and audio, sends it for review,
-  and keeps only its id. It creates no task drafts or full test. Nothing it
-  makes reaches learners without an administrator approving it.
-- **Requests made before step 4b:** a request persisted at `chart` or later holds a Listening
-  and Reading draft and five task drafts. It cannot take the chart (the paper has no Writing
-  Task 1), so it fails at the chart step with `GENERATED_PAPER_NO_TASK_1` and is not retried;
-  one past the chart step fails at `finish`, where the review rules refuse a paper without
-  Writing and Speaking. Neither crashes the worker; start a new request instead.
-- **Entity with rules:** `GenerationRequest` - status only moves forward (`QUEUED ->
-  RUNNING -> COMPLETED | FAILED`); a step is tried at most three times, then the whole
-  request fails with its reason. Version column: the worker and the requester can
-  touch one row.
-- **Resume:** a `FAILED` request can be picked up again at the step it stopped at
-  (`POST /api/admin/generation/requests/{id}/resume`, the button "Chạy tiếp từ bước lỗi"),
-  at most three times (`resume_count`). The components, drafts and assembly already made are
-  kept, so the model is not asked again for parts it wrote; the step's attempts restart from
-  zero and its job key carries `:resume-<n>` so the queue makes a new job instead of handing
-  back the failed one. It runs as the requester, so their limits apply: one in progress, and the
-  resumed request counts against today's limit, whenever it was made (`started_at`, V102;
-  `GENERATION_DAILY_LIMIT`).
-- **Rules across rows (service, under a per-user lock):** at most three requests a day
-  per user by default (`app.generation.daily-limit`, `GENERATION_DAILY_LIMIT`), counting
-  queued, running and completed ones on the day each started (`started_at`: made, or
-  last resumed) - a failed request does not count (decided 2026-11-07, accepting that
-  repeated failures have no cost ceiling); one request in progress per user at a time.
-- **Talks to:** `ai` by enqueueing one job per step (`CONTENT_GENERATION`, outside the
-  learners' daily allowance); `exam` through its module API taking an explicit author id,
-  because the worker has no signed-in user; `ai_service` over the internal HTTP contract.
-- **Steps:** plan topics -> each Listening part, Reading passage, Writing Task 1,
-  Task 2 and Speaking test (a rule failure retries that step with the problems fed
-  back) -> assemble (the four-section paper as one draft) -> chart (draw, upload and
-  attach to Task 1's question set) -> record each Listening part -> finish (submit the
-  paper for review). One step per job keeps every job under the worker's run limit.
-- **Prompts and rules:** live once in `ai_service` (moved from
-  `data_pipeline/ielts`); the offline command-line generator reuses them. The model is
-  configured on its own (`AI_SERVICE_GENERATION_*`), apart from grading and the tutor.
-  The author's brief is added to every prompt; the structural rules still apply, so a
-  brief cannot produce a paper without its 40 + 40 marks and question types.
-- **Difficulty:** each part is written to a stated level, rising through the paper
-  (Listening Part 1 at B1-B2 up to Part 4 at C1-C2; Reading Passage 1 at upper B2 up to
-  Passage 3 at C1-C2), and the rules reject what makes a paper easier than the real one,
-  checked by string matching against the text rather than by the model's word for it:
-  every question quotes the `evidence` that settles it; a correct option, a statement
-  or the notes beside a gap may not repeat the text word for word; a recording runs
-  550-1100 words, answers its questions in order, and four questions in ten carry a
-  `trap` - the tempting wrong words, quoted from the recording. Evidence and trap
-  become each question's explanation, shown after marking. Recordings are made at the
-  voice's own speed. The level of a question stays a prior (`EASY`/`MEDIUM`/`HARD` by
-  part) until candidates' answers measure it.
-- **Why:** a generation run has its own lifecycle and language (request, step,
-  attempt, brief) that is neither a paper's nor a task's, and more kinds of generated
-  content are expected.
-- **Revisit if:** generation stays IELTS-only for long (fold it into `exam`), or failed
-  runs start costing real money (add a ceiling on failed requests).
-- **Left open:** cancelling a running request; regenerating one part of a finished
-  set (resuming covers only a failed request, from the step it stopped at); similarity checks
-  between passages of different sets.
 
 ## `friendship`
 
@@ -1167,8 +1083,9 @@ gone rather than kept: all three describe a state that no longer exists.
 - **Unstructured DOCX exam import.** Prepared Excel/CSV folders now have an explicit
   table/media contract and row-level checks in the web importer. DOCX conversion
   remains separate from that structured import workflow.
-- **AI-generated exam questions.** The `ai` module that would carry them exists
-  now, so this is a handler and a prompt rather than a module.
+- **AI-generated exam questions.** Writing papers with AI from the back office was
+  taken out of the product on 2026-12-06 (V125). The offline generator in
+  `data_pipeline` still writes IELTS sets, which staff load as drafts and review.
 - **AI grading** of anything the objective answer key cannot mark, beyond Writing and
   Speaking (done in `grading`). `exam_sections.is_scored_by_criteria` is exam-owned and unused by
   the current flow.

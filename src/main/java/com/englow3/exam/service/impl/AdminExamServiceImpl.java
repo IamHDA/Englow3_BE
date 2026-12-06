@@ -58,13 +58,9 @@ public class AdminExamServiceImpl implements AdminExamService {
 
     @Transactional
     public ExamResult create(CreateExamCommand command) {
-        return create(command, userDirectory.requireCurrentUserId());
-    }
-
-    private ExamResult create(CreateExamCommand command, UUID authorId) {
         Exam exam = Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), authorId);
+                command.passScore(), userDirectory.requireCurrentUserId());
         setSubmissionWindow(exam, command.submissionWindowSeconds());
         return ExamResult.of(examRepo.save(exam));
     }
@@ -80,18 +76,9 @@ public class AdminExamServiceImpl implements AdminExamService {
 
     @Transactional(readOnly = true)
     public AuthoringResult authoringDetail(UUID id) {
-        return authoringDetail(id, null);
-    }
-
-    private AuthoringResult authoringDetail(UUID id, UUID generatedFor) {
         var paper = examPaperQuery.loadForAdmin(id).orElseThrow(() -> examNotFound(id));
         var e = paper.exam();
-        if (generatedFor != null && !generatedFor.equals(e.getCreatedByUserId())) {
-            throw new com.englow3.shared.error.ForbiddenException("CONTENT_NOT_OWNED",
-                    "Generated content must belong to the job's author");
-        }
-        if (generatedFor == null)
-            checkAccess(e);
+        checkAccess(e);
         var metadata = new CreateExamCommand(e.getTitle(), e.getDescription(), e.getExamType(), e.getCertificateType(),
                 e.getCertificateVariant(), e.getTargetLevel(), e.getDurationSeconds(), e.getMaxRawScore(),
                 e.getPassScore(), e.getSubmissionWindowSeconds());
@@ -150,27 +137,11 @@ public class AdminExamServiceImpl implements AdminExamService {
                 Collectors.toMap(Function.identity(), key -> presignedUrls.resolve(examBucket, key, mediaUrlTtl)));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public AuthoringResult generatedAuthoringDetail(UUID id, UUID authorId) {
-        return authoringDetail(id, java.util.Objects.requireNonNull(authorId));
-    }
-
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
-        return saveAuthoring(command, null);
-    }
-
-    /**
-     * @param authorId
-     *            who a new paper is created for; null means the signed-in user. The generation worker has no signed-in
-     *            user, so it names the person who asked for the paper.
-     */
-    @Transactional
-    public AuthoringResult saveAuthoring(SaveAuthoringCommand command, UUID authorId) {
         UUID id = command.id();
         if (id == null) {
-            id = create(command.metadata(), authorId != null ? authorId : userDirectory.requireCurrentUserId()).id();
+            id = create(command.metadata()).id();
         } else {
             if (command.version() == null) {
                 throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
@@ -182,13 +153,9 @@ public class AdminExamServiceImpl implements AdminExamService {
                     m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore());
             setSubmissionWindow(e, m.submissionWindowSeconds());
         }
-        if (authorId == null)
-            contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
-        else
-            contentService.replaceGeneratedContent(new UpdateExamContentCommand(id, command.content().sections()),
-                    authorId);
+        contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
         examRepo.flush();
-        return authoringDetail(id, authorId);
+        return authoringDetail(id);
     }
 
     private static void setSubmissionWindow(Exam exam, Integer windowSeconds) {

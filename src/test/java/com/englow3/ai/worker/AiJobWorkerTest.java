@@ -62,7 +62,7 @@ class AiJobWorkerTest {
         var handler = mock(AiJobHandler.class);
         when(handler.handles()).thenReturn("TUTOR_REPLY");
         try (var worker = new AiJobWorker(queue, List.of(handler), Duration.ofMinutes(3), Duration.ofSeconds(140),
-                Duration.ofSeconds(270), Duration.ofMinutes(30), readiness)) {
+                readiness)) {
             worker.drain();
         }
         verify(queue).defer(claimed.getId(), claimed.getStartedAt(), Duration.ofSeconds(10));
@@ -72,7 +72,6 @@ class AiJobWorkerTest {
 
     private static final List<String> TUTOR = List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION");
     private static final List<String> GRADING = List.of("ROADMAP_GENERATION", "ANSWER_GRADING");
-    private static final List<String> GENERATION = List.of("CONTENT_GENERATION");
 
     private final AiJobWorkerQueue queue = mock(AiJobWorkerQueue.class);
 
@@ -179,32 +178,16 @@ class AiJobWorkerTest {
     }
 
     @Test
-    void aGenerationStepHasItsOwnLongerRunLimit() {
-        AiJob step = job(AiJobType.CONTENT_GENERATION);
-        queueHandsOut(GENERATION, step);
-        // No time at all for grading and the tutor; the generation lane keeps its own budget.
-        try (var worker = new AiJobWorker(queue, List.of(handler("CONTENT_GENERATION", () -> {
-        })), Duration.ofMinutes(3), Duration.ZERO, Duration.ofSeconds(270), Duration.ofMinutes(30), null)) {
-            worker.drain();
-        }
-        verify(queue).record(eq(step.getId()), any(), argThat(AiJobHandler.Outcome::success), any());
-    }
-
-    @Test
-    void aGenerationStepQueuedTwentyMinutesAgoStillRunsWhereAGradeWouldExpire() {
-        Instant twentyMinutesAgo = Instant.now().minus(Duration.ofMinutes(20));
-        AiJob step = job(AiJobType.CONTENT_GENERATION);
+    void aGradeQueuedTwentyMinutesAgoExpiresWithoutRunning() {
         AiJob grade = job(AiJobType.ANSWER_GRADING);
-        ReflectionTestUtils.setField(step, "createdAt", twentyMinutesAgo);
-        ReflectionTestUtils.setField(grade, "createdAt", twentyMinutesAgo);
-        queueHandsOut(GENERATION, step);
+        ReflectionTestUtils.setField(grade, "createdAt", Instant.now().minus(Duration.ofMinutes(20)));
+        queueHandsOut(TUTOR);
         queueHandsOut(GRADING, grade);
-        try (var worker = new AiJobWorker(queue, List.of(handler("CONTENT_GENERATION", () -> {
-        }), handler("ANSWER_GRADING", () -> {
-        })), Duration.ofMinutes(3), Duration.ofSeconds(140), Duration.ofSeconds(270), Duration.ofMinutes(30), null)) {
+        var ran = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var worker = worker(List.of(handler("ANSWER_GRADING", () -> ran.set(true))))) {
             worker.drain();
         }
-        verify(queue).record(eq(step.getId()), any(), argThat(AiJobHandler.Outcome::success), any());
+        assertThat(ran).isFalse();
         verify(queue).record(eq(grade.getId()), any(),
                 argThat(result -> !result.success() && result.errorCode().equals("AI_JOB_EXPIRED")), any());
     }
