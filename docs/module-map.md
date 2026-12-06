@@ -3,6 +3,9 @@
 This file records current ownership boundaries in the backend. Coding conventions
 and package structure live in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
+State of the `testing` database (Supabase, schema `englow3`): migrations run through V129 and its structure
+matches [`docs/database`](database/data-dictionary.html). Check `flyway_schema_history` for what has actually run.
+
 ## `user`
 
 Owns authentication-linked identity, learner profile, learning purposes, target
@@ -17,6 +20,10 @@ skills, and onboarding.
   level-check paper the learner sits. `User.selectLearningPurposes` holds the rule and replaces the whole set; a
   partial unique index holds it in the database. Learners who chose before V127 got the first purpose in enum order.
   No work field is asked yet: nothing would use it until there is practice content by field.
+- **Onboarding level step:** a learner either declares a level (`setCurrentLevel`) or takes a test whose result sets
+  it and moves them on to the goal step: certificate learners the placement paper (or the IELTS mock for IELTS),
+  everyone else a `LEVEL_CHECK` paper (see `roadmap`, "Level check"). A null level is refused with
+  `PLACEMENT_NOT_AVAILABLE` / `LEVEL_CHECK_NOT_AVAILABLE`; the apps never send it and open the test instead.
 - **Guided tour:** `users.tour_completed_at` records that the user saw the tour of their current role
   (`User.completeTour`); `User.changeRole` clears it, since each role has its own tour.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
@@ -1089,6 +1096,11 @@ Before introducing a table or module:
 5. Keep runtime provider integration behind the AI boundary described above.
 
 ## Still open
+
+- **Level-check papers are not loaded yet.** `data_pipeline/level_check/level-check-v1.json` (general) and
+  `level-check-work-v1.json` (`WORK`) are written and pass the loader's checks, but neither is in the `testing`
+  database and their Listening audio is not recorded, so a learner who asks for the onboarding level test gets
+  `LEVEL_CHECK_PAPER_NOT_FOUND` and declares a level instead. Steps: `data_pipeline/level_check/README.md`.
 
 Carried from the longer version of this file. Entries it held that described the
 `ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are
