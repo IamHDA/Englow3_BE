@@ -37,7 +37,6 @@ import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.repository.BlogPostSaveRepository;
 import com.englow3.blog.service.BlogSaveService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.ratelimit.UserRateLimiter;
@@ -52,7 +51,6 @@ import com.englow3.user.api.UserDirectory;
 class BlogSaveServiceTest {
 
     private final UserDirectory userDirectory = mock(UserDirectory.class);
-    private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final BlogReadRule readRule = mock(BlogReadRule.class);
     private final BlogPostRepository postRepo = mock(BlogPostRepository.class);
     private final BlogPostSaveRepository saveRepo = mock(BlogPostSaveRepository.class);
@@ -63,8 +61,8 @@ class BlogSaveServiceTest {
     private final UserRateLimiter rateLimiter = mock(UserRateLimiter.class);
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final BlogSaveService service = new BlogSaveServiceImpl(userDirectory, friendshipReader, readRule, postRepo,
-            saveRepo, listQuery, summaries, rateLimiter, clock);
+    private final BlogSaveService service = new BlogSaveServiceImpl(userDirectory, readRule, postRepo, saveRepo,
+            listQuery, summaries, rateLimiter, clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
@@ -146,7 +144,7 @@ class BlogSaveServiceTest {
         assertThat(result).isEqualTo(new SaveStateResult(false));
     }
 
-    /** A save must always be removable: what the post has become, or who blocked whom, is no reason to keep it. */
+    /** A save must always be removable: what the post has become is no reason to keep it. */
     @Test
     void aSaveIsTakenBackFromAPostTheCallerCanNoLongerRead() {
         BlogPost post = postBy(other);
@@ -178,15 +176,11 @@ class BlogSaveServiceTest {
     }
 
     @Test
-    void theSavedListAsksForTheCallersSavesTheirBlocksAndTheRequestedPage() {
-        UUID blocked = UUID.randomUUID();
-        when(friendshipReader.blockedEitherWay(me)).thenReturn(Set.of(blocked));
-
+    void theSavedListAsksForTheCallersSavesAndTheRequestedPage() {
         service.listSaved(PageRequest.of(2, 10));
 
         SavedPostsFilter filter = filterPassedToTheQuery();
         assertThat(filter.viewerId()).isEqualTo(me);
-        assertThat(filter.hiddenAuthors()).containsExactly(blocked);
         assertThat(filter.limit()).isEqualTo(10);
         assertThat(filter.offset()).isEqualTo(20);
     }
@@ -199,7 +193,7 @@ class BlogSaveServiceTest {
     }
 
     @Test
-    void theSavedListIsMadeOfSummariesWithBlocksProfilesAndTagsAskedOncePerPage() {
+    void theSavedListIsMadeOfSummariesWithProfilesAndTagsAskedOncePerPage() {
         UUID authorA = UUID.randomUUID();
         UUID authorB = UUID.randomUUID();
         PostSummaryRow one = row(authorA);
@@ -212,7 +206,6 @@ class BlogSaveServiceTest {
         assertThat(page.getContent()).extracting(BlogPostSummaryResult::id).containsExactly(one.id(), two.id(),
                 three.id());
         assertThat(page.getContent()).allMatch(BlogPostSummaryResult::savedByMe);
-        verify(friendshipReader, times(1)).blockedEitherWay(me);
         verify(publicProfileReader, times(1)).profiles(Set.of(authorA, authorB));
         verify(listQuery, times(1)).tagsOf(Set.of(one.id(), two.id(), three.id()));
     }

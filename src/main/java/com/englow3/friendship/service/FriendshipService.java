@@ -49,7 +49,7 @@ public interface FriendshipService {
 
     /**
      * How many friends a learner has, for their wall. The number is public; the list is not. Staff and unknown ids
-     * count zero. Learners who blocked each other get {@code LEARNER_NOT_FOUND}, except for one's own count.
+     * count zero.
      */
     long friendCountOf(UUID userId);
 }

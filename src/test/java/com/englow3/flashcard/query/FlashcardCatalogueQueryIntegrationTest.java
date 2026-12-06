@@ -48,32 +48,32 @@ class FlashcardCatalogueQueryIntegrationTest extends PostgresIntegrationTest {
         fixture.review(user, card3, "MASTERED", now.plusSeconds(3600));
         fixture.review(other, card1, "MASTERED", now.plusSeconds(3600));
 
-        var due = query.search(user, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, topic.toLowerCase(), null,
-                "due", PageRequest.of(0, 1));
+        var due = query.search(user, Set.of(), now, FlashcardSetScope.CATALOGUE, topic.toLowerCase(), null, "due",
+                PageRequest.of(0, 1));
         assertThat(due.getTotalElements()).isEqualTo(2);
         assertThat(due.getContent()).singleElement().satisfies(set -> {
             assertThat(set.id()).isEqualTo(first);
             assertThat(set.dueCount()).isEqualTo(2);
         });
-        assertThat(query.search(user, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, topic, null, "due",
-                PageRequest.of(1, 1)).getContent()).singleElement()
-                        .satisfies(set -> assertThat(set.id()).isEqualTo(second));
-        assertThat(query.search(user, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, topic, null, "progress",
-                PageRequest.of(0, 1)).getContent()).singleElement()
-                        .satisfies(set -> assertThat(set.id()).isEqualTo(second));
-        assertThat(query.search(user, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, topic, "KEYWORD", "cards",
+        assertThat(
+                query.search(user, Set.of(), now, FlashcardSetScope.CATALOGUE, topic, null, "due", PageRequest.of(1, 1))
+                        .getContent()).singleElement().satisfies(set -> assertThat(set.id()).isEqualTo(second));
+        assertThat(query
+                .search(user, Set.of(), now, FlashcardSetScope.CATALOGUE, topic, null, "progress", PageRequest.of(0, 1))
+                .getContent()).singleElement().satisfies(set -> assertThat(set.id()).isEqualTo(second));
+        assertThat(query.search(user, Set.of(), now, FlashcardSetScope.CATALOGUE, topic, "KEYWORD", "cards",
                 PageRequest.of(0, 30)).getContent()).singleElement()
                         .satisfies(set -> assertThat(set.id()).isEqualTo(second));
-        assertThat(query.information(user, Set.of(), Set.of(), now).totalDueCount()).isEqualTo(2);
-        assertThat(query.information(user, Set.of(), Set.of(), now).topics()).contains(topic);
-        assertThatThrownBy(() -> query.search(user, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, null, null,
-                "raw_sql", PageRequest.of(0, 20))).isInstanceOf(BadRequestException.class);
+        assertThat(query.information(user, Set.of(), now).totalDueCount()).isEqualTo(2);
+        assertThat(query.information(user, Set.of(), now).topics()).contains(topic);
+        assertThatThrownBy(() -> query.search(user, Set.of(), now, FlashcardSetScope.CATALOGUE, null, null, "raw_sql",
+                PageRequest.of(0, 20))).isInstanceOf(BadRequestException.class);
     }
 
     /**
      * The SQL half of {@code FlashcardSet.isVisibleTo}: a personal set never reaches the catalogue, and the community
      * shelf holds what others made public plus what a friend chose to share with this learner - while they are still
-     * friends, and never from someone either side has blocked.
+     * friends.
      */
     @Test
     void personalSetsReachOnlyTheShelvesTheirVisibilityAllows() {
@@ -81,27 +81,26 @@ class FlashcardCatalogueQueryIntegrationTest extends PostgresIntegrationTest {
         UUID me = fixture.learner();
         UUID friend = fixture.learner();
         UUID stranger = fixture.learner();
-        UUID blocker = fixture.learner();
         UUID mine = personalSet(fixture, "Mine", me, "PRIVATE");
         UUID strangerPublic = personalSet(fixture, "Stranger public", stranger, "PUBLIC");
         UUID strangerPrivate = personalSet(fixture, "Stranger private", stranger, "PRIVATE");
         UUID sharedWithMe = personalSet(fixture, "Shared with me", friend, "SELECTED_FRIENDS");
         UUID sharedWithOthers = personalSet(fixture, "Shared with others", friend, "SELECTED_FRIENDS");
-        UUID blockerPublic = personalSet(fixture, "Blocker public", blocker, "PUBLIC");
         share(sharedWithMe, me);
         share(sharedWithOthers, stranger);
         UUID catalogue = fixture.publishedFlashcardSet("Catalogue", stranger);
         Instant now = Instant.now();
 
-        assertThat(ids(query.search(me, Set.of(), Set.of(), now, FlashcardSetScope.CATALOGUE, null, null, "due",
+        assertThat(ids(query.search(me, Set.of(), now, FlashcardSetScope.CATALOGUE, null, null, "due",
                 PageRequest.of(0, 100)))).contains(catalogue).doesNotContain(mine, strangerPublic, sharedWithMe);
-        assertThat(ids(query.search(me, Set.of(), Set.of(), now, FlashcardSetScope.MINE, null, null, "recent",
-                PageRequest.of(0, 100)))).containsExactly(mine);
-        assertThat(ids(query.search(me, Set.of(friend), Set.of(blocker), now, FlashcardSetScope.COMMUNITY, null, null,
-                "recent", PageRequest.of(0, 100)))).contains(strangerPublic, sharedWithMe).doesNotContain(mine,
-                        strangerPrivate, sharedWithOthers, blockerPublic, catalogue);
+        assertThat(ids(
+                query.search(me, Set.of(), now, FlashcardSetScope.MINE, null, null, "recent", PageRequest.of(0, 100))))
+                        .containsExactly(mine);
+        assertThat(ids(query.search(me, Set.of(friend), now, FlashcardSetScope.COMMUNITY, null, null, "recent",
+                PageRequest.of(0, 100)))).contains(strangerPublic, sharedWithMe).doesNotContain(mine, strangerPrivate,
+                        sharedWithOthers, catalogue);
         // Unfriended: the share row stays, but grants nothing.
-        assertThat(ids(query.search(me, Set.of(), Set.of(), now, FlashcardSetScope.COMMUNITY, null, null, "recent",
+        assertThat(ids(query.search(me, Set.of(), now, FlashcardSetScope.COMMUNITY, null, null, "recent",
                 PageRequest.of(0, 100)))).doesNotContain(sharedWithMe);
     }
 

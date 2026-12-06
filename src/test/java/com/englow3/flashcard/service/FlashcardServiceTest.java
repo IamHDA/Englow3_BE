@@ -252,11 +252,11 @@ class FlashcardServiceTest {
         FlashcardSet set = othersPersonalSet(FlashcardSetVisibility.SELECTED_FRIENDS, ownerId);
         when(shareRepo.existsById(new FlashcardSetShareId(card.getFlashcardSetId(), userId))).thenReturn(true);
         when(friendshipReader.areFriends(ownerId, userId)).thenReturn(true);
-        when(set.isVisibleTo(userId, false, true)).thenReturn(true);
+        when(set.isVisibleTo(userId, true)).thenReturn(true);
 
         service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 5));
 
-        verify(set).isVisibleTo(userId, false, true);
+        verify(set).isVisibleTo(userId, true);
         verify(reviewLogRepo).save(any());
     }
 
@@ -270,19 +270,18 @@ class FlashcardServiceTest {
 
         assertThatThrownBy(() -> service.setSummary(card.getFlashcardSetId())).isInstanceOf(NotFoundException.class);
 
-        verify(set).isVisibleTo(userId, false, false);
+        verify(set).isVisibleTo(userId, false);
     }
 
     @Test
-    void aPublicSetIsNotLookedUpInTheShareListButBlocksAreStillAsked() {
-        UUID ownerId = UUID.randomUUID();
-        FlashcardSet set = othersPersonalSet(FlashcardSetVisibility.PUBLIC, ownerId);
-        when(friendshipReader.isBlockedEitherWay(ownerId, userId)).thenReturn(true);
+    void aPublicSetIsNotLookedUpInTheShareListOrTheFriendships() {
+        FlashcardSet set = othersPersonalSet(FlashcardSetVisibility.PUBLIC, UUID.randomUUID());
+        when(set.isVisibleTo(userId, false)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.setSummary(card.getFlashcardSetId())).isInstanceOf(NotFoundException.class);
+        service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 5));
 
-        verify(set).isVisibleTo(userId, true, false);
-        verifyNoInteractions(shareRepo);
+        verify(set).isVisibleTo(userId, false);
+        verifyNoInteractions(shareRepo, friendshipReader);
     }
 
     /** Same refusal as a missing set, and nothing written on the way - a guessed id must not reveal a private set. */
@@ -298,7 +297,7 @@ class FlashcardServiceTest {
     }
 
     @Test
-    void theCatalogueNeverAsksAboutFriendsOrBlocks() {
+    void theCatalogueNeverAsksAboutFriends() {
         setIsPublished(true);
 
         service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 12));
@@ -307,16 +306,14 @@ class FlashcardServiceTest {
     }
 
     @Test
-    void theCommunityShelfIsFilteredByTheLearnersFriendsAndBlocksAndNamesItsOwners() {
+    void theCommunityShelfIsFilteredByTheLearnersFriendsAndNamesItsOwners() {
         UUID friend = UUID.randomUUID();
-        UUID blocked = UUID.randomUUID();
         var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
         var shared = new FlashcardSetSummaryResult(UUID.randomUUID(), "personal-x", "Travel", "", "travel", null, 3, 0,
                 0, null, FlashcardSetKind.PERSONAL, FlashcardSetVisibility.SELECTED_FRIENDS, friend, null, false);
         when(friendshipReader.friendIdsOf(userId)).thenReturn(Set.of(friend));
-        when(friendshipReader.blockedEitherWay(userId)).thenReturn(Set.of(blocked));
-        when(catalogueQuery.search(eq(userId), eq(Set.of(friend)), eq(Set.of(blocked)), any(),
-                eq(FlashcardSetScope.COMMUNITY), any(), any(), eq("recent"), eq(pageable)))
+        when(catalogueQuery.search(eq(userId), eq(Set.of(friend)), any(), eq(FlashcardSetScope.COMMUNITY), any(), any(),
+                eq("recent"), eq(pageable)))
                         .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(shared), pageable, 1));
         when(publicProfileReader.profiles(Set.of(friend)))
                 .thenReturn(Map.of(friend, new PublicProfileReader.PublicProfile(friend, "Lan", null)));
@@ -328,10 +325,10 @@ class FlashcardServiceTest {
     }
 
     @Test
-    void theCatalogueShelfFetchesNoFriendsOrBlocks() {
+    void theCatalogueShelfFetchesNoFriends() {
         var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
-        when(catalogueQuery.search(eq(userId), eq(Set.of()), eq(Set.of()), any(), eq(FlashcardSetScope.CATALOGUE),
-                any(), any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty(pageable));
+        when(catalogueQuery.search(eq(userId), eq(Set.of()), any(), eq(FlashcardSetScope.CATALOGUE), any(), any(),
+                any(), any())).thenReturn(org.springframework.data.domain.Page.empty(pageable));
 
         service.searchSets(FlashcardSetScope.CATALOGUE, null, null, "due", pageable);
 

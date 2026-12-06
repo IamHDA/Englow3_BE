@@ -95,13 +95,12 @@ public class FlashcardServiceImpl implements FlashcardService {
             Pageable pageable) {
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
-        // Friends and blocks only decide what other learners' sets are visible; the catalogue and one's own shelf need
-        // neither, so those two lists are not fetched for them.
-        boolean community = scope == FlashcardSetScope.COMMUNITY;
-        Set<UUID> friends = community ? friendshipReader.friendIdsOf(userId) : Set.of();
-        Set<UUID> blocked = community ? friendshipReader.blockedEitherWay(userId) : Set.of();
+        // Friends only decide what other learners' sets are visible; the catalogue and one's own shelf do not need
+        // them,
+        // so the list is not fetched for those.
+        Set<UUID> friends = scope == FlashcardSetScope.COMMUNITY ? friendshipReader.friendIdsOf(userId) : Set.of();
 
-        return withOwners(catalogueQuery.search(userId, friends, blocked, now, scope, topic, title, sort, pageable));
+        return withOwners(catalogueQuery.search(userId, friends, now, scope, topic, title, sort, pageable));
     }
 
     @Transactional(readOnly = true)
@@ -129,8 +128,7 @@ public class FlashcardServiceImpl implements FlashcardService {
     @Transactional(readOnly = true)
     public com.englow3.flashcard.dto.result.FlashcardCatalogueInfoResult catalogueInfo() {
         UUID userId = userDirectory.requireCurrentUserId();
-        return catalogueQuery.information(userId, friendshipReader.friendIdsOf(userId),
-                friendshipReader.blockedEitherWay(userId), clock.instant());
+        return catalogueQuery.information(userId, friendshipReader.friendIdsOf(userId), clock.instant());
     }
 
     /**
@@ -233,19 +231,18 @@ public class FlashcardServiceImpl implements FlashcardService {
     }
 
     /**
-     * The set, if {@code userId} may open it. Whether is the set's decision; the two facts it needs about people are
-     * looked up here, and only for someone else's personal set - the catalogue and one's own sets need neither.
+     * The set, if {@code userId} may open it. Whether is the set's decision; the fact it needs about people is looked
+     * up here, and only for someone else's personal set - the catalogue and one's own sets do not need it.
      */
     private FlashcardSet requireVisibleSet(UUID setId, UUID userId) {
         return setRepo.findById(setId).filter(set -> {
             if (!set.isPersonal() || set.isOwnedBy(userId)) {
-                return set.isVisibleTo(userId, false, false);
+                return set.isVisibleTo(userId, false);
             }
-            UUID ownerId = set.getCreatedByUserId();
             boolean selectedFriend = set.getVisibility() == FlashcardSetVisibility.SELECTED_FRIENDS
                     && shareRepo.existsById(new FlashcardSetShareId(setId, userId))
-                    && friendshipReader.areFriends(ownerId, userId);
-            return set.isVisibleTo(userId, friendshipReader.isBlockedEitherWay(ownerId, userId), selectedFriend);
+                    && friendshipReader.areFriends(set.getCreatedByUserId(), userId);
+            return set.isVisibleTo(userId, selectedFriend);
         }).orElseThrow(
                 () -> new NotFoundException("FLASHCARD_SET_NOT_FOUND", "No flashcard set with id %s".formatted(setId)));
     }

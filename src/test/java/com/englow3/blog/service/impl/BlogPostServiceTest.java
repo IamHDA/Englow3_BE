@@ -62,7 +62,6 @@ import com.englow3.blog.repository.BlogPostImageRepository;
 import com.englow3.blog.repository.BlogPostLikeRepository;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.service.BlogPostService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
@@ -83,7 +82,6 @@ import com.englow3.user.api.UserDirectory;
 class BlogPostServiceTest {
 
     private final UserDirectory userDirectory = mock(UserDirectory.class);
-    private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final PublicProfileReader publicProfileReader = mock(PublicProfileReader.class);
     private final BlogReadRule readRule = mock(BlogReadRule.class);
     private final BlogPostRepository postRepo = mock(BlogPostRepository.class);
@@ -101,9 +99,9 @@ class BlogPostServiceTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final BlogPostService service = new BlogPostServiceImpl(userDirectory, friendshipReader,
-            publicProfileReader, readRule, postRepo, commentRepo, imageRepo, likeRepo, listQuery, summaries,
-            objectStorage, imageLinks, rateLimiter, transactions, clock);
+    private final BlogPostService service = new BlogPostServiceImpl(userDirectory, publicProfileReader, readRule,
+            postRepo, commentRepo, imageRepo, likeRepo, listQuery, summaries, objectStorage, imageLinks, rateLimiter,
+            transactions, clock);
 
     /** True only while a callback given to the transaction template is running. */
     private final AtomicBoolean inTransaction = new AtomicBoolean();
@@ -151,7 +149,6 @@ class BlogPostServiceTest {
             return invocation.getArgument(0);
         });
         when(postRepo.findWithTagsById(any())).thenAnswer(invocation -> Optional.ofNullable(saved.get()));
-        when(friendshipReader.blockedEitherWay(any())).thenReturn(Set.of());
         when(publicProfileReader.profiles(any())).thenAnswer(invocation -> {
             Map<UUID, PublicProfile> profiles = new java.util.HashMap<>();
             for (UUID id : (java.util.Collection<UUID>) invocation.getArgument(0)) {
@@ -884,10 +881,7 @@ class BlogPostServiceTest {
         }
 
         @Test
-        void theFilterCarriesTheCallersBlocksTheTagsTheSortAndTheCaller() {
-            UUID blocked = UUID.randomUUID();
-            when(friendshipReader.blockedEitherWay(me)).thenReturn(Set.of(blocked));
-
+        void theFilterCarriesTheTagsTheSortAndTheCaller() {
             service.list(
                     new ListPostsCommand("grammar", BlogSkill.GRAMMAR, com.englow3.blog.entity.BlogLevel.B2,
                             com.englow3.blog.entity.BlogCertificate.IELTS, null, BlogPostSort.MOST_LIKED),
@@ -895,7 +889,6 @@ class BlogPostServiceTest {
 
             PostListFilter filter = filterPassedToTheQuery();
             assertThat(filter.viewerId()).isEqualTo(me);
-            assertThat(filter.hiddenAuthors()).containsExactly(blocked);
             assertThat(filter.titleTerm()).isEqualTo("grammar");
             assertThat(filter.skill()).isEqualTo(BlogSkill.GRAMMAR);
             assertThat(filter.level()).isEqualTo(com.englow3.blog.entity.BlogLevel.B2);
@@ -920,7 +913,7 @@ class BlogPostServiceTest {
         }
 
         @Test
-        void blocksProfilesAndTagsAreAskedOncePerPageNotOncePerPost() {
+        void profilesAndTagsAreAskedOncePerPageNotOncePerPost() {
             UUID authorA = UUID.randomUUID();
             UUID authorB = UUID.randomUUID();
             PostSummaryRow one = row(authorA, "one");
@@ -930,7 +923,6 @@ class BlogPostServiceTest {
 
             service.list(noFilters(), firstPage);
 
-            verify(friendshipReader, times(1)).blockedEitherWay(me);
             verify(publicProfileReader, times(1)).profiles(Set.of(authorA, authorB));
             verify(listQuery, times(1)).tagsOf(Set.of(one.id(), two.id(), three.id()));
         }

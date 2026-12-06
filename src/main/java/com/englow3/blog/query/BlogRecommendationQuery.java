@@ -19,9 +19,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * The posts that may be recommended to a viewer, before any of them is weighed: published, by someone else, neither
- * saved nor liked by the viewer - they have found it already - and not by anyone they have a block with. Reads only,
- * bound values only, like {@link BlogPostListQuery}. What a post is worth to a reader is decided by the caller; this
- * only hands over the posts that are eligible, and the order of the popular ones.
+ * saved nor liked by the viewer - they have found it already. Reads only, bound values only, like
+ * {@link BlogPostListQuery}. What a post is worth to a reader is decided by the caller; this only hands over the posts
+ * that are eligible, and the order of the popular ones.
  */
 @Component
 @RequiredArgsConstructor
@@ -102,11 +102,6 @@ public class BlogRecommendationQuery {
                 .add("not exists (select 1 from blog_post_saves sv where sv.post_id = p.id and sv.user_id = :viewer)");
         conditions
                 .add("not exists (select 1 from blog_post_likes lk where lk.post_id = p.id and lk.user_id = :viewer)");
-        if (!filter.hiddenAuthors().isEmpty()) {
-            // Only added when there is something to hide - "not in ()" with no values is not valid SQL.
-            conditions.add("(p.author_id is null or p.author_id not in (:hiddenAuthors))");
-            params.put("hiddenAuthors", filter.hiddenAuthors());
-        }
         return new Eligible(" " + String.join(" and ", conditions), params);
     }
 }

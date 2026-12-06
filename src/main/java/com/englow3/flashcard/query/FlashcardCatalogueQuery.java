@@ -31,25 +31,24 @@ public class FlashcardCatalogueQuery {
     }
 
     /**
-     * Never a user id. Stands in for an empty friend or block list, because {@code in ()} is not valid SQL and an empty
-     * list must still mean "nobody".
+     * Never a user id. Stands in for an empty friend list, because {@code in ()} is not valid SQL and an empty list
+     * must still mean "nobody".
      */
     private static final UUID NOBODY = new UUID(0L, 0L);
 
     /**
      * Which sets {@code :userId} may open - the SQL form of {@code FlashcardSet.isVisibleTo}, for lists, where loading
-     * every set to ask it would be absurd. Keep the two in step. {@code :friends} and {@code :blocked} come from the
-     * friendship module's reader; this module never reads its tables.
+     * every set to ask it would be absurd. Keep the two in step. {@code :friends} comes from the friendship module's
+     * reader; this module never reads its tables.
      */
     private static final String VISIBLE = """
             (s.status = 'PUBLISHED' and (
                s.kind = 'CATALOGUE'
                or s.created_by_user_id = :userId
-               or (s.created_by_user_id not in (:blocked) and (
-                     s.visibility = 'PUBLIC'
-                     or (s.visibility = 'SELECTED_FRIENDS' and s.created_by_user_id in (:friends)
-                         and exists (select 1 from flashcard_set_shares sh
-                                      where sh.flashcard_set_id = s.id and sh.user_id = :userId))))))
+               or s.visibility = 'PUBLIC'
+               or (s.visibility = 'SELECTED_FRIENDS' and s.created_by_user_id in (:friends)
+                   and exists (select 1 from flashcard_set_shares sh
+                                where sh.flashcard_set_id = s.id and sh.user_id = :userId))))
             """;
 
     private static final String CATALOGUE = """
@@ -77,8 +76,8 @@ public class FlashcardCatalogueQuery {
                    or lower(description) like :pattern escape '!')
             """;
 
-    public Page<FlashcardSetSummaryResult> search(UUID userId, Collection<UUID> friendIds, Collection<UUID> blockedIds,
-            Instant now, FlashcardSetScope scope, String topic, String term, String sort, Pageable page) {
+    public Page<FlashcardSetSummaryResult> search(UUID userId, Collection<UUID> friendIds, Instant now,
+            FlashcardSetScope scope, String topic, String term, String sort, Pageable page) {
         String order = switch (sort) {
             case "due" -> "due_count desc";
             case "progress" -> "(mastered_count::numeric / nullif(card_count, 0)) desc nulls last";
@@ -93,7 +92,7 @@ public class FlashcardCatalogueQuery {
         };
         String query = term == null ? "" : term.trim().toLowerCase(Locale.ROOT);
         String pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        var params = audience(userId, friendIds, blockedIds).addValue("now", SqlTime.at(now))
+        var params = audience(userId, friendIds).addValue("now", SqlTime.at(now))
                 .addValue("topic", topic == null ? "" : topic.trim()).addValue("term", query)
                 .addValue("pattern", pattern).addValue("limit", page.getPageSize())
                 .addValue("offset", page.getOffset());
@@ -122,8 +121,7 @@ public class FlashcardCatalogueQuery {
      * the learner can still open, their own and shared ones included - a card due in a set they have lost access to is
      * not something they can act on.
      */
-    public FlashcardCatalogueInfoResult information(UUID userId, Collection<UUID> friendIds,
-            Collection<UUID> blockedIds, Instant now) {
+    public FlashcardCatalogueInfoResult information(UUID userId, Collection<UUID> friendIds, Instant now) {
         List<String> topics = jdbc.sql(
                 "select distinct topic from flashcard_sets where status = 'PUBLISHED' and kind = 'CATALOGUE' order by topic")
                 .query(String.class).list();
@@ -131,15 +129,13 @@ public class FlashcardCatalogueQuery {
                 select count(*) from flashcard_reviews r join flashcards c on c.id = r.flashcard_id
                 join flashcard_sets s on s.id = c.flashcard_set_id
                 where r.user_id = :userId and r.due_at <= :now and
-                """ + VISIBLE).paramSource(audience(userId, friendIds, blockedIds).addValue("now", SqlTime.at(now)))
+                """ + VISIBLE).paramSource(audience(userId, friendIds).addValue("now", SqlTime.at(now)))
                 .query(Long.class).single();
         return new FlashcardCatalogueInfoResult(topics, due);
     }
 
-    private static MapSqlParameterSource audience(UUID userId, Collection<UUID> friendIds,
-            Collection<UUID> blockedIds) {
-        return new MapSqlParameterSource().addValue("userId", userId).addValue("friends", orNobody(friendIds))
-                .addValue("blocked", orNobody(blockedIds));
+    private static MapSqlParameterSource audience(UUID userId, Collection<UUID> friendIds) {
+        return new MapSqlParameterSource().addValue("userId", userId).addValue("friends", orNobody(friendIds));
     }
 
     private static List<UUID> orNobody(Collection<UUID> ids) {

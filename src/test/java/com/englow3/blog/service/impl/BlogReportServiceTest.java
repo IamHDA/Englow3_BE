@@ -75,7 +75,7 @@ class BlogReportServiceTest {
     @BeforeEach
     void setUp() {
         when(userDirectory.requireCurrentUserId()).thenReturn(me);
-        // Open to everyone unless a test says the rule refuses, and nobody is blocked with anybody.
+        // Open to everyone unless a test says the rule refuses.
         when(readRule.canRead(any(), eq(me))).thenReturn(true);
     }
 
@@ -328,18 +328,6 @@ class BlogReportServiceTest {
 
             assertThatThrownBy(() -> service.reportComment(comment.getId(), command))
                     .isInstanceOf(NotFoundException.class);
-
-            nothingIsFiled();
-        }
-
-        @Test
-        void aCommentByAnAuthorTheReaderHasABlockWithIsNotFound() {
-            BlogPost post = postBy(UUID.randomUUID());
-            BlogComment comment = commentBy(other, post.getId());
-            when(readRule.isBlockedWith(other, me)).thenReturn(true);
-
-            assertThatThrownBy(() -> service.reportComment(comment.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
 
             nothingIsFiled();
         }

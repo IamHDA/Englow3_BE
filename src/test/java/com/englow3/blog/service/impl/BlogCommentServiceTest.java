@@ -45,7 +45,6 @@ import com.englow3.blog.entity.BlogPostStatus;
 import com.englow3.blog.repository.BlogCommentRepository;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.service.BlogCommentService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
@@ -62,7 +61,6 @@ import com.englow3.user.api.UserDirectory;
 class BlogCommentServiceTest {
 
     private final UserDirectory userDirectory = mock(UserDirectory.class);
-    private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final PublicProfileReader publicProfileReader = mock(PublicProfileReader.class);
     private final BlogReadRule readRule = mock(BlogReadRule.class);
     private final BlogPostRepository postRepo = mock(BlogPostRepository.class);
@@ -70,8 +68,8 @@ class BlogCommentServiceTest {
     private final UserRateLimiter rateLimiter = mock(UserRateLimiter.class);
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final BlogCommentService service = new BlogCommentServiceImpl(userDirectory, friendshipReader,
-            publicProfileReader, readRule, postRepo, commentRepo, rateLimiter, clock);
+    private final BlogCommentService service = new BlogCommentServiceImpl(userDirectory, publicProfileReader, readRule,
+            postRepo, commentRepo, rateLimiter, clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
@@ -79,9 +77,8 @@ class BlogCommentServiceTest {
     @BeforeEach
     void setUp() {
         when(userDirectory.requireCurrentUserId()).thenReturn(me);
-        when(friendshipReader.blockedEitherWay(any())).thenReturn(Set.of());
         // Whether a post may be read is BlogReadRule's to answer and has its own test; here it is open unless a test
-        // says the rule refuses, and no one is blocked from commenting unless a test says so.
+        // says the rule refuses.
         when(readRule.canRead(any(), eq(me))).thenReturn(true);
         when(commentRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(publicProfileReader.profiles(any())).thenAnswer(invocation -> {
@@ -127,42 +124,25 @@ class BlogCommentServiceTest {
         }
 
         @Test
-        void theQueryIsGivenTheCallersBlocksAndTheCallerSoTheirOwnHiddenCommentsAreIncluded() {
+        void theQueryIsGivenTheCallerSoTheirOwnHiddenCommentsAreIncluded() {
             BlogPost post = postBy(other);
-            UUID blocked = UUID.randomUUID();
-            when(friendshipReader.blockedEitherWay(me)).thenReturn(Set.of(blocked));
-            when(commentRepo.findVisible(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            when(commentRepo.findVisible(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
 
             service.list(post.getId(), firstPage);
 
-            ArgumentCaptor<Collection<UUID>> hidden = ArgumentCaptor.forClass(Collection.class);
-            verify(commentRepo).findVisible(any(), any(), hidden.capture(), any());
-            assertThat(hidden.getValue()).containsExactly(blocked);
             verify(commentRepo).findVisible(org.mockito.ArgumentMatchers.eq(post.getId()),
-                    org.mockito.ArgumentMatchers.eq(me), any(), any());
-        }
-
-        @Test
-        void aCallerWithNoBlocksStillPassesAValueSoNotInIsNeverGivenAnEmptyList() {
-            BlogPost post = postBy(other);
-            when(commentRepo.findVisible(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
-
-            service.list(post.getId(), firstPage);
-
-            ArgumentCaptor<Collection<UUID>> hidden = ArgumentCaptor.forClass(Collection.class);
-            verify(commentRepo).findVisible(any(), any(), hidden.capture(), any());
-            assertThat(hidden.getValue()).containsExactly(new UUID(0, 0));
+                    org.mockito.ArgumentMatchers.eq(me), any());
         }
 
         @Test
         void commentsAreOldestFirstWithTheIdBreakingTiesAndAPageIsAtMostFifty() {
             BlogPost post = postBy(other);
-            when(commentRepo.findVisible(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            when(commentRepo.findVisible(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
 
             service.list(post.getId(), PageRequest.of(3, 500, Sort.by("createdAt").descending()));
 
             ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
-            verify(commentRepo).findVisible(any(), any(), any(), page.capture());
+            verify(commentRepo).findVisible(any(), any(), page.capture());
             assertThat(page.getValue().getPageNumber()).isEqualTo(3);
             assertThat(page.getValue().getPageSize()).isEqualTo(50);
             assertThat(page.getValue().getSort()).isEqualTo(Sort.by("createdAt", "id"));
@@ -176,7 +156,7 @@ class BlogCommentServiceTest {
             BlogComment theirs = BlogComment.write(post.getId(), other, "theirs", now);
             BlogComment theirsToo = BlogComment.write(post.getId(), other, "theirs too", now);
             BlogComment erased = BlogComment.write(post.getId(), null, "left behind", now);
-            when(commentRepo.findVisible(any(), any(), any(), any()))
+            when(commentRepo.findVisible(any(), any(), any()))
                     .thenReturn(new PageImpl<>(List.of(mineHidden, theirs, theirsToo, erased)));
 
             Page<BlogCommentResult> page = service.list(post.getId(), firstPage);
@@ -195,7 +175,7 @@ class BlogCommentServiceTest {
         void aVisibleCommentOfMineCanBeEdited() {
             BlogPost post = postBy(other);
             BlogComment mine = BlogComment.write(post.getId(), me, "mine", now);
-            when(commentRepo.findVisible(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(mine)));
+            when(commentRepo.findVisible(any(), any(), any())).thenReturn(new PageImpl<>(List.of(mine)));
 
             assertThat(service.list(post.getId(), firstPage).getContent().get(0).canEdit()).isTrue();
         }
@@ -203,7 +183,7 @@ class BlogCommentServiceTest {
         @Test
         void aPageOfNoCommentsAsksNobodyForProfiles() {
             BlogPost post = postBy(other);
-            when(commentRepo.findVisible(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            when(commentRepo.findVisible(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
 
             service.list(post.getId(), firstPage);
 
@@ -264,19 +244,6 @@ class BlogCommentServiceTest {
             assertThatThrownBy(() -> service.create(missing, command)).isInstanceOfSatisfying(NotFoundException.class,
                     e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
         }
-
-        @Test
-        void aBlockPlacedAfterTheReadRuleStillStopsTheComment() {
-            BlogPost post = postBy(other);
-            // Readable when the post is read, a block placed a moment later is found when the comment is about to be
-            // written.
-            when(readRule.isBlockedWith(other, me)).thenReturn(true);
-
-            assertThatThrownBy(() -> service.create(post.getId(), command)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_INTERACTION_NOT_ALLOWED"));
-
-            verify(commentRepo, never()).save(any());
-        }
     }
 
     @Nested
@@ -326,7 +293,7 @@ class BlogCommentServiceTest {
 
         @Test
         void aCommentOnAPostTheReadRuleNowRefusesIsNotFoundAndStaysAsItWas() {
-            // The caller commented, and the post's read rule has since refused them (a block, or the post hidden).
+            // The caller commented, and the post's read rule has since refused them (the post was hidden).
             BlogPost post = postBy(other);
             BlogComment comment = commentBy(me, post.getId());
             when(readRule.canRead(post, me)).thenReturn(false);

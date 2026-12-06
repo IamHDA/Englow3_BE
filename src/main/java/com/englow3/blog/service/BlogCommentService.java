@@ -13,7 +13,7 @@ public interface BlogCommentService {
 
     /**
      * Oldest first. Everyone's visible comments, plus the caller's own in any status - the only way an author finds one
-     * that was hidden or removed - each with its status. Comments by anyone the caller has a block with are left out.
+     * that was hidden or removed - each with its status.
      */
     Page<BlogCommentResult> list(UUID postId, Pageable page);
 

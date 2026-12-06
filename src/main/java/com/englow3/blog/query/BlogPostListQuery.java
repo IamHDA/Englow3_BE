@@ -46,8 +46,7 @@ public class BlogPostListQuery {
 
     /**
      * The columns of one summary row and where they come from, shared by every read of rows. comment_count is every
-     * visible comment, whoever is asking: a small drift when a block hides some of them, accepted rather than made a
-     * per-viewer count.
+     * visible comment, whoever is asking.
      */
     private static final String SELECT_SUMMARY = """
             select p.id, p.author_id, p.title, p.status, left(p.body, :bodyHeadLength) as body_head,
@@ -84,9 +83,8 @@ public class BlogPostListQuery {
     }
 
     /**
-     * The posts the viewer saved that they may still read, the latest save first. A post that has been hidden, removed
-     * or whose author has a block with the viewer drops out of the list and comes back if that is undone: the save
-     * itself stays.
+     * The posts the viewer saved that they may still read, the latest save first. A post that has been hidden or
+     * removed drops out of the list and comes back if that is undone: the save itself stays.
      */
     public List<PostSummaryRow> listSaved(SavedPostsFilter filter) {
         Where where = savedWhere(filter);
@@ -111,8 +109,8 @@ public class BlogPostListQuery {
     }
 
     /**
-     * Exactly these posts, in no particular order. No status or block condition is applied: whoever asks has chosen the
-     * ids by rules of their own, and a post that is not there is simply missing from the answer.
+     * Exactly these posts, in no particular order. No status condition is applied: whoever asks has chosen the ids by
+     * rules of their own, and a post that is not there is simply missing from the answer.
      */
     public List<PostSummaryRow> rowsOf(Collection<UUID> postIds, UUID viewerId) {
         if (postIds.isEmpty()) {
@@ -162,10 +160,6 @@ public class BlogPostListQuery {
         params.put("published", BlogPostStatus.PUBLISHED.name());
         conditions.add("exists (select 1 from blog_post_saves sv where sv.post_id = p.id and sv.user_id = :savedBy)");
         params.put("savedBy", filter.viewerId());
-        if (!filter.hiddenAuthors().isEmpty()) {
-            conditions.add("(p.author_id is null or p.author_id not in (:hiddenAuthors))");
-            params.put("hiddenAuthors", filter.hiddenAuthors());
-        }
         return new Where(" where " + String.join(" and ", conditions), params);
     }
 
@@ -177,13 +171,6 @@ public class BlogPostListQuery {
         if (!filter.includesEveryStatus()) {
             conditions.add("p.status = :published");
             params.put("published", BlogPostStatus.PUBLISHED.name());
-        }
-        if (!filter.hiddenAuthors().isEmpty()) {
-            // A post whose author is erased (null) is nobody's to hide, and "null not in (...)" is not true: it is
-            // named here or it would vanish from every list that has a block in it. Only added when there is
-            // something to list - "not in ()" with no values is not valid SQL.
-            conditions.add("(p.author_id is null or p.author_id not in (:hiddenAuthors))");
-            params.put("hiddenAuthors", filter.hiddenAuthors());
         }
         if (filter.titleTerm() != null) {
             conditions.add("lower(p.title) like :titlePattern escape '" + LIKE_ESCAPE + "'");

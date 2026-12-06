@@ -50,9 +50,9 @@ public class BlogLikeServiceImpl implements BlogLikeService {
     }
 
     /**
-     * Takes the like back from any post that exists, also one that has since been hidden or removed, or by someone who
-     * has since blocked the caller: a like must always be removable. What the caller is told is another matter - the
-     * count of a post they cannot read is not theirs to learn, so it is 0 there, the same as for a post nobody likes.
+     * Takes the like back from any post that exists, also one that has since been hidden or removed: a like must always
+     * be removable. What the caller is told is another matter - the count of a post they cannot read is not theirs to
+     * learn, so it is 0 there, the same as for a post nobody likes.
      */
     @Override
     @Transactional

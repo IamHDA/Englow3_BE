@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -22,7 +21,6 @@ import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.repository.BlogPostSaveRepository;
 import com.englow3.blog.service.BlogSaveService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.ratelimit.UserRateLimiter;
 import com.englow3.user.api.UserDirectory;
@@ -39,7 +37,6 @@ public class BlogSaveServiceImpl implements BlogSaveService {
     static final Duration SAVE_WINDOW = Duration.ofMinutes(1);
 
     private final UserDirectory userDirectory;
-    private final FriendshipReader friendshipReader;
     private final BlogReadRule readRule;
     private final BlogPostRepository postRepo;
     private final BlogPostSaveRepository saveRepo;
@@ -63,8 +60,8 @@ public class BlogSaveServiceImpl implements BlogSaveService {
     }
 
     /**
-     * Takes the save back from any post that exists, whatever it has become since and whoever the author has blocked: a
-     * save must always be removable, the same as a like.
+     * Takes the save back from any post that exists, whatever it has become since: a save must always be removable, the
+     * same as a like.
      */
     @Override
     @Transactional
@@ -79,13 +76,12 @@ public class BlogSaveServiceImpl implements BlogSaveService {
     @Transactional(readOnly = true)
     public Page<BlogPostSummaryResult> listSaved(Pageable page) {
         UUID me = userDirectory.requireCurrentUserId();
-        Set<UUID> hidden = friendshipReader.blockedEitherWay(me);
 
         int size = Math.max(1, Math.min(page.getPageSize(), BlogPostServiceImpl.MAX_PAGE_SIZE));
         Pageable pageable = PageRequest.of(page.getPageNumber(), size);
         // An offset past what an int can hold is past any table: the empty page it gets is the right answer.
         int offset = (int) Math.min(pageable.getOffset(), Integer.MAX_VALUE);
-        SavedPostsFilter filter = new SavedPostsFilter(me, hidden, size, offset);
+        SavedPostsFilter filter = new SavedPostsFilter(me, size, offset);
 
         List<BlogPostSummaryResult> content = summaries.of(listQuery.listSaved(filter));
         return PageableExecutionUtils.getPage(content, pageable, () -> listQuery.countSaved(filter));

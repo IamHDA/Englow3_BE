@@ -113,20 +113,14 @@
 
 ### 1.11. Tin nhắn
 
-- Nhắn tin riêng giữa các người dùng.
-- Nhắn tin nhóm.
-- Xem trạng thái đã gửi/đã đọc.
-- Chặn và bỏ chặn người dùng.
-- Báo cáo tin nhắn hoặc tài khoản vi phạm.
-- Nhận tin nhắn hỗ trợ từ nhân viên hệ thống.
-
-> Tin nhắn và diễn đàn có thể để sau MVP vì thời gian phát triển và trình độ có hạn.
+- Đã bỏ khỏi sản phẩm (2026-12-06): nhắn tin giữa người dùng và chặn người dùng. Người học vẫn kết bạn được; bỏ kết
+  bạn là cách thôi chia sẻ bộ flashcard với một người. Hỗ trợ người dùng đi qua yêu cầu hỗ trợ (mục 2.4).
 
 ### 1.12. Thông báo
 
 - Thông báo kết quả xử lý bài luyện nói hoặc đề AI.
 - Nhắc lịch học và ôn tập.
-- Thông báo phản hồi mới trên blog/tin nhắn.
+- Thông báo phản hồi mới trên blog.
 
 ### 1.13. Tài khoản và quyền riêng tư
 
@@ -235,4 +229,4 @@
 8. Dashboard tiến độ.
 9. Nhân viên quản lý nội dung và admin duyệt nội dung.
 
-Blog, tin nhắn nên triển khai ở giai đoạn sau nếu chưa phải yêu cầu bắt buộc.
+Blog nên triển khai ở giai đoạn sau nếu chưa phải yêu cầu bắt buộc.

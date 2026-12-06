@@ -18,8 +18,8 @@ public interface BlogSaveService {
     SaveStateResult unsave(UUID postId);
 
     /**
-     * The caller's saved posts that they may still read, the latest save first. A post hidden or removed since, or by
-     * someone the caller now has a block with, is left out and returns to the list if that is undone.
+     * The caller's saved posts that they may still read, the latest save first. A post hidden or removed since is left
+     * out and returns to the list if that is undone.
      */
     Page<BlogPostSummaryResult> listSaved(Pageable page);
 }

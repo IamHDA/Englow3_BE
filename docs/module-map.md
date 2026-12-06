@@ -13,9 +13,7 @@ skills, and onboarding.
   enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
 - **Entry points:** profile, onboarding, and role-specific website tour APIs, and
   `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
-  account is staff, and join date for the wall; never email, goals or scores. It knows
-  nothing about blocks: `user` does not depend on `friendship`, so the page that shows the
-  wall applies that rule.
+  account is staff, and join date for the wall; never email, goals or scores.
 - **Bootstrap read:** `/api/user/me/bootstrap` returns the caller's account and
   learner onboarding snapshot in one transaction. It does not create missing
   profiles, cache another account's data, or load learner state for Staff/Admin.
@@ -40,8 +38,8 @@ skills, and onboarding.
 - **Account export:** declared read-only joins include roadmap
   stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
   (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids), quiz answers,
-  friendships involving the caller (sent, received or accepted), and
-  blocks placed by the caller. Blocks placed by other accounts are never exported.
+  friendships involving the caller (sent, received or accepted), and the caller's own blog
+  posts, comments, images, tags, likes and saves (never another member's comments or reports).
   The export uses one repeatable-read snapshot and reports its
   per-kind row limit and possibly truncated sections in `exportMetadata`.
 - **Cross-module reference:** `learner_profiles.placement_attempt_id` stores an exam
@@ -52,7 +50,7 @@ skills, and onboarding.
   contracts for cross-module identity lookup and placement recording.
   `user.api.PublicProfileReader` hands other modules what other learners may see of an
   account - display name and avatar URL, never email - for a set of ids in one query,
-  whether an id is a learner, and the learner search by display name (`friendship`, `chat` and `blog` use it).
+  whether an id is a learner, and the learner search by display name (`friendship`, `blog` and `flashcard` use it).
   `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
@@ -406,16 +404,16 @@ history, learner statistics, and flashcard batch import.
   `GET /api/flashcards/sets?scope=CATALOGUE|MINE|COMMUNITY`.
 - **Visibility of a personal set:** `PRIVATE`, `PUBLIC`, or `SELECTED_FRIENDS` with the
   chosen readers in `flashcard_set_shares` (written only by this module). The rule is
-  `FlashcardSet.isVisibleTo(viewer, blockedEitherWay, selectedFriend)`: the owner always;
-  nobody blocked either way; a share row counts only while the reader is still the
+  `FlashcardSet.isVisibleTo(viewer, selectedFriend)`: the owner always; anyone for a public
+  set; a share row counts only while the reader is still the
   owner's friend, so unfriending withdraws access without touching the row and
   befriending again restores it. Every read path - detail, summary, study queue,
   rating - goes through it and answers `FLASHCARD_SET_NOT_FOUND` otherwise.
   `FlashcardCatalogueQuery.VISIBLE` is the same rule in SQL for lists; keep the two in
   step. A friend list must be non-empty for `SELECTED_FRIENDS`, empty otherwise, and
   every id on it a current friend when saved (`FLASHCARD_SHARE_NOT_FRIEND`).
-- **Talks to:** `friendship` via `FriendshipReader` (`friendIdsOf`, `areFriends`,
-  `isBlockedEitherWay`, `blockedEitherWay`) and `user` via `PublicProfileReader` (owner
+- **Talks to:** `friendship` via `FriendshipReader` (`friendIdsOf`, `areFriends`) and `user`
+  via `PublicProfileReader` (owner
   and shared-with names for a page in one call). It reads neither module's tables.
 - **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
   progress on them, by cascade) are deleted by `AccountServiceImpl` before the user row,
@@ -731,7 +729,7 @@ Owns the AI tutor conversation.
 - **Reports:** `tutor_reports` is the record of a report - the learner's note, the
   question/answer snapshot, assignment and resolution. `tutor_messages` keeps only
   `reported_at` (the "reported" flag for the current revision) and `report_status`
-  (a copy the chat screen shows without a join, written back when staff resolve).
+  (a copy the tutor screen shows without a join, written back when staff resolve).
   `tutor_messages.report_note` duplicated `learner_note` and was read by nothing;
   V118 dropped it.
 - **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
@@ -857,183 +855,62 @@ general because TOEIC papers, flashcards or quizzes are the next likely kinds.
 
 ## `friendship`
 
-Implemented: friend requests, friendships, blocks and the learner search, behind
-`/api/friends`. Owns who is connected to whom among learners.
+Implemented: friend requests, friendships and the learner search, behind `/api/friends`. Owns
+who is connected to whom among learners. Blocking was removed from the product (V124 dropped
+`user_blocks`); unfriending is how a learner stops sharing with another.
 
 - **Subdomain:** supporting. It keeps learners coming back; the product wins on
   practice and AI feedback, not on the social graph.
 - **Owns writes to:** `friendships` (`id`, `requester_id`, `addressee_id`, `status`
-  `PENDING` or `ACCEPTED`, the request/accept times) and `user_blocks` (`blocker_id`,
-  `blocked_id`). Declining, cancelling and unfriending delete the row; no request
-  history is kept. Columns are named for the roles rather than for a sorting trick.
+  `PENDING` or `ACCEPTED`, the request/accept times). Declining, cancelling and unfriending
+  delete the row; no request history is kept. Columns are named for the roles rather than for a sorting trick.
 - **Who:** learners only. Staff and Admin neither send nor receive requests, checked
   through `PublicProfileReader.isLearner` (a role of exactly `LEARNER`), not
-  `UserDirectory.isBackOfficeUser`. Sending, accepting, blocking and searching require the
+  `UserDirectory.isBackOfficeUser`. Sending, accepting and searching require the
   caller and target to be current learners. Pending and accepted connections are suspended
   while either account is Staff/Admin: lists, badges, counts and `FriendshipReader.areFriends`
   all exclude them. The rows remain available for export and reactivate if both accounts
-  become learners again. Withdrawing, unfriending and unblocking remain allowed after a
+  become learners again. Withdrawing and unfriending remain allowed after a
   role change, so either owner can still remove a retained connection by id. The
   relationship and friend-count reads never refuse on role: they answer `NOT_APPLICABLE`
   or a count, so a wall can always ask.
 - **Entities with rules:** `Friendship` - nobody befriends themselves, only the
   addressee accepts, only a pending request can be accepted. A request from B while
-  A's request to B is pending accepts it rather than creating a second row. Blocks are
-  plain rows; their rule spans both tables and lives in the service: blocking deletes
-  the pair's friendship or pending request, and no request is created or accepted
-  while a block exists either way.
+  A's request to B is pending accepts it rather than creating a second row.
 - **Concurrency:** a unique index on
   `(least(requester_id, addressee_id), greatest(requester_id, addressee_id))` makes a
   second row for one pair impossible, whichever side asked.
-  Every write for a pair (request, accept, block, unfriend) takes a transaction
-  advisory lock on the pair, so a block cannot race an accept.
-  Sending, accepting and blocking first take shared role locks through `user` in id order,
+  Every write for a pair (request, accept, unfriend) takes a transaction
+  advisory lock on the pair, so crossed requests cannot both create a row.
+  Sending and accepting first take shared role locks through `user` in id order,
   before the pair lock; role updates take an incompatible user-row write lock. Acceptance
   rechecks both people after obtaining those locks, including a requester's later promotion.
 - **Talks to:** `user` via `user.api.PublicProfileReader` (name and picture for a whole
   page of people in one call, whether an id is a learner, and the learner search by
   display name - never by email) and `UserDirectory` (the caller's id). Publishes
   `friendship.api.FriendshipReader` - are two learners friends, who are a learner's
-  friends, is either blocked, which ids has a learner blocked or been blocked by - for
-  `chat`, `blog` and `flashcard` (sets shared with selected friends). It depends on
-  none of them.
-- **Erasure:** both tables cascade from `users`.
+  friends - for `flashcard` (sets shared with selected friends). It depends on none of them.
+- **Erasure:** `friendships` cascades from `users`.
 - **Read path:** repository only. Active list/count/relationship queries make a declared
   read-only join to `users.role` for both participants; only `user` writes those roles.
-  Account export's declared read of friendship tables includes caller-involved rows and
-  caller-owned blocks, including suspended relationships. The search itself runs in `user`, behind
+  Account export's declared read of `friendships` includes caller-involved rows, including
+  suspended relationships. The search itself runs in `user`, behind
   `PublicProfileReader`, because it reads `users`.
 - **Entry points:** `/api/friends` (friends, requests, search, relationships, and
-  `/users/{userId}/count` for a learner's friend count) and `/api/friends/blocks`.
+  `/users/{userId}/count` for a learner's friend count).
 - **Relationship as seen by a viewer:** `NONE`, `FRIENDS`, `REQUEST_SENT`,
-  `REQUEST_RECEIVED`, `BLOCKED_BY_ME`, `UNAVAILABLE` (the other side blocked the viewer;
-  the reason is never stated), `SELF`, and `NOT_APPLICABLE` (viewer or target is not a
-  learner, so no friend actions apply).
+  `REQUEST_RECEIVED`, `SELF`, and `NOT_APPLICABLE` (viewer or target is not a learner, so no
+  friend actions apply).
 - **Visibility:** anyone may read how many active friends a learner has; only the owner
-  reads the list itself. A friend-count read is refused as not found when either account
-  blocked the other. Private lists and badge totals contain only current learner pairs.
-- **Wall (a screen, not a module):** each account's page is composed in the BFF. The
-  relationship (`friendship`) is asked first; when it says `UNAVAILABLE` or
-  `BLOCKED_BY_ME` the wall is unavailable and nothing else is fetched. Otherwise the
-  public profile (`user`), the friend count (`friendship`) and posts by author (`blog`)
-  are fetched in parallel, each as its own nullable field. Staff and Admin have walls
-  with posts, no friend actions and no friend count. The posts themselves are already
-  withheld by `blog`, so the only thing the BFF rule hides on its own is the public
-  name and picture.
-- **Why:** request, accept and block are a different vocabulary and lifecycle from a
-  conversation's, and `blog` needs blocks without needing chat.
-- **Revisit if:** group chat or following without friendship arrives, or blocks need a
-  reason and a report trail.
-
-## `chat`
-
-Implemented: one-to-one conversations between friends - open a conversation, send text
-and/or one image, history by `seq`, read marks, recall, the conversation list with unread
-counts - over REST behind `/api/chat`, and a receive-only WebSocket at `/ws/chat` that pushes
-new messages, recalls, read marks and typing. Owns one-to-one conversations between friends.
-
-- **Subdomain:** supporting.
-- **Owns writes to:** `chat_conversations` (`id`, `direct_key`, `last_seq`,
-  `last_message_at`); `chat_participants` (`conversation_id`, `user_id`,
-  `last_read_seq`, `joined_at`); `chat_messages` (`id`, `seq` within the
-  conversation, `sender_id`, `client_id`, text, an optional image object key,
-  `recalled_at`, `sent_at`); `chat_image_uploads` (`id`, `conversation_id`, `uploader_id`,
-  `object_key`, `content_type`, `content_length`, `created_at`: an image a participant was
-  given an upload URL for and has not yet attached to a message - sending consumes the row,
-  and without it a learner could upload any number of images that are never sent and no job
-  could find them); `chat_socket_tickets` (`token_hash`, `user_id`, `expires_at`,
-  `used_at`, `created_at`: the single-use tickets a browser opens the socket with; only the
-  SHA-256 of a ticket is stored). A conversation holds no user columns: who is in it, and
-  how far each has read, are participant rows. Sending moves the sender's own read mark, so
-  unread is `last_seq - last_read_seq` without counting rows.
-- **One conversation per pair:** `direct_key` is `"<smaller uuid>:<larger uuid>"`,
-  unique, so two friends opening a chat at the same moment get one conversation. It
-  is the only place the pair is sorted.
-- **Entities with rules:** `ChatConversation` hands out the next `seq`.
-  `ChatMessage` - text (at most 4000 characters), one image, or both, never empty; only
-  the sender recalls it, once; a recalled message loses its text and image and shows as
-  recalled; no editing. `ChatParticipant` is plain: the read mark has no setter and is
-  written only by `greatest(...)` in `ChatParticipantRepository.advanceReadMark`, which
-  keeps it from moving backwards or past `last_seq` even when two tabs write at once.
-  `ChatImageUpload` is a plain row.
-- **Who may send:** the two must be friends with no block either way, asked through
-  `FriendshipReader` on every send and never cached, so unfriending or blocking stops
-  the next message. History stays readable after unfriending.
-- **Concurrency:** a send takes the conversation row `FOR UPDATE`
-  (`@Lock(PESSIMISTIC_WRITE)`) and `ChatConversation.nextSeq` increments `last_seq` in
-  the entity; the lock is held to commit, so `seq` order is commit order. This replaces
-  the single `UPDATE ... RETURNING` the first design named: the guarantee is the same,
-  but the rule now lives in the entity and is tested without a database. Unique
-  `(conversation_id, seq)` backs it. Unique `(sender_id, client_id)` makes a retried
-  send return the first message (checked before and again under the lock). The read mark
-  is written with `greatest(...)`. A recall takes the message row `FOR UPDATE`, so two
-  recalls at once take turns and the second is refused as already recalled. Two friends
-  opening a chat at once meet in `insert ... on conflict (direct_key) do nothing`.
-- **Delivery:** sending, reading, recalling and history are REST through the
-  existing proxy and BFF. Receiving is a receive-only WebSocket at `/ws/chat`, straight
-  to Spring. The HTTP layer lets the handshake through (`permitAll` - the only route
-  opened for it) and `ChatSocketHandshakeInterceptor` decides who the socket belongs to.
-  The web asks the proxy (`POST /api/chat/socket-tickets`) for a ticket - random, stored
-  hashed, valid 30 seconds, single use, redeemed by one conditional `UPDATE` so it works on
-  any instance; mobile may send `Authorization: Bearer` instead. Neither is a 401. The
-  handshake checks `Origin` against `app.cors.allowed-origins` (a 403). The only client
-  frame is `{conversationId, active}` for typing, which is relayed to the other person
-  while the two are still friends and never stored; any other frame, broken or unknown, is
-  dropped without closing the socket. Pushes happen after commit (`AFTER_COMMIT`
-  listeners; a failure is logged and never fails the request that committed): a new
-  message, a recall and a read mark go to the other person and to the actor's own other
-  sockets, to participants only. Sockets are held in memory - five per person at most, the
-  oldest closed with a policy violation past that - each behind a decorator that
-  serialises sends, with a ping every 25 seconds so an idle chat is not cut by a proxy.
-  After every (re)connect the client catches up over REST: the
-  conversation list carries each conversation's `last_seq`, and an open conversation
-  fetches messages after its own `seq`. There is deliberately no single cursor across
-  conversations: an id or sequence is handed out before commit, so a later one can
-  commit first and a reconnect would skip the earlier message. Within one
-  conversation `seq` is safe, because the `last_seq` row lock is held to commit.
-- **Images:** presigned PUT through the shared storage client into the private `chat`
-  bucket (`app.storage.chat-bucket`), bound to the declared type (JPEG, PNG, WebP) and
-  size (at most 5 MB), keyed `conversations/{conversationId}/{uploadId}.{ext}`; read
-  through short-lived presigned GETs issued only to the two participants. Object-key
-  meaning stays in `chat`. Sending names the upload id: the object's existence is checked
-  with a HEAD outside any transaction, then the upload row is consumed in the write
-  transaction. Recalling deletes the object after commit. A cleanup job
-  (`app.chat.cleanup-enabled`, hourly) removes uploads nobody sent within a day, with
-  their objects, conversations nobody is in, and socket tickets that expired long ago; every removal is a conditional delete
-  (the conversation delete re-checks that nobody is in it and says which it removed), and
-  only the sweep whose delete took effect removes the objects, so it is safe on several
-  instances. A sweep that fails is logged and does not stop the others.
-- **Erasure:** messages stay and show as from a deleted user: `sender_id` is set to
-  null and the erased learner's participant row cascades. A direct conversation left
-  with one participant shows the other side as a deleted user; one left with none is
-  cleaned up. Images the erased learner sent stay with their messages. An upload URL
-  issued but never used goes with the account (its row cascades); if the file had already
-  been PUT it stays in the bucket as a stray. The privacy policy has to say so.
-- **Moderation:** none in this version. No reporting; a learner protects themselves by
-  blocking, and staff never read private messages.
-- **Talks to:** `friendship` via `FriendshipReader`; `user` via `UserDirectory` and
-  `PublicProfileReader` (the other person's name and picture for a whole page of
-  conversations in one call).
-- **Entry points:** `/api/chat` - `conversations` (list, open, one, `messages` history and
-  send, `read`, `image-uploads`), `messages/{id}/recall`, `unread-count` (conversations
-  with something unread, not a message count) and `POST /api/chat/socket-tickets`; and the
-  WebSocket `/ws/chat`.
-- **Read path:** repository for everything but the conversation list; the list (last
-  message, unread, newest first, only conversations that have a message) is
-  `chat/query` because it is one join across three tables.
-- **Why WebSocket, receive-only:** web and BFF run as Vercel functions - 60 seconds at
-  most, no WebSocket - and the browser never holds the token (HttpOnly session
-  cookie). SSE through them would keep two functions running for every learner with
-  the app open and cannot carry typing cheaply. Sends stay on REST so a dropped socket
-  never loses a message, and validation, errors and rate limits stay the existing ones.
-- **Where the web listens:** the socket is opened only on the chat screens. Everywhere
-  else the header shows a new-message indicator fed by `GET /api/chat/unread-count`,
-  asked again on navigation, on returning to the tab and about once a minute - so a
-  learner who is not chatting holds no connection to the backend.
-- **Revisit if:** group chat (participant rows already allow it; `direct_key` becomes
-  nullable for groups), presence, or send latency starts to matter (send over the
-  socket too); abuse in chat is reported (a report flow that shows staff only the
-  reported message); the backend runs more than one instance (see Still open).
+  reads the list itself. Private lists and badge totals contain only current learner pairs.
+- **Wall (a screen, not a module):** each account's page is composed in the BFF: the
+  relationship (`friendship`), the public profile (`user`), the friend count (`friendship`)
+  and posts by author (`blog`) are fetched in parallel, each as its own nullable field. Staff
+  and Admin have walls with posts, no friend actions and no friend count.
+- **Why:** request and accept are a vocabulary and lifecycle of their own, which the sharing
+  rules of `flashcard` build on.
+- **Revisit if:** following without friendship arrives, or learners need a way to keep
+  someone away that unfriending does not give (blocking with a report trail).
 
 ## `blog`
 
@@ -1068,9 +945,8 @@ saves, reports and moderation.
   hidden posts), and the comment list returns the caller's own hidden or removed comments
   with their `status`. A hidden or removed post is opened only by its author, and then
   `canEdit` and `canInteract` are false.
-- **One read rule:** a post that does not exist, is hidden from the caller, or is by someone
-  the caller has a block with is the same `BLOG_POST_NOT_FOUND`, so neither moderation state
-  nor a block is revealed. It applies to reading, editing, deleting (someone else's post the caller
+- **One read rule:** a post that does not exist or is hidden from the caller is the same
+  `BLOG_POST_NOT_FOUND`, so the moderation state is not revealed. It applies to reading, editing, deleting (someone else's post the caller
   cannot read is `BLOG_POST_NOT_FOUND`, not a refusal that would show it exists), listing and writing
   comments, editing a comment and liking; unliking, deleting one's own post and deleting one's own
   comment are allowed in every status (an unlike of a post the caller cannot read reports a like count
@@ -1093,11 +969,6 @@ saves, reports and moderation.
   removal and cleared by its restore, and the database allows one only on a post that is down
   (`ck_blog_posts_moderation_note`). Likes, saves and tags are plain rows; images are plain rows whose
   `post_id` is written only by a conditional update.
-- **Blocks:** posts and comments by anyone blocked either way are left out of a
-  learner's lists, and neither side can comment on, like or open the other's posts, via
-  `FriendshipReader`. Blocking is learner-only, so for Staff and Admin the blocked set is
-  normally empty. A block never hides a person's own posts from their own list. A post whose
-  author is erased (null) is nobody's to hide and stays in every list, whatever blocks the viewer has.
 - **Concurrency:** `@Version` on `blog_posts`, so an author's edit cannot silently
   undo a moderator's hide: the editor sends back the version it opened and a post that has
   changed since is refused as `BLOG_POST_STALE`; Hibernate's check on the write turns two saves that
@@ -1124,10 +995,10 @@ saves, reports and moderation.
   `{ saved }`; saving is rate limited (60 a minute), needs a post the caller may read
   (`BlogReadRule`) and `ensureOpenForInteraction`, and unsaving needs only that the post exists.
   `GET /api/blog/saved-posts` lists the caller's saves, latest save first, with the same summary as the
-  post list: a post hidden or removed since, or by someone the caller now has a block with, is left out
-  and comes back if that is undone (the save is not removed). Every summary carries `savedByMe`, and a
+  post list: a post hidden or removed since is left out and comes back if that is undone (the save is
+  not removed). Every summary carries `savedByMe`, and a
   saved post is never recommended. Saves are the caller's alone: no count, no list of who saved a post.
-  They are not part of the account export (see Still open); they go with the account by cascade.
+  They are part of the account export and go with the account by cascade.
 - **Recommendations:** `GET /api/blog/recommendations?limit=3` (3 by default, at most 10) answers
   `[{ post, reason: { kind, matchedTags } }]`, the best first, the same for the same data - nothing is
   rotated or drawn. The reader's declared learning is read through `user.api.LearnerGoalReader` as
@@ -1167,8 +1038,7 @@ saves, reports and moderation.
   Text that ends inside an image or a link never reaches the excerpt, so no truncated
   `blog-image:` fragment leaks.
 - **Erasure:** posts and comments stay and show as by a deleted user (`author_id`
-  set to null) - confirmed by the product owner on 2026-11-16, the same choice as
-  chat; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
+  set to null) - confirmed by the product owner on 2026-11-16; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
   `uploader_id` and is swept after a day); the erased user's reports are deleted by cascade,
   while what moderators decided stays on the content (its status and note). `resolved_by_user_id`
   is `on delete restrict`: Staff accounts are removed by an Admin and cannot
@@ -1188,8 +1058,7 @@ saves, reports and moderation.
   given the reason of the last hide or removal as `moderationNote` on the post, read from
   `blog_posts.moderation_note` (no one else is: Staff read content through the admin routes,
   which show every status).
-- **Talks to:** `friendship` via `FriendshipReader` (the blocked set for a list, whether two
-  accounts are blocked for one post); `user` via `UserDirectory` (the caller's id),
+- **Talks to:** `user` via `UserDirectory` (the caller's id),
   `PublicProfileReader` (name and picture for a whole page of authors in one call) and
   `LearnerGoalReader` (the declared level, certificate and skills, for recommendations).
 - **Entry points:** `/api/blog` - `posts` (list, create, one, edit, delete), `posts/{id}/like`,
@@ -1206,8 +1075,7 @@ saves, reports and moderation.
   that may be recommended, and the popular ones, come from `blog/query/BlogRecommendationQuery` on the same
   terms; the moderation queue (open reports grouped by content, then the
   start of each post and comment in one query each) lives in `blog/query/BlogModerationQueueQuery`
-  on the same terms; everything else is repository. The comment list is a repository
-  query that always passes at least one id to `not in`.
+  on the same terms; everything else is repository, the comment list included.
 - **Why:** posts, comments and moderation have their own lifecycle and reviewers;
   nothing here shares tables or vocabulary with the learning modules.
 - **Revisit if:** learners need search beyond tags and title, attaching learning
@@ -1216,9 +1084,7 @@ saves, reports and moderation.
   statistics table. The same holds for the recommendations: the candidates' like counts and the
   week's likes are counted on each call, and up to 500 candidates are weighed in memory. Weighting
   in the skill the learner scored lowest in a recent level check is a possible next step and is
-  not built. The comment count on a post card counts every visible comment whatever the
-  viewer has blocked, so a block can leave it a little high; make it per viewer only if that is
-  noticed.
+  not built.
 
 ## `shared` and `config`
 
@@ -1234,7 +1100,7 @@ These are technical packages, not business modules, and own no business tables.
   (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;
   `AnswerMatcher` decides whether a typed answer is another notation of an accepted one, for `exam`'s `TEXT_ENTRY`
   and `quiz`'s FILL_BLANK grading.
-- `config` wires security, OpenAPI, storage clients, and the chat WebSocket registration.
+- `config` wires security, OpenAPI and storage clients.
 
 Business enums, business DTOs, authorization decisions, and table writes do not
 belong in `shared`.
@@ -1320,23 +1186,12 @@ gone rather than kept: all three describe a state that no longer exists.
   recommendation is consumed during onboarding, so later reclassification is
   harmless today. Revisit when per-skill progress over time has to keep its
   meaning.
-- **Chat across instances.** A push reaches only sockets on the instance that
-  committed the message. Before the backend runs two instances, chat needs Postgres
-  `LISTEN/NOTIFY` (or equivalent) between them. `LISTEN` holds a dedicated connection,
-  which the session-mode pooler allows and transaction mode does not.
-- **Chat socket sends run on shared threads.** A push runs on the request thread that
-  committed the change and a ping on Boot's single scheduler thread; a half-open socket
-  can block either for Tomcat's blocking-send timeout. Move push and ping to a dedicated
-  executor (or lower the timeout) before chat traffic grows.
-- **Notifications** for friend requests, new messages while offline, comments on
+- **Notifications** for friend requests, comments on
   one's posts, and what moderators decided about a blog report or a post (the author finds
   the reason on the post, the reporter is not told). No module owns notifications yet; decide
   when the first one is built.
-- **Account export** covers `friendship`; `chat` and `blog` are not exported yet - which includes
-  `blog_post_saves`, the one table a reader owns there that nobody else can see. When blog is added to
-  the export, saves belong in it (`user_id = :u`).
-- **Privacy policy text** for erasure: chat messages, their images, blog posts and
-  comments stay after an account is erased, shown as by a deleted user. Decided; the
+- **Privacy policy text** for erasure: blog posts and comments stay after an account is
+  erased, shown as by a deleted user. Decided; the
   policy page still has to state it.
 
 ## `support`

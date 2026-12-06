@@ -18,7 +18,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +36,6 @@ import com.englow3.blog.entity.BlogTagKind;
 import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.query.BlogRecommendationQuery;
 import com.englow3.blog.service.BlogRecommendationService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.api.LearnerGoalReader.Goal;
 import com.englow3.user.api.PublicProfileReader;
@@ -52,7 +50,6 @@ import com.englow3.user.api.UserDirectory;
 class BlogRecommendationServiceTest {
 
     private final UserDirectory userDirectory = mock(UserDirectory.class);
-    private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final LearnerGoalReader goalReader = mock(LearnerGoalReader.class);
     private final BlogRecommendationQuery recommendationQuery = mock(BlogRecommendationQuery.class);
     private final BlogPostListQuery listQuery = mock(BlogPostListQuery.class);
@@ -61,8 +58,8 @@ class BlogRecommendationServiceTest {
     private final BlogPostSummaries summaries = new BlogPostSummaries(listQuery, publicProfileReader);
     private final Instant now = Instant.parse("2026-11-16T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final BlogRecommendationService service = new BlogRecommendationServiceImpl(userDirectory, friendshipReader,
-            goalReader, recommendationQuery, listQuery, summaries, clock);
+    private final BlogRecommendationService service = new BlogRecommendationServiceImpl(userDirectory, goalReader,
+            recommendationQuery, listQuery, summaries, clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID author = UUID.randomUUID();
@@ -192,9 +189,7 @@ class BlogRecommendationServiceTest {
     }
 
     @Test
-    void candidatesAreAskedForOverTheLastNinetyDaysWithTheCallersBlocksAndCapped() {
-        UUID blocked = UUID.randomUUID();
-        when(friendshipReader.blockedEitherWay(me)).thenReturn(Set.of(blocked));
+    void candidatesAreAskedForOverTheLastNinetyDaysForTheCallerAndCapped() {
         declared(goal("B1", "IELTS"));
 
         service.recommend(3);
@@ -206,8 +201,6 @@ class BlogRecommendationServiceTest {
         assertThat(cap.getValue()).isEqualTo(500);
         RecommendationFilter filter = filterPassedToTheCandidateQuery();
         assertThat(filter.viewerId()).isEqualTo(me);
-        assertThat(filter.hiddenAuthors()).containsExactly(blocked);
-        verify(friendshipReader, times(1)).blockedEitherWay(me);
     }
 
     @Test

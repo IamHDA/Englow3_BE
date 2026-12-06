@@ -51,13 +51,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html")
-                        .permitAll()
-                        // The chat socket: the HTTP layer lets the handshake through, and
-                        // ChatSocketHandshakeInterceptor accepts it only with a valid single-use ticket (browser)
-                        // or an already-authenticated Bearer token of a learner (mobile). A Bearer token that is
-                        // not valid is still refused with 401 by its filter.
-                        .requestMatchers("/ws/chat").permitAll()
-                        .requestMatchers("/actuator/startup", "/actuator/metrics", "/actuator/metrics/**")
+                        .permitAll().requestMatchers("/actuator/startup", "/actuator/metrics", "/actuator/metrics/**")
                         .hasRole("ADMIN")
                         // A second gate behind each admin controller's @PreAuthorize: a controller added under
                         // /api/admin without one is closed to learners rather than open to every signed-in user.

@@ -84,17 +84,6 @@ class SecurityConfigTest {
             mockMvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
             mockMvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
         }
-
-        /**
-         * A browser cannot send a token on a socket, so the HTTP layer lets the chat handshake through and the
-         * handshake interceptor checks the ticket. No handler is registered in this slice, so "let through" shows as
-         * 404 where "turned away" would be 401.
-         */
-        @Test
-        void letsTheChatSocketHandshakeThroughToItsInterceptor() throws Exception {
-            mockMvc.perform(get("/ws/chat")).andExpect(status().isNotFound());
-            mockMvc.perform(get("/ws/chat").param("ticket", "anything")).andExpect(status().isNotFound());
-        }
     }
 
     @Nested
@@ -113,23 +102,10 @@ class SecurityConfigTest {
                     .andExpect(status().isUnauthorized());
         }
 
-        /** Only the chat socket itself is open: nothing near it, and not the ticket endpoint that hands out entry. */
+        /** The chat socket is gone: its old path is an ordinary route now, closed to a visitor. */
         @Test
-        void keepsEveryOtherSocketPathAndTheTicketEndpointAuthenticated() throws Exception {
-            mockMvc.perform(get("/ws/other")).andExpect(status().isUnauthorized());
-            mockMvc.perform(get("/ws/chat/extra")).andExpect(status().isUnauthorized());
-            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                    .post("/api/chat/socket-tickets")).andExpect(status().isUnauthorized());
-        }
-
-        /** The route is open to a visitor, not to a forged token: a Bearer token that is not valid is still a 401. */
-        @Test
-        void stillRefusesAnInvalidBearerTokenOnTheChatSocket() throws Exception {
-            org.mockito.Mockito.when(jwtDecoder.decode("forged"))
-                    .thenThrow(new org.springframework.security.oauth2.jwt.BadJwtException("not valid"));
-
-            mockMvc.perform(get("/ws/chat").header("Authorization", "Bearer forged"))
-                    .andExpect(status().isUnauthorized());
+        void keepsTheFormerChatSocketPathAuthenticated() throws Exception {
+            mockMvc.perform(get("/ws/chat")).andExpect(status().isUnauthorized());
         }
 
         /** Every admin route is staff work at least; a learner is turned away at the filter. */

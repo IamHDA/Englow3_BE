@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -44,14 +43,6 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
 
     @Query("select f.requesterId as requesterId, f.addresseeId as addresseeId from Friendship f where f.id = :id")
     Optional<PairIds> findPairIds(@Param("id") UUID id);
-
-    /** Blocking removes the pair's friendship or pending request, whichever it is. */
-    @Modifying
-    @Query("""
-            delete from Friendship f
-            where (f.requesterId = :a and f.addresseeId = :b) or (f.requesterId = :b and f.addresseeId = :a)
-            """)
-    int deletePair(@Param("a") UUID a, @Param("b") UUID b);
 
     @Query("select f from Friendship f where " + ACTIVE_LEARNERS + " and " + """
             f.status = com.englow3.friendship.entity.FriendshipStatus.ACCEPTED

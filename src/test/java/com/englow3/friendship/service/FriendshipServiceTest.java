@@ -46,7 +46,6 @@ import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.entity.RelationshipStatus;
 import com.englow3.friendship.repository.FriendshipRepository;
 import com.englow3.friendship.repository.FriendshipRepository.PairIds;
-import com.englow3.friendship.repository.UserBlockRepository;
 import com.englow3.friendship.service.impl.FriendshipServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
@@ -65,11 +64,10 @@ class FriendshipServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final PublicProfileReader publicProfileReader = mock(PublicProfileReader.class);
     private final FriendshipRepository friendshipRepo = mock(FriendshipRepository.class);
-    private final UserBlockRepository userBlockRepo = mock(UserBlockRepository.class);
     private final Instant now = Instant.parse("2026-11-15T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
     private final FriendshipService service = new FriendshipServiceImpl(userDirectory, publicProfileReader,
-            friendshipRepo, userBlockRepo, clock);
+            friendshipRepo, clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
@@ -127,16 +125,6 @@ class FriendshipServiceTest {
         }
 
         @Test
-        void isRefusedWhenEitherSideHasBlockedTheOtherWithoutSaying() {
-            when(userBlockRepo.existsEitherWay(me, other)).thenReturn(true);
-
-            assertThatThrownBy(() -> service.sendRequest(new SendFriendRequestCommand(other))).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_ALLOWED"));
-            verify(friendshipRepo, never()).findPair(any(), any());
-            verify(friendshipRepo, never()).save(any());
-        }
-
-        @Test
         void staffCannotSendOneAndTakeNoLock() {
             when(publicProfileReader.isLearner(me)).thenReturn(false);
             when(publicProfileReader.lockLearners(anyCollection())).thenReturn(Set.of(other));
@@ -144,7 +132,6 @@ class FriendshipServiceTest {
             assertThatThrownBy(() -> service.sendRequest(new SendFriendRequestCommand(other))).isInstanceOfSatisfying(
                     ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
             verify(friendshipRepo, never()).lockPair(anyString());
-            verifyNoInteractions(userBlockRepo);
         }
 
         @Test
@@ -154,7 +141,7 @@ class FriendshipServiceTest {
 
             assertThatThrownBy(() -> service.sendRequest(new SendFriendRequestCommand(other))).isInstanceOfSatisfying(
                     NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
-            verifyNoInteractions(friendshipRepo, userBlockRepo);
+            verifyNoInteractions(friendshipRepo);
         }
 
         @Test
@@ -412,11 +399,7 @@ class FriendshipServiceTest {
         }
 
         @Test
-        void leavesOutTheCallerAndEveryoneBlockedEitherWay() {
-            UUID iBlocked = UUID.randomUUID();
-            UUID blockedMe = UUID.randomUUID();
-            when(userBlockRepo.blockedBy(me)).thenReturn(Set.of(iBlocked));
-            when(userBlockRepo.blockersOf(me)).thenReturn(Set.of(blockedMe));
+        void leavesOutTheCaller() {
             when(publicProfileReader.searchLearners(anyString(), anyCollection(), any(Pageable.class)))
                     .thenReturn(Page.empty());
 
@@ -425,7 +408,7 @@ class FriendshipServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Collection<UUID>> excluded = ArgumentCaptor.forClass(Collection.class);
             verify(publicProfileReader).searchLearners(eq("an"), excluded.capture(), any(Pageable.class));
-            assertThat(excluded.getValue()).containsExactlyInAnyOrder(me, iBlocked, blockedMe);
+            assertThat(excluded.getValue()).containsExactly(me);
         }
 
         @Test
@@ -484,25 +467,7 @@ class FriendshipServiceTest {
 
             assertThat(result.relationship()).isEqualTo(RelationshipStatus.SELF);
             assertThat(result.requestId()).isNull();
-            verifyNoInteractions(friendshipRepo, userBlockRepo, publicProfileReader);
-        }
-
-        @Test
-        void aLearnerYouBlockedIsBlockedByMe() {
-            when(userBlockRepo.existsByIdBlockerIdAndIdBlockedId(me, other)).thenReturn(true);
-
-            assertThat(service.relationshipWith(other).relationship()).isEqualTo(RelationshipStatus.BLOCKED_BY_ME);
-            verify(friendshipRepo, never()).findPair(any(), any());
-        }
-
-        @Test
-        void aLearnerWhoBlockedYouIsOnlyUnavailable() {
-            when(userBlockRepo.existsByIdBlockerIdAndIdBlockedId(other, me)).thenReturn(true);
-
-            RelationshipResult result = service.relationshipWith(other);
-
-            assertThat(result.relationship()).isEqualTo(RelationshipStatus.UNAVAILABLE);
-            assertThat(result.requestId()).isNull();
+            verifyNoInteractions(friendshipRepo, publicProfileReader);
         }
 
         @Test
@@ -513,7 +478,7 @@ class FriendshipServiceTest {
 
             assertThat(result.relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
             assertThat(result.requestId()).isNull();
-            verifyNoInteractions(friendshipRepo, userBlockRepo);
+            verifyNoInteractions(friendshipRepo);
         }
 
         @Test
@@ -523,7 +488,7 @@ class FriendshipServiceTest {
             RelationshipResult result = service.relationshipWith(other);
 
             assertThat(result.relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
-            verifyNoInteractions(friendshipRepo, userBlockRepo);
+            verifyNoInteractions(friendshipRepo);
         }
 
         @Test
@@ -550,28 +515,17 @@ class FriendshipServiceTest {
     class FriendCountOfALearner {
 
         @Test
-        void countsAnotherLearnersFriendsWhenNobodyBlockedAnybody() {
-            when(userBlockRepo.existsEitherWay(me, other)).thenReturn(false);
+        void countsAnotherLearnersFriends() {
             when(friendshipRepo.countFriendsOf(other)).thenReturn(7L);
 
             assertThat(service.friendCountOf(other)).isEqualTo(7L);
         }
 
         @Test
-        void aBlockEitherWayHidesTheLearnerAsIfTheyWereMissing() {
-            when(userBlockRepo.existsEitherWay(me, other)).thenReturn(true);
-
-            assertThatThrownBy(() -> service.friendCountOf(other)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
-            verify(friendshipRepo, never()).countFriendsOf(any());
-        }
-
-        @Test
-        void yourOwnCountNeverChecksForBlocks() {
+        void countsYourOwnFriends() {
             when(friendshipRepo.countFriendsOf(me)).thenReturn(3L);
 
             assertThat(service.friendCountOf(me)).isEqualTo(3L);
-            verifyNoInteractions(userBlockRepo);
         }
 
         @Test

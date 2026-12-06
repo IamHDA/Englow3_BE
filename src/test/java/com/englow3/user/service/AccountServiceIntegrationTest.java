@@ -253,14 +253,12 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void exportsSocialRecordsWithoutRevealingWhoBlockedTheCaller() {
+    void exportsTheCallersFriendshipsInEitherDirection() {
         LearnerFixture fixture = new LearnerFixture(jdbc);
         UUID sentTo = fixture.learner();
         UUID receivedFrom = fixture.learner();
         UUID accepted = fixture.learner();
         UUID unrelated = fixture.learner();
-        UUID blockedByMe = fixture.learner();
-        UUID blockedMe = fixture.learner();
         UUID sentId = UUID.randomUUID(), receivedId = UUID.randomUUID(), acceptedId = UUID.randomUUID();
         for (var row : List.of(Map.of("id", sentId, "requester", userId, "addressee", sentTo, "status", "PENDING"),
                 Map.of("id", receivedId, "requester", receivedFrom, "addressee", userId, "status", "PENDING"),
@@ -271,20 +269,11 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
                     values (:id, :requester, :addressee, :status, case when :status = 'ACCEPTED' then now() end)
                     """).params(row).update();
         }
-        jdbc.sql(
-                "insert into user_blocks (blocker_id, blocked_id) values (:owner, :blocked), (:blocker, :owner), (:other, :blocked)")
-                .param("owner", userId).param("blocked", blockedByMe).param("blocker", blockedMe)
-                .param("other", unrelated).update();
-
         Map<String, JsonNode> data = account.exportData();
 
         assertThat(data.get("friendships")).hasSize(3);
         assertThat(data.get("friendships")).extracting(row -> row.get("id").asString())
                 .containsExactlyInAnyOrder(sentId.toString(), receivedId.toString(), acceptedId.toString());
-        assertThat(data.get("userBlocks")).hasSize(1);
-        assertThat(data.get("userBlocks").get(0).get("blocker_id").asString()).isEqualTo(userId.toString());
-        assertThat(data.get("userBlocks").get(0).get("blocked_id").asString()).isEqualTo(blockedByMe.toString());
-        assertThat(data.get("userBlocks").toString()).doesNotContain(blockedMe.toString(), unrelated.toString());
         assertThat(data.get("exportMetadata").get("rowLimitPerKind").asInt()).isEqualTo(20_000);
     }
 
@@ -305,26 +294,9 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void exportsOwnChatAndBlogContributionsAndCleansOnlyUnsentChatImages() {
+    void exportsOwnBlogContributionsAndKeepsPostsOfAnErasedAuthor() {
         UUID other = new LearnerFixture(jdbc).learner();
-        UUID conversation = UUID.randomUUID(), post = UUID.randomUUID();
-        String unsent = "chat/unsent-" + conversation + ".png";
-        String sent = "chat/sent-" + conversation + ".png";
-        jdbc.sql("insert into chat_conversations (id, direct_key) values (:id, :key)").param("id", conversation)
-                .param("key", conversation.toString()).update();
-        jdbc.sql("insert into chat_participants (conversation_id, user_id) values (:id, :me), (:id, :other)")
-                .param("id", conversation).param("me", userId).param("other", other).update();
-        jdbc.sql("""
-                insert into chat_messages (id, conversation_id, seq, sender_id, client_id, body, image_object_key)
-                values (gen_random_uuid(), :c, 1, :me, 'mine', 'My text', :image),
-                       (gen_random_uuid(), :c, 2, :other, 'theirs', 'Private other text', null)
-                """).param("c", conversation).param("me", userId).param("other", other).param("image", sent).update();
-        jdbc.sql(
-                """
-                        insert into chat_image_uploads (id, conversation_id, uploader_id, object_key, content_type, content_length)
-                        values (gen_random_uuid(), :c, :me, :key, 'image/png', 100)
-                        """)
-                .param("c", conversation).param("me", userId).param("key", unsent).update();
+        UUID post = UUID.randomUUID();
         jdbc.sql("insert into blog_posts (id, author_id, title, body) values (:id, :me, 'My post', 'My content')")
                 .param("id", post).param("me", userId).update();
         jdbc.sql("""
@@ -334,25 +306,15 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
                 """).param("post", post).param("me", userId).param("other", other).update();
         try {
             Map<String, JsonNode> data = account.exportData();
-            assertThat(data.get("chatMessages")).hasSize(1);
-            assertThat(data.get("chatMessages").get(0).get("body").asString()).isEqualTo("My text");
-            assertThat(data.get("chatMemberships")).hasSize(1);
-            assertThat(data.get("chatUploads")).hasSize(1);
             assertThat(data.get("blogPosts")).hasSize(1);
             assertThat(data.get("blogComments")).hasSize(1);
-            assertThat(data.toString()).doesNotContain("Private other text", "Another comment");
+            assertThat(data.toString()).doesNotContain("Another comment");
 
             account.erase(email);
 
-            verify(storage).delete(anyString(), eq(unsent));
-            verify(storage, never()).delete(anyString(), eq(sent));
-            assertThat(count("chat_image_uploads", "uploader_id", userId)).isZero();
-            assertThat(count("chat_messages", "conversation_id", conversation)).isEqualTo(2);
-            assertThat(count("chat_messages", "sender_id", userId)).isZero();
             assertThat(count("blog_posts", "id", post)).isEqualTo(1);
             assertThat(count("blog_posts", "author_id", userId)).isZero();
         } finally {
-            jdbc.sql("delete from chat_conversations where id = :id").param("id", conversation).update();
             jdbc.sql("delete from blog_posts where id = :id").param("id", post).update();
         }
     }

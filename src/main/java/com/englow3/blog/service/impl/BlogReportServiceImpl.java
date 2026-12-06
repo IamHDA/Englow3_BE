@@ -82,10 +82,9 @@ public class BlogReportServiceImpl implements BlogReportService {
         return file(me, BlogTargetType.COMMENT, commentId, command);
     }
 
-    /** The post it is on is readable by the reader, and the comment's author has no block with them. */
+    /** The post it is on is readable by the reader. */
     private boolean canRead(BlogComment comment, UUID me) {
-        return postRepo.findById(comment.getPostId()).filter(post -> readRule.canRead(post, me)).isPresent()
-                && !readRule.isBlockedWith(comment.getAuthorId(), me);
+        return postRepo.findById(comment.getPostId()).filter(post -> readRule.canRead(post, me)).isPresent();
     }
 
     /**

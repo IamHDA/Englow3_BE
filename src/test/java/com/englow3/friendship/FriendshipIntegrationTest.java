@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -25,14 +24,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.friendship.dto.command.SendFriendRequestCommand;
-import com.englow3.friendship.dto.result.BlockedUserResult;
 import com.englow3.friendship.dto.result.FriendRequestOutcome;
 import com.englow3.friendship.dto.result.FriendRequestResult;
 import com.englow3.friendship.dto.result.FriendResult;
 import com.englow3.friendship.dto.result.LearnerSearchResult;
 import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.entity.RelationshipStatus;
-import com.englow3.friendship.service.BlockService;
 import com.englow3.friendship.service.FriendshipService;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.support.LearnerFixture;
@@ -50,8 +47,6 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
     JdbcClient jdbc;
     @Autowired
     FriendshipService friendshipService;
-    @Autowired
-    BlockService blockService;
     @Autowired
     FriendshipReader friendshipReader;
 
@@ -221,91 +216,11 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void blockingAFriendDeletesTheFriendshipAndStopsANewRequestEitherWay() {
-        UUID a = fixture.learner();
-        UUID b = fixture.learner();
-        insertFriendship(a, b, FriendshipStatus.ACCEPTED);
-
-        SignedIn.as(jdbc, b);
-        blockService.block(a);
-
-        assertThat(rowsBetween(a, b)).isZero();
-        assertThat(jdbc.sql("select count(*) from user_blocks where blocker_id = :b and blocked_id = :a").param("a", a)
-                .param("b", b).query(Long.class).single()).isEqualTo(1);
-        assertThatThrownBy(() -> sendAs(a, b)).isInstanceOfSatisfying(ForbiddenException.class,
-                e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_ALLOWED"));
-        assertThatThrownBy(() -> sendAs(b, a)).isInstanceOfSatisfying(ForbiddenException.class,
-                e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_ALLOWED"));
-
-        SignedIn.as(jdbc, b);
-        blockService.unblock(a);
-        assertThat(rowsBetween(a, b)).as("unblocking does not bring the friendship back").isZero();
-        blockService.unblock(a);
-    }
-
-    @Test
-    void blockingAPendingRequestDeletesItToo() {
-        UUID a = fixture.learner();
-        UUID b = fixture.learner();
-        sendAs(a, b);
-
-        SignedIn.as(jdbc, b);
-        blockService.block(a);
-        blockService.block(a);
-
-        assertThat(rowsBetween(a, b)).isZero();
-    }
-
-    @Test
-    void theReaderAnswersForBothDirectionsOfABlock() {
-        UUID a = fixture.learner();
-        UUID iBlocked = fixture.learner();
-        UUID blockedMe = fixture.learner();
-        UUID unrelated = fixture.learner();
-        SignedIn.as(jdbc, a);
-        blockService.block(iBlocked);
-        SignedIn.as(jdbc, blockedMe);
-        blockService.block(a);
-
-        assertThat(friendshipReader.blockedEitherWay(a)).containsExactlyInAnyOrder(iBlocked, blockedMe);
-        assertThat(friendshipReader.isBlockedEitherWay(a, iBlocked)).isTrue();
-        assertThat(friendshipReader.isBlockedEitherWay(iBlocked, a)).isTrue();
-        assertThat(friendshipReader.isBlockedEitherWay(blockedMe, a)).isTrue();
-        assertThat(friendshipReader.isBlockedEitherWay(a, unrelated)).isFalse();
-        assertThat(friendshipReader.blockedEitherWay(unrelated)).isEmpty();
-    }
-
-    @Test
-    void theBlockedListShowsTheNewestBlockFirst() {
-        UUID a = fixture.learner();
-        UUID older = fixture.learner("Older " + tag());
-        UUID newer = fixture.learner("Newer " + tag());
-        jdbc.sql(
-                "insert into user_blocks (blocker_id, blocked_id, created_at) values (:a, :b, now() - interval '2 hours')")
-                .param("a", a).param("b", older).update();
-        jdbc.sql(
-                "insert into user_blocks (blocker_id, blocked_id, created_at) values (:a, :b, now() - interval '1 hour')")
-                .param("a", a).param("b", newer).update();
-
-        SignedIn.as(jdbc, a);
-        List<BlockedUserResult> blocked = blockService.blocked(PageRequest.of(0, 10)).getContent();
-
-        assertThat(blocked).extracting(BlockedUserResult::userId).containsExactly(newer, older);
-        assertThat(blocked.get(0).displayName()).startsWith("Newer ");
-    }
-
-    @Test
     void searchFindsOnlyLearnersTheCallerMayInvite() {
         String tag = tag();
         UUID me = fixture.learner("Me-" + tag);
         UUID candidate = fixture.learner("Candidate-" + tag);
-        UUID iBlocked = fixture.learner("Blocked-by-me-" + tag);
-        UUID blockedMe = fixture.learner("Blocked-me-" + tag);
         fixture.staff("Staff-" + tag);
-        SignedIn.as(jdbc, me);
-        blockService.block(iBlocked);
-        SignedIn.as(jdbc, blockedMe);
-        blockService.block(me);
 
         SignedIn.as(jdbc, me);
         List<LearnerSearchResult> found = friendshipService.searchLearners("-" + tag, PageRequest.of(0, 20))
@@ -363,23 +278,14 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
     void relationshipAnswersWithAStateForEveryoneAndNeverAnError() {
         UUID me = fixture.learner();
         UUID staffAuthor = fixture.staff("Staff author " + tag());
-        UUID blockedMe = fixture.learner();
-        UUID iBlocked = fixture.learner();
         UUID stranger = fixture.learner();
-        SignedIn.as(jdbc, blockedMe);
-        blockService.block(me);
         SignedIn.as(jdbc, me);
-        blockService.block(iBlocked);
 
         assertThat(friendshipService.relationshipWith(me).relationship()).isEqualTo(RelationshipStatus.SELF);
         assertThat(friendshipService.relationshipWith(staffAuthor).relationship())
                 .isEqualTo(RelationshipStatus.NOT_APPLICABLE);
         assertThat(friendshipService.relationshipWith(UUID.randomUUID()).relationship())
                 .isEqualTo(RelationshipStatus.NOT_APPLICABLE);
-        assertThat(friendshipService.relationshipWith(blockedMe).relationship())
-                .isEqualTo(RelationshipStatus.UNAVAILABLE);
-        assertThat(friendshipService.relationshipWith(iBlocked).relationship())
-                .isEqualTo(RelationshipStatus.BLOCKED_BY_ME);
         assertThat(friendshipService.relationshipWith(stranger).relationship()).isEqualTo(RelationshipStatus.NONE);
 
         SignedIn.as(jdbc, staffAuthor);
@@ -388,35 +294,22 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void friendCountCountsBothSidesIgnoresPendingAndHidesBlockedLearners() {
+    void friendCountCountsBothSidesAndIgnoresPending() {
         UUID me = fixture.learner();
         UUID asked = fixture.learner();
         UUID askedMe = fixture.learner();
         UUID pending = fixture.learner();
-        UUID blocker = fixture.learner();
         UUID target = fixture.learner();
         insertFriendship(target, asked, FriendshipStatus.ACCEPTED);
         insertFriendship(askedMe, target, FriendshipStatus.ACCEPTED);
         insertFriendship(target, pending, FriendshipStatus.PENDING);
-        insertFriendship(blocker, target, FriendshipStatus.ACCEPTED);
 
         SignedIn.as(jdbc, me);
-        assertThat(friendshipService.friendCountOf(target)).as("both directions, never the pending one").isEqualTo(3);
+        assertThat(friendshipService.friendCountOf(target)).as("both directions, never the pending one").isEqualTo(2);
         assertThat(friendshipService.friendCountOf(UUID.randomUUID())).isZero();
 
         SignedIn.as(jdbc, target);
-        assertThat(friendshipService.friendCountOf(target)).isEqualTo(3);
-        blockService.block(me);
-
-        SignedIn.as(jdbc, me);
-        assertThatThrownBy(() -> friendshipService.friendCountOf(target)).isInstanceOfSatisfying(
-                com.englow3.shared.error.NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
-        SignedIn.as(jdbc, target);
-        assertThatThrownBy(() -> friendshipService.friendCountOf(me)).isInstanceOfSatisfying(
-                com.englow3.shared.error.NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
-        assertThat(friendshipService.friendCountOf(target)).as("one's own count ignores blocks").isEqualTo(3);
+        assertThat(friendshipService.friendCountOf(target)).isEqualTo(2);
     }
 
     @Test
@@ -432,23 +325,14 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void erasingAnAccountRemovesItsFriendshipsAndBlocks() {
+    void erasingAnAccountRemovesItsFriendships() {
         UUID a = fixture.learner();
         UUID friend = fixture.learner();
-        UUID blocked = fixture.learner();
-        UUID blocker = fixture.learner();
         insertFriendship(a, friend, FriendshipStatus.ACCEPTED);
-        jdbc.sql("insert into user_blocks (blocker_id, blocked_id) values (:a, :blocked)").param("a", a)
-                .param("blocked", blocked).update();
-        jdbc.sql("insert into user_blocks (blocker_id, blocked_id) values (:blocker, :a)").param("blocker", blocker)
-                .param("a", a).update();
 
         jdbc.sql("delete from users where id = :a").param("a", a).update();
 
         assertThat(rowsBetween(a, friend)).isZero();
-        assertThat(jdbc.sql("select count(*) from user_blocks where blocker_id = :a or blocked_id = :a").param("a", a)
-                .query(Long.class).single()).isZero();
-        assertThat(friendshipReader.blockedEitherWay(blocked)).isEmpty();
-        assertThat(Set.copyOf(friendshipReader.blockedEitherWay(blocker))).isEmpty();
+        assertThat(friendshipReader.friendIdsOf(friend)).isEmpty();
     }
 }

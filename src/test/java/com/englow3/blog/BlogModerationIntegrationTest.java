@@ -140,11 +140,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
                 .param("resolvedAt", "OPEN".equals(status) ? null : SqlTime.at(Instant.now())).update();
     }
 
-    private void block(UUID blocker, UUID blocked) {
-        jdbc.sql("insert into user_blocks (blocker_id, blocked_id) values (:a, :b)").param("a", blocker)
-                .param("b", blocked).update();
-    }
-
     private long count(String sql, Object... namedParams) {
         JdbcClient.StatementSpec spec = jdbc.sql(sql);
         for (int i = 0; i < namedParams.length; i += 2) {
@@ -251,19 +246,15 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     void aReaderCannotReportTheirOwnPostOrCommentOrAPostTheyCannotRead() {
         UUID author = fixture.learner();
         UUID reader = fixture.learner();
-        UUID blocked = fixture.learner();
         UUID post = insertPost(author);
         UUID hidden = insertPost(author, marker + " hidden", "HIDDEN");
         UUID ownComment = insertComment(post, reader, "mine", "VISIBLE");
-        block(author, blocked);
 
         assertThatThrownBy(() -> reportPost(author, post)).isInstanceOfSatisfying(BadRequestException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_REPORT_OWN_CONTENT"));
         assertThatThrownBy(() -> reportComment(reader, ownComment)).isInstanceOfSatisfying(BadRequestException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_REPORT_OWN_CONTENT"));
         assertThatThrownBy(() -> reportPost(reader, hidden)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
-        assertThatThrownBy(() -> reportPost(blocked, post)).isInstanceOfSatisfying(NotFoundException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
         assertThatThrownBy(() -> reportPost(reader, UUID.randomUUID())).isInstanceOf(NotFoundException.class);
 
@@ -282,17 +273,15 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aCommentIsReportedOnlyWhileVisibleOnAPostTheReaderCanReadByAnAuthorTheyHaveNoBlockWith() {
+    void aCommentIsReportedOnlyWhileVisibleOnAPostTheReaderCanRead() {
         UUID postAuthor = fixture.learner();
         UUID commenter = fixture.learner();
         UUID reader = fixture.learner();
-        UUID blockedFromCommenter = fixture.learner();
         UUID post = insertPost(postAuthor);
         UUID visible = insertComment(post, commenter, "rude words", "VISIBLE");
         UUID hiddenComment = insertComment(post, commenter, "already hidden", "HIDDEN");
         UUID hiddenPost = insertPost(postAuthor, marker + " hidden", "HIDDEN");
         UUID onHiddenPost = insertComment(hiddenPost, commenter, "on a hidden post", "VISIBLE");
-        block(commenter, blockedFromCommenter);
 
         ReportOutcome reported = reportComment(reader, visible);
 
@@ -304,8 +293,6 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             assertThatThrownBy(() -> reportComment(reader, unreadable)).isInstanceOfSatisfying(NotFoundException.class,
                     e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
         }
-        assertThatThrownBy(() -> reportComment(blockedFromCommenter, visible)).isInstanceOfSatisfying(
-                NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
     }
 
     @Test

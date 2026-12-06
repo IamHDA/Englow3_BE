@@ -21,8 +21,8 @@ import lombok.Getter;
  * is nothing here for a withdrawn request to be.
  * <p>
  * The rules guarded here are the ones about a single row: nobody befriends themselves, only the addressee accepts, only
- * a pending request can be accepted or withdrawn, only an accepted friendship can be ended. What spans rows - a block,
- * a request that crosses another - is the service's.
+ * a pending request can be accepted or withdrawn, only an accepted friendship can be ended. What spans rows - a request
+ * that crosses another - is the service's.
  */
 @Entity
 @Table(name = "friendships")

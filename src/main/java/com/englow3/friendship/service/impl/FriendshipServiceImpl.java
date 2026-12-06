@@ -30,7 +30,6 @@ import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.entity.RelationshipStatus;
 import com.englow3.friendship.repository.FriendshipRepository;
 import com.englow3.friendship.repository.FriendshipRepository.PairIds;
-import com.englow3.friendship.repository.UserBlockRepository;
 import com.englow3.friendship.service.FriendshipService;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
@@ -45,8 +44,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Orchestrates requests, friendships and the friend search. Learner-only writes first lock the participants' roles,
- * then take the pair's advisory lock and read afterwards. A block cannot race an accept, a promotion cannot race the
- * role check, and crossed requests cannot both create a row. Single-row rules live in {@link Friendship}.
+ * then take the pair's advisory lock and read afterwards. A promotion cannot race the role check, and crossed requests
+ * cannot both create a row. Single-row rules live in {@link Friendship}.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,7 +57,6 @@ public class FriendshipServiceImpl implements FriendshipService {
     private final UserDirectory userDirectory;
     private final PublicProfileReader publicProfileReader;
     private final FriendshipRepository friendshipRepo;
-    private final UserBlockRepository userBlockRepo;
     private final Clock clock;
 
     @Override
@@ -69,10 +67,6 @@ public class FriendshipServiceImpl implements FriendshipService {
         requireLearnerPair(me, other);
 
         friendshipRepo.lockPair(Friendship.pairKey(me, other));
-        if (userBlockRepo.existsEitherWay(me, other)) {
-            // Deliberately silent on who blocked whom.
-            throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "This learner cannot be invited");
-        }
 
         Instant now = Instant.now(clock);
         Optional<Friendship> existing = friendshipRepo.findPair(me, other);
@@ -173,13 +167,9 @@ public class FriendshipServiceImpl implements FriendshipService {
         UUID me = userDirectory.requireCurrentUserId();
         requireLearnerCaller(me);
 
-        // Always holds the caller, so the "not in" the search builds from it is never given an empty list.
-        Set<UUID> excluded = new HashSet<>();
-        excluded.add(me);
-        excluded.addAll(userBlockRepo.blockedBy(me));
-        excluded.addAll(userBlockRepo.blockersOf(me));
-
-        Page<PublicProfile> found = publicProfileReader.searchLearners(trimmed, excluded, ordered(page, "displayName"));
+        // The caller is left out of their own search, which also means the "not in" it builds is never empty.
+        Page<PublicProfile> found = publicProfileReader.searchLearners(trimmed, Set.of(me),
+                ordered(page, "displayName"));
         if (found.isEmpty()) {
             return new PageImpl<>(List.of(), found.getPageable(), found.getTotalElements());
         }
@@ -207,12 +197,6 @@ public class FriendshipServiceImpl implements FriendshipService {
         if (!publicProfileReader.isLearner(me) || !publicProfileReader.isLearner(otherUserId)) {
             return new RelationshipResult(otherUserId, RelationshipStatus.NOT_APPLICABLE, null);
         }
-        if (userBlockRepo.existsByIdBlockerIdAndIdBlockedId(me, otherUserId)) {
-            return new RelationshipResult(otherUserId, RelationshipStatus.BLOCKED_BY_ME, null);
-        }
-        if (userBlockRepo.existsByIdBlockerIdAndIdBlockedId(otherUserId, me)) {
-            return new RelationshipResult(otherUserId, RelationshipStatus.UNAVAILABLE, null);
-        }
         Friendship friendship = friendshipRepo.findPair(me, otherUserId).orElse(null);
         RelationshipStatus relationship = relationshipOf(friendship, me);
         UUID requestId = relationship == RelationshipStatus.REQUEST_RECEIVED ? friendship.getId() : null;
@@ -222,12 +206,7 @@ public class FriendshipServiceImpl implements FriendshipService {
     @Override
     @Transactional(readOnly = true)
     public long friendCountOf(UUID userId) {
-        UUID me = userDirectory.requireCurrentUserId();
-        // Only the number is public. Two learners who blocked each other do not see each other's page at all, and the
-        // answer says the learner is missing rather than that a block exists.
-        if (!userId.equals(me) && userBlockRepo.existsEitherWay(me, userId)) {
-            throw new NotFoundException("LEARNER_NOT_FOUND", "No such learner");
-        }
+        // Only the number is public, so anyone signed in may ask it.
         return friendshipRepo.countFriendsOf(userId);
     }
 

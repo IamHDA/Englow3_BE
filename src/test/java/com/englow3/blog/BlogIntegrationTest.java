@@ -163,11 +163,6 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         return id;
     }
 
-    private void block(UUID blocker, UUID blocked) {
-        jdbc.sql("insert into user_blocks (blocker_id, blocked_id) values (:a, :b)").param("a", blocker)
-                .param("b", blocked).update();
-    }
-
     private void setStatus(UUID post, String status) {
         jdbc.sql("update blog_posts set status = :status, version = version + 1 where id = :id").param("status", status)
                 .param("id", post).update();
@@ -922,83 +917,6 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("select count(*) from blog_comments where post_id = :p", "p", post)).isZero();
     }
 
-    // --- blocks ----------------------------------------------------------------------------------------------------
-
-    @Test
-    void aBlockInEitherDirectionHidesThePostsOfTheOtherAndRefusesEverythingOnThem() {
-        UUID blocker = fixture.learner();
-        UUID blocked = fixture.learner();
-        UUID bystander = fixture.learner();
-        UUID blockersPost = insertPost(blocker, marker + " by blocker");
-        UUID blockedsPost = insertPost(blocked, marker + " by blocked");
-        UUID bystandersPost = insertPost(bystander, marker + " by bystander");
-        block(blocker, blocked);
-
-        // Visibility is the contract here. Inserts can share a timestamp; their UUID tie-breaker is not creation order.
-        assertThat(titles(list(blocker))).containsExactlyInAnyOrder(marker + " by bystander", marker + " by blocker");
-        assertThat(titles(list(blocked))).containsExactlyInAnyOrder(marker + " by bystander", marker + " by blocked");
-        assertThat(titles(list(bystander))).hasSize(3);
-
-        for (UUID[] pair : new UUID[][] { { blocker, blockedsPost }, { blocked, blockersPost } }) {
-            SignedIn.as(jdbc, pair[0]);
-            assertThatThrownBy(() -> postService.get(pair[1])).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
-            assertThatThrownBy(() -> likeService.like(pair[1])).isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> commentService.create(pair[1], new SaveCommentCommand("hi")))
-                    .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> commentService.list(pair[1], PageRequest.of(0, 10)))
-                    .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> postService.update(pair[1], command("t", "b", 0L)))
-                    .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> postService.delete(pair[1])).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
-            // Taking a like back is always allowed and says nothing about the post: the count is 0.
-            assertThat(likeService.unlike(pair[1]).likeCount()).isZero();
-            // The author's own list answers with nothing rather than refusing, so it reveals no block either.
-            assertThat(
-                    postService
-                            .list(new ListPostsCommand(null, null, null, null,
-                                    pair[1].equals(blockedsPost) ? blocked : blocker, null), PageRequest.of(0, 10))
-                            .getContent()).isEmpty();
-        }
-        assertThat(bystandersPost).isNotNull();
-    }
-
-    @Test
-    void aBlockHidesTheCommentsOfTheOtherPersonOnAPostBothCanStillSee() {
-        UUID viewer = fixture.learner();
-        UUID blockedCommenter = fixture.learner();
-        UUID friendlyCommenter = fixture.learner();
-        UUID post = insertPost(fixture.learner(), marker + " busy");
-        insertComment(post, blockedCommenter, "from the blocked one", "VISIBLE", Instant.now().minusSeconds(20));
-        insertComment(post, friendlyCommenter, "from the other one", "VISIBLE", Instant.now().minusSeconds(10));
-        block(viewer, blockedCommenter);
-
-        SignedIn.as(jdbc, viewer);
-        assertThat(commentService.list(post, PageRequest.of(0, 10)).getContent()).extracting(BlogCommentResult::body)
-                .containsExactly("from the other one");
-        SignedIn.as(jdbc, blockedCommenter);
-        assertThat(commentService.list(post, PageRequest.of(0, 10)).getContent()).extracting(BlogCommentResult::body)
-                .containsExactly("from the blocked one", "from the other one");
-    }
-
-    @Test
-    void aCommentCannotBeEditedOnceThePostsAuthorHasBlockedTheCommenter() {
-        UUID postAuthor = fixture.learner();
-        UUID commenter = fixture.learner();
-        UUID post = insertPost(postAuthor, marker + " discussed");
-        SignedIn.as(jdbc, commenter);
-        BlogCommentResult written = commentService.create(post, new SaveCommentCommand("before the block"));
-        block(postAuthor, commenter);
-
-        assertThatThrownBy(() -> commentService.update(written.id(), new SaveCommentCommand("after the block")))
-                .isInstanceOfSatisfying(NotFoundException.class,
-                        e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
-
-        assertThat(jdbc.sql("select body from blog_comments where id = :id").param("id", written.id())
-                .query(String.class).single()).isEqualTo("before the block");
-    }
-
     // --- erasure ---------------------------------------------------------------------------------------------------
 
     @Test
@@ -1033,20 +951,6 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         assertThat(
                 listed.stream().filter(post -> post.title().endsWith("by leaver")).findFirst().orElseThrow().author())
                         .isNull();
-    }
-
-    @Test
-    void aPostWhoseAuthorIsErasedStillShowsInAListThatHasABlockInIt() {
-        UUID leaver = fixture.learner();
-        UUID viewer = fixture.learner();
-        UUID blockedAuthor = fixture.learner();
-        insertPost(leaver, marker + " by leaver");
-        insertPost(blockedAuthor, marker + " by blocked");
-        insertPost(fixture.learner(), marker + " by anyone");
-        jdbc.sql("update blog_posts set author_id = null where title = :t").param("t", marker + " by leaver").update();
-        block(viewer, blockedAuthor);
-
-        assertThat(titles(list(viewer))).containsExactlyInAnyOrder(marker + " by leaver", marker + " by anyone");
     }
 
     // --- images ----------------------------------------------------------------------------------------------------
@@ -1165,35 +1069,28 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aHiddenPostCannotBeSavedAndAPostOfSomeoneWhoBlockedTheReaderIsNotFound() {
+    void aHiddenPostCannotBeSaved() {
         UUID author = fixture.learner();
         UUID reader = fixture.learner();
         UUID hidden = insertPost(author, marker + " hidden", "HIDDEN", Instant.now());
-        UUID blockedOut = insertPost(author, marker + " blocked out");
-        block(author, reader);
 
         SignedIn.as(jdbc, reader);
-        assertThatThrownBy(() -> saveService.save(blockedOut)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
         assertThatThrownBy(() -> saveService.save(hidden)).isInstanceOfSatisfying(NotFoundException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
 
         SignedIn.as(jdbc, author);
         assertThatThrownBy(() -> saveService.save(hidden)).isInstanceOfSatisfying(ConflictException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_OPEN"));
-        assertThat(
-                count("select count(*) from blog_post_saves where post_id in (:a, :b)", "a", hidden, "b", blockedOut))
-                        .isZero();
+        assertThat(count("select count(*) from blog_post_saves where post_id = :p", "p", hidden)).isZero();
     }
 
     @Test
-    void aSaveCanBeTakenBackAfterThePostWasHiddenAndTheAuthorBlockedTheReader() {
+    void aSaveCanBeTakenBackAfterThePostWasHidden() {
         UUID author = fixture.learner();
         UUID reader = fixture.learner();
         UUID post = insertPost(author, marker + " saved then gone");
         save(post, reader, Instant.now());
         setStatus(post, "HIDDEN");
-        block(author, reader);
 
         SignedIn.as(jdbc, reader);
         assertThat(saveService.unsave(post).saved()).isFalse();
@@ -1204,7 +1101,6 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
     @Test
     void theSavedListHoldsOnlyTheCallersSavesLatestSaveFirstAndLeavesOutWhatIsNoLongerReadable() {
         UUID author = fixture.learner();
-        UUID blockedAuthor = fixture.learner();
         UUID reader = fixture.learner();
         UUID other = fixture.learner();
         Instant base = Instant.now().minus(5, ChronoUnit.DAYS);
@@ -1212,15 +1108,12 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         UUID savedLast = insertPost(author, marker + " written first", "PUBLISHED", base.minusSeconds(900));
         UUID savedFirst = insertPost(author, marker + " written last", "PUBLISHED", base);
         UUID hidden = insertPost(author, marker + " hidden", "PUBLISHED", base);
-        UUID byBlocked = insertPost(blockedAuthor, marker + " by blocked", "PUBLISHED", base);
         UUID notMine = insertPost(author, marker + " saved by someone else", "PUBLISHED", base);
         save(savedFirst, reader, base.plusSeconds(10));
         save(hidden, reader, base.plusSeconds(20));
-        save(byBlocked, reader, base.plusSeconds(30));
         save(savedLast, reader, base.plusSeconds(40));
         save(notMine, other, base.plusSeconds(50));
         setStatus(hidden, "HIDDEN");
-        block(reader, blockedAuthor);
 
         assertThat(savedIds(reader)).containsExactly(savedLast, savedFirst);
         SignedIn.as(jdbc, reader);
@@ -1282,9 +1175,8 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
 
     /** Other posts can fill the rest of the list as the newest; what is checked is what is recommended as a fit. */
     @Test
-    void aLearnerIsRecommendedWhatFitsTheirProfileAndNotTheirOwnSavedLikedHiddenBlockedOldOrWeaklyMatchingPosts() {
+    void aLearnerIsRecommendedWhatFitsTheirProfileAndNotTheirOwnSavedLikedHiddenOldOrWeaklyMatchingPosts() {
         UUID author = fixture.learner();
-        UUID blockedAuthor = fixture.learner();
         UUID reader = fixture.learner();
         declare(reader, "B1", "IELTS", "SPEAKING");
         Instant recent = Instant.now().minus(3, ChronoUnit.DAYS);
@@ -1294,11 +1186,10 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         UUID own = insertPost(reader, marker + " own", "PUBLISHED", recent);
         UUID saved = insertPost(author, marker + " saved", "PUBLISHED", recent);
         UUID hidden = insertPost(author, marker + " hidden", "HIDDEN", recent);
-        UUID byBlocked = insertPost(blockedAuthor, marker + " by blocked", "PUBLISHED", recent);
         UUID old = insertPost(author, marker + " old", "PUBLISHED", Instant.now().minus(100, ChronoUnit.DAYS));
         UUID weak = insertPost(author, marker + " weak", "PUBLISHED", recent);
         UUID liked = insertPost(author, marker + " liked", "PUBLISHED", recent);
-        for (UUID post : List.of(fits, alsoFits, own, saved, liked, hidden, byBlocked, old)) {
+        for (UUID post : List.of(fits, alsoFits, own, saved, liked, hidden, old)) {
             tag(post, "CERTIFICATE", "IELTS");
             tag(post, "SKILL", "SPEAKING");
             tag(post, "LEVEL", "B1");
@@ -1307,13 +1198,12 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         tag(weak, "LEVEL", "B2");
         save(saved, reader, Instant.now());
         like(liked, reader);
-        block(reader, blockedAuthor);
 
         SignedIn.as(jdbc, reader);
         List<BlogRecommendationResult> results = recommendationService.recommend(10);
 
         assertThat(results).extracting(result -> result.post().id()).contains(fits, alsoFits).doesNotContain(own, saved,
-                liked, hidden, byBlocked);
+                liked, hidden);
         assertThat(results).filteredOn(result -> result.kind() == BlogRecommendationKind.PROFILE)
                 .extracting(result -> result.post().id()).doesNotContain(old, weak);
         BlogRecommendationResult first = results.stream().filter(result -> result.post().id().equals(fits)).findFirst()
@@ -1385,7 +1275,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         like(likedByReader, reader);
 
         try {
-            List<UUID> latest = recommendationQuery.latest(new RecommendationFilter(reader, Set.of()), 2);
+            List<UUID> latest = recommendationQuery.latest(new RecommendationFilter(reader), 2);
 
             assertThat(latest).containsExactly(newest, nextNewest).doesNotContain(likedByReader, hidden, own);
         } finally {

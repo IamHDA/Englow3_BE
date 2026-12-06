@@ -10,7 +10,7 @@ import org.springframework.data.domain.Pageable;
 
 /**
  * What other learners may see of an account: name and picture, never email or profile details. The user module owns
- * identity, so modules that show people (friendship, chat, blog) ask here instead of reading {@code users}.
+ * identity, so modules that show people (friendship, blog) ask here instead of reading {@code users}.
  */
 public interface PublicProfileReader {
 

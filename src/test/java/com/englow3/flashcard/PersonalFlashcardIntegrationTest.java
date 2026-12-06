@@ -140,7 +140,7 @@ class PersonalFlashcardIntegrationTest extends PostgresIntegrationTest {
         assertThat(revised.sharedWith()).extracting(PersonalSetResult.Person::id).containsExactly(friend);
         assertThat(revised.cards()).extracting(c -> c.definitionVi()).containsExactly("tấm vé", "cổng");
 
-        // Back to public: the friend list goes, the set is open to anyone not blocked.
+        // Back to public: the friend list goes, the set is open to anyone.
         personalFlashcardService.updateSet(created.id(), new SavePersonalSetCommand("Airport", "", "travel", null,
                 FlashcardSetVisibility.PUBLIC, List.of(), List.of(), revised.version()));
         assertThat(count("flashcard_set_shares where flashcard_set_id = :id", created.id())).isZero();

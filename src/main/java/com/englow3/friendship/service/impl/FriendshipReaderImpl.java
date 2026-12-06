@@ -10,17 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.repository.FriendshipRepository;
-import com.englow3.friendship.repository.UserBlockRepository;
 
 import lombok.RequiredArgsConstructor;
 
-/** Reads only, and caches nothing: a block must take effect on the very next message or post. */
+/** Reads only, and caches nothing: an unfriend must take effect on the very next request. */
 @Service
 @RequiredArgsConstructor
 public class FriendshipReaderImpl implements FriendshipReader {
 
     private final FriendshipRepository friendshipRepo;
-    private final UserBlockRepository userBlockRepo;
 
     @Override
     @Transactional(readOnly = true)
@@ -33,19 +31,5 @@ public class FriendshipReaderImpl implements FriendshipReader {
     @Transactional(readOnly = true)
     public Set<UUID> friendIdsOf(UUID userId) {
         return new HashSet<>(friendshipRepo.findFriendIdsOf(userId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean isBlockedEitherWay(UUID a, UUID b) {
-        return userBlockRepo.existsEitherWay(a, b);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> blockedEitherWay(UUID userId) {
-        Set<UUID> either = new HashSet<>(userBlockRepo.blockedBy(userId));
-        either.addAll(userBlockRepo.blockersOf(userId));
-        return either;
     }
 }

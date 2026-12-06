@@ -94,7 +94,6 @@ services:
       mc mb --ignore-existing local/exams;
       mc mb --ignore-existing local/learning;
       mc mb --ignore-existing local/speaking;
-      mc mb --ignore-existing local/chat;
       mc mb --ignore-existing local/blog;
       mc mb --ignore-existing local/englow3-support;
       mc ilm rule add --expire-days 1 --prefix incoming/ local/englow3-support;

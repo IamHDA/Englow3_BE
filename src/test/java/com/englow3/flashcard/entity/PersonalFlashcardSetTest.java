@@ -114,38 +114,34 @@ class PersonalFlashcardSetTest {
 
     @Test
     void theOwnerAlwaysSeesTheirSet() {
-        assertThat(personal(FlashcardSetVisibility.PRIVATE, 0).isVisibleTo(OWNER, false, false)).isTrue();
+        assertThat(personal(FlashcardSetVisibility.PRIVATE, 0).isVisibleTo(OWNER, false)).isTrue();
     }
 
     @Test
     void aPrivateSetIsHiddenFromEveryoneElse() {
-        assertThat(personal(FlashcardSetVisibility.PRIVATE, 0).isVisibleTo(VIEWER, false, true)).isFalse();
+        assertThat(personal(FlashcardSetVisibility.PRIVATE, 0).isVisibleTo(VIEWER, true)).isFalse();
     }
 
     @Test
-    void aPublicSetIsShownToAnyoneNotBlocked() {
-        FlashcardSet set = personal(FlashcardSetVisibility.PUBLIC, 0);
-
-        assertThat(set.isVisibleTo(VIEWER, false, false)).isTrue();
-        assertThat(set.isVisibleTo(VIEWER, true, false)).isFalse();
+    void aPublicSetIsShownToAnyone() {
+        assertThat(personal(FlashcardSetVisibility.PUBLIC, 0).isVisibleTo(VIEWER, false)).isTrue();
     }
 
     @Test
     void aSelectedFriendsSetIsShownOnlyToASelectedFriend() {
         FlashcardSet set = personal(FlashcardSetVisibility.SELECTED_FRIENDS, 1);
 
-        assertThat(set.isVisibleTo(VIEWER, false, true)).isTrue();
-        assertThat(set.isVisibleTo(VIEWER, false, false)).isFalse();
-        assertThat(set.isVisibleTo(VIEWER, true, true)).isFalse();
+        assertThat(set.isVisibleTo(VIEWER, true)).isTrue();
+        assertThat(set.isVisibleTo(VIEWER, false)).isFalse();
     }
 
     @Test
     void aCatalogueSetIsVisibleOncePublishedAndOwnedByNobody() {
         FlashcardSet catalogue = catalogue();
 
-        assertThat(catalogue.isVisibleTo(VIEWER, false, false)).isFalse();
+        assertThat(catalogue.isVisibleTo(VIEWER, false)).isFalse();
         catalogue.publish(1, NOW);
-        assertThat(catalogue.isVisibleTo(VIEWER, true, false)).isTrue();
+        assertThat(catalogue.isVisibleTo(VIEWER, false)).isTrue();
         assertThat(catalogue.isOwnedBy(OWNER)).isFalse();
     }
 

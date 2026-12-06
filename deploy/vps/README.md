@@ -6,12 +6,12 @@ No database, MinIO or local AI model runs on the VPS.
 
 ## Layout and resource limits
 
-| Service    | RAM limit | CPU limit | Host port                                        |
-| ---------- | --------- | --------- | ------------------------------------------------ |
-| web        | 768 MiB   | 0.75      | `127.0.0.1:3200`                                 |
-| BFF        | 256 MiB   | 0.5       | none                                             |
-| backend    | 1,280 MiB | 1.25      | `127.0.0.1:18080` (Caddy's chat socket upstream) |
-| AI service | 512 MiB   | 0.5       | none                                             |
+| Service    | RAM limit | CPU limit | Host port        |
+| ---------- | --------- | --------- | ---------------- |
+| web        | 768 MiB   | 0.75      | `127.0.0.1:3200` |
+| BFF        | 256 MiB   | 0.5       | none             |
+| backend    | 1,280 MiB | 1.25      | none             |
+| AI service | 512 MiB   | 0.5       | none             |
 
 The combined memory limits are 2.75 GiB. Every container has an init process,
 a PID limit and rotating logs. Caddy on the host continues to own ports 80/443.
@@ -66,8 +66,8 @@ systemctl reload caddy
 
 In Supabase Auth URL Configuration, add `https://englow3.duckdns.org/auth/callback` and
 `https://englow3.duckdns.org/auth/reset` to the redirect allow list. Keep the existing dev/main URLs. HTTPS is needed
-for microphone recording and secure cookies. Chat uses the same site's
-`wss://HOST/ws/chat`; only this path is routed directly to Spring Boot.
+for microphone recording and secure cookies. Every request reaches Spring Boot through the
+web and the BFF; Caddy routes nothing to it directly.
 
 ## GitHub configuration
 
@@ -93,13 +93,11 @@ Repository secrets; variables take precedence when both are set):
 | `TESTING_SUPABASE_URL`             | `https://PROJECT.supabase.co`                  |
 | `TESTING_SUPABASE_PUBLISHABLE_KEY` | public publishable key, never service-role key |
 | `TESTING_SITE_URL`                 | `https://englow3.duckdns.org`                  |
-| `TESTING_CHAT_WS_URL`              | `wss://englow3.duckdns.org`                    |
 | `TESTING_OPERATOR_NAME`            | optional, defaults to `Englow3`                |
 | `TESTING_CONTACT_EMAIL`            | optional                                       |
 
-`TESTING_SITE_URL` and `TESTING_CHAT_WS_URL` default to
-`https://englow3.duckdns.org` and `wss://englow3.duckdns.org` respectively;
-set them only when overriding this hostname.
+`TESTING_SITE_URL` defaults to `https://englow3.duckdns.org`; set it only when
+overriding this hostname.
 
 Both repos can override the port with variable `VPS_PORT` (default `26266`).
 
@@ -113,7 +111,7 @@ Both repos can override the port with variable `VPS_PORT` (default `26266`).
 4. Each workflow uploads its Compose bundle, pulls both images before replacing
    any container, then waits for service health. The shared network and distinct
    project names keep existing Zalo/Facebook containers outside these updates.
-5. Check login, a learning page, upload/download, chat WebSocket and one AI task
+5. Check login, a learning page, upload/download and one AI task
    if enabled. Readiness checks do not spend money on inference calls.
 6. Disable the old testing Render/Vercel auto-deploy integrations and stop the
    old testing worker after cutover. Removing the hooks from these workflows
@@ -154,4 +152,4 @@ bash deploy/vps/deploy.test.sh
 ```
 
 The deployment tests use a fake Docker command and no credentials. Real readiness
-and the full login/upload/chat/AI flow must also be checked after the first deploy.
+and the full login/upload/AI flow must also be checked after the first deploy.

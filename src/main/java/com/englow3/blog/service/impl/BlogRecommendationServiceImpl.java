@@ -30,7 +30,6 @@ import com.englow3.blog.helper.BlogRecommendationScore.Profile;
 import com.englow3.blog.query.BlogPostListQuery;
 import com.englow3.blog.query.BlogRecommendationQuery;
 import com.englow3.blog.service.BlogRecommendationService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.api.UserDirectory;
 
@@ -56,7 +55,6 @@ public class BlogRecommendationServiceImpl implements BlogRecommendationService 
     static final int MAX_CANDIDATES = 500;
 
     private final UserDirectory userDirectory;
-    private final FriendshipReader friendshipReader;
     private final LearnerGoalReader goalReader;
     private final BlogRecommendationQuery recommendationQuery;
     private final BlogPostListQuery listQuery;
@@ -72,7 +70,7 @@ public class BlogRecommendationServiceImpl implements BlogRecommendationService 
         UUID me = userDirectory.requireCurrentUserId();
         int size = Math.max(1, Math.min(limit, MAX_LIMIT));
         Instant now = Instant.now(clock);
-        RecommendationFilter filter = new RecommendationFilter(me, friendshipReader.blockedEitherWay(me));
+        RecommendationFilter filter = new RecommendationFilter(me);
 
         List<Chosen> chosen = new ArrayList<>(byProfile(me, filter, now, size));
         if (chosen.size() < size) {

@@ -9,8 +9,7 @@ import com.englow3.shared.error.BadRequestException;
  * What a blog image may be and where it lives in object storage.
  * <p>
  * The key convention belongs to this module, not to {@code shared/storage}: the storage client moves bytes and has no
- * opinion about what a key means. Pure, so both halves can be checked without a bucket. Chat has its own copy of the
- * same idea; two modules' rules for their own images are not yet one rule.
+ * opinion about what a key means. Pure, so both halves can be checked without a bucket.
  */
 public final class BlogImages {
 

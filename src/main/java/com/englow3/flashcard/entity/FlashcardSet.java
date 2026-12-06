@@ -172,23 +172,18 @@ public class FlashcardSet {
     }
 
     /**
-     * Whether {@code viewerId} may open this set. The two flags are facts the service looked up - they span other
-     * tables - and the decision made from them is this set's.
+     * Whether {@code viewerId} may open this set. The flag is a fact the service looked up - it spans other tables -
+     * and the decision made from it is this set's.
      *
-     * @param blockedEitherWay
-     *            the owner and the viewer have blocked one another, in either direction
      * @param selectedFriend
      *            the viewer is on this set's friend list and is still the owner's friend
      */
-    public boolean isVisibleTo(UUID viewerId, boolean blockedEitherWay, boolean selectedFriend) {
+    public boolean isVisibleTo(UUID viewerId, boolean selectedFriend) {
         if (!isPersonal()) {
             return status == FlashcardSetStatus.PUBLISHED;
         }
         if (createdByUserId.equals(viewerId)) {
             return true;
-        }
-        if (blockedEitherWay) {
-            return false;
         }
         return switch (visibility) {
             case PUBLIC -> true;

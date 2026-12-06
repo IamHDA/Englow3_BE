@@ -47,7 +47,6 @@ import com.englow3.blog.repository.BlogPostImageRepository;
 import com.englow3.blog.repository.BlogPostLikeRepository;
 import com.englow3.blog.repository.BlogPostRepository;
 import com.englow3.blog.service.BlogPostService;
-import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
@@ -91,7 +90,6 @@ public class BlogPostServiceImpl implements BlogPostService {
     static final int MAX_PAGE_SIZE = 50;
 
     private final UserDirectory userDirectory;
-    private final FriendshipReader friendshipReader;
     private final PublicProfileReader publicProfileReader;
     private final BlogReadRule readRule;
     private final BlogPostRepository postRepo;
@@ -193,7 +191,6 @@ public class BlogPostServiceImpl implements BlogPostService {
     @Transactional(readOnly = true)
     public Page<BlogPostSummaryResult> list(ListPostsCommand command, Pageable page) {
         UUID me = userDirectory.requireCurrentUserId();
-        Set<UUID> hidden = friendshipReader.blockedEitherWay(me);
         String titleTerm = titleTerm(command.q());
 
         int size = Math.max(1, Math.min(page.getPageSize(), MAX_PAGE_SIZE));
@@ -201,7 +198,7 @@ public class BlogPostServiceImpl implements BlogPostService {
         // An offset past what an int can hold is past any table: the empty page it gets is the right answer.
         int offset = (int) Math.min(pageable.getOffset(), Integer.MAX_VALUE);
         BlogPostSort sort = command.sort() == null ? BlogPostSort.NEWEST : command.sort();
-        PostListFilter filter = new PostListFilter(me, hidden, titleTerm, command.skill(), command.level(),
+        PostListFilter filter = new PostListFilter(me, titleTerm, command.skill(), command.level(),
                 command.certificate(), command.authorId(), sort, size, offset);
 
         List<BlogPostSummaryResult> content = summaries.of(listQuery.list(filter));
@@ -233,9 +230,8 @@ public class BlogPostServiceImpl implements BlogPostService {
                 imageLinks.of(post.getId(), post.getBody()), BlogPostSummaries.authorOf(post.getAuthorId(), profiles),
                 tags, post.getStatus(), post.getVersion(), likeRepo.countByIdPostId(postId),
                 commentRepo.countByPostIdAndStatus(postId, BlogCommentStatus.VISIBLE),
-                likeRepo.existsByIdPostIdAndIdUserId(postId, me), post.isEditableBy(me),
-                // A block would have made the post unreadable above, so what is left to ask is whether it is open.
-                post.isOpenForInteraction(), post.getCreatedAt(), post.getEditedAt(), moderationNote(post, me));
+                likeRepo.existsByIdPostIdAndIdUserId(postId, me), post.isEditableBy(me), post.isOpenForInteraction(),
+                post.getCreatedAt(), post.getEditedAt(), moderationNote(post, me));
     }
 
     /**
