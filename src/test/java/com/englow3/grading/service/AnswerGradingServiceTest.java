@@ -42,7 +42,6 @@ import com.englow3.grading.entity.AnswerReviewAssignment;
 import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.repository.AnswerGradingRepository;
 import com.englow3.grading.repository.AnswerReviewAssignmentRepository;
-import com.englow3.grading.service.impl.AnswerGradingServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
@@ -70,7 +69,7 @@ class AnswerGradingServiceTest {
             AnswerReviewAssignmentRepository.class);
     private final UserDirectory users = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final AnswerGradingServiceImpl service = new AnswerGradingServiceImpl(answerGradingRepo, queue,
+    private final AnswerGradingService service = new AnswerGradingService(answerGradingRepo, queue,
             JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events,
             answerReviewAssignmentRepo, users, currentUser);
 

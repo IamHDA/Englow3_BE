@@ -32,7 +32,6 @@ import com.englow3.dictation.entity.DictationSentence;
 import com.englow3.dictation.repository.DictationAttemptRepository;
 import com.englow3.dictation.repository.DictationLessonRepository;
 import com.englow3.dictation.repository.DictationSentenceRepository;
-import com.englow3.dictation.service.impl.DictationServiceImpl;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.storage.PresignedUrlResolver;
@@ -56,8 +55,8 @@ class DictationServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final PresignedUrlResolver presignedUrls = mock(PresignedUrlResolver.class);
 
-    private final DictationService service = new DictationServiceImpl(lessonRepo, sentenceRepo, attemptRepo,
-            userDirectory, presignedUrls, CLOCK, "learning", Duration.ofHours(3));
+    private final DictationService service = new DictationService(lessonRepo, sentenceRepo, attemptRepo, userDirectory,
+            presignedUrls, CLOCK, "learning", Duration.ofHours(3));
 
     private final UUID userId = UUID.randomUUID();
     private DictationLesson lesson;

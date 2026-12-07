@@ -3,6 +3,13 @@ package com.englow3.exam.helper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.englow3.exam.entity.AttemptAnswer;
+import com.englow3.exam.entity.ResponseTaskType;
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 
 /** IELTS band arithmetic (docs/decisions.md, D-IELTS-6). Pure. */
 public final class IeltsBand {
@@ -44,6 +51,31 @@ public final class IeltsBand {
     public static BigDecimal bandFor(BigDecimal points, BigDecimal maxRawScore) {
         return maxRawScore.signum() == 0 ? BigDecimal.ZERO
                 : round(points.multiply(TOP_BAND).divide(maxRawScore, 4, RoundingMode.HALF_UP));
+    }
+
+    /**
+     * Writing: Task 2 counts twice Task 1. Speaking: the mean of its parts. An answer's band is the share of its
+     * question's points it earned on the 9-band scale; one left unanswered earned none. A Writing section that is not
+     * one Task 1 and one Task 2 has no band rather than a made-up one.
+     */
+    public static BigDecimal responseBand(SectionType sectionType, List<AttemptAnswer> answers,
+            Map<UUID, GradingQuestion> questions) {
+        if (sectionType == SectionType.SPEAKING) {
+            return IeltsBand.mean(answers.stream().map(answer -> bandOf(answer, questions)).toList());
+        }
+        List<BigDecimal> task1 = bandsOf(ResponseTaskType.TASK_1, answers, questions);
+        List<BigDecimal> task2 = bandsOf(ResponseTaskType.TASK_2, answers, questions);
+        return task1.size() == 1 && task2.size() == 1 ? IeltsBand.writing(task1.get(0), task2.get(0)) : null;
+    }
+
+    private static List<BigDecimal> bandsOf(ResponseTaskType taskType, List<AttemptAnswer> answers,
+            Map<UUID, GradingQuestion> questions) {
+        return answers.stream().filter(answer -> questions.get(answer.getQuestionId()).taskType() == taskType)
+                .map(answer -> bandOf(answer, questions)).toList();
+    }
+
+    private static BigDecimal bandOf(AttemptAnswer answer, Map<UUID, GradingQuestion> questions) {
+        return IeltsBand.bandFor(answer.getAwardedRawScore(), questions.get(answer.getQuestionId()).maxRawScore());
     }
 
     /** The CEFR level Cambridge aligns a band with: 4.0-5.0 B1, 5.5-6.5 B2, 7.0-8.0 C1, 8.5-9.0 C2. */

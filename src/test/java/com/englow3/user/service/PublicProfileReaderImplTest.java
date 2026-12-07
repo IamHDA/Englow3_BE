@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,16 +23,18 @@ import org.springframework.data.domain.Pageable;
 
 import com.englow3.user.api.PublicProfileReader;
 import com.englow3.user.api.PublicProfileReader.PublicProfile;
+import com.englow3.user.api.PublicProfileReader.WallProfile;
+import com.englow3.user.dto.result.PublicProfileResult;
 import com.englow3.user.entity.Role;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.PublicProfileReaderImpl;
 
 class PublicProfileReaderImplTest {
 
     private final UserRepository userRepo = mock(UserRepository.class);
-    private final PublicProfileReader reader = new PublicProfileReaderImpl(userRepo, "https://cdn.example/avatars",
-            "/avatars");
+    private final PublicProfileService publicProfileService = mock(PublicProfileService.class);
+    private final PublicProfileReader reader = new PublicProfileReaderImpl(userRepo, publicProfileService,
+            "https://cdn.example/avatars", "/avatars");
 
     private static User user(UUID id, String displayName, String avatarKey) {
         User user = mock(User.class);
@@ -107,5 +110,20 @@ class PublicProfileReaderImplTest {
 
         assertThat(result).isEmpty();
         verify(userRepo).searchLearners(eq("%50!%!_off!!%"), eq(Set.of(excluded)), eq(page));
+    }
+
+    /**
+     * The wall is the public-profile endpoint's own answer, passed on field for field and not worked out a second time.
+     */
+    @Test
+    void theWallProfileIsWhatThePublicProfileServiceAnswers() {
+        UUID id = UUID.randomUUID();
+        Instant joined = Instant.parse("2026-01-02T03:04:05Z");
+        when(publicProfileService.wall(id)).thenReturn(new PublicProfileResult(id, "An", "/avatars/fox.svg",
+                "https://cdn.example/avatars/users/banner.png", true, joined));
+
+        assertThat(reader.requireWallProfile(id)).isEqualTo(new WallProfile(id, "An", "/avatars/fox.svg",
+                "https://cdn.example/avatars/users/banner.png", true, joined));
+        verifyNoInteractions(userRepo);
     }
 }

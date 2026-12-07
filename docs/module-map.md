@@ -70,7 +70,9 @@ skills, and onboarding.
   contracts for cross-module identity lookup and placement recording.
   `user.api.PublicProfileReader` hands other modules what other learners may see of an
   account - display name and avatar URL, never email - for a set of ids in one query,
-  whether an id is a learner, and the learner search by display name (`friendship`, `blog` and `flashcard` use it).
+  whether an id is a learner, the learner search by display name, and `requireWallProfile` - an account's wall header
+  (display name, avatar, banner, staff flag, join date), the same answer as `GET /api/user/{userId}/public-profile`,
+  `USER_NOT_FOUND` for an unknown id (`friendship`, `blog` and `flashcard` use it).
   `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
@@ -129,7 +131,7 @@ answers, and section results.
   `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade`
   is never reached with one.
 - **Practising Writing and Speaking (D-EXAM-1, slice practice):** a practice whose chosen parts include a WRITING or
-  SPEAKING part (`ExamAttempt.startSectionedPractice`, chosen in `ExamAttemptServiceImpl.planPractice`) is handed in
+  SPEAKING part (`ExamAttempt.startSectionedPractice`, chosen in `ExamAttemptService.planPractice`) is handed in
   section by section through the machinery above, not a second engine; a practice of Listening and Reading parts only is
   unchanged (no section rows, no deadline, submitted whole and scored at once).
   - **Sections:** one `attempt_section_results` row for each skill the chosen parts belong to, each totalled over the
@@ -195,17 +197,17 @@ answers, and section results.
     only through the announcement.
   - **Draft saving** is per section (`PUT .../sections/{sectionType}/draft`, see "Learner routes"), so the draft the
     sweep reads holds each section's answers as last saved while that section was open and on its clock. The
-    whole-attempt `ExamAttemptServiceImpl.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
+    whole-attempt `ExamAttemptService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
-  `ExamAttempt.settle`, which `ExamAttemptSectionServiceImpl` calls through one private step, `settleAndAnnounce`, from
+  `ExamAttempt.settle`, which `ExamAttemptSectionService` calls through one private step, `settleAndAnnounce`, from
   every path: a section's hand-in or skip, `markAnswer`, `reconcileMarks` and `sweep`. When that step moves the attempt
   to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
-  being false for a practice - as `ExamAttemptServiceImpl.scoreAttempt` does for a single sitting, listeners running after
+  being false for a practice - as `ExamAttemptService.scoreAttempt` does for a single sitting, listeners running after
   commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
   percentage and start time (a practice never does). Only that move is
   announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
   after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
-  in `ExamAttemptServiceImpl.start` for an open attempt past its deadline, can only expire it.
+  in `ExamAttemptService.start` for an open attempt past its deadline, can only expire it.
   - **IELTS band into the profile (D-EXAM-1 step 6):** the same step also calls `PlacementRecorder.recordIeltsBand` for a
     full (not practice) attempt over the four skills, keyed by the
     attempt id and its start time: the provisional band (`ExamAttempt.provisionalBand`, the lower of the Listening and
@@ -350,7 +352,7 @@ answers, and section results.
   like any other, once it has a submission window (`Exam.requireSittable` refuses it without one: `EXAM_PRODUCTIVE_NEEDS_WINDOW`,
   fed by `ExamRepository.countProductiveSections`), every Writing or Speaking section has a clock of its own (the author sets
   `time_limit_seconds`, the system never fills it in: `EXAM_SECTION_TIME_REQUIRED` lists the section types, checked by
-  `ExamReviewServiceImpl` from `ExamRepository.findProductiveSectionTypesWithoutClock`) and every written or spoken question has its task type
+  `ExamReviewService` from `ExamRepository.findProductiveSectionTypesWithoutClock`) and every written or spoken question has its task type
   (`QuestionRepository.findIncompleteQuestionOrderNos` reports one without as `EXAM_HAS_INCOMPLETE_QUESTION`; such a
   question has no options or answers to be incomplete in). TOEIC is Listening and Reading only: a TOEIC paper with a Writing or
   Speaking section is refused (`EXAM_TOEIC_LISTENING_READING_ONLY`, in `Exam.requireSittable`). The IELTS Writing and Speaking rules
@@ -440,7 +442,7 @@ history, learner statistics, and flashcard batch import.
   via `PublicProfileReader` (owner
   and shared-with names for a page in one call). It reads neither module's tables.
 - **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
-  progress on them, by cascade) are deleted by `AccountServiceImpl` before the user row,
+  progress on them, by cascade) are deleted by `AccountService` before the user row,
   because `created_by_user_id` restricts; the export includes them.
 
 ## `quiz` (removed)
@@ -705,7 +707,7 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   chấm bài của chính mình. Admin giao người (cần `expectedRevision` và lý do), chỉ giao được lần
   chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
   người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
-  `AnswerGradingServiceImpl` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
+  `AnswerGradingService` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
 - **Bảng `answer_review_assignments` (V112):** `testing` đã tạo bảng này ở V108 với dạng khác (`released_at`, khóa ngoại
   `NOT NULL` không có `ON DELETE`); V112 đổi nó về dạng của ta: `ended_at`, `reviewer_id`/`assigned_by` được null và
   `ON DELETE SET NULL` (xóa tài khoản staff không xóa lịch sử chấm), CHECK `ended_at >= created_at`, một phân công đang
@@ -725,7 +727,7 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   - **Ai thấy gì:** admin thấy tất cả. Người khác không bao giờ thấy bài của chính mình; ngoài ra thấy bài mình đang giữ, bài
     mình đã chấm, và bài `NEEDS_REVIEW` chưa ai giữ mà mình là tác giả đề bài (cùng luật với `markByReviewer`: tác giả là người chấm
     mặc định, mất quyền khi đã giao người khác). Bài chưa ai giữ và không rõ tác giả chỉ admin thấy và giao. Luật này có hai bản
-    cùng nội dung, SQL ở `GradingReviewQuery` và `AnswerGradingServiceImpl.inQueueOf`; sửa cùng lúc.
+    cùng nội dung, SQL ở `GradingReviewQuery` và `AnswerGradingService.inQueueOf`; sửa cùng lúc.
   - Không có cờ `app.grading.automatic-enabled`.
 - **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
   lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
@@ -823,8 +825,9 @@ who is connected to whom among learners. Blocking was removed from the product (
   before the pair lock; role updates take an incompatible user-row write lock. Acceptance
   rechecks both people after obtaining those locks, including a requester's later promotion.
 - **Talks to:** `user` via `user.api.PublicProfileReader` (name and picture for a whole
-  page of people in one call, whether an id is a learner, and the learner search by
-  display name - never by email) and `UserDirectory` (the caller's id). Publishes
+  page of people in one call, whether an id is a learner, the learner search by
+  display name - never by email - and the wall header of one account) and `UserDirectory`
+  (the caller's id). Publishes
   `friendship.api.FriendshipReader` - are two learners friends, who are a learner's
   friends - for `flashcard` (sets shared with selected friends). It depends on none of them.
 - **Erasure:** `friendships` cascades from `users`.
@@ -833,17 +836,22 @@ who is connected to whom among learners. Blocking was removed from the product (
   Account export's declared read of `friendships` includes caller-involved rows, including
   suspended relationships. The search itself runs in `user`, behind
   `PublicProfileReader`, because it reads `users`.
-- **Entry points:** `/api/friends` (friends, requests, search, relationships, and
-  `/users/{userId}/count` for a learner's friend count).
+- **Entry points:** `/api/friends` (friends, requests, search, relationships,
+  `/users/{userId}/count` for a learner's friend count, and `/users/{userId}/wall` for the top of an
+  account's wall in one call).
 - **Relationship as seen by a viewer:** `NONE`, `FRIENDS`, `REQUEST_SENT`,
   `REQUEST_RECEIVED`, `SELF`, and `NOT_APPLICABLE` (viewer or target is not a learner, so no
   friend actions apply).
 - **Visibility:** anyone may read how many active friends a learner has; only the owner
   reads the list itself. Private lists and badge totals contain only current learner pairs.
-- **Wall (a screen, not a module):** each account's page is composed in the BFF: the
-  relationship (`friendship`), the public profile (`user`), the friend count (`friendship`)
-  and posts by author (`blog`) are fetched in parallel, each as its own nullable field. Staff
-  and Admin have walls with posts, no friend actions and no friend count.
+- **Wall (a screen, not a module):** the top of each account's page - `GET /api/friends/users/{userId}/wall` -
+  answers `{ userId, relationship, friendCount, profile }` in one read: `relationship` is exactly what
+  `/relationships/{userId}` answers, `friendCount` is what `/users/{userId}/count` answers (null where the
+  relationship is `NOT_APPLICABLE`, so staff and Admin show no count), and `profile` is what
+  `/api/user/{userId}/public-profile` answers (read through `PublicProfileReader.requireWallProfile`, so the
+  URLs are built in `user`, once). The three separate endpoints stay. An id that names no account is
+  `USER_NOT_FOUND` (404, "No such user"), as for the profile alone; the relationship endpoint alone would
+  answer `NOT_APPLICABLE` and the count endpoint `0`. Posts by author (`blog`) are still fetched separately.
 - **Why:** request and accept are a vocabulary and lifecycle of their own, which the sharing
   rules of `flashcard` build on.
 - **Revisit if:** following without friendship arrives, or learners need a way to keep
@@ -952,7 +960,7 @@ saves, reports and moderation.
   `idx_blog_post_likes_created`, V103; a post with no like that week does not qualify), kind
   `POPULAR_THIS_WEEK`, then with the newest eligible posts of any age, kind `LATEST`; both carry no
   matched tags. The list is short of the limit only when no eligible post is left. `BlogRecommendationScore` is pure and has its own test;
-  `BlogRecommendationServiceImpl` takes a `Clock` so the 90 and 7 day windows can be tested.
+  `BlogRecommendationService` takes a `Clock` so the 90 and 7 day windows can be tested.
 - **Images:** the Markdown refers to an image as `blog-image:<id>`, never by URL, so the
   `blog` bucket stays private, a link that expires cannot break a saved post, and moving the
   storage domain changes no data. The read API returns the body as written plus
@@ -979,7 +987,7 @@ saves, reports and moderation.
   `uploader_id` and is swept after a day); the erased user's reports are deleted by cascade,
   while what moderators decided stays on the content (its status and note). `resolved_by_user_id`
   is `on delete restrict`: Staff accounts are removed by an Admin and cannot
-  erase themselves (`AccountServiceImpl` refuses), so they never block a learner's erasure. The
+  erase themselves (`AccountService` refuses), so they never block a learner's erasure. The
   privacy policy has to say so.
 - **Reports and moderation:** a reader reports a post they can read (published) or a visible
   comment on one, with a reason and an optional note, at most 10 an hour; never their own, and
@@ -1031,7 +1039,8 @@ These are technical packages, not business modules, and own no business tables.
 - `shared/security` exposes authenticated token information without owning user
   roles or profile data.
 - `shared/storage` provides generic object-storage operations without business key
-  conventions.
+  conventions. `AuthoringAudioUploader` checks and stores a WAV/MP3 authoring upload for `flashcard` and
+  `dictation`; the caller supplies the bucket, the key prefix and the error-code prefix.
 - `shared/page` and `shared/logging` contain transport-level infrastructure.
 - `shared/text` reads English notation, with no business types or tables: `NumberWords` reads number words
   (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;

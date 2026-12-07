@@ -41,18 +41,19 @@ import com.englow3.friendship.dto.result.FriendRequestResult;
 import com.englow3.friendship.dto.result.FriendResult;
 import com.englow3.friendship.dto.result.LearnerSearchResult;
 import com.englow3.friendship.dto.result.RelationshipResult;
+import com.englow3.friendship.dto.result.UserWallResult;
 import com.englow3.friendship.entity.Friendship;
 import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.entity.RelationshipStatus;
 import com.englow3.friendship.repository.FriendshipRepository;
 import com.englow3.friendship.repository.FriendshipRepository.PairIds;
-import com.englow3.friendship.service.impl.FriendshipServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.PublicProfileReader;
 import com.englow3.user.api.PublicProfileReader.PublicProfile;
+import com.englow3.user.api.PublicProfileReader.WallProfile;
 import com.englow3.user.api.UserDirectory;
 
 /**
@@ -66,8 +67,8 @@ class FriendshipServiceTest {
     private final FriendshipRepository friendshipRepo = mock(FriendshipRepository.class);
     private final Instant now = Instant.parse("2026-11-15T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final FriendshipService service = new FriendshipServiceImpl(userDirectory, publicProfileReader,
-            friendshipRepo, clock);
+    private final FriendshipService service = new FriendshipService(userDirectory, publicProfileReader, friendshipRepo,
+            clock);
 
     private final UUID me = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
@@ -534,6 +535,90 @@ class FriendshipServiceTest {
             when(friendshipRepo.countFriendsOf(other)).thenReturn(2L);
 
             assertThat(service.friendCountOf(other)).isEqualTo(2L);
+        }
+    }
+
+    /**
+     * The wall only assembles the three reads whose own tests are above: what it adds is that the profile is read
+     * first, which of them it asks, and when it leaves the count out.
+     */
+    @Nested
+    class WallOfOneAccount {
+
+        private final Instant joined = Instant.parse("2026-01-02T03:04:05Z");
+
+        private WallProfile wallProfile(UUID id, boolean staff) {
+            return new WallProfile(id, "Bao", "/avatars/fox.svg", "https://cdn.example/users/banner.png", staff,
+                    joined);
+        }
+
+        @Test
+        void putsTheProfileTheRelationshipAndTheFriendCountOfAnotherLearnerTogether() {
+            when(publicProfileReader.requireWallProfile(other)).thenReturn(wallProfile(other, false));
+            when(friendshipRepo.findPair(me, other)).thenReturn(Optional.empty());
+            when(friendshipRepo.countFriendsOf(other)).thenReturn(7L);
+
+            UserWallResult wall = service.wall(other);
+
+            assertThat(wall.userId()).isEqualTo(other);
+            assertThat(wall.relationship()).isEqualTo(new RelationshipResult(other, RelationshipStatus.NONE, null));
+            assertThat(wall.friendCount()).isEqualTo(7L);
+            assertThat(wall.profile().userId()).isEqualTo(other);
+            assertThat(wall.profile().displayName()).isEqualTo("Bao");
+            assertThat(wall.profile().avatarUrl()).isEqualTo("/avatars/fox.svg");
+            assertThat(wall.profile().bannerUrl()).isEqualTo("https://cdn.example/users/banner.png");
+            assertThat(wall.profile().staff()).isFalse();
+            assertThat(wall.profile().joinedAt()).isEqualTo(joined);
+        }
+
+        @Test
+        void readsTheProfileBeforeAnythingAboutFriendships() {
+            when(publicProfileReader.requireWallProfile(other)).thenReturn(wallProfile(other, false));
+            when(friendshipRepo.findPair(me, other)).thenReturn(Optional.empty());
+
+            service.wall(other);
+
+            InOrder order = inOrder(publicProfileReader, friendshipRepo);
+            order.verify(publicProfileReader).requireWallProfile(other);
+            order.verify(friendshipRepo).findPair(me, other);
+            order.verify(friendshipRepo).countFriendsOf(other);
+        }
+
+        @Test
+        void yourOwnWallIsSelfWithYourOwnCount() {
+            when(publicProfileReader.requireWallProfile(me)).thenReturn(wallProfile(me, false));
+            when(friendshipRepo.countFriendsOf(me)).thenReturn(3L);
+
+            UserWallResult wall = service.wall(me);
+
+            assertThat(wall.relationship().relationship()).isEqualTo(RelationshipStatus.SELF);
+            assertThat(wall.friendCount()).isEqualTo(3L);
+            assertThat(wall.profile().userId()).isEqualTo(me);
+        }
+
+        @Test
+        void leavesTheCountOutWhereNoFriendActionExistsAndNeverAsksForIt() {
+            when(publicProfileReader.requireWallProfile(other)).thenReturn(wallProfile(other, true));
+            when(publicProfileReader.isLearner(other)).thenReturn(false);
+
+            UserWallResult wall = service.wall(other);
+
+            assertThat(wall.relationship().relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
+            assertThat(wall.friendCount()).isNull();
+            assertThat(wall.profile().staff()).isTrue();
+            verifyNoInteractions(friendshipRepo);
+        }
+
+        @Test
+        void aCallerWhoIsStaffSeesALearnersWallWithoutACount() {
+            when(publicProfileReader.requireWallProfile(other)).thenReturn(wallProfile(other, false));
+            when(publicProfileReader.isLearner(me)).thenReturn(false);
+
+            UserWallResult wall = service.wall(other);
+
+            assertThat(wall.relationship().relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
+            assertThat(wall.friendCount()).isNull();
+            verifyNoInteractions(friendshipRepo);
         }
     }
 }

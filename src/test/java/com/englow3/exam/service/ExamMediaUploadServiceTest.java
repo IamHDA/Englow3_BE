@@ -7,7 +7,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import com.englow3.exam.service.impl.ExamMediaUploadServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.storage.ObjectStorageClient;
@@ -15,7 +14,7 @@ import com.englow3.shared.storage.ObjectStorageClient;
 class ExamMediaUploadServiceTest {
     private final AdminExamService exams = mock(AdminExamService.class);
     private final ObjectStorageClient storage = mock(ObjectStorageClient.class);
-    private final ExamMediaUploadService service = new ExamMediaUploadServiceImpl(exams, storage, "exams");
+    private final ExamMediaUploadService service = new ExamMediaUploadService(exams, storage, "exams");
     private final UUID exam = UUID.randomUUID();
 
     private String source() {

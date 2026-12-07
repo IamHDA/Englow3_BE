@@ -19,7 +19,6 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.UserTourServiceImpl;
 
 class UserTourServiceTest {
 
@@ -27,7 +26,7 @@ class UserTourServiceTest {
 
     private final UserRepository userRepo = mock(UserRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final UserTourService service = new UserTourServiceImpl(userRepo, currentUser,
+    private final UserTourService service = new UserTourService(userRepo, currentUser,
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final UUID authId = UUID.randomUUID();
     private final User user = mock(User.class);

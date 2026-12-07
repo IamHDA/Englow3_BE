@@ -19,7 +19,6 @@ import com.englow3.shared.security.CurrentUser;
 import com.englow3.user.api.UserDirectory;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.UserDirectoryImpl;
 
 class UserDirectoryTest {
     private final UserRepository userRepo = mock(UserRepository.class);

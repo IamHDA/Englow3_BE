@@ -33,7 +33,6 @@ import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.grading.repository.AnswerGradingRepository;
-import com.englow3.grading.service.impl.GradingReviewServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
@@ -52,8 +51,8 @@ class GradingReviewServiceTest {
     private final UserDirectory users = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final ObjectStorageClient storage = mock(ObjectStorageClient.class);
-    private final GradingReviewServiceImpl service = new GradingReviewServiceImpl(query, answerGradingRepo,
-            gradingService, users, currentUser, storage);
+    private final GradingReviewService service = new GradingReviewService(query, answerGradingRepo, gradingService,
+            users, currentUser, storage);
 
     private final UUID actor = UUID.randomUUID();
     private final UUID gradingId = UUID.randomUUID();

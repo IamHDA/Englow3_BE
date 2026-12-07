@@ -31,7 +31,6 @@ import com.englow3.dictation.entity.DictationSentence;
 import com.englow3.dictation.helper.DictationScorer;
 import com.englow3.dictation.repository.DictationLessonRepository;
 import com.englow3.dictation.repository.DictationSentenceRepository;
-import com.englow3.dictation.service.impl.AdminDictationServiceImpl;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
@@ -54,7 +53,7 @@ class AdminDictationServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
-    private final AdminDictationService service = new AdminDictationServiceImpl(lessonRepo, sentenceRepo, userDirectory,
+    private final AdminDictationService service = new AdminDictationService(lessonRepo, sentenceRepo, userDirectory,
             currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK, mock(PresignedUrlResolver.class));
 
     private final UUID adminId = UUID.randomUUID();

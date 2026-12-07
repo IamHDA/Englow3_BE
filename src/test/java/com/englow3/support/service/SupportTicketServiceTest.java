@@ -21,7 +21,6 @@ import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.support.dto.command.CreateSupportTicketCommand;
 import com.englow3.support.entity.SupportTicket;
 import com.englow3.support.repository.SupportTicketRepository;
-import com.englow3.support.service.impl.SupportTicketServiceImpl;
 import com.englow3.user.api.UserDirectory;
 
 class SupportTicketServiceTest {
@@ -31,7 +30,7 @@ class SupportTicketServiceTest {
     private final UserRateLimiter limiter = mock(UserRateLimiter.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final UUID me = UUID.randomUUID();
-    private final SupportTicketServiceImpl service = new SupportTicketServiceImpl(users, repo, storage, limiter, tx,
+    private final SupportTicketService service = new SupportTicketService(users, repo, storage, limiter, tx,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
 
     @BeforeEach

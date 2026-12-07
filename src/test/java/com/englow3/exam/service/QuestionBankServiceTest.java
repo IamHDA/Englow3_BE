@@ -30,7 +30,6 @@ import com.englow3.exam.repository.QuestionMatchingAnswerRepository;
 import com.englow3.exam.repository.QuestionOptionRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.exam.repository.QuestionSetOptionRepository;
-import com.englow3.exam.service.impl.QuestionBankServiceImpl;
 
 class QuestionBankServiceTest {
 
@@ -39,7 +38,7 @@ class QuestionBankServiceTest {
     private final QuestionAcceptedAnswerRepository acceptedRepo = mock(QuestionAcceptedAnswerRepository.class);
     private final QuestionMatchingAnswerRepository matchingRepo = mock(QuestionMatchingAnswerRepository.class);
     private final QuestionSetOptionRepository setOptionRepo = mock(QuestionSetOptionRepository.class);
-    private final QuestionBankService service = new QuestionBankServiceImpl(questionRepo, optionRepo, acceptedRepo,
+    private final QuestionBankService service = new QuestionBankService(questionRepo, optionRepo, acceptedRepo,
             matchingRepo, setOptionRepo);
 
     private static Question question(UUID setId, QuestionType type) {

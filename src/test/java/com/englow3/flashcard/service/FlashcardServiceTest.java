@@ -45,7 +45,6 @@ import com.englow3.flashcard.entity.FlashcardSetVisibility;
 import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.progress.api.ExperiencePointsPolicy;
 import com.englow3.user.api.PublicProfileReader;
-import com.englow3.flashcard.service.impl.FlashcardServiceImpl;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
@@ -70,7 +69,7 @@ class FlashcardServiceTest {
     private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final PublicProfileReader publicProfileReader = mock(PublicProfileReader.class);
 
-    private final FlashcardService service = new FlashcardServiceImpl(setRepo, cardRepo, reviewRepo, reviewLogRepo,
+    private final FlashcardService service = new FlashcardService(setRepo, cardRepo, reviewRepo, reviewLogRepo,
             userDirectory, presignedUrls, CLOCK, "learning", Duration.ofHours(3), catalogueQuery, shareRepo,
             friendshipReader, publicProfileReader);
 

@@ -32,7 +32,6 @@ import com.englow3.user.dto.result.UserInformationResult;
 import com.englow3.user.entity.Gender;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.UserServiceImpl;
 
 class UserServiceTest {
     private static final String BUCKET = "images";
@@ -46,7 +45,7 @@ class UserServiceTest {
     private final org.springframework.transaction.support.TransactionTemplate transactions = mock(
             org.springframework.transaction.support.TransactionTemplate.class);
 
-    private final UserService service = new UserServiceImpl(userRepo, currentUser, objectStorageClient, BUCKET,
+    private final UserService service = new UserService(userRepo, currentUser, objectStorageClient, BUCKET,
             transactions);
 
     private final UUID userId = UUID.randomUUID();

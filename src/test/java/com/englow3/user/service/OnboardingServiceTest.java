@@ -36,7 +36,6 @@ import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.LearnerProfileRepository;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.OnboardingServiceImpl;
 
 /**
  * Orchestration only. The rules inside User are covered by UserTest - this class asserts which entity call the service
@@ -53,7 +52,7 @@ class OnboardingServiceTest {
 
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
-    private final OnboardingService service = new OnboardingServiceImpl(userRepo, learnerProfileRepo, currentUser,
+    private final OnboardingService service = new OnboardingService(userRepo, learnerProfileRepo, currentUser,
             java.time.Clock.systemUTC());
 
     private final UUID userId = UUID.randomUUID();

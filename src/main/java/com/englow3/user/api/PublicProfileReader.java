@@ -1,5 +1,6 @@
 package com.englow3.user.api;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -17,8 +18,24 @@ public interface PublicProfileReader {
     record PublicProfile(UUID id, String displayName, String avatarUrl) {
     }
 
+    /**
+     * The public side of one account as its wall shows it. The URLs are final; {@code staff} is true for a STAFF or
+     * ADMIN account; nothing here is private to the owner.
+     */
+    record WallProfile(UUID userId, String displayName, String avatarUrl, String bannerUrl, boolean staff,
+            Instant joinedAt) {
+    }
+
     /** One query for the whole set. Ids with no user are absent from the map. Any role. */
     Map<UUID, PublicProfile> profiles(Collection<UUID> ids);
+
+    /**
+     * The public side of one account, for its wall. Any role.
+     *
+     * @throws com.englow3.shared.error.NotFoundException
+     *             USER_NOT_FOUND when the id names no account
+     */
+    WallProfile requireWallProfile(UUID id);
 
     /** True only for an existing account whose current role is LEARNER. */
     boolean isLearner(UUID id);

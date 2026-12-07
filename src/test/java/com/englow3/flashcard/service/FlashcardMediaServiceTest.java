@@ -1,6 +1,5 @@
 package com.englow3.flashcard.service;
 
-import com.englow3.flashcard.service.impl.FlashcardMediaServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.user.api.UserDirectory;
@@ -20,7 +19,7 @@ import static org.mockito.Mockito.*;
 class FlashcardMediaServiceTest {
     private final ObjectStorageClient storage = mock(ObjectStorageClient.class);
     private final UserDirectory users = mock(UserDirectory.class);
-    private final FlashcardMediaService service = new FlashcardMediaServiceImpl(storage, users, "learning");
+    private final FlashcardMediaService service = new FlashcardMediaService(storage, users, "learning");
 
     @Test
     void validatesAndStoresAudioUnderTheAuthenticatedAuthor() throws Exception {
@@ -50,5 +49,12 @@ class FlashcardMediaServiceTest {
         assertThatThrownBy(() -> service.upload(input, 12L * 1024 * 1024 + 1, "audio/wav"))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(storage, input);
+    }
+
+    @Test
+    void refusesWithFlashcardErrorCodes() {
+        assertThatThrownBy(() -> service.upload(new ByteArrayInputStream(new byte[20]), 20, "image/png"))
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("FLASHCARD_MEDIA_INVALID"));
     }
 }

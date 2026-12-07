@@ -82,7 +82,7 @@ Một bản sao lưu chưa từng khôi phục thử chưa phải là bản sao 
 **Hiện trạng và bằng chứng.**
 - BE chạy trên Render. Trước đó đã đo: gói miễn phí ngủ, khởi động lạnh khoảng 2 phút. `Dockerfile` đặt `MaxRAMPercentage=75`, nên kích thước RAM của dịch vụ quyết định bộ nhớ heap.
 - Web và BFF chạy trên Vercel. Gói Hobby của Vercel chỉ dành cho sử dụng cá nhân phi thương mại; bán dịch vụ cần gói Pro.
-- Code đã sẵn sàng chạy nhiều bản BE: hàng đợi AI dùng `for update skip locked` và khoá tư vấn trong `AiJobQueueImpl`, Flyway tự khoá khi di trú.
+- Code đã sẵn sàng chạy nhiều bản BE: hàng đợi AI dùng `for update skip locked` và khoá tư vấn trong `AiJobWorkerQueue`, Flyway tự khoá khi di trú.
 
 ### Các bước
 1. **Render — BE (`Englow3_BE`)**

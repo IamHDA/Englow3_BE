@@ -28,10 +28,12 @@ import com.englow3.friendship.dto.result.FriendRequestOutcome;
 import com.englow3.friendship.dto.result.FriendRequestResult;
 import com.englow3.friendship.dto.result.FriendResult;
 import com.englow3.friendship.dto.result.LearnerSearchResult;
+import com.englow3.friendship.dto.result.UserWallResult;
 import com.englow3.friendship.entity.FriendshipStatus;
 import com.englow3.friendship.entity.RelationshipStatus;
 import com.englow3.friendship.service.FriendshipService;
 import com.englow3.shared.error.ForbiddenException;
+import com.englow3.shared.error.NotFoundException;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 import com.englow3.support.SignedIn;
@@ -310,6 +312,37 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
 
         SignedIn.as(jdbc, target);
         assertThat(friendshipService.friendCountOf(target)).isEqualTo(2);
+    }
+
+    @Test
+    void theWallCarriesTheAnswersOfTheThreeSeparateReadsAndNotFoundForAnUnknownId() {
+        UUID me = fixture.learner();
+        UUID friend = fixture.learner("Wall friend " + tag());
+        UUID staffAuthor = fixture.staff("Staff author " + tag());
+        insertFriendship(me, friend, FriendshipStatus.ACCEPTED);
+        SignedIn.as(jdbc, me);
+
+        UserWallResult learnersWall = friendshipService.wall(friend);
+        assertThat(learnersWall.relationship()).isEqualTo(friendshipService.relationshipWith(friend));
+        assertThat(learnersWall.relationship().relationship()).isEqualTo(RelationshipStatus.FRIENDS);
+        assertThat(learnersWall.friendCount()).isEqualTo(friendshipService.friendCountOf(friend)).isEqualTo(1L);
+        assertThat(learnersWall.profile().userId()).isEqualTo(friend);
+        assertThat(learnersWall.profile().staff()).isFalse();
+
+        UserWallResult ownWall = friendshipService.wall(me);
+        assertThat(ownWall.relationship().relationship()).isEqualTo(RelationshipStatus.SELF);
+        assertThat(ownWall.friendCount()).isEqualTo(1L);
+
+        UserWallResult staffWall = friendshipService.wall(staffAuthor);
+        assertThat(staffWall.relationship().relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
+        assertThat(staffWall.friendCount()).isNull();
+        assertThat(staffWall.profile().staff()).isTrue();
+
+        assertThatThrownBy(() -> friendshipService.wall(UUID.randomUUID()))
+                .isInstanceOfSatisfying(NotFoundException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo("USER_NOT_FOUND");
+                    assertThat(e.getMessage()).isEqualTo("No such user");
+                });
     }
 
     @Test

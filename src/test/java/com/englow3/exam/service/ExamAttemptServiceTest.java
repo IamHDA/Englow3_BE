@@ -52,7 +52,6 @@ import com.englow3.exam.repository.AttemptAnswerRepository;
 import com.englow3.exam.repository.ExamAttemptDraftRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
-import com.englow3.exam.service.impl.ExamAttemptServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
@@ -79,7 +78,7 @@ class ExamAttemptServiceTest {
             com.englow3.exam.repository.ScoreConversionRepository.class);
     private final com.englow3.exam.repository.AttemptSectionResultRepository sectionResultRepo = mock(
             com.englow3.exam.repository.AttemptSectionResultRepository.class);
-    private final ExamAttemptService service = new ExamAttemptServiceImpl(examRepo, attemptRepo, answerRepo,
+    private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, answerRepo,
             answerOptionRepo, paperQuery, gradingQuery, userDirectory, placementRecorder, presignedUrls, CLOCK, "exams",
             Duration.ofHours(1), draftRepo,
             tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), outlineQuery,

@@ -34,7 +34,6 @@ import com.englow3.tutor.entity.TutorMessage;
 import com.englow3.tutor.entity.TutorMessageStatus;
 import com.englow3.tutor.repository.TutorConversationRepository;
 import com.englow3.tutor.repository.TutorMessageRepository;
-import com.englow3.tutor.service.impl.TutorServiceImpl;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -56,7 +55,7 @@ class TutorServiceTest {
 
     private final com.englow3.tutor.service.TutorPolicyService policy = mock(
             com.englow3.tutor.service.TutorPolicyService.class);
-    private final TutorService service = new TutorServiceImpl(conversationRepo, messageRepo, aiJobQueue, userDirectory,
+    private final TutorService service = new TutorService(conversationRepo, messageRepo, aiJobQueue, userDirectory,
             JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
             mock(com.englow3.tutor.repository.TutorRequestRepository.class),
             mock(com.englow3.tutor.repository.TutorReplyVersionRepository.class),

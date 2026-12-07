@@ -70,13 +70,9 @@ public class Exam {
 **Service** - transaction, orchestration, mapping to a result:
 
 ```java
-public interface ExamService {
-    ExamResult publish(PublishExamCommand command);
-}
-
 @Service
 @RequiredArgsConstructor
-public class ExamServiceImpl implements ExamService {
+public class ExamService {
 
     private final ExamRepository exams;
     private final CurrentUser currentUser;
@@ -135,13 +131,9 @@ public record ExamResponse(UUID id, String title, String status, Instant publish
 No invariants, so no entity behavior. Do not invent rules to justify a richer shape.
 
 ```java
-public interface ExamCategoryService {
-    CategoryResult rename(RenameCategoryCommand command);
-}
-
 @Service
 @RequiredArgsConstructor
-public class ExamCategoryServiceImpl implements ExamCategoryService {
+public class ExamCategoryService {
 
     private final ExamCategoryRepository categories;
 

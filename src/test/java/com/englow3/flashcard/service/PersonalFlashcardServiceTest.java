@@ -36,7 +36,6 @@ import com.englow3.flashcard.entity.FlashcardSetVisibility;
 import com.englow3.flashcard.repository.FlashcardRepository;
 import com.englow3.flashcard.repository.FlashcardSetRepository;
 import com.englow3.flashcard.repository.FlashcardSetShareRepository;
-import com.englow3.flashcard.service.impl.PersonalFlashcardServiceImpl;
 import com.englow3.friendship.api.FriendshipReader;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.DomainException;
@@ -59,7 +58,7 @@ class PersonalFlashcardServiceTest {
     private final FriendshipReader friendshipReader = mock(FriendshipReader.class);
     private final PublicProfileReader publicProfileReader = mock(PublicProfileReader.class);
 
-    private final PersonalFlashcardService service = new PersonalFlashcardServiceImpl(flashcardSetRepo, flashcardRepo,
+    private final PersonalFlashcardService service = new PersonalFlashcardService(flashcardSetRepo, flashcardRepo,
             flashcardSetShareRepo, userDirectory, friendshipReader, publicProfileReader, CLOCK);
 
     private final UUID ownerId = UUID.randomUUID();

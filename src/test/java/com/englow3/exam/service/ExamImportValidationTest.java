@@ -12,7 +12,6 @@ import com.englow3.exam.dto.command.*;
 import com.englow3.exam.entity.*;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
-import com.englow3.exam.service.impl.AdminExamServiceImpl;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
@@ -35,7 +34,7 @@ class ExamImportValidationTest {
         var content = mock(ExamContentService.class);
         var users = mock(UserDirectory.class);
         when(users.requireCurrentUserId()).thenReturn(UUID.randomUUID());
-        var service = new AdminExamServiceImpl(repo, query, users, urls, "exams", content, Duration.ofHours(1));
+        var service = new AdminExamService(repo, query, users, urls, "exams", content, Duration.ofHours(1));
         var metadata = new CreateExamCommand("Import preview", "Description", ExamType.MOCK, null, null, TargetLevel.A1,
                 600, BigDecimal.ONE, null, null, null);
         service.validateAuthoring(

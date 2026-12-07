@@ -28,7 +28,6 @@ import com.englow3.flashcard.entity.FlashcardSet;
 import com.englow3.flashcard.entity.FlashcardSetStatus;
 import com.englow3.flashcard.repository.FlashcardRepository;
 import com.englow3.flashcard.repository.FlashcardSetRepository;
-import com.englow3.flashcard.service.impl.AdminFlashcardServiceImpl;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.security.CurrentUser;
@@ -50,7 +49,7 @@ class AdminFlashcardServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
-    private final AdminFlashcardService service = new AdminFlashcardServiceImpl(setRepo, cardRepo, userDirectory,
+    private final AdminFlashcardService service = new AdminFlashcardService(setRepo, cardRepo, userDirectory,
             currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK, mock(PresignedUrlResolver.class));
 
     private final UUID authorId = UUID.randomUUID();

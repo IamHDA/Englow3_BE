@@ -22,13 +22,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.englow3.ai.entity.AiJob;
 import com.englow3.ai.entity.AiJobType;
 import com.englow3.ai.repository.AiJobRepository;
-import com.englow3.ai.service.impl.AiJobQueueImpl;
 import com.englow3.shared.time.StudyCalendar;
 
 class AiJobQueueTest {
     private final AiJobRepository jobRepo = mock(AiJobRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
-    private final AiJobQueueImpl queue = new AiJobQueueImpl(jobRepo, new StudyCalendar(clock, "UTC"), clock,
+    private final AiJobWorkerQueue queue = new AiJobWorkerQueue(jobRepo, new StudyCalendar(clock, "UTC"), clock,
             mock(ApplicationEventPublisher.class));
 
     private final UUID learner = UUID.randomUUID();

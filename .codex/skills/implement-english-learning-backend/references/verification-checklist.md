@@ -22,8 +22,8 @@ Walk this before reporting a slice as finished. Anything unchecked is either fix
 
 - Cross-module references are `UUID` fields; no `@ManyToOne` crosses a module.
 - Other modules' data arrives through their service as a record, fetched for the whole ID set rather than per row.
-- Every `@Service` implements an explicit contract; consumers do not depend on `service.impl` classes.
-- Cross-module calls use the owning module's `api/` contract; no cross-module `service.impl` imports exist.
+- Every `@Service` is a concrete class under `service/` with no interface or `*Impl` class; an interface exists only in `api/` (another module calls it) or for implementations chosen at runtime.
+- Cross-module calls use the owning module's `api/` contract; no class imports another module's `service` classes.
 - Public module APIs do not expose entities, repositories, or internal persistence enums/types.
 - No module writes another module's tables.
 - No new cycle between modules; if one was unavoidable, it goes through an event and is noted.

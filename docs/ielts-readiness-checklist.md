@@ -24,11 +24,11 @@ Ghi từng quyết định vào [decisions.md](decisions.md).
 - [x] **D-IELTS-2. Phạm vi.** Đã chốt: làm Academic trước. Xem
   [decisions.md](decisions.md#d-ielts-2--làm-academic-trước).
   - Đề mock chỉ gồm Listening và Reading. Writing và Speaking bị từ chối trong đề mock
-    (`ExamContentServiceImpl.java:189`, `ExamReviewServiceImpl.java:76`), nên đi qua
+    (`ExamContentService.java`, `ExamReviewService.java:75`), nên đi qua
     module `assessment`.
 - [x] **D-IELTS-3. Câu "Choose TWO/THREE letters".** Đã chốt: một câu N điểm, mỗi lựa
   chọn đúng được 1 điểm. Hệ thống hiện chấm kiểu tất cả hoặc không
-  (`ExamAttemptServiceImpl.java:321`). DB thật chưa có câu `MULTIPLE_CHOICE` nào, nên đổi
+  (`ExamAttemptService.java`). DB thật chưa có câu `MULTIPLE_CHOICE` nào, nên đổi
   thẳng cách chấm của loại này. Xem
   [decisions.md](decisions.md#d-ielts-3--choose-twothree-letters-là-một-câu-nhiều-điểm).
 - [x] **D-IELTS-4. Quy tắc chấm câu điền từ.** Đã chốt: code chỉ bỏ phân biệt hoa thường
@@ -121,7 +121,7 @@ chưa map. Những việc còn phải làm ở DB:
 ### 2.2 Chấm điểm
 
 - [x] **Chuyển quy tắc chấm vào entity.** Hiện nó nằm trong service
-  (`ExamAttemptServiceImpl.java:316–331`) và chỉ so sánh tập option id.
+  (`ExamAttemptService.java`) và chỉ so sánh tập option id.
   - Quy tắc điền từ theo D-IELTS-4, quy tắc matching, và chấm từng phần theo D-IELTS-3.
   - Viết entity test cho từng quy tắc, theo `CONTRIBUTING.md` mục *Tests*.
   - Đã làm cho `SINGLE_CHOICE`, `MULTIPLE_CHOICE` (chấm từng phần) và `TEXT_ENTRY`, trong
@@ -133,7 +133,7 @@ chưa map. Những việc còn phải làm ở DB:
 - [x] **Quy đổi band.**
   - Tra `score_conversions` theo (IELTS, variant, section) rồi gán
     `ExamAttempt.convertedScore`.
-  - Hiện không chỗ nào gán giá trị này, nên `RoadmapProgressionImpl.java:120` luôn bỏ
+  - Hiện không chỗ nào gán giá trị này, nên `RoadmapProgression.java:136` luôn bỏ
     qua lần thi mock. **TOEIC cũng đang bị lỗi này.**
   - Lưu band từng kỹ năng vào `attempt_section_results`. Bảng này chưa có entity.
   - Đã làm: band từng section được ghi vào `attempt_section_results` (entity
@@ -161,13 +161,13 @@ chưa map. Những việc còn phải làm ở DB:
   lựa chọn chung và đáp án matching.
   - Đã làm. Nhóm câu có `setOptions` (nhãn, nội dung); câu matching ghi `matchingLabels`
     theo nhãn, vì id được tạo lại mỗi lần lưu.
-- [x] `ExamContentServiceImpl.deleteContent` (dòng 130–135) xoá rồi lưu lại toàn bộ nội
+- [x] `ExamContentService.deleteContent` xoá rồi lưu lại toàn bộ nội
   dung đề. Mọi khoá ngoại đều là `on delete restrict`, nên phải xoá
   `question_matching_answers`, `question_accepted_answers` và `question_set_options`
   **trước** khi xoá câu hỏi và nhóm câu.
-- [x] `QuestionBankServiceImpl`: khi copy nhóm câu từ ngân hàng, phải copy cả 3 bảng
+- [x] `QuestionBankService`: khi copy nhóm câu từ ngân hàng, phải copy cả 3 bảng
   mới.
-  - `QuestionBankServiceImpl` chỉ tìm kiếm; bản copy là thứ client gửi lên khi lưu đề. Vì
+  - `QuestionBankService` chỉ tìm kiếm; bản copy là thứ client gửi lên khi lưu đề. Vì
     vậy kết quả tìm kiếm giờ trả đủ cái trả lời câu: đáp án điền từ, nhãn đáp án câu ghép
     và cả danh sách chung của nhóm câu ghép, để bản copy không mất đáp án.
 
@@ -183,7 +183,7 @@ chưa map. Những việc còn phải làm ở DB:
   - **không bao giờ** trả accepted answers;
   - không gửi transcript trong lúc làm bài (giống TOEIC: transcript không nạp vào DB;
     `question_sets.metadata` từng giữ nó đã bị xoá ở V121).
-- [x] Màn kết quả (`ExamAttemptServiceImpl.java:537`) hiện chỉ trả `correctOptionIds`.
+- [x] Màn kết quả (`ExamAttemptService.java`) hiện chỉ trả `correctOptionIds`.
   Thêm đáp án dạng chữ.
 - [x] `SubmittedExamContextReaderImpl` (ngữ cảnh cho tutor) hiện chỉ đọc option. Thêm
   câu trả lời dạng chữ.

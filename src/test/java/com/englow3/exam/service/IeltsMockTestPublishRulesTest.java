@@ -40,7 +40,6 @@ import com.englow3.exam.query.ExamBlueprintQuery;
 import com.englow3.exam.query.ExamBlueprintQuery.Part;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
-import com.englow3.exam.service.impl.ExamReviewServiceImpl;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.user.api.UserDirectory;
 
@@ -50,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The four-skill IELTS mock test scripts/load_ielts_trial.py builds (D-EXAM-1 step 4) against the real publish rules:
  * the authoring contract, the entity's question rules, {@code ExamBlueprint.validate} and the submit-for-review and
- * approve path of {@code ExamReviewServiceImpl}, with the repositories mocked from the payload itself.
+ * approve path of {@code ExamReviewService}, with the repositories mocked from the payload itself.
  * <p>
  * {@code ielts/academic-trial-mock-test-1.json} is the trial paper in the shape the shared builder
  * (ai_service/app/generation/ielts/build.py) produces; ai_service/tests/test_ielts_build.py keeps the two shapes
@@ -65,8 +64,8 @@ class IeltsMockTestPublishRulesTest {
     private final ExamRepository examRepo = mock(ExamRepository.class);
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
     private final ExamBlueprintQuery blueprint = mock(ExamBlueprintQuery.class);
-    private final ExamReviewService service = new ExamReviewServiceImpl(examRepo, questionRepo,
-            mock(UserDirectory.class), CLOCK, blueprint);
+    private final ExamReviewService service = new ExamReviewService(examRepo, questionRepo, mock(UserDirectory.class),
+            CLOCK, blueprint);
 
     private SaveAuthoringRequest request;
 

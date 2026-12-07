@@ -21,7 +21,6 @@ import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.LearnerProfileRepository;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.PlacementRecorderImpl;
 
 /**
  * The band table and the step transition are the two things that can be wrong here. Writing the profile is JPA's job

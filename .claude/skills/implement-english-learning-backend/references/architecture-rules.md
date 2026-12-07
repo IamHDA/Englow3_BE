@@ -19,8 +19,8 @@
 `controller -> service -> repository`. Dependencies point one way only.
 
 - **Controller** - HTTP only. Maps the request DTO to a command, calls one service method, maps the returned result to a response record. No business logic, no transaction, no repository access.
-- **Service contract** - the callable use-case surface. Internal contracts live in `service/`; cross-module contracts live in `api/`. Consumers depend on this contract, never on a concrete implementation.
-- **Service implementation** - orchestration and the transaction boundary. Concrete Spring services live in `service/impl/*Impl`, take a command (or nothing, when the use case has no input), load entities, call their methods, coordinate with other modules' contracts, and return a result. Never take a request DTO or return a response record directly.
+- **Service** - the callable use-case surface, orchestration, and the transaction boundary. A concrete Spring `@Service` class in `service/`, with no interface and no `*Impl` class; inside the module, consumers inject the class itself. It takes a command (or nothing, when the use case has no input), loads entities, calls their methods, coordinates with other modules' contracts, and returns a result. Never take a request DTO or return a response record directly.
+- **Cross-module contract** - an interface in `api/`, only where another module calls the capability; the owning service implements it. Any other interface exists only where several implementations are chosen at runtime (`AiJobHandler`).
 - **Repository** - Spring Data interfaces for ordinary lookup, paging, and simple projections. Complex read models belong in `query/`.
 - **Entity** - state plus the rules that protect it.
 
@@ -55,7 +55,7 @@ Match the need to the mechanism:
 
 **Needs the other module to change something** - call its service. Never write to its tables.
 
-Cross-module calls must use the owning module's `api/` contract. Never import another module's `service.impl` class. A public module API must not expose that module's entities, repositories, or internal persistence enums/types.
+Cross-module calls must use the owning module's `api/` contract. Never import another module's `service` class. A public module API must not expose that module's entities, repositories, or internal persistence enums/types.
 
 **Needs a join for reporting** - a read-only query, declared as an exception. See below.
 
@@ -80,7 +80,7 @@ These conventions reduce accidental rule bypass. They do not prevent deliberate 
 
 `@Transactional` goes on the service method. Not on the controller, not on the repository.
 
-Every `@Service` implements an explicit contract, and its concrete class is named `*Impl` under `service/impl`. Controllers and other consumers inject the contract.
+Every `@Service` is a concrete class under `service/`, with no interface and no `*Impl` class. Controllers and other classes in the module inject the class itself. Add an interface only when another module calls the capability (it goes in `api/` and the service implements it) or when several implementations are chosen at runtime (`AiJobHandler`).
 
 Keep transactions short. Do not call an external service, an AI provider, or object storage inside one - persist intent, commit, and let a worker continue.
 

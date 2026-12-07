@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
  * <p>
  * Who may see what is decided here, in SQL, so that a page and a single grading agree. An administrator sees all.
  * Anyone else sees never their own answer, and otherwise the gradings they hold, the ones they marked, and the waiting
- * gradings nobody holds whose prompt they wrote. {@code AnswerGradingServiceImpl.inQueueOf} states the same rule for
+ * gradings nobody holds whose prompt they wrote. {@code AnswerGradingService.inQueueOf} states the same rule for
  * writes; change them together.
  */
 @Component

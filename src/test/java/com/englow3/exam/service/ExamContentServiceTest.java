@@ -36,7 +36,6 @@ import com.englow3.exam.repository.QuestionOptionRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.exam.repository.QuestionSetRepository;
 import com.englow3.exam.repository.SectionPartRepository;
-import com.englow3.exam.service.impl.ExamContentServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
@@ -61,7 +60,7 @@ class ExamContentServiceTest {
             com.englow3.exam.repository.QuestionMatchingAnswerRepository.class);
     private final AdminExamPaperQuery examPaperQuery = mock(AdminExamPaperQuery.class);
     private final ObjectStorageClient objectStorage = mock(ObjectStorageClient.class);
-    private final ExamContentService service = new ExamContentServiceImpl(examRepo, examSectionRepo, sectionPartRepo,
+    private final ExamContentService service = new ExamContentService(examRepo, examSectionRepo, sectionPartRepo,
             questionSetRepo, questionRepo, questionOptionRepo, acceptedAnswerRepo, setOptionRepo, matchingAnswerRepo,
             examPaperQuery, objectStorage, mock(PresignedUrlResolver.class), EXAM_BUCKET, Duration.ofHours(1),
             mock(com.englow3.user.api.UserDirectory.class));

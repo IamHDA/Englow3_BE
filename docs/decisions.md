@@ -246,7 +246,7 @@ quanh đáp án và dấu nháy cong. Các dòng đã liệt kê vẫn đúng. B
 
 **Lý do:**
 - Chèn thêm câu ở đầu đề thì không phải sửa dấu ở các nhóm phía sau.
-- Mỗi lần lưu, nội dung đề bị xoá rồi ghi lại (`ExamContentServiceImpl.deleteContent`),
+- Mỗi lần lưu, nội dung đề bị xoá rồi ghi lại (`ExamContentService.deleteContent`),
   nên số câu lưu sẵn cũng sẽ bị tính lại mỗi lần. Lưu vào DB chỉ thêm nguy cơ lệch, thêm
   một migration, và phải điền số cho mọi đề TOEIC đang có.
 - BE dùng lại được cùng con số cho thông báo lỗi và cho tutor ("câu 14").

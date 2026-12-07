@@ -64,12 +64,14 @@ parsers, and import logic. These are not application services: do not create an
 interface/`Impl` pair for them. Feature-specific helpers stay with their owner;
 only genuinely technical behavior shared by multiple modules belongs in `shared`.
 
-## Service contracts
+## Services
 
-Every Spring application service must implement an explicit contract. Controllers
-and other consumers depend on the contract, never on the `*Impl` class.
+A use case lives in a concrete `@Service` class under `service/`. Do not add an
+interface or an `*Impl` class for it; inside the module, inject the class itself.
+Add an interface only when:
 
-Concrete Spring services live under `service/impl` and are named `*Impl`.
+- another module calls this capability - it goes in `api/` and the service implements it;
+- several implementations are chosen at runtime (`AiJobHandler`).
 
 Cross-module synchronous calls must target the owning module's `api/` contract.
 Public module APIs must not expose persistence entities or move internal enums/types

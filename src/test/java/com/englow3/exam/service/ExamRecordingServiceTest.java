@@ -49,7 +49,6 @@ import com.englow3.exam.query.ExamGradingQuery;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 import com.englow3.exam.repository.AttemptSectionResultRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
-import com.englow3.exam.service.impl.ExamRecordingServiceImpl;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.DomainException;
@@ -74,8 +73,8 @@ class ExamRecordingServiceTest {
     private final ExamGradingQuery gradingQuery = mock(ExamGradingQuery.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final ObjectStorageClient storage = mock(ObjectStorageClient.class);
-    private final ExamRecordingService service = new ExamRecordingServiceImpl(attemptRepo, sectionResultRepo,
-            gradingQuery, userDirectory, storage, CLOCK, BUCKET, TTL);
+    private final ExamRecordingService service = new ExamRecordingService(attemptRepo, sectionResultRepo, gradingQuery,
+            userDirectory, storage, CLOCK, BUCKET, TTL);
 
     private final UUID userId = UUID.randomUUID();
     private final List<AttemptSectionResult> sections = new ArrayList<>();

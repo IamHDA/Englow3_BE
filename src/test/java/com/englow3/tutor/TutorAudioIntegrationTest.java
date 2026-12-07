@@ -26,7 +26,7 @@ import com.englow3.support.PostgresIntegrationTest;
 import com.englow3.support.SignedIn;
 import com.englow3.tutor.repository.TutorRecordingRepository;
 import com.englow3.tutor.service.TutorTranscriptionWriter;
-import com.englow3.tutor.service.impl.TutorAudioServiceImpl;
+import com.englow3.tutor.service.TutorAudioService;
 import com.englow3.tutor.worker.TutorTranscriptionHandler;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
@@ -51,14 +51,14 @@ class TutorAudioIntegrationTest extends PostgresIntegrationTest {
     com.englow3.tutor.service.TutorPolicyService policy;
     private final ObjectStorageClient storage = mock(ObjectStorageClient.class);
     private final SpeechAssessmentClient speech = mock(SpeechAssessmentClient.class);
-    private TutorAudioServiceImpl audio;
+    private TutorAudioService audio;
     private UUID user;
 
     @BeforeEach
     void setup() {
         user = new LearnerFixture(jdbc).learner();
         SignedIn.as(jdbc, user);
-        audio = new TutorAudioServiceImpl(recordingRepo, users, jobs, storage, transactions,
+        audio = new TutorAudioService(recordingRepo, users, jobs, storage, transactions,
                 JsonMapper.builderWithJackson2Defaults().build(), Clock.systemUTC(), policy);
         ReflectionTestUtils.setField(audio, "enabled", true);
         ReflectionTestUtils.setField(audio, "aiEnabled", true);

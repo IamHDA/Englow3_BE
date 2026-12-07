@@ -69,7 +69,6 @@ import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.ExamSectionRepository;
 import com.englow3.exam.repository.ScoreConversionRepository;
-import com.englow3.exam.service.impl.ExamAttemptSectionServiceImpl;
 import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
@@ -103,7 +102,7 @@ class ExamAttemptSectionServiceTest {
     private final PlacementRecorder placementRecorder = mock(PlacementRecorder.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
-    private final ExamAttemptSectionService service = new ExamAttemptSectionServiceImpl(attemptRepo, sectionResultRepo,
+    private final ExamAttemptSectionService service = new ExamAttemptSectionService(attemptRepo, sectionResultRepo,
             examRepo, examSectionRepo, conversionRepo, gradingQuery, answerRepo, answerOptionRepo, draftRepo,
             userDirectory, recordingService, answerGrader, events, placementRecorder, transactions, mapper, CLOCK);
 

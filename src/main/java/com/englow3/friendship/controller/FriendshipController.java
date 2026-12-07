@@ -23,6 +23,7 @@ import com.englow3.friendship.dto.response.FriendRequestResponse;
 import com.englow3.friendship.dto.response.FriendResponse;
 import com.englow3.friendship.dto.response.LearnerSearchResponse;
 import com.englow3.friendship.dto.response.RelationshipResponse;
+import com.englow3.friendship.dto.response.UserWallResponse;
 import com.englow3.friendship.dto.result.FriendRequestOutcome;
 import com.englow3.friendship.service.FriendshipService;
 import com.englow3.shared.page.PageResponse;
@@ -70,6 +71,16 @@ public class FriendshipController {
     @GetMapping("/users/{userId}/count")
     public ResponseEntity<CountResponse> friendCount(@PathVariable UUID userId) {
         return ResponseEntity.ok(new CountResponse(friendshipService.friendCountOf(userId)));
+    }
+
+    /**
+     * The top of an account's wall in one call: the relationship, the friend count and the public profile. Where the
+     * three separate endpoints above answer {@code NOT_APPLICABLE} or a count for an unknown id, this one answers
+     * {@code USER_NOT_FOUND}, as the profile does.
+     */
+    @GetMapping("/users/{userId}/wall")
+    public ResponseEntity<UserWallResponse> wall(@PathVariable UUID userId) {
+        return ResponseEntity.ok(UserWallResponse.from(friendshipService.wall(userId)));
     }
 
     @GetMapping("/requests/incoming")

@@ -29,7 +29,6 @@ import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
-import com.englow3.exam.service.impl.ExamReviewServiceImpl;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.UserDirectory;
@@ -42,8 +41,8 @@ class ExamReviewServiceTest {
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
     private final com.englow3.exam.query.ExamBlueprintQuery blueprint = mock(
             com.englow3.exam.query.ExamBlueprintQuery.class);
-    private final ExamReviewService service = new ExamReviewServiceImpl(examRepo, questionRepo,
-            mock(UserDirectory.class), CLOCK, blueprint);
+    private final ExamReviewService service = new ExamReviewService(examRepo, questionRepo, mock(UserDirectory.class),
+            CLOCK, blueprint);
 
     @BeforeEach
     void completeQuestions() {

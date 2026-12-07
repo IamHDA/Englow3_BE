@@ -18,14 +18,13 @@ import com.englow3.user.dto.result.PublicProfileResult;
 import com.englow3.user.entity.Role;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
-import com.englow3.user.service.impl.PublicProfileServiceImpl;
 
 class PublicProfileServiceTest {
 
     private static final Instant JOINED = Instant.parse("2026-01-02T03:04:05Z");
 
     private final UserRepository userRepo = mock(UserRepository.class);
-    private final PublicProfileService service = new PublicProfileServiceImpl(userRepo, "https://cdn.example/avatars",
+    private final PublicProfileService service = new PublicProfileService(userRepo, "https://cdn.example/avatars",
             "/avatars");
     private final UUID id = UUID.randomUUID();
 
