@@ -15,6 +15,15 @@ public final class Roles {
     private Roles() {
     }
 
+    /** The Spring Security authority granted for a role. */
+    public static String authority(String role) {
+        return "ROLE_" + role;
+    }
+
+    public static boolean isBackOffice(String role) {
+        return ADMIN.equals(role) || STAFF.equals(role);
+    }
+
     public static void requireBackOffice(CurrentUser currentUser) {
         if (!currentUser.hasRole(ADMIN) && !currentUser.hasRole(STAFF)) {
             throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");

@@ -65,7 +65,7 @@ public class AdminDictationService {
         }
 
         DictationLesson lesson = lessonRepo.save(DictationLesson.draft(command.slug(), command.title(), command.topic(),
-                command.targetLevel(), userDirectory.requireCurrentUserId()));
+                command.targetLevel(), userDirectory.requireCurrentUserId(), clock.instant()));
         lesson.prepareFor(command.certificateType());
         return summaryOf(lesson);
     }
@@ -75,7 +75,7 @@ public class AdminDictationService {
         // ------------- [1]. Lock the lesson and check sentences may still be added -------------
         DictationLesson lesson = requireLessonForUpdate(command.lessonId());
         lesson.requireAppendable(currentUser.hasRole(Roles.ADMIN));
-        lesson.touchContent();
+        lesson.touchContent(clock.instant());
         // ------------- [2]. Append them after the last sentence -------------
         int nextOrderNo = Math.toIntExact(sentenceRepo.countByDictationLessonId(lesson.getId())) + 1;
 
@@ -119,8 +119,8 @@ public class AdminDictationService {
     }
 
     private void store(DictationImport.Lesson lesson, UUID authorId) {
-        DictationLesson saved = lessonRepo.save(
-                DictationLesson.draft(lesson.slug(), lesson.title(), lesson.topic(), lesson.targetLevel(), authorId));
+        DictationLesson saved = lessonRepo.save(DictationLesson.draft(lesson.slug(), lesson.title(), lesson.topic(),
+                lesson.targetLevel(), authorId, clock.instant()));
 
         List<DictationSentence> sentences = new ArrayList<>();
         int orderNo = 1;

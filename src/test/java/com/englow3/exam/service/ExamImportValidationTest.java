@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -34,7 +35,8 @@ class ExamImportValidationTest {
         var content = mock(ExamContentService.class);
         var users = mock(UserDirectory.class);
         when(users.requireCurrentUserId()).thenReturn(UUID.randomUUID());
-        var service = new AdminExamService(repo, query, users, urls, "exams", content, Duration.ofHours(1));
+        var service = new AdminExamService(repo, query, users, urls, "exams", content, Duration.ofHours(1),
+                Clock.systemUTC());
         var metadata = new CreateExamCommand("Import preview", "Description", ExamType.MOCK, null, null, TargetLevel.A1,
                 600, BigDecimal.ONE, null, null, null);
         service.validateAuthoring(

@@ -108,7 +108,7 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
         fixture.dictationAttempt(learner, lesson, sentence, "perfect", new BigDecimal("100.00"), daysAgo(1));
         fixture.dictationAttempt(learner, lesson, bad, "wrong", new BigDecimal("20.00"), daysAgo(1));
 
-        var queue = dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50);
+        var queue = dictationStats.mistakeQueue(learner, 50);
 
         assertThat(queue).extracting(DictationStatsQuery.MistakeSentence::sentenceId).contains(bad)
                 .doesNotContain(sentence);
@@ -139,7 +139,7 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
     void queuesALineWithoutItsAnswer() {
         fixture.dictationAttempt(learner, lesson, sentence, "wrong", new BigDecimal("20.00"), daysAgo(1));
 
-        var line = dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50).stream()
+        var line = dictationStats.mistakeQueue(learner, 50).stream()
                 .filter(queued -> queued.sentenceId().equals(sentence)).findFirst().orElseThrow();
 
         for (var component : DictationStatsQuery.MistakeSentence.class.getRecordComponents()) {
@@ -162,7 +162,7 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
                 .param("id", sentence).update();
         fixture.dictationAttempt(learner, lesson, sentence, "wrong", new BigDecimal("20.00"), daysAgo(1));
 
-        var line = dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50).stream()
+        var line = dictationStats.mistakeQueue(learner, 50).stream()
                 .filter(queued -> queued.sentenceId().equals(sentence)).findFirst().orElseThrow();
 
         assertThat(line.audioStartMs()).isEqualTo(1200);
@@ -175,8 +175,7 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
         fixture.dictationAttempt(learner, lesson, sentence, "wrong", new BigDecimal("20.00"), daysAgo(2));
         fixture.dictationAttempt(learner, lesson, sentence, "right", new BigDecimal("100.00"), daysAgo(1));
 
-        assertThat(dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50))
-                .noneMatch(line -> line.sentenceId().equals(sentence));
+        assertThat(dictationStats.mistakeQueue(learner, 50)).noneMatch(line -> line.sentenceId().equals(sentence));
     }
 
     @Test
@@ -185,7 +184,7 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
         fixture.dictationAttempt(learner, lesson, sentence, "wrong again", new BigDecimal("30.00"), daysAgo(1));
         jdbc.sql("update dictation_lessons set status = 'ARCHIVED' where id = :id").param("id", lesson).update();
 
-        assertThat(dictationStats.mistakeQueue(learner, new BigDecimal("80"), 50)).isEmpty();
+        assertThat(dictationStats.mistakeQueue(learner, 50)).isEmpty();
         assertThat(dictationStats.difficultSentences(learner, 10)).isEmpty();
         assertThat(dictationStats.history(learner, 20)).singleElement()
                 .satisfies(row -> assertThat(row.lessonId()).isEqualTo(lesson));

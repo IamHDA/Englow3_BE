@@ -27,7 +27,7 @@ public class FlashcardSet {
     private long version;
 
     @Column(name = "authoring_updated_at", nullable = false)
-    private Instant authoringUpdatedAt = Instant.now();
+    private Instant authoringUpdatedAt;
 
     @Id
     private UUID id;
@@ -82,7 +82,7 @@ public class FlashcardSet {
     }
 
     public static FlashcardSet draft(String slug, String name, String description, String topic, String targetLevel,
-            UUID createdByUserId) {
+            UUID createdByUserId, Instant now) {
         FlashcardSet set = new FlashcardSet();
         set.id = UUID.randomUUID();
         set.slug = slug;
@@ -92,6 +92,7 @@ public class FlashcardSet {
         set.targetLevel = targetLevel;
         set.status = FlashcardSetStatus.DRAFT;
         set.createdByUserId = createdByUserId;
+        set.authoringUpdatedAt = now;
         return set;
     }
 
@@ -265,8 +266,8 @@ public class FlashcardSet {
         authoringUpdatedAt = now;
     }
 
-    public void touchContent() {
-        authoringUpdatedAt = Instant.now();
+    public void touchContent(Instant now) {
+        authoringUpdatedAt = now;
     }
 
     public void restore() {

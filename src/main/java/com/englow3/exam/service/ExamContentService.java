@@ -2,6 +2,7 @@ package com.englow3.exam.service;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,6 +83,7 @@ public class ExamContentService {
     private final String examBucket;
     private final Duration mediaUrlTtl;
     private final UserDirectory userDirectory;
+    private final Clock clock;
 
     public ExamContentService(ExamRepository examRepo, ExamSectionRepository examSectionRepo,
             SectionPartRepository sectionPartRepo, QuestionSetRepository questionSetRepo,
@@ -90,7 +92,8 @@ public class ExamContentService {
             QuestionMatchingAnswerRepository matchingAnswerRepo, AdminExamPaperQuery examPaperQuery,
             ObjectStorageClient objectStorage, PresignedUrlResolver presignedUrls,
             @Value("${app.storage.exam-bucket}") String examBucket,
-            @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl, UserDirectory userDirectory) {
+            @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl, UserDirectory userDirectory,
+            Clock clock) {
         this.examRepo = examRepo;
         this.examSectionRepo = examSectionRepo;
         this.sectionPartRepo = sectionPartRepo;
@@ -106,6 +109,7 @@ public class ExamContentService {
         this.examBucket = examBucket;
         this.mediaUrlTtl = mediaUrlTtl;
         this.userDirectory = userDirectory;
+        this.clock = clock;
     }
 
     public ExamMediaResult uploadMedia(UUID examId, MultipartFile file) {
@@ -157,7 +161,7 @@ public class ExamContentService {
     private ExamDetailResult replaceContent(Exam exam, UpdateExamContentCommand command) {
         exam.requireEditable();
         validateContentTree(exam.getId(), command.sections());
-        exam.touchContent();
+        exam.touchContent(clock.instant());
         examRepo.flush();
 
         deleteContent(exam.getId());

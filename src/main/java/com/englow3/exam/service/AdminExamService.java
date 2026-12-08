@@ -1,5 +1,6 @@
 package com.englow3.exam.service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
@@ -40,10 +41,12 @@ public class AdminExamService {
     private final ExamContentService contentService;
     private final String examBucket;
     private final Duration mediaUrlTtl;
+    private final Clock clock;
 
     public AdminExamService(ExamRepository examRepo, AdminExamPaperQuery examPaperQuery, UserDirectory userDirectory,
             PresignedUrlResolver presignedUrls, @Value("${app.storage.exam-bucket}") String examBucket,
-            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl) {
+            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl,
+            Clock clock) {
         this.examRepo = examRepo;
         this.examPaperQuery = examPaperQuery;
         this.userDirectory = userDirectory;
@@ -51,13 +54,14 @@ public class AdminExamService {
         this.examBucket = examBucket;
         this.contentService = contentService;
         this.mediaUrlTtl = mediaUrlTtl;
+        this.clock = clock;
     }
 
     @Transactional
     public ExamResult create(CreateExamCommand command) {
         Exam exam = Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), userDirectory.requireCurrentUserId());
+                command.passScore(), userDirectory.requireCurrentUserId(), clock.instant());
         setSubmissionWindow(exam, command.submissionWindowSeconds());
         exam.meantFor(command.learningPurpose());
         return ExamResult.of(examRepo.save(exam));
@@ -206,7 +210,7 @@ public class AdminExamService {
         var m = command.metadata();
         Exam draft = Exam.draft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
                 m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore(),
-                userDirectory.requireCurrentUserId());
+                userDirectory.requireCurrentUserId(), clock.instant());
         setSubmissionWindow(draft, m.submissionWindowSeconds());
         draft.meantFor(m.learningPurpose());
         contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));

@@ -22,7 +22,7 @@ public class CurrentUser {
     public boolean hasRole(String role) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> ("ROLE_" + role).equals(authority.getAuthority()));
+                .anyMatch(authority -> Roles.authority(role).equals(authority.getAuthority()));
     }
 
     private Jwt requireJwt() {
