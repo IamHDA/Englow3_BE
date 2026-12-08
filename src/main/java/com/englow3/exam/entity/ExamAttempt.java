@@ -24,6 +24,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.math.RoundingMode;
 
 @Entity
 @Table(name = "exam_attempts")
@@ -198,7 +199,7 @@ public class ExamAttempt {
     private void total(BigDecimal rawScore, int correctAnswerCount) {
         this.rawScore = rawScore;
         this.scorePercentage = maxRawScore.signum() == 0 ? BigDecimal.ZERO
-                : rawScore.multiply(BigDecimal.valueOf(100)).divide(maxRawScore, 2, java.math.RoundingMode.HALF_UP)
+                : rawScore.multiply(BigDecimal.valueOf(100)).divide(maxRawScore, 2, RoundingMode.HALF_UP)
                         .min(BigDecimal.valueOf(100));
         this.correctAnswerCount = correctAnswerCount;
     }
@@ -209,7 +210,7 @@ public class ExamAttempt {
                     "Only a scored full sitting can receive a converted score");
         if (convertedScore != null && convertedScore.compareTo(score) != 0)
             throw new ConflictException("ATTEMPT_ALREADY_CONVERTED", "A recorded conversion is immutable");
-        convertedScore = java.util.Objects.requireNonNull(score);
+        convertedScore = Objects.requireNonNull(score);
     }
 
     public void expire(Instant now) {

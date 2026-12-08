@@ -14,6 +14,7 @@ import com.englow3.tutor.entity.*;
 import com.englow3.tutor.repository.*;
 import com.englow3.user.api.UserDirectory;
 import lombok.RequiredArgsConstructor;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -89,33 +90,42 @@ public class TutorBackOfficeService {
 
     @Transactional
     public TutorResourceResult resourceAction(UUID id, TutorReviewCommand command) {
+        // ------------- [1]. Lock the resource's document so two reviewers cannot act at once -------------
         requireStaff();
+        TutorResourceAction action = TutorResourceAction.of(command.action());
         TutorResource preview = resourceRepo.findById(id)
                 .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
         resourceRepo.lockById(preview.getDocumentId()).orElseThrow();
-        if ("REVISION".equals(command.action())) {
+
+        // ------------- [2]. REVISION: start a new draft from a published resource or one's own -------------
+        if (action == TutorResourceAction.REVISION) {
             if (!currentUser.hasRole("ADMIN") && !"PUBLISHED".equals(preview.getStatus())
-                    && !preview.getAuthorId().equals(users.requireCurrentUserId()))
+                    && !preview.getAuthorId().equals(users.requireCurrentUserId())) {
                 throw new ForbiddenException("ACCESS_DENIED", "Resource unavailable");
+            }
             TutorResource draft = resourceRepo.save(preview.revision(users.requireCurrentUserId(),
                     resourceRepo.maxVersion(preview.getDocumentId()) + 1));
             audit(draft.getId(), "RESOURCE_REVISION", null);
             return TutorResourceResult.of(draft);
         }
+
+        // ------------- [3]. SUBMIT by the author, or an admin's decision with a reason when it says no -------------
         TutorResource resource = ownResource(id);
-        if ("SUBMIT".equals(command.action()))
+        if (action == TutorResourceAction.SUBMIT) {
             resource.submit();
-        else {
+        } else {
             requireAdmin();
-            if (("REJECT".equals(command.action()) || "ARCHIVE".equals(command.action()))
-                    && (command.note() == null || command.note().isBlank()))
+            boolean refusal = action == TutorResourceAction.REJECT || action == TutorResourceAction.ARCHIVE;
+            if (refusal && isBlank(command.note())) {
                 throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain this decision");
-            if ("PUBLISH".equals(command.action()))
+            }
+            if (action == TutorResourceAction.PUBLISH) {
                 resourceRepo.retirePublished(resource.getDocumentId(), id);
-            resource.decide(command.action(), command.note());
+            }
+            resource.decide(action, command.note());
         }
         resourceRepo.flush();
-        audit(id, "RESOURCE_" + command.action(), command.note());
+        audit(id, "RESOURCE_" + action, command.note());
         return TutorResourceResult.of(resource);
     }
 
@@ -146,25 +156,28 @@ public class TutorBackOfficeService {
     public TutorReportResult reportAction(UUID id, TutorReviewCommand command) {
         requireStaff();
         TutorReport report = permittedReport(id);
-        switch (command.action()) {
-            case "ASSIGN" -> {
+        TutorReportAction action = TutorReportAction.of(command.action());
+        switch (action) {
+            case ASSIGN -> {
                 requireAdmin();
-                if (command.assignedTo() == null || !users.isBackOfficeUser(command.assignedTo()))
+                if (command.assignedTo() == null || !users.isBackOfficeUser(command.assignedTo())) {
                     throw new BadRequestException("TUTOR_ASSIGNEE_INVALID", "Choose a staff member or administrator");
+                }
                 report.assign(command.assignedTo());
             }
-            case "PROPOSE" -> {
-                if (command.note() == null || command.note().isBlank())
+            case PROPOSE -> {
+                if (isBlank(command.note())) {
                     throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain your review");
+                }
                 report.propose(command.note(), command.correction());
             }
-            case "RESOLVE", "DISMISS" -> {
+            case RESOLVE, DISMISS -> {
                 requireAdmin();
-                if (command.note() == null || command.note().isBlank())
+                if (isBlank(command.note())) {
                     throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain this decision");
-                report.resolve("DISMISS".equals(command.action()), command.note(), clock.instant());
+                }
+                report.resolve(action == TutorReportAction.DISMISS, command.note(), clock.instant());
             }
-            default -> throw new BadRequestException("TUTOR_REPORT_ACTION", "Unknown report action");
         }
         boolean resolved = "RESOLVED".equals(report.getStatus());
         if (resolved && report.getProposedCorrection() != null)
@@ -172,7 +185,7 @@ public class TutorBackOfficeService {
                     report.getProposedCorrection());
         messageRepo.lockById(report.getMessageId())
                 .filter(m -> m.getRevision() == report.getRevision()
-                        || (resolved && java.util.Objects.equals(m.getContent(), report.getAnswerSnapshot())))
+                        || (resolved && Objects.equals(m.getContent(), report.getAnswerSnapshot())))
                 .ifPresent(m -> m.reviewed(report.getStatus(),
                         resolved && report.getProposedCorrection() != null ? report.getProposedCorrection()
                                 : m.getCorrection()));
@@ -180,7 +193,11 @@ public class TutorBackOfficeService {
             messageRepo.flush();
             memoryRepo.invalidateForMessage(report.getMessageId());
         }
-        audit(id, "REPORT_" + command.action(), command.note());
+        audit(id, "REPORT_" + action, command.note());
         return TutorReportResult.of(report, true);
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
     }
 }

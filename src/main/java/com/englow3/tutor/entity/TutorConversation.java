@@ -11,6 +11,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "tutor_conversations")
@@ -61,7 +63,7 @@ public class TutorConversation {
     private Instant archivedAt;
 
     @Column(name = "created_at", insertable = false, updatable = false)
-    @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
+    @Generated(event = EventType.INSERT)
     private Instant createdAt;
 
     protected TutorConversation() {

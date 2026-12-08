@@ -31,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @RequiredArgsConstructor
@@ -60,7 +61,7 @@ public class AccountService {
     @Value("${app.storage.support-bucket:englow3-support}")
     private String supportBucket;
 
-    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, JsonNode> exportData() {
         UUID userId = requireUser().getId();
         rateLimiter.check(userId, "account-export", 3, Duration.ofMinutes(10));
@@ -135,6 +136,7 @@ public class AccountService {
 
     @Transactional
     public void erase(String confirmEmail) {
+        // ------------- [1]. Only a learner erases their own account, and only after typing its email -------------
         User user = requireUser();
         if (user.getRole() != Role.LEARNER) {
             throw new ConflictException("ACCOUNT_ERASURE_NOT_SELF_SERVICE",
@@ -146,12 +148,15 @@ public class AccountService {
         }
         UUID id = user.getId();
         rateLimiter.check(id, "account-erase", 5, Duration.ofHours(1));
+
+        // ------------- [2]. Wait for running AI jobs: they would write back rows for a deleted user -------------
         if (jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :u and status in ('PENDING','RUNNING')")
                 .param("u", id).query(Long.class).single() > 0) {
             throw new ConflictException("ACCOUNT_AI_WORK_PENDING",
                     "An AI job for this account is still running. Try again in a few minutes");
         }
 
+        // ------------- [3]. Collect stored-file keys before the rows that name them are gone -------------
         List<String> speakingKeys = jdbc
                 .sql("""
                         select distinct a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
@@ -166,6 +171,8 @@ public class AccountService {
                 .sql("select image_key from support_tickets where reporter_id = :u and image_key is not null")
                 .param("u", id).query(String.class).list();
 
+        // ------------- [4]. Delete children before parents: these foreign keys are ON DELETE RESTRICT -------------
+        // learner_profiles points at its placement attempt, so it goes before exam_attempts.
         delete("""
                 delete from attempt_answer_options where attempt_answer_id in
                   (select a.id from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id where e.user_id = :u)
@@ -185,6 +192,7 @@ public class AccountService {
         delete("delete from user_target_skills where user_id = :u", id);
         delete("delete from users where id = :u", id);
 
+        // ------------- [5]. Remove the sign-in, then the stored files once the deletion has committed -------------
         jdbc.sql("delete from auth.users where id = :a").param("a", user.getAuthProviderId()).update();
         directory.forget(user.getAuthProviderId());
 

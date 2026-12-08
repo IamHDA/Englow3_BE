@@ -1,13 +1,15 @@
 package com.englow3.ai.api;
 
 import java.util.UUID;
+import java.time.Instant;
+import java.util.List;
 
 public interface AiJobQueue {
     void lockBudget(UUID userId);
 
     Usage usage(UUID userId);
 
-    record Usage(int limit, int used, java.time.Instant resetsAt) {
+    record Usage(int limit, int used, Instant resetsAt) {
     }
 
     boolean hasFailedTutorReply(UUID messageId, int revision);
@@ -22,12 +24,12 @@ public interface AiJobQueue {
 
     Operations operations();
 
-    record Operations(long pending, long running, long completedToday, long failedToday,
-            java.time.Instant oldestPendingAt, String scope, Metrics metrics) {
+    record Operations(long pending, long running, long completedToday, long failedToday, Instant oldestPendingAt,
+            String scope, Metrics metrics) {
     }
 
     record Metrics(long samples, Double queueP95Ms, Double completionP95Ms, long knownInputTokens,
-            long knownOutputTokens, long unknownUsageJobs, java.util.List<FailureCount> failures) {
+            long knownOutputTokens, long unknownUsageJobs, List<FailureCount> failures) {
     }
 
     record FailureCount(String code, long count) {

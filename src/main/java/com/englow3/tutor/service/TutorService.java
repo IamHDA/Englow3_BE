@@ -5,9 +5,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,16 +22,32 @@ import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 import com.englow3.tutor.dto.result.*;
 import com.englow3.tutor.entity.*;
 import com.englow3.tutor.helper.TutorDelivery;
+import com.englow3.tutor.helper.TutorMemoryText;
 import com.englow3.tutor.repository.*;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
+import com.englow3.exam.api.SubmittedExamContextReader;
+import com.englow3.shared.error.DomainException;
+import com.englow3.tutor.repository.TutorDataRepository;
+import com.englow3.user.api.LearnerContextReader;
+import java.util.Set;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @RequiredArgsConstructor
 public class TutorService {
+    // Must stay equal to @Size(max) on SendTutorMessageCommand.message: the client caps its input box with it.
+    private static final int MAX_MESSAGE_LENGTH = 4_000;
+    // Each "choose a reply" adds a revision; the cap keeps one answer's history bounded.
+    private static final int MAX_ANSWER_REVISIONS = 50;
+    // A memory summary reads at most this many new messages, each clipped, plus the clipped earlier notes.
+    private static final int MEMORY_BATCH_SIZE = 20;
+    private static final int MEMORY_EXCERPT_CHARS = 300;
+    private static final int MEMORY_NOTES_CHARS = 4_000;
+
     private final TutorConversationRepository conversationRepo;
     private final TutorMessageRepository messageRepo;
     private final AiJobQueue aiJobQueue;
@@ -38,12 +56,12 @@ public class TutorService {
     private final Clock clock;
     private final TutorRequestRepository requestRepo;
     private final TutorReplyVersionRepository versionRepo;
-    private final com.englow3.user.api.LearnerContextReader learnerContextReader;
-    private final com.englow3.tutor.service.TutorKnowledgeService knowledgeService;
+    private final LearnerContextReader learnerContextReader;
+    private final TutorKnowledgeService knowledgeService;
     private final TutorReportRepository reportRepo;
-    private final com.englow3.tutor.repository.TutorDataRepository dataRepo;
-    private final com.englow3.tutor.service.TutorPolicyService policy;
-    private final com.englow3.exam.api.SubmittedExamContextReader examContextReader;
+    private final TutorDataRepository dataRepo;
+    private final TutorPolicyService policy;
+    private final SubmittedExamContextReader examContextReader;
     private final TutorMemoryRepository memoryRepo;
     @Value("${app.tutor.memory-enabled:false}")
     private boolean memoryEnabled;
@@ -66,7 +84,7 @@ public class TutorService {
                 memoryEnabled && enabled && policy.accepting()
                         && policy.allowedModes().contains(savedMode(conversation.getTopic())),
                 memory.content(), memory.throughOrder(), messageRepo.memoryRemaining(id, memory.throughOrder()),
-                pending, 20);
+                pending, MEMORY_BATCH_SIZE);
     }
 
     @Transactional
@@ -79,31 +97,43 @@ public class TutorService {
 
     @Transactional
     public TutorConversationResult summarize(UUID id, UUID clientId) {
+        // ------------- [1]. A retried request returns what the first attempt accepted -------------
         UUID user = userDirectory.requireCurrentUserId();
         aiJobQueue.lockBudget(user);
-        if (dataRepo.deleted(user, clientId))
+        if (dataRepo.deleted(user, clientId)) {
             throw new ConflictException("TUTOR_REQUEST_REMOVED", "Tutor data was deleted");
+        }
         String fingerprint = TutorDelivery.fingerprint("memory", id);
         var receipt = requestRepo.findByUserIdAndClientMessageId(user, clientId).orElse(null);
-        if (receipt != null)
+        if (receipt != null) {
             return accepted(receipt, fingerprint, user);
+        }
+
+        // ------------- [2]. Memory is on, the conversation is open and idle, and the user has quota -------------
         requireEnabled();
-        if (!memoryEnabled)
+        if (!memoryEnabled) {
             throw new ConflictException("TUTOR_MEMORY_DISABLED", "Conversation memory is unavailable");
+        }
         var conversation = lockOwned(id, user);
         requireOpen(conversation);
-        if (!policy.allowedModes().contains(savedMode(conversation.getTopic())))
+        if (!policy.allowedModes().contains(savedMode(conversation.getTopic()))) {
             throw new ConflictException("TUTOR_MODE_DISABLED", "This learning mode is unavailable");
-        if (messageRepo.existsByTutorConversationIdAndStatus(id, TutorMessageStatus.PENDING))
+        }
+        if (messageRepo.existsByTutorConversationIdAndStatus(id, TutorMessageStatus.PENDING)) {
             throw new ConflictException("TUTOR_REPLY_PENDING", "Wait for the current answer");
+        }
         requireQuota(user);
+
+        // ------------- [3]. Take the next batch of messages the memory has not covered yet -------------
         memoryRepo.lock(id);
         var previous = memoryRepo.read(id);
-        var batch = messageRepo.memoryBatch(id, previous.throughOrder(),
-                org.springframework.data.domain.PageRequest.of(0, 20));
-        if (batch.isEmpty())
+        var batch = messageRepo.memoryBatch(id, previous.throughOrder(), PageRequest.of(0, MEMORY_BATCH_SIZE));
+        if (batch.isEmpty()) {
             throw new ConflictException("TUTOR_MEMORY_CURRENT", "No new completed messages to summarize");
+        }
         int through = batch.getLast().getOrderNo();
+
+        // ------------- [4]. Record the request and an empty answer for the job to fill -------------
         var now = clock.instant();
         var question = TutorMessage.fromLearner(id, conversation.getMessageCount() + 1,
                 "Tổng kết nội dung học và cập nhật ghi nhớ cuộc trò chuyện.");
@@ -115,29 +145,12 @@ public class TutorService {
         answer = messageRepo.save(answer);
         conversation.recordTurn(now);
         long epoch = memoryRepo.queue(id, answer.getId(), through);
-        var payload = objectMapper.createObjectNode();
-        payload.put("messageId", answer.getId().toString());
-        payload.put("revision", answer.getRevision());
-        payload.put("purpose", "MEMORY");
-        payload.put("memoryEpoch", epoch);
-        payload.put("memoryThroughOrder", through);
-        String system = com.englow3.tutor.service.TutorMemoryPrompt.SYSTEM_PROMPT;
+
+        // ------------- [5]. Queue the summary job -------------
         try {
-            var excerpts = batch.stream()
-                    .map(m -> java.util.Map.of("role", m.getRole().name(), "order", m.getOrderNo(),
-                            "approvedCorrection", m.getCorrection() != null, "excerpt",
-                            com.englow3.tutor.helper.TutorMemoryText.clip(m.getCorrection() == null ? m.getContent()
-                                    : "Approved correction replacing the earlier AI claim: " + m.getCorrection(), 300)))
-                    .toList();
-            String prompt = "Previous unverified notes:\n"
-                    + com.englow3.tutor.helper.TutorMemoryText.clip(previous.content(), 4000)
-                    + "\nBounded new excerpts:\n" + objectMapper.writeValueAsString(excerpts);
-            payload.put("systemPrompt", system);
-            payload.put("userPrompt", prompt);
-            payload.set("messages", objectMapper.valueToTree(TutorPrompt.structuredTurns(List.of(), prompt, system)));
-            aiJobQueue.enqueueTutorReply(answer.getId(), objectMapper.writeValueAsString(payload),
-                    TutorDelivery.jobKey(answer.getId(), answer.getRevision()),
-                    com.englow3.tutor.service.TutorMemoryPrompt.VERSION, user);
+            aiJobQueue.enqueueTutorReply(answer.getId(),
+                    memoryPayload(answer, epoch, through, previous.content(), batch),
+                    TutorDelivery.jobKey(answer.getId(), answer.getRevision()), TutorMemoryPrompt.VERSION, user);
         } catch (JacksonException invalid) {
             throw new IllegalStateException("Cannot serialize conversation memory");
         }
@@ -146,7 +159,33 @@ public class TutorService {
         return pair(conversation, question, answer);
     }
 
-    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    /** The job input: the earlier notes plus short excerpts of the new messages, never whole replies. */
+    private String memoryPayload(TutorMessage answer, long epoch, int through, String previousNotes,
+            List<TutorMessage> batch) {
+        var excerpts = batch.stream()
+                .map(m -> Map.of("role", m.getRole().name(), "order", m.getOrderNo(), "approvedCorrection",
+                        m.getCorrection() != null, "excerpt",
+                        TutorMemoryText.clip(
+                                m.getCorrection() == null ? m.getContent()
+                                        : "Approved correction replacing the earlier AI claim: " + m.getCorrection(),
+                                MEMORY_EXCERPT_CHARS)))
+                .toList();
+        String system = TutorMemoryPrompt.SYSTEM_PROMPT;
+        String prompt = "Previous unverified notes:\n" + TutorMemoryText.clip(previousNotes, MEMORY_NOTES_CHARS)
+                + "\nBounded new excerpts:\n" + objectMapper.writeValueAsString(excerpts);
+        var payload = objectMapper.createObjectNode();
+        payload.put("messageId", answer.getId().toString());
+        payload.put("revision", answer.getRevision());
+        payload.put("purpose", "MEMORY");
+        payload.put("memoryEpoch", epoch);
+        payload.put("memoryThroughOrder", through);
+        payload.put("systemPrompt", system);
+        payload.put("userPrompt", prompt);
+        payload.set("messages", objectMapper.valueToTree(TutorPrompt.structuredTurns(List.of(), prompt, system)));
+        return objectMapper.writeValueAsString(payload);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TutorReplyHistoryResult replyHistory(UUID conversationId, UUID messageId) {
         var conversation = requireOwned(conversationId, userDirectory.requireCurrentUserId());
         var answer = ownedMessage(conversationId, messageId, false);
@@ -183,7 +222,7 @@ public class TutorService {
         if (answer.getOrderNo() != conversation.getMessageCount())
             throw new ConflictException("TUTOR_REPLY_HAS_FOLLOWUPS",
                     "Create a new conversation to change earlier context");
-        if (answer.getRevision() >= 50)
+        if (answer.getRevision() >= MAX_ANSWER_REVISIONS)
             throw new ConflictException("TUTOR_HISTORY_LIMIT",
                     "Start a new conversation after fifty answer selections");
         var question = messageRepo.findByTutorConversationIdAndOrderNo(conversationId, answer.getOrderNo() - 1)
@@ -375,8 +414,8 @@ public class TutorService {
         var usage = aiJobQueue.usage(userDirectory.requireCurrentUserId());
         boolean active = enabled && policy.accepting();
         return new TutorUsageResult(active, usage.limit(), usage.used(), Math.max(0, usage.limit() - usage.used()),
-                usage.resetsAt(), 4000, active && streamingEnabled, active && voiceEnabled, policy.allowedModes(),
-                List.of("EXAM"), true);
+                usage.resetsAt(), MAX_MESSAGE_LENGTH, active && streamingEnabled, active && voiceEnabled,
+                policy.allowedModes(), List.of("EXAM"), true);
     }
 
     @Transactional(readOnly = true)
@@ -437,7 +476,7 @@ public class TutorService {
                 .map(TutorMessage::getContent).orElse("");
         try {
             question += submittedStudyContext(conversation);
-        } catch (com.englow3.shared.error.DomainException unavailable) {
+        } catch (DomainException unavailable) {
             question += "\nLinked submitted review is unavailable.";
         }
         reportRepo.save(TutorReport.opened(message, question, userDirectory.requireCurrentUserId(),
@@ -527,13 +566,12 @@ public class TutorService {
     }
 
     private static String savedMode(String value) {
-        return java.util.Set.of("GENERAL", "CORRECTION", "CONVERSATION", "PRACTICE")
-                .contains(value == null ? "" : value) ? value : "GENERAL";
+        return Set.of("GENERAL", "CORRECTION", "CONVERSATION", "PRACTICE").contains(value == null ? "" : value) ? value
+                : "GENERAL";
     }
 
     private List<TutorMessage> historyBefore(UUID id, int order) {
-        List<TutorMessage> history = new ArrayList<>(
-                messageRepo.recentContext(id, order, org.springframework.data.domain.PageRequest.of(0, 10)));
+        List<TutorMessage> history = new ArrayList<>(messageRepo.recentContext(id, order, PageRequest.of(0, 10)));
         Collections.reverse(history);
         return history;
     }

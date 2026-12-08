@@ -1,9 +1,15 @@
 package com.englow3.tutor.service;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -29,10 +35,17 @@ public class TutorReplyHandler implements AiJobHandler {
 
     private static final int MAX_OUTPUT_TOKENS = 2_048;
 
+    // A streamed reply is saved after this many new characters or this long, whichever comes first.
+    private static final int PARTIAL_SAVE_CHARS = 256;
+
+    private static final Duration PARTIAL_SAVE_INTERVAL = Duration.ofMillis(500);
+
+    private static final Pattern CITATION = Pattern.compile("\\[S(\\d+)\\]");
+
     private final LlmClient llmClient;
     private final TutorReplyWriter writer;
     private final ObjectMapper objectMapper;
-    @org.springframework.beans.factory.annotation.Value("${app.tutor.streaming-enabled:false}")
+    @Value("${app.tutor.streaming-enabled:false}")
     private boolean streamingEnabled;
 
     @Override
@@ -42,66 +55,84 @@ public class TutorReplyHandler implements AiJobHandler {
 
     @Override
     public Outcome run(UUID jobId, UUID targetId, String inputPayload) {
+        // ------------- [1]. Read the job; drop it if the reply was cancelled or replaced meanwhile -------------
         JsonNode request = readRequest(jobId, inputPayload);
         if (request == null) {
             return Outcome.permanentFailure("TUTOR_JOB_PAYLOAD_UNREADABLE",
                     "The job payload is not the shape this handler writes");
         }
-
         UUID messageId = UUID.fromString(request.path("messageId").asString(""));
-
         if (request.has("revision") && !writer.isPending(messageId, request.path("revision").asInt(0))) {
             return Outcome.permanentFailure("TUTOR_REPLY_SUPERSEDED", "This reply was cancelled or replaced");
         }
 
         try {
-            String response;
-            if (request.path("messages").isArray()) {
-                java.util.List<LlmClient.Turn> turns = new java.util.ArrayList<>();
-                for (JsonNode turn : request.path("messages"))
-                    turns.add(new LlmClient.Turn(turn.path("role").asString(""), turn.path("content").asString("")));
-                if (streamingEnabled) {
-                    int revision = request.path("revision").asInt(0);
-                    UUID epoch = writer.startStream(messageId, revision);
-                    if (epoch == null)
-                        return Outcome.permanentFailure("TUTOR_REPLY_SUPERSEDED", "Reply no longer pending");
-                    long[] last = { System.nanoTime(), 0 };
-                    response = llmClient.generateStreaming(request.path("systemPrompt").asString(""),
-                            request.path("userPrompt").asString(""), turns, TEMPERATURE, MAX_OUTPUT_TOKENS, text -> {
-                                if (text.length() - last[1] >= 256 || System.nanoTime() - last[0] >= 500_000_000L) {
-                                    if (!writer.partial(messageId, revision, epoch, text))
-                                        throw new LlmException("TUTOR_REPLY_SUPERSEDED", "Reply was stopped", false);
-                                    last[0] = System.nanoTime();
-                                    last[1] = text.length();
-                                }
-                            });
-                } else {
-                    response = llmClient.generateTurns(request.path("systemPrompt").asString(""),
-                            request.path("userPrompt").asString(""), turns, TEMPERATURE, MAX_OUTPUT_TOKENS);
-                }
-            } else
-                response = llmClient.generate(request.path("systemPrompt").asString(""),
-                        request.path("userPrompt").asString(""), TEMPERATURE, MAX_OUTPUT_TOKENS);
-            Reply reply = parse(response);
-            var citations = java.util.regex.Pattern.compile("\\[S(\\d+)\\]").matcher(reply.content());
-            while (citations.find()) {
-                int index;
-                try {
-                    index = Integer.parseInt(citations.group(1));
-                } catch (NumberFormatException invalid) {
-                    throw new BadRequestException("TUTOR_CITATION_INVALID", "Invalid source reference");
-                }
-                if (index < 1 || index > request.path("sources").size())
-                    throw new BadRequestException("TUTOR_CITATION_INVALID",
-                            "The answer referenced an unavailable source");
-            }
-
+            // ------------- [2]. Ask the model, then accept the answer only if its citations are real -------------
+            String response = generate(messageId, request);
+            requireKnownCitations(parse(response).content(), request.path("sources").size());
             return Outcome.succeeded(response);
         } catch (LlmException providerFailure) {
             return finish(providerFailure.getCode(), providerFailure.getMessage(), providerFailure.isRetryable())
                     .retryAfter(providerFailure.getRetryAfter());
         } catch (DomainException unusable) {
             return finish(unusable.getCode(), unusable.getMessage(), false);
+        }
+    }
+
+    private String generate(UUID messageId, JsonNode request) {
+        String system = request.path("systemPrompt").asString("");
+        String user = request.path("userPrompt").asString("");
+        // Every job queued today carries "messages"; only jobs queued by an older build lack it.
+        if (!request.path("messages").isArray()) {
+            return llmClient.generate(system, user, TEMPERATURE, MAX_OUTPUT_TOKENS);
+        }
+        List<LlmClient.Turn> turns = new ArrayList<>();
+        for (JsonNode turn : request.path("messages")) {
+            turns.add(new LlmClient.Turn(turn.path("role").asString(""), turn.path("content").asString("")));
+        }
+        if (!streamingEnabled) {
+            return llmClient.generateTurns(system, user, turns, TEMPERATURE, MAX_OUTPUT_TOKENS);
+        }
+        return generateStreaming(messageId, request.path("revision").asInt(0), system, user, turns);
+    }
+
+    private String generateStreaming(UUID messageId, int revision, String system, String user,
+            List<LlmClient.Turn> turns) {
+        // ------------- [1]. Claim a stream epoch; none means the reply is no longer pending -------------
+        UUID epoch = writer.startStream(messageId, revision);
+        if (epoch == null) {
+            throw new LlmException("TUTOR_REPLY_SUPERSEDED", "Reply no longer pending", false);
+        }
+
+        // ------------- [2]. Save the growing text now and then, stopping if the learner cancelled -------------
+        long[] lastSave = { System.nanoTime(), 0 }; // { time of the last save, text length at that save }
+        return llmClient.generateStreaming(system, user, turns, TEMPERATURE, MAX_OUTPUT_TOKENS, text -> {
+            boolean due = text.length() - lastSave[1] >= PARTIAL_SAVE_CHARS
+                    || System.nanoTime() - lastSave[0] >= PARTIAL_SAVE_INTERVAL.toNanos();
+            if (!due) {
+                return;
+            }
+            if (!writer.partial(messageId, revision, epoch, text)) {
+                throw new LlmException("TUTOR_REPLY_SUPERSEDED", "Reply was stopped", false);
+            }
+            lastSave[0] = System.nanoTime();
+            lastSave[1] = text.length();
+        });
+    }
+
+    /** The prompt numbers its sources [S1]..[Sn]; an answer citing any other number made one up. */
+    private static void requireKnownCitations(String content, int sourceCount) {
+        Matcher citations = CITATION.matcher(content);
+        while (citations.find()) {
+            int index;
+            try {
+                index = Integer.parseInt(citations.group(1));
+            } catch (NumberFormatException tooLong) {
+                throw new BadRequestException("TUTOR_CITATION_INVALID", "Invalid source reference");
+            }
+            if (index < 1 || index > sourceCount) {
+                throw new BadRequestException("TUTOR_CITATION_INVALID", "The answer referenced an unavailable source");
+            }
         }
     }
 

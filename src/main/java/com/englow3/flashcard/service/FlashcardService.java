@@ -45,6 +45,8 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.PublicProfileReader;
 import com.englow3.user.api.UserDirectory;
+import com.englow3.flashcard.dto.result.FlashcardCatalogueInfoResult;
+import com.englow3.flashcard.query.FlashcardCatalogueQuery;
 
 @Service
 public class FlashcardService {
@@ -58,7 +60,7 @@ public class FlashcardService {
     private final Clock clock;
     private final String learningBucket;
     private final Duration mediaUrlTtl;
-    private final com.englow3.flashcard.query.FlashcardCatalogueQuery catalogueQuery;
+    private final FlashcardCatalogueQuery catalogueQuery;
     private final FlashcardSetShareRepository shareRepo;
     private final FriendshipReader friendshipReader;
     private final PublicProfileReader publicProfileReader;
@@ -68,7 +70,7 @@ public class FlashcardService {
             UserDirectory userDirectory, PresignedUrlResolver presignedUrls, Clock clock,
             @Value("${app.storage.learning-bucket}") String learningBucket,
             @Value("${app.storage.learning-media-url-ttl:PT3H}") Duration mediaUrlTtl,
-            com.englow3.flashcard.query.FlashcardCatalogueQuery catalogueQuery, FlashcardSetShareRepository shareRepo,
+            FlashcardCatalogueQuery catalogueQuery, FlashcardSetShareRepository shareRepo,
             FriendshipReader friendshipReader, PublicProfileReader publicProfileReader) {
         this.setRepo = setRepo;
         this.cardRepo = cardRepo;
@@ -118,7 +120,7 @@ public class FlashcardService {
     }
 
     @Transactional(readOnly = true)
-    public com.englow3.flashcard.dto.result.FlashcardCatalogueInfoResult catalogueInfo() {
+    public FlashcardCatalogueInfoResult catalogueInfo() {
         UUID userId = userDirectory.requireCurrentUserId();
         return catalogueQuery.information(userId, friendshipReader.friendIdsOf(userId), clock.instant());
     }

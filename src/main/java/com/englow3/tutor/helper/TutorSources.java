@@ -5,6 +5,7 @@ import com.englow3.tutor.dto.result.TutorSourceResult;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
 
 public final class TutorSources {
     private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
@@ -16,7 +17,7 @@ public final class TutorSources {
         try {
             return MAPPER.writeValueAsString(
                     parse(json).stream().filter(source -> content.contains("[" + source.label() + "]")).toList());
-        } catch (tools.jackson.core.JacksonException impossible) {
+        } catch (JacksonException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
@@ -27,7 +28,7 @@ public final class TutorSources {
         try {
             return MAPPER.readValue(json, new TypeReference<List<TutorSourceResult>>() {
             });
-        } catch (tools.jackson.core.JacksonException malformed) {
+        } catch (JacksonException malformed) {
             throw new IllegalStateException("Invalid tutor source snapshot", malformed);
         }
     }

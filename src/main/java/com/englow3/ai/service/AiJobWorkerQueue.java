@@ -24,6 +24,9 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.time.StudyCalendar;
 
 import lombok.RequiredArgsConstructor;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
@@ -236,15 +239,14 @@ public class AiJobWorkerQueue implements AiJobQueue {
 
     @Transactional
     public List<AiJob> claimBatch(int limit) {
-        return claimBatch(limit, java.util.Arrays.stream(AiJobType.values()).map(Enum::name).toList(),
-                Duration.ofMinutes(3));
+        return claimBatch(limit, Arrays.stream(AiJobType.values()).map(Enum::name).toList(), Duration.ofMinutes(3));
     }
 
     @Transactional
     public List<AiJob> claimBatch(int limit, List<String> types, Duration lease) {
         if (limit < 1 || types.isEmpty())
             return List.of();
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         List<AiJob> claimed = jobRepo.lockNextByTypes(now, limit, types, queueScope);
         claimed.forEach(job -> {
             job.claim(now);
@@ -294,8 +296,8 @@ public class AiJobWorkerQueue implements AiJobQueue {
             } else {
                 job.fail(outcome.errorCode(), outcome.errorMessage(), outcome.retryable(), now);
                 if (outcome.retryable())
-                    job.deferRetry(now.plus(com.englow3.ai.service.RetryBackoff.delayAfter(job.getRetryCount() - 1))
-                            .plusMillis(java.util.concurrent.ThreadLocalRandom.current().nextLong(1000)));
+                    job.deferRetry(now.plus(RetryBackoff.delayAfter(job.getRetryCount() - 1))
+                            .plusMillis(ThreadLocalRandom.current().nextLong(1000)));
                 if (outcome.retryAfter() != null)
                     job.deferRetry(now.plus(outcome.retryAfter()));
             }

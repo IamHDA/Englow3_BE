@@ -12,6 +12,7 @@ import com.englow3.dictation.dto.response.DictationMediaResponse;
 import com.englow3.dictation.service.DictationMediaService;
 
 import lombok.RequiredArgsConstructor;
+import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/admin/dictation/media")
@@ -21,7 +22,7 @@ class AdminDictationMediaController {
     private final DictationMediaService mediaService;
 
     @PostMapping(consumes = "multipart/form-data")
-    ResponseEntity<DictationMediaResponse> upload(@RequestPart("file") MultipartFile file) throws java.io.IOException {
+    ResponseEntity<DictationMediaResponse> upload(@RequestPart("file") MultipartFile file) throws IOException {
         try (var input = file.getInputStream()) {
             return ResponseEntity
                     .ok(DictationMediaResponse.from(mediaService.upload(input, file.getSize(), file.getContentType())));

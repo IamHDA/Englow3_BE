@@ -12,6 +12,7 @@ import com.englow3.flashcard.dto.response.FlashcardMediaResponse;
 import com.englow3.flashcard.service.FlashcardMediaService;
 
 import lombok.RequiredArgsConstructor;
+import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/admin/flashcards/media")
@@ -21,7 +22,7 @@ class AdminFlashcardMediaController {
     private final FlashcardMediaService mediaService;
 
     @PostMapping(consumes = "multipart/form-data")
-    ResponseEntity<FlashcardMediaResponse> upload(@RequestPart("file") MultipartFile file) throws java.io.IOException {
+    ResponseEntity<FlashcardMediaResponse> upload(@RequestPart("file") MultipartFile file) throws IOException {
         try (var input = file.getInputStream()) {
             return ResponseEntity
                     .ok(FlashcardMediaResponse.from(mediaService.upload(input, file.getSize(), file.getContentType())));

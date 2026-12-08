@@ -9,6 +9,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.util.Objects;
 
 @Entity
 @Table(name = "question_matching_answers")
@@ -44,7 +45,7 @@ public class QuestionMatchingAnswer {
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(questionId, questionSetOptionId);
+            return Objects.hash(questionId, questionSetOptionId);
         }
     }
 

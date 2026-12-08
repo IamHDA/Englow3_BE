@@ -168,6 +168,21 @@ Injected repositories use a `Repo` suffix, for example
 - For slow or failure-prone work: persist pending intent, commit, enqueue after the
   commit, process with bounded retries, and expose a terminal failure state.
 
+## Comments
+
+Code says what it does; a comment says what the code cannot.
+
+- Mark the steps of a method that does several things with a numbered block
+  comment, one per step:
+  `// ------------- [1]. Lock the exam and check the author -------------`.
+  A short method with one job needs none.
+- Keep a one-line "why" comment wherever a reader would otherwise remove or
+  "fix" something load-bearing: a cast a database needs, a delete order a foreign
+  key forces, a lock number, a limit another layer must match.
+- Name a number with a constant instead of explaining it in a comment.
+- Longer design reasoning still belongs in `docs/decisions.md` and
+  `docs/module-map.md`.
+
 ## Tests
 
 Tests cover behavior at the layer that owns it:

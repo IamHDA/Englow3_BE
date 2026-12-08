@@ -22,6 +22,7 @@ import com.englow3.user.helper.AvatarPreset;
 import com.englow3.user.service.UserService;
 
 import jakarta.validation.Valid;
+import com.englow3.user.dto.result.UserInformationResult;
 
 @RestController
 @RequestMapping("/api/user")
@@ -66,7 +67,7 @@ class UserController {
         return ResponseEntity.ok(response(userService.changeBanner(image)));
     }
 
-    private UserInformationResponse response(com.englow3.user.dto.result.UserInformationResult result) {
+    private UserInformationResponse response(UserInformationResult result) {
         return UserInformationResponse.from(result, publicBaseUrl, presetBaseUrl);
     }
 }

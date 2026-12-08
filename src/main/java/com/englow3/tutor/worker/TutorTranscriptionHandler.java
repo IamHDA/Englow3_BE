@@ -14,6 +14,8 @@ import com.englow3.tutor.service.TutorTranscriptionWriter;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import com.englow3.shared.error.DomainException;
+import java.util.Map;
 
 @Component
 @ConditionalOnProperty(name = "app.ai.enabled", havingValue = "true")
@@ -47,13 +49,13 @@ public class TutorTranscriptionHandler implements AiJobHandler {
             String transcript = mapper.readTree(response).path("recognized_text").asString("").strip();
             if (transcript.isBlank() || transcript.length() > 4000)
                 return Outcome.permanentFailure("TUTOR_TRANSCRIPT_EMPTY", "No usable speech was recognized");
-            return Outcome.succeeded(mapper.writeValueAsString(java.util.Map.of("transcript", transcript)));
+            return Outcome.succeeded(mapper.writeValueAsString(Map.of("transcript", transcript)));
         } catch (SpeechAssessmentException failure) {
             return new Outcome(false, null, failure.getCode(), "Speech service could not transcribe this recording",
                     failure.isRetryable()).retryAfter(failure.getRetryAfter());
         } catch (JacksonException malformed) {
             return Outcome.permanentFailure("TUTOR_TRANSCRIPT_INVALID", "Speech service returned invalid text");
-        } catch (com.englow3.shared.error.DomainException invalid) {
+        } catch (DomainException invalid) {
             return Outcome.permanentFailure(invalid.getCode(), "Recording is invalid");
         }
     }

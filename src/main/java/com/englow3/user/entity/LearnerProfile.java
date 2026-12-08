@@ -14,6 +14,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.util.Objects;
 
 @Entity
 @Table(name = "learner_profiles")
@@ -82,7 +83,7 @@ public class LearnerProfile extends BasePersistedEntity {
     }
 
     public boolean acceptMeasurement(UUID source, Instant measuredAt, boolean finalResult) {
-        java.util.Objects.requireNonNull(measuredAt, "A measurement needs its original time");
+        Objects.requireNonNull(measuredAt, "A measurement needs its original time");
         if (levelMeasuredAt != null) {
             int order = measuredAt.compareTo(levelMeasuredAt);
             if (order < 0)

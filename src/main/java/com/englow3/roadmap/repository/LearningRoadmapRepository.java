@@ -13,6 +13,7 @@ import com.englow3.roadmap.entity.LearningRoadmap;
 import com.englow3.roadmap.entity.RoadmapStatus;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 
 public interface LearningRoadmapRepository extends JpaRepository<LearningRoadmap, UUID> {
 
@@ -34,7 +35,7 @@ public interface LearningRoadmapRepository extends JpaRepository<LearningRoadmap
              where r.status = com.englow3.roadmap.entity.RoadmapStatus.ACTIVE
              order by r.createdAt
             """)
-    List<UUID> findActiveIds(org.springframework.data.domain.Pageable page);
+    List<UUID> findActiveIds(Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from LearningRoadmap r where r.id = :id")

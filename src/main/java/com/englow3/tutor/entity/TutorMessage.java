@@ -13,12 +13,17 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.util.Objects;
+import org.hibernate.annotations.Generated;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "tutor_messages")
 @Getter
 public class TutorMessage {
-    @jakarta.persistence.Column(name = "is_summary", nullable = false)
+    @Column(name = "is_summary", nullable = false)
     private boolean summary;
 
     public void markSummary() {
@@ -64,7 +69,7 @@ public class TutorMessage {
     private Instant reportedAt;
 
     @Column(name = "created_at", insertable = false, updatable = false)
-    @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
+    @Generated(event = EventType.INSERT)
     private Instant createdAt;
 
     @Column(name = "answered_at")
@@ -81,7 +86,7 @@ public class TutorMessage {
     @Column(name = "report_status")
     private String reportStatus;
 
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "sources_json", columnDefinition = "jsonb", nullable = false)
     private String sourcesJson = "[]";
 
@@ -107,8 +112,7 @@ public class TutorMessage {
     }
 
     public boolean partial(int expectedRevision, UUID epoch, String text) {
-        if (status != TutorMessageStatus.PENDING || revision != expectedRevision
-                || !java.util.Objects.equals(streamEpoch, epoch))
+        if (status != TutorMessageStatus.PENDING || revision != expectedRevision || !Objects.equals(streamEpoch, epoch))
             return false;
         if (text.length() > 200000)
             throw new IllegalArgumentException("Reply too large");

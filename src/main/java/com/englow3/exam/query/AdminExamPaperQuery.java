@@ -28,6 +28,7 @@ import com.englow3.exam.dto.projection.AdminExamPaperProjection.Section;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
@@ -77,7 +78,7 @@ public class AdminExamPaperQuery {
             List<QuestionAcceptedAnswer> accepted, List<QuestionSetOption> setOptions,
             List<QuestionMatchingAnswer> matching) {
         Map<UUID, String> labelById = setOptions.stream()
-                .collect(java.util.stream.Collectors.toMap(QuestionSetOption::getId, QuestionSetOption::getLabel));
+                .collect(Collectors.toMap(QuestionSetOption::getId, QuestionSetOption::getLabel));
         Map<UUID, List<String>> labelsByQuestion = matching.stream()
                 .collect(groupingBy(QuestionMatchingAnswer::getQuestionId,
                         mapping(answer -> labelById.get(answer.getQuestionSetOptionId()), toList())));

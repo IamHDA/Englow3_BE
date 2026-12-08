@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.SectionType;
+import java.util.List;
 
 public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> {
 
@@ -17,7 +18,7 @@ public interface ExamSectionRepository extends JpaRepository<ExamSection, UUID> 
     @Query("delete from ExamSection s where s.examId = :examId")
     void deleteAllForExam(@Param("examId") UUID examId);
 
-    java.util.List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
+    List<ExamSection> findByExamIdOrderByOrderNo(UUID examId);
 
     Optional<ExamSection> findFirstByExamIdAndSectionTypeOrderByOrderNo(UUID examId, SectionType sectionType);
 }

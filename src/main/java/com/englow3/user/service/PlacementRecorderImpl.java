@@ -15,6 +15,8 @@ import com.englow3.user.repository.UserRepository;
 import com.englow3.user.api.PlacementRecorder;
 
 import lombok.RequiredArgsConstructor;
+import com.englow3.user.entity.CertificateType;
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -35,7 +37,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
     }
 
     @Transactional
-    public void record(UUID userId, UUID attemptId, BigDecimal scorePercentage, java.time.Instant measuredAt) {
+    public void record(UUID userId, UUID attemptId, BigDecimal scorePercentage, Instant measuredAt) {
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
             return;
@@ -55,7 +57,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
 
     @Override
     @Transactional
-    public void recordLevelCheck(UUID userId, UUID examAttemptId, String level, java.time.Instant measuredAt) {
+    public void recordLevelCheck(UUID userId, UUID examAttemptId, String level, Instant measuredAt) {
         CertificateLevel measured = CertificateLevel.valueOf(level);
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
@@ -73,8 +75,8 @@ public class PlacementRecorderImpl implements PlacementRecorder {
 
     @Override
     @Transactional
-    public void recordIeltsBand(UUID userId, UUID examAttemptId, String level, BigDecimal band,
-            java.time.Instant measuredAt, boolean finalResult) {
+    public void recordIeltsBand(UUID userId, UUID examAttemptId, String level, BigDecimal band, Instant measuredAt,
+            boolean finalResult) {
         CertificateLevel measured = CertificateLevel.valueOf(level);
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
@@ -82,7 +84,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         }
         LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
-        if (profile.getTargetCertificateType() != com.englow3.user.entity.CertificateType.IELTS
+        if (profile.getTargetCertificateType() != CertificateType.IELTS
                 || !profile.acceptMeasurement(examAttemptId, measuredAt, finalResult))
             return;
         profile.recordPlacement(measured, examAttemptId, band);

@@ -12,6 +12,9 @@ import com.englow3.tutor.dto.command.*;
 import com.englow3.tutor.dto.result.*;
 import com.englow3.tutor.service.TutorBackOfficeService;
 import lombok.RequiredArgsConstructor;
+import com.englow3.ai.api.AiJobQueue;
+import com.englow3.user.api.UserDirectory;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/tutor")
@@ -19,19 +22,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class TutorBackOfficeController {
     private final TutorBackOfficeService service;
-    private final com.englow3.user.api.UserDirectory users;
+    private final UserDirectory users;
 
-    private final com.englow3.ai.api.AiJobQueue jobs;
+    private final AiJobQueue jobs;
 
     @GetMapping("/operations")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<com.englow3.ai.api.AiJobQueue.Operations> operations() {
+    public ResponseEntity<AiJobQueue.Operations> operations() {
         return ResponseEntity.ok(jobs.operations());
     }
 
     @GetMapping("/staff")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<java.util.List<com.englow3.user.api.UserDirectory.StaffMember>> staff() {
+    public ResponseEntity<List<UserDirectory.StaffMember>> staff() {
         return ResponseEntity.ok(users.backOfficeUsers());
     }
 

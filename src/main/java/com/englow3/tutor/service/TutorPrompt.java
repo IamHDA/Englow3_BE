@@ -2,6 +2,9 @@ package com.englow3.tutor.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.englow3.ai.client.LlmClient;
+import com.englow3.shared.error.BadRequestException;
+import java.nio.charset.StandardCharsets;
 
 public final class TutorPrompt {
 
@@ -53,28 +56,25 @@ public final class TutorPrompt {
         return prompt.append("The learner now asks:\n\n").append(question.strip()).toString();
     }
 
-    public static List<com.englow3.ai.client.LlmClient.Turn> structuredTurns(List<Turn> history, String question,
-            String system) {
+    public static List<LlmClient.Turn> structuredTurns(List<Turn> history, String question, String system) {
         final int inputByteBudget = 32000;
-        int used = system.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                + question.getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 512;
+        int used = system.getBytes(StandardCharsets.UTF_8).length + question.getBytes(StandardCharsets.UTF_8).length
+                + 512;
         if (used > inputByteBudget)
-            throw new com.englow3.shared.error.BadRequestException("TUTOR_CONTEXT_TOO_LARGE",
-                    "Shorten this question or its source context");
-        List<com.englow3.ai.client.LlmClient.Turn> kept = new ArrayList<>();
+            throw new BadRequestException("TUTOR_CONTEXT_TOO_LARGE", "Shorten this question or its source context");
+        List<LlmClient.Turn> kept = new ArrayList<>();
         for (int i = history.size() - 1; i >= 0 && kept.size() < MAX_HISTORY_TURNS; i--) {
             Turn turn = history.get(i);
             if (turn.content() == null || turn.content().isBlank())
                 continue;
-            int cost = turn.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 64;
+            int cost = turn.content().getBytes(StandardCharsets.UTF_8).length + 64;
             if (used + cost > inputByteBudget)
                 break;
             used += cost;
-            kept.add(new com.englow3.ai.client.LlmClient.Turn(turn.fromLearner() ? "user" : "assistant",
-                    turn.content()));
+            kept.add(new LlmClient.Turn(turn.fromLearner() ? "user" : "assistant", turn.content()));
         }
-        List<com.englow3.ai.client.LlmClient.Turn> turns = new ArrayList<>(kept.reversed());
-        turns.add(new com.englow3.ai.client.LlmClient.Turn("user", question.strip()));
+        List<LlmClient.Turn> turns = new ArrayList<>(kept.reversed());
+        turns.add(new LlmClient.Turn("user", question.strip()));
         return turns;
     }
 

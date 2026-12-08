@@ -17,6 +17,7 @@ import com.englow3.roadmap.helper.RoadmapPlan.Candidate;
 import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
 
 import lombok.RequiredArgsConstructor;
+import com.englow3.shared.error.ConflictException;
 
 @Component
 @RequiredArgsConstructor
@@ -76,7 +77,7 @@ public class ContentCatalogQuery {
                       and effective_from <= cast(current_timestamp at time zone 'UTC' as date)
                     """).query(Long.class).single();
             if (skills != 2)
-                throw new com.englow3.shared.error.ConflictException("ROADMAP_SCORE_CONFIGURATION_REQUIRED",
+                throw new ConflictException("ROADMAP_SCORE_CONFIGURATION_REQUIRED",
                         "A reviewed TOEIC score conversion must be configured before creating score-based milestones");
         }
         return jdbc.sql("""

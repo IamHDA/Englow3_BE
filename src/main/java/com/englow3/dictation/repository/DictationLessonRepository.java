@@ -20,6 +20,8 @@ public interface DictationLessonRepository extends JpaRepository<DictationLesson
     @Query("select l from DictationLesson l where l.id = :id")
     Optional<DictationLesson> findByIdForUpdate(@Param("id") UUID id);
 
+    // cast(:title as String) in the searches below: a null title otherwise reaches Postgres
+    // untyped, is inferred as bytea, and lower() fails.
     @Query("select c from DictationLesson c where (:status is null or c.status = :status) and (:title is null or lower(c.title) like lower(concat('%', cast(:title as String), '%'))) and (c.createdByUserId = :author or c.status = com.englow3.dictation.entity.DictationLessonStatus.PUBLISHED)")
     Page<DictationLesson> searchVisibleForAuthoring(@Param("status") DictationLessonStatus status,
             @Param("title") String title, @Param("author") UUID author, Pageable pageable);

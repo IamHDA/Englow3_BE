@@ -28,6 +28,8 @@ import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
+import com.englow3.dictation.dto.response.DictationCatalogueResponse;
+import com.englow3.dictation.service.DictationCatalogueService;
 
 @RestController
 @RequestMapping("/api/dictation")
@@ -39,21 +41,21 @@ class DictationController {
 
     private final DictationService dictationService;
     private final DictationStatsService dictationStatsService;
-    private final com.englow3.dictation.service.DictationCatalogueService catalogueService;
+    private final DictationCatalogueService catalogueService;
 
     DictationController(DictationService dictationService, DictationStatsService dictationStatsService,
-            com.englow3.dictation.service.DictationCatalogueService catalogueService) {
+            DictationCatalogueService catalogueService) {
         this.dictationService = dictationService;
         this.dictationStatsService = dictationStatsService;
         this.catalogueService = catalogueService;
     }
 
     @GetMapping("/catalogue")
-    ResponseEntity<com.englow3.dictation.dto.response.DictationCatalogueResponse> catalogue(
-            @RequestParam(required = false) String topic, @RequestParam(required = false) String title,
-            @RequestParam(required = false) String level, @RequestParam(required = false) String progress,
-            @RequestParam(defaultValue = "recent") String order, @PageableDefault(size = 12) Pageable pageable) {
-        return ResponseEntity.ok(com.englow3.dictation.dto.response.DictationCatalogueResponse
+    ResponseEntity<DictationCatalogueResponse> catalogue(@RequestParam(required = false) String topic,
+            @RequestParam(required = false) String title, @RequestParam(required = false) String level,
+            @RequestParam(required = false) String progress, @RequestParam(defaultValue = "recent") String order,
+            @PageableDefault(size = 12) Pageable pageable) {
+        return ResponseEntity.ok(DictationCatalogueResponse
                 .from(catalogueService.catalogue(topic, title, level, progress, order, StablePage.of(pageable))));
     }
 

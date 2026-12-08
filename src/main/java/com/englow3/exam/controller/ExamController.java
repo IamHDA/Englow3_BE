@@ -31,6 +31,8 @@ import com.englow3.shared.page.PageResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import com.englow3.exam.helper.ExamCatalogueSort;
+import com.englow3.exam.entity.ExamAttemptMode;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/exams")
@@ -71,8 +73,8 @@ public class ExamController {
     }
 
     @GetMapping("/{id}/active-attempts")
-    public ResponseEntity<java.util.List<ExamAttemptResponse>> activeAttempts(@PathVariable UUID id,
-            @RequestParam com.englow3.exam.entity.ExamAttemptMode mode) {
+    public ResponseEntity<List<ExamAttemptResponse>> activeAttempts(@PathVariable UUID id,
+            @RequestParam ExamAttemptMode mode) {
         return ResponseEntity
                 .ok(examAttemptService.activeAttempt(id, mode).stream().map(ExamAttemptResponse::from).toList());
     }

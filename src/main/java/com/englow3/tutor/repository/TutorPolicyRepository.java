@@ -5,6 +5,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 
 @Repository
 @RequiredArgsConstructor
@@ -20,10 +22,10 @@ public class TutorPolicyRepository {
         return jdbc.sql("select accepting,allowed_modes::text,version from tutor_policy where scope=:scope"
                 + (lock ? " for update" : "")).param("scope", scope).query((rs, index) -> {
                     try {
-                        return new Row(rs.getBoolean(1), mapper.readValue(rs.getString(2),
-                                new tools.jackson.core.type.TypeReference<List<String>>() {
+                        return new Row(rs.getBoolean(1),
+                                mapper.readValue(rs.getString(2), new TypeReference<List<String>>() {
                                 }), rs.getLong(3));
-                    } catch (tools.jackson.core.JacksonException invalid) {
+                    } catch (JacksonException invalid) {
                         throw new IllegalStateException("Invalid Tutor policy", invalid);
                     }
                 }).optional().orElseGet(() -> new Row(true, MODES, 0));
@@ -40,7 +42,7 @@ public class TutorPolicyRepository {
                     "update tutor_policy set accepting=:accepting,allowed_modes=cast(:modes as jsonb),version=version+1,updated_at=now() where scope=:scope")
                     .param("scope", scope).param("accepting", accepting)
                     .param("modes", mapper.writeValueAsString(modes)).update();
-        } catch (tools.jackson.core.JacksonException impossible) {
+        } catch (JacksonException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

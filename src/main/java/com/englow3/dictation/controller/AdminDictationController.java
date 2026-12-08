@@ -36,6 +36,7 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
+import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/admin/dictation")
@@ -122,7 +123,7 @@ class AdminDictationController {
                 .body(AuthoringResponse.from(adminDictationService.saveAuthoring(authoringCommand(null, request))));
     }
 
-    @org.springframework.web.bind.annotation.PutMapping("/lessons/{id}/authoring")
+    @PutMapping("/lessons/{id}/authoring")
     ResponseEntity<AuthoringResponse> updateAuthoring(@PathVariable UUID id,
             @Valid @RequestBody SaveAuthoringRequest request) {
         return ResponseEntity

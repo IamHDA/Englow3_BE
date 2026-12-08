@@ -11,6 +11,9 @@ import com.englow3.tutor.repository.TutorMemoryRepository;
 import com.englow3.tutor.repository.TutorMessageRepository;
 
 import lombok.RequiredArgsConstructor;
+import com.englow3.ai.api.AiJobQueue;
+import com.englow3.tutor.helper.TutorMemoryText;
+import com.englow3.tutor.helper.TutorSources;
 
 @Service
 @RequiredArgsConstructor
@@ -19,7 +22,7 @@ public class TutorReplyWriter {
     private final TutorMessageRepository messageRepo;
     private final Clock clock;
     private final TutorMemoryRepository memoryRepo;
-    private final com.englow3.ai.api.AiJobQueue aiJobQueue;
+    private final AiJobQueue aiJobQueue;
 
     @Transactional
     public void storeSummaryReply(UUID messageId, int revision, long epoch, int throughOrder, String content,
@@ -29,12 +32,11 @@ public class TutorReplyWriter {
                         && message.getStatus() == TutorMessageStatus.PENDING && message.getRevision() == revision)
                 .ifPresent(message -> {
                     message.attachSources("[]");
-                    message.answer(content, model, com.englow3.tutor.service.TutorMemoryPrompt.VERSION, inputTokens,
-                            outputTokens, clock.instant());
+                    message.answer(content, model, TutorMemoryPrompt.VERSION, inputTokens, outputTokens,
+                            clock.instant());
                 });
         messageRepo.flush();
-        memoryRepo.complete(messageId, revision, epoch, throughOrder,
-                com.englow3.tutor.helper.TutorMemoryText.clip(content, 4000));
+        memoryRepo.complete(messageId, revision, epoch, throughOrder, TutorMemoryText.clip(content, 4000));
     }
 
     @Transactional(readOnly = true)
@@ -64,8 +66,7 @@ public class TutorReplyWriter {
         messageRepo.lockById(messageId).filter(
                 message -> message.getStatus() == TutorMessageStatus.PENDING && message.getRevision() == revision)
                 .ifPresent(message -> {
-                    message.attachSources(
-                            com.englow3.tutor.helper.TutorSources.cited(message.getSourcesJson(), content));
+                    message.attachSources(TutorSources.cited(message.getSourcesJson(), content));
                     message.answer(content, model, TutorPrompt.VERSION, inputTokens, outputTokens, clock.instant());
                 });
     }

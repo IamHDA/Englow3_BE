@@ -16,13 +16,14 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "flashcard_sets")
 @Getter
 public class FlashcardSet {
 
-    @jakarta.persistence.Version
+    @Version
     private long version;
 
     @Column(name = "authoring_updated_at", nullable = false)

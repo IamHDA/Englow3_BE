@@ -9,6 +9,7 @@ import com.englow3.tutor.repository.TutorRecordingRepository;
 import com.englow3.tutor.service.TutorAudioService;
 import com.englow3.tutor.service.TutorTranscriptionWriter;
 import lombok.RequiredArgsConstructor;
+import com.englow3.tutor.repository.TutorDataRepository;
 
 @Component
 @ConditionalOnProperty(name = "app.tutor.maintenance-enabled", havingValue = "true", matchIfMissing = true)
@@ -18,7 +19,7 @@ public class TutorRecordingMaintenance {
     private final TutorRecordingRepository recordingRepo;
     private final AiJobQueue jobs;
     private final TutorTranscriptionWriter writer;
-    private final com.englow3.tutor.repository.TutorDataRepository dataRepo;
+    private final TutorDataRepository dataRepo;
 
     @Scheduled(fixedDelayString = "${app.ai.worker.reconcile-delay:30s}")
     public void reconcile() {

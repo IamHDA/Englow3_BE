@@ -26,6 +26,8 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.time.StudyCalendar;
 
 import lombok.RequiredArgsConstructor;
+import java.time.Instant;
+import java.time.LocalDate;
 
 @Service
 @RequiredArgsConstructor
@@ -88,7 +90,7 @@ public class RoadmapProgression {
                 && !calendar.dayOf(roadmap.getUpdatedAt()).isBefore(calendar.today())) {
             return false;
         }
-        java.time.LocalDate today = calendar.today();
+        LocalDate today = calendar.today();
         return stageRepo.findFirstByRoadmapIdAndStatus(roadmap.getId(), RoadmapStageStatus.CURRENT)
                 .map(stage -> stage.getPlannedEnd().plusDays(BEHIND_SCHEDULE_DAYS).isBefore(today)).orElse(false);
     }
@@ -123,7 +125,7 @@ public class RoadmapProgression {
         return Optional.of(context);
     }
 
-    public Optional<MilestoneContext> recordLevelCheck(UUID userId, UUID examAttemptId, java.time.Instant startedAt,
+    public Optional<MilestoneContext> recordLevelCheck(UUID userId, UUID examAttemptId, Instant startedAt,
             CefrLevel level) {
         Optional<RoadmapStage> current = roadmapRepo.findOpen(userId)
                 .filter(roadmap -> roadmap.getStatus() == RoadmapStatus.ACTIVE).flatMap(roadmap -> stageRepo
@@ -145,11 +147,10 @@ public class RoadmapProgression {
         return located;
     }
 
-    public java.time.Instant openedAt(RoadmapStage stage) {
-        java.time.Instant opened = stage.getCreatedAt();
-        Optional<java.time.Instant> previousPass = stageRepo
-                .findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(stage.getRoadmapId()).stream()
-                .filter(other -> other.getStatus() == RoadmapStageStatus.PASSED)
+    public Instant openedAt(RoadmapStage stage) {
+        Instant opened = stage.getCreatedAt();
+        Optional<Instant> previousPass = stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(stage.getRoadmapId())
+                .stream().filter(other -> other.getStatus() == RoadmapStageStatus.PASSED)
                 .filter(other -> other.getOrderNo() < stage.getOrderNo()).reduce((first, second) -> second)
                 .flatMap(previous -> milestoneRepo.findByStageId(previous.getId()))
                 .map(RoadmapMilestone::getAchievedAt);

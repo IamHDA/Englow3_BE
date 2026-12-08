@@ -28,6 +28,7 @@ import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
+import org.springframework.data.domain.PageRequest;
 
 @RestController
 @RequestMapping("/api/flashcards")
@@ -72,8 +73,8 @@ public class FlashcardController {
     @GetMapping("/sets/{id}")
     public ResponseEntity<FlashcardSetDetailResponse> setDetail(@PathVariable UUID id,
             @PageableDefault(size = 30) Pageable pageable) {
-        var detail = flashcardService.setDetail(id, org.springframework.data.domain.PageRequest
-                .of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("orderNo").and(Sort.by("id"))));
+        var detail = flashcardService.setDetail(id, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by("orderNo").and(Sort.by("id"))));
         return ResponseEntity.ok(new FlashcardSetDetailResponse(FlashcardSetResponse.from(detail.set()),
                 detail.cards().stream().map(FlashcardResponse::from).toList(), detail.page(), detail.size(),
                 detail.totalItems(), detail.totalPages()));

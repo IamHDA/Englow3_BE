@@ -6,54 +6,58 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.englow3.user.entity.User;
+import com.englow3.user.entity.Role;
+import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
-    @org.springframework.data.jpa.repository.Query("select u.role from User u where u.authProviderId=:id")
-    Optional<com.englow3.user.entity.Role> roleByAuthProviderId(
-            @org.springframework.data.repository.query.Param("id") UUID id);
+    @Query("select u.role from User u where u.authProviderId=:id")
+    Optional<Role> roleByAuthProviderId(@Param("id") UUID id);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select u from User u where u.id=:id")
-    Optional<User> lockById(@org.springframework.data.repository.query.Param("id") UUID id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id=:id")
+    Optional<User> lockById(@Param("id") UUID id);
 
-    @org.springframework.data.jpa.repository.Query(value = "select cast(pg_advisory_xact_lock(8723149202) as text)", nativeQuery = true)
+    // One app-wide lock (the number is arbitrary, used nowhere else) so role changes run one at a time: two admins
+    // demoting each other at once would otherwise both pass the "actor is ADMIN" check. Cast because a void result
+    // cannot be mapped.
+    @Query(value = "select cast(pg_advisory_xact_lock(8723149202) as text)", nativeQuery = true)
     String lockRoleChanges();
 
-    @org.springframework.data.jpa.repository.Query("select u from User u where (:role is null or u.role=:role) and (lower(u.email) like :term or lower(u.displayName) like :term) order by u.displayName,u.id")
-    org.springframework.data.domain.Page<User> searchForAdmin(
-            @org.springframework.data.repository.query.Param("term") String term,
-            @org.springframework.data.repository.query.Param("role") com.englow3.user.entity.Role role,
-            org.springframework.data.domain.Pageable page);
+    @Query("select u from User u where (:role is null or u.role=:role) and (lower(u.email) like :term or lower(u.displayName) like :term) order by u.displayName,u.id")
+    Page<User> searchForAdmin(@Param("term") String term, @Param("role") Role role, Pageable page);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = { "purposeChoices", "targetSkills" })
-    @org.springframework.data.jpa.repository.Query("select distinct u from User u where u.authProviderId=:authProviderId")
-    Optional<User> findBootstrapByAuthProviderId(
-            @org.springframework.data.repository.query.Param("authProviderId") UUID authProviderId);
+    @EntityGraph(attributePaths = { "purposeChoices", "targetSkills" })
+    @Query("select distinct u from User u where u.authProviderId=:authProviderId")
+    Optional<User> findBootstrapByAuthProviderId(@Param("authProviderId") UUID authProviderId);
 
-    @org.springframework.data.jpa.repository.Query(value = "select * from users where role in ('ADMIN', 'STAFF') order by display_name, id limit 100", nativeQuery = true)
-    java.util.List<User> backOfficeUsers();
+    @Query(value = "select * from users where role in ('ADMIN', 'STAFF') order by display_name, id limit 100", nativeQuery = true)
+    List<User> backOfficeUsers();
 
     Optional<User> findByAuthProviderId(UUID authProviderId);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select u from User u where u.authProviderId=:authProviderId")
-    Optional<User> lockByAuthProviderId(
-            @org.springframework.data.repository.query.Param("authProviderId") UUID authProviderId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.authProviderId=:authProviderId")
+    Optional<User> lockByAuthProviderId(@Param("authProviderId") UUID authProviderId);
 
-    @org.springframework.data.jpa.repository.Query("""
+    @Query("""
             select u from User u
             where u.role = com.englow3.user.entity.Role.LEARNER
               and lower(u.displayName) like :pattern escape '!'
               and u.id not in :excluded
             """)
-    org.springframework.data.domain.Page<User> searchLearners(
-            @org.springframework.data.repository.query.Param("pattern") String pattern,
-            @org.springframework.data.repository.query.Param("excluded") java.util.Collection<UUID> excluded,
-            org.springframework.data.domain.Pageable page);
+    Page<User> searchLearners(@Param("pattern") String pattern, @Param("excluded") Collection<UUID> excluded,
+            Pageable page);
 
-    boolean existsByIdAndRole(UUID id, com.englow3.user.entity.Role role);
+    boolean existsByIdAndRole(UUID id, Role role);
 
-    @org.springframework.data.jpa.repository.Query(value = "select id from users where id in (:ids) and role = 'LEARNER' order by id for share", nativeQuery = true)
-    java.util.List<UUID> lockLearners(
-            @org.springframework.data.repository.query.Param("ids") java.util.Collection<UUID> ids);
+    @Query(value = "select id from users where id in (:ids) and role = 'LEARNER' order by id for share", nativeQuery = true)
+    List<UUID> lockLearners(@Param("ids") Collection<UUID> ids);
 }

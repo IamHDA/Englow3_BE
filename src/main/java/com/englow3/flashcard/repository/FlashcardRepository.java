@@ -13,10 +13,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.englow3.flashcard.entity.Flashcard;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface FlashcardRepository extends JpaRepository<Flashcard, UUID> {
-    org.springframework.data.domain.Page<Flashcard> findByFlashcardSetId(UUID flashcardSetId,
-            org.springframework.data.domain.Pageable pageable);
+    Page<Flashcard> findByFlashcardSetId(UUID flashcardSetId, Pageable pageable);
 
     List<Flashcard> findByFlashcardSetIdOrderByOrderNo(UUID flashcardSetId);
 

@@ -40,6 +40,7 @@ import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 @RequiredArgsConstructor
@@ -52,7 +53,7 @@ public class AdminDictationService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final PresignedUrlResolver presignedUrls;
-    @org.springframework.beans.factory.annotation.Value("${app.storage.learning-bucket}")
+    @Value("${app.storage.learning-bucket}")
     private String learningBucket;
 
     @Transactional
