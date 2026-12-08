@@ -62,7 +62,7 @@ class AiJobWorkerTest {
         var handler = mock(AiJobHandler.class);
         when(handler.handles()).thenReturn("TUTOR_REPLY");
         try (var worker = new AiJobWorker(queue, List.of(handler), Duration.ofMinutes(3), Duration.ofSeconds(140),
-                readiness)) {
+                readiness, java.time.Clock.systemUTC())) {
             worker.drain();
         }
         verify(queue).defer(claimed.getId(), claimed.getStartedAt(), Duration.ofSeconds(10));

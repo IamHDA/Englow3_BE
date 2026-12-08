@@ -34,7 +34,7 @@ public class TutorAccessService {
     private final AiJobQueue aiJobQueue;
     private final TutorPolicyService policy;
 
-    @Value("${app.ai.enabled:false}")
+    @Value("${app.ai.enabled}")
     private boolean enabled;
 
     /** The tutor is switched on and the policy lets it take requests. */

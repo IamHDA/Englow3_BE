@@ -14,7 +14,7 @@ public class StudyCalendar {
     private final Clock clock;
     private final ZoneId zone;
 
-    public StudyCalendar(Clock clock, @Value("${app.calendar.zone:Asia/Ho_Chi_Minh}") String zone) {
+    public StudyCalendar(Clock clock, @Value("${app.calendar.zone}") String zone) {
         this.clock = clock;
         this.zone = ZoneId.of(zone);
     }

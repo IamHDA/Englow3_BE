@@ -59,9 +59,9 @@ public class TutorService {
     private final TutorPolicyService policy;
     private final Clock clock;
 
-    @Value("${app.tutor.streaming-enabled:false}")
+    @Value("${app.tutor.streaming-enabled}")
     private boolean streamingEnabled;
-    @Value("${app.tutor.voice-enabled:false}")
+    @Value("${app.tutor.voice-enabled}")
     private boolean voiceEnabled;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

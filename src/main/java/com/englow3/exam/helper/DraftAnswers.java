@@ -19,7 +19,11 @@ public final class DraftAnswers {
             return mapper.readValue(json, new TypeReference<List<SubmittedAnswer>>() {
             });
         } catch (JacksonException failure) {
-            throw new IllegalStateException("Stored exam draft is invalid");
+            throw new IllegalStateException("Stored exam draft is invalid", failure);
         }
+    }
+
+    public static String write(ObjectMapper mapper, List<SubmittedAnswer> answers) {
+        return mapper.writeValueAsString(answers);
     }
 }

@@ -19,7 +19,6 @@ import com.englow3.tutor.repository.TutorRecordingRepository;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import tools.jackson.core.JacksonException;
 
 @Service
 @RequiredArgsConstructor
@@ -40,11 +39,11 @@ public class TutorAudioService {
     private final TutorPolicyService policy;
     private final Semaphore uploads = new Semaphore(8);
     private final Set<UUID> active = ConcurrentHashMap.newKeySet();
-    @Value("${app.tutor.voice-enabled:false}")
+    @Value("${app.tutor.voice-enabled}")
     private boolean enabled;
-    @Value("${app.ai.enabled:false}")
+    @Value("${app.ai.enabled}")
     private boolean aiEnabled;
-    @Value("${app.tutor.audio-bucket:speaking}")
+    @Value("${app.tutor.audio-bucket}")
     private String bucket;
 
     private record Reserved(TutorRecording recording, boolean accepted) {
@@ -106,13 +105,9 @@ public class TutorAudioService {
                 TutorRecording locked = recordingRepo.lockById(recording.getId()).orElse(null);
                 if (locked == null || "DELETED".equals(locked.getStatus()))
                     return new TutorRecordingResult(recording.getId(), "DELETED", null, null);
-                try {
-                    String payload = mapper.writeValueAsString(Map.of("recordingId", locked.getId(), "objectKey",
-                            locked.getObjectKey(), "locale", locale));
-                    jobs.enqueueTutorTranscription(locked.getId(), payload, "TUTOR_AUDIO:" + locked.getId(), user);
-                } catch (JacksonException impossible) {
-                    throw new IllegalStateException(impossible);
-                }
+                String payload = mapper.writeValueAsString(
+                        Map.of("recordingId", locked.getId(), "objectKey", locked.getObjectKey(), "locale", locale));
+                jobs.enqueueTutorTranscription(locked.getId(), payload, "TUTOR_AUDIO:" + locked.getId(), user);
                 locked.queued();
                 return TutorRecordingResult.of(locked);
             });

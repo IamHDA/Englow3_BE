@@ -46,7 +46,7 @@ public class SupportTicketService {
     private final UserRateLimiter rateLimiter;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    @Value("${app.storage.support-bucket:englow3-support}")
+    @Value("${app.storage.support-bucket}")
     private String bucket;
 
     public SupportImageUploadResult startImageUpload(String contentType, long contentLength) {

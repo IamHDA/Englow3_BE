@@ -26,15 +26,15 @@ public class TutorPolicyService {
     private final UserDirectory users;
     private final CurrentUser currentUser;
     private final AiJobQueue jobs;
-    @Value("${app.ai.queue-scope:local}")
+    @Value("${app.ai.queue-scope}")
     private String scope;
-    @Value("${app.ai.enabled:false}")
+    @Value("${app.ai.enabled}")
     private boolean enabled;
-    @Value("${app.ai.default-model:}")
+    @Value("${app.ai.default-model}")
     private String model;
-    @Value("${app.tutor.streaming-enabled:false}")
+    @Value("${app.tutor.streaming-enabled}")
     private boolean streaming;
-    @Value("${app.tutor.voice-enabled:false}")
+    @Value("${app.tutor.voice-enabled}")
     private boolean voice;
 
     private void requireAdmin() {

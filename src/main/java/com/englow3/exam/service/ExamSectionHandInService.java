@@ -2,8 +2,6 @@ package com.englow3.exam.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.englow3.shared.time.StudyCalendar;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
@@ -45,10 +44,11 @@ public class ExamSectionHandInService {
     private final AnswerGrader answerGrader;
     private final ExamAttemptSettlementService settlement;
     private final ObjectMapper mapper;
+    private final StudyCalendar calendar;
 
     public ExamSectionHandInService(AttemptAnswerRepository answerRepo, AttemptAnswerOptionRepository answerOptionRepo,
             ScoreConversionRepository conversionRepo, ExamRepository examRepo, AnswerGrader answerGrader,
-            ExamAttemptSettlementService settlement, ObjectMapper mapper) {
+            ExamAttemptSettlementService settlement, ObjectMapper mapper, StudyCalendar calendar) {
         this.answerRepo = answerRepo;
         this.answerOptionRepo = answerOptionRepo;
         this.conversionRepo = conversionRepo;
@@ -56,6 +56,7 @@ public class ExamSectionHandInService {
         this.answerGrader = answerGrader;
         this.settlement = settlement;
         this.mapper = mapper;
+        this.calendar = calendar;
     }
 
     /** Hands in one section: Listening or Reading is graded now, Writing or Speaking goes to the markers. */
@@ -85,7 +86,7 @@ public class ExamSectionHandInService {
         }
         List<ScoreConversion> conversions = conversionRepo.findByCertificateType(CertificateType.IELTS);
         return BandConversion.convert(conversions, exam.getCertificateVariant(), section.getSectionType(), rawScore,
-                section.getMaxRawScore(), LocalDate.ofInstant(now, ZoneOffset.UTC)).orElse(null);
+                section.getMaxRawScore(), calendar.dayOf(now)).orElse(null);
     }
 
     private void handInResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,

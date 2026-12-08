@@ -51,7 +51,6 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.UserDirectory;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** What a learner does with the sections of a sectioned attempt: look, open, save, hand in, skip. */
@@ -122,11 +121,7 @@ public class ExamAttemptSectionService {
         List<SubmittedAnswer> merged = new ArrayList<>(DraftAnswers.read(mapper, draft.getAnswers()).stream()
                 .filter(answer -> !questions.containsKey(answer.questionId())).toList());
         merged.addAll(command.answers());
-        try {
-            draft.replace(command.version(), mapper.writeValueAsString(merged), now);
-        } catch (JacksonException failure) {
-            throw new IllegalStateException("Cannot serialize exam draft");
-        }
+        draft.replace(command.version(), DraftAnswers.write(mapper, merged), now);
         // ------------- [4]. Save and return the sitting -------------
         draftRepo.saveAndFlush(draft);
         return sitting(attempt, sections);

@@ -1,5 +1,6 @@
 package com.englow3.ai.worker;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,6 @@ import com.englow3.ai.service.AiJobWorkerQueue;
 import com.englow3.ai.service.AiJobQueued;
 
 import jakarta.annotation.PreDestroy;
-import java.time.Instant;
 
 @Component
 @ConditionalOnProperty(name = { "app.ai.enabled", "app.ai.worker.enabled" }, havingValue = "true")
@@ -41,6 +41,7 @@ public class AiJobWorker implements AutoCloseable {
     private final Duration lockTimeout;
     private final Duration maxRun;
     private final AiServiceReadiness readiness;
+    private final Clock clock;
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean tutorBusy = new AtomicBoolean();
@@ -53,18 +54,19 @@ public class AiJobWorker implements AutoCloseable {
     }
 
     public AiJobWorker(AiJobWorkerQueue queue, List<AiJobHandler> handlers, Duration lockTimeout, Duration maxRun) {
-        this(queue, handlers, lockTimeout, maxRun, null);
+        this(queue, handlers, lockTimeout, maxRun, null, Clock.systemUTC());
     }
 
     @Autowired
     public AiJobWorker(AiJobWorkerQueue queue, List<AiJobHandler> handlers,
-            @Value("${app.ai.worker.lock-timeout:3m}") Duration lockTimeout,
-            @Value("${app.ai.worker.max-run:140s}") Duration maxRun, AiServiceReadiness readiness) {
+            @Value("${app.ai.worker.lock-timeout}") Duration lockTimeout,
+            @Value("${app.ai.worker.max-run}") Duration maxRun, AiServiceReadiness readiness, Clock clock) {
         this.queue = queue;
         this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(AiJobHandler::handles, h -> h));
         this.lockTimeout = lockTimeout;
         this.maxRun = maxRun;
         this.readiness = readiness;
+        this.clock = clock;
         heartbeat.scheduleWithFixedDelay(this::renew, 10, 10, TimeUnit.SECONDS);
     }
 
@@ -137,7 +139,7 @@ public class AiJobWorker implements AutoCloseable {
         try {
             // ------------- [2]. Expired jobs fail, jobs wait while the AI service is down, others run -------------
             if (job.getCreatedAt() != null
-                    && Duration.between(job.getCreatedAt(), Instant.now()).compareTo(EXPIRY) > 0) {
+                    && Duration.between(job.getCreatedAt(), clock.instant()).compareTo(EXPIRY) > 0) {
                 outcome = AiJobHandler.Outcome.permanentFailure("AI_JOB_EXPIRED",
                         "Processing could not start within its time budget");
             } else if (readiness != null && !readiness.isLive()) {

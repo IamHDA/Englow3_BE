@@ -69,7 +69,7 @@ public class FlashcardService {
             FlashcardReviewRepository reviewRepo, FlashcardReviewLogRepository reviewLogRepo,
             UserDirectory userDirectory, PresignedUrlResolver presignedUrls, Clock clock,
             @Value("${app.storage.learning-bucket}") String learningBucket,
-            @Value("${app.storage.learning-media-url-ttl:PT3H}") Duration mediaUrlTtl,
+            @Value("${app.storage.learning-media-url-ttl}") Duration mediaUrlTtl,
             FlashcardCatalogueQuery catalogueQuery, FlashcardSetShareRepository shareRepo,
             FriendshipReader friendshipReader, PublicProfileReader publicProfileReader) {
         this.setRepo = setRepo;

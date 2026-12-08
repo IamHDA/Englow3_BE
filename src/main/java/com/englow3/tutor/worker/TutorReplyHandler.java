@@ -1,4 +1,4 @@
-package com.englow3.tutor.service;
+package com.englow3.tutor.worker;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,6 +18,7 @@ import com.englow3.ai.client.LlmException;
 import com.englow3.ai.api.AiJobHandler;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.DomainException;
+import com.englow3.tutor.service.TutorReplyWriter;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -45,7 +46,7 @@ public class TutorReplyHandler implements AiJobHandler {
     private final LlmClient llmClient;
     private final TutorReplyWriter writer;
     private final ObjectMapper objectMapper;
-    @Value("${app.tutor.streaming-enabled:false}")
+    @Value("${app.tutor.streaming-enabled}")
     private boolean streamingEnabled;
 
     @Override

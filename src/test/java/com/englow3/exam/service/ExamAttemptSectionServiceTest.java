@@ -105,7 +105,8 @@ class ExamAttemptSectionServiceTest {
     private final ExamAttemptSettlementService settlement = new ExamAttemptSettlementService(attemptRepo, answerRepo,
             sectionResultRepo, examRepo, gradingQuery, answerGrader, events, placementRecorder, CLOCK);
     private final ExamSectionHandInService handIn = new ExamSectionHandInService(answerRepo, answerOptionRepo,
-            conversionRepo, examRepo, answerGrader, settlement, mapper);
+            conversionRepo, examRepo, answerGrader, settlement, mapper,
+            new com.englow3.shared.time.StudyCalendar(CLOCK, "Asia/Ho_Chi_Minh"));
     private final ExamSectionSweepService sweeper = new ExamSectionSweepService(attemptRepo, sectionResultRepo,
             draftRepo, gradingQuery, recordingService, handIn, settlement, transactions, mapper, CLOCK);
     private final ExamAttemptSectionService service = new ExamAttemptSectionService(attemptRepo, sectionResultRepo,
