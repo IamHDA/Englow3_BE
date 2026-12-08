@@ -108,7 +108,9 @@ answers, and section results.
   the attempt's row lock (`ExamAttemptRepository.findByIdForUpdate`, which every attempt writer uses; the optimistic
   `exam_attempts.version` was dropped in V129), then calls `ExamAttempt.settle`; endpoints are
   `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`, each answering with the sitting (see
-  "Learner routes" below). Such an attempt is not submitted whole and is
+  "Learner routes" below). Opening a section of a FULL attempt goes through `ExamAttempt.requireTurn`
+  (`SECTION_OUT_OF_ORDER`): one clock at a time, the non-Speaking sections in paper order, and Speaking before or
+  after all of them, as in IELTS; a practice opens its sections in any order. Such an attempt is not submitted whole and is
   excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
   there (below); a paper without a window is unchanged.
 - **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
