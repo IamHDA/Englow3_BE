@@ -139,7 +139,7 @@ public class ExamContentService {
 
     @Transactional
     public ExamDetailResult replaceContent(UpdateExamContentCommand command) {
-        Exam exam = requireExam(command.examId());
+        Exam exam = examRepo.findByIdForUpdate(command.examId()).orElseThrow(() -> examNotFound(command.examId()));
         userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
         return replaceContent(exam, command);
     }

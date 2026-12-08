@@ -3,7 +3,10 @@ package com.englow3.exam.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -60,7 +63,7 @@ class ExamReviewServiceTest {
     @Test
     void publishesWithTheFiguresItReadFromTheRepository() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -68,6 +71,25 @@ class ExamReviewServiceTest {
         ExamResult result = service.publish(new PublishExamCommand(exam.getId()));
 
         assertThat(result.status()).isEqualTo(ExamStatus.PUBLISHED);
+    }
+
+    /**
+     * The figures are read under the paper's row lock: a save that lands between the two would publish unseen content.
+     */
+    @Test
+    void takesThePaperLockBeforeReadingTheFiguresItValidatesAgainst() {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+
+        service.publish(new PublishExamCommand(exam.getId()));
+
+        var order = inOrder(examRepo);
+        order.verify(examRepo).findByIdForUpdate(exam.getId());
+        order.verify(examRepo).countSections(exam.getId());
+        verify(examRepo, never()).findById(any());
     }
 
     private static Exam productiveDraft() {
@@ -83,7 +105,7 @@ class ExamReviewServiceTest {
         Exam pending = productiveDraft();
         pending.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
         for (Exam exam : List.of(draft, pending)) {
-            when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+            when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
             when(examRepo.countSections(exam.getId())).thenReturn(2L);
             when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
             when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -109,7 +131,7 @@ class ExamReviewServiceTest {
     void aPaperOutsideTheIeltsBlueprintPublishesOnceItsProductiveSectionsHaveClocks() {
         Exam exam = productiveDraft();
         exam.allowSittingsOver(7 * 24 * 3600);
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(1L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(2L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -125,7 +147,7 @@ class ExamReviewServiceTest {
     void refusesAToeicPaperWithAWritingOrSpeakingSection() {
         Exam exam = AdminExamServiceTest.draft();
         exam.allowSittingsOver(7 * 24 * 3600);
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(3L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -140,7 +162,7 @@ class ExamReviewServiceTest {
     @Test
     void refusesToSendForReviewOrPublishAPaperWithAWritingOrSpeakingSectionAndNoSubmissionWindow() {
         Exam exam = productiveDraft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -160,7 +182,7 @@ class ExamReviewServiceTest {
     void refusesToApproveAPaperThatHasSinceGainedAWritingOrSpeakingSectionWithoutASubmissionWindow() {
         Exam exam = productiveDraft();
         exam.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -176,7 +198,7 @@ class ExamReviewServiceTest {
     void takesAPaperWithAWritingOrSpeakingSectionAndASubmissionWindowThroughReviewAndPublication() {
         Exam exam = productiveDraft();
         exam.allowSittingsOver(7 * 24 * 3600);
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -192,7 +214,7 @@ class ExamReviewServiceTest {
     void refusesAPaperWhoseProductiveQuestionHasNoTaskTypeEvenWithAWindow() {
         Exam exam = productiveDraft();
         exam.allowSittingsOver(7 * 24 * 3600);
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
@@ -209,7 +231,7 @@ class ExamReviewServiceTest {
     @Test
     void refusesEveryStepOfPublicationWhileASectionIsOffItsScale() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.findSectionOrderNosOffTheirScale(exam.getId())).thenReturn(List.of(2));
 
         assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
@@ -224,7 +246,7 @@ class ExamReviewServiceTest {
     @Test
     void archivesThePaperItWasGiven() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThat(service.archive(new ArchiveExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.ARCHIVED);
     }
@@ -232,7 +254,7 @@ class ExamReviewServiceTest {
     @Test
     void failsToPublishAPaperThatDoesNotExist() {
         UUID missing = UUID.randomUUID();
-        when(examRepo.findById(missing)).thenReturn(Optional.empty());
+        when(examRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.publish(new PublishExamCommand(missing))).isInstanceOf(NotFoundException.class)
                 .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");

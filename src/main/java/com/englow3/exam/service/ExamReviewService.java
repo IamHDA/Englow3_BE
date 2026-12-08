@@ -108,7 +108,7 @@ public class ExamReviewService {
     }
 
     private Exam requireExam(UUID examId) {
-        return examRepo.findById(examId)
+        return examRepo.findByIdForUpdate(examId)
                 .orElseThrow(() -> new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(examId)));
     }
 }

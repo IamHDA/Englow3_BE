@@ -108,14 +108,15 @@ class ExamContentServiceTest {
     @Test
     void replacesContentDeletesBottomUpBeforeReloadingTheTree() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
         ExamDetailResult result = service.replaceContent(new UpdateExamContentCommand(exam.getId(), List.of()));
 
-        InOrder deletionOrder = inOrder(matchingAnswerRepo, acceptedAnswerRepo, questionOptionRepo, questionRepo,
-                setOptionRepo, questionSetRepo, sectionPartRepo, examSectionRepo);
+        InOrder deletionOrder = inOrder(examRepo, matchingAnswerRepo, acceptedAnswerRepo, questionOptionRepo,
+                questionRepo, setOptionRepo, questionSetRepo, sectionPartRepo, examSectionRepo);
+        deletionOrder.verify(examRepo).findByIdForUpdate(exam.getId());
         deletionOrder.verify(matchingAnswerRepo).deleteAllForExam(exam.getId());
         deletionOrder.verify(acceptedAnswerRepo).deleteAllForExam(exam.getId());
         deletionOrder.verify(questionOptionRepo).deleteAllForExam(exam.getId());
@@ -131,7 +132,7 @@ class ExamContentServiceTest {
     @Test
     void savesAWrittenResponseInAWritingSectionWithItsRubricSampleAndMinimumWords() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
@@ -152,7 +153,7 @@ class ExamContentServiceTest {
     @Test
     void savesTheTaskTypeOfASpokenResponse() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
@@ -168,7 +169,7 @@ class ExamContentServiceTest {
     @Test
     void savesASpokenResponseInASpeakingSection() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
@@ -184,7 +185,7 @@ class ExamContentServiceTest {
             "LISTENING,SPOKEN_RESPONSE", "READING,WRITTEN_RESPONSE" })
     void refusesAQuestionTypeThatDoesNotBelongInItsSection(SectionType sectionType, QuestionType questionType) {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThatThrownBy(() -> service.replaceContent(
                 withOneQuestion(exam.getId(), sectionType, question(questionType, List.of(), List.of()))))
@@ -195,7 +196,7 @@ class ExamContentServiceTest {
     @Test
     void refusesOptionsAcceptedAnswersOrMatchingLabelsOnAWrittenResponse() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         var option = new UpdateExamContentCommand.OptionCommand("A", 1, true, null);
         var accepted = new UpdateExamContentCommand.AcceptedAnswerCommand("museum", false, 1);
 
@@ -214,7 +215,7 @@ class ExamContentServiceTest {
     @Test
     void failsToReplaceContentOnAPaperThatDoesNotExist() {
         UUID missing = UUID.randomUUID();
-        when(examRepo.findById(missing)).thenReturn(Optional.empty());
+        when(examRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.replaceContent(new UpdateExamContentCommand(missing, List.of())))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
@@ -261,7 +262,7 @@ class ExamContentServiceTest {
     @Test
     void savesTheAcceptedAnswersOfATextQuestion() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
@@ -277,7 +278,7 @@ class ExamContentServiceTest {
     @Test
     void refusesOptionsOnATextQuestion() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThatThrownBy(() -> service.replaceContent(withOneQuestion(exam.getId(),
                 question(com.englow3.exam.entity.QuestionType.TEXT_ENTRY,
@@ -290,7 +291,7 @@ class ExamContentServiceTest {
     @Test
     void refusesAcceptedAnswersOnAChoiceQuestion() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThatThrownBy(() -> service.replaceContent(withOneQuestion(exam.getId(),
                 question(com.englow3.exam.entity.QuestionType.SINGLE_CHOICE, List.of(),
@@ -318,7 +319,7 @@ class ExamContentServiceTest {
     @Test
     void linksAMatchingQuestionToTheListEntryItsLabelNames() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
 
@@ -338,7 +339,7 @@ class ExamContentServiceTest {
     @Test
     void refusesALabelThatIsNotInTheSetsList() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThatThrownBy(() -> service.replaceContent(matchingSet(exam.getId(), List.of("vii"))))
                 .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
@@ -348,7 +349,7 @@ class ExamContentServiceTest {
     @Test
     void refusesOwnOptionsOnAMatchingQuestion() {
         Exam exam = AdminExamServiceTest.draft();
-        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThatThrownBy(() -> service.replaceContent(withOneQuestion(exam.getId(),
                 question(com.englow3.exam.entity.QuestionType.MATCHING,

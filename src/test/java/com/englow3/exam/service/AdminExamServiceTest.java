@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -176,8 +178,24 @@ class AdminExamServiceTest {
                         .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
     }
 
-    private void stubPaper(Exam exam) {
+    /** A save writes the paper, so it takes the row lock; a media check only reads it and must not queue behind one. */
+    @Test
+    void locksThePaperToSaveItsAuthoringButNotToCheckMediaAccess() {
+        Exam exam = draft();
+        stubPaper(exam);
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+
+        service.saveAuthoring(save(exam, command()));
+        verify(examRepo).findByIdForUpdate(exam.getId());
+        verify(examRepo, never()).findById(exam.getId());
+
+        service.requireMediaAccess(exam.getId());
+        verify(examRepo).findById(exam.getId());
+        verify(examRepo, times(1)).findByIdForUpdate(exam.getId());
+    }
+
+    private void stubPaper(Exam exam) {
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of())));
     }
