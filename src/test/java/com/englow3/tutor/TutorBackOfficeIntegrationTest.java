@@ -23,6 +23,10 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     TutorService tutor;
     @Autowired
+    TutorAccessService access;
+    @Autowired
+    TutorConversationService conversations;
+    @Autowired
     TutorReplyWriter writer;
     @Autowired
     JdbcClient jdbc;
@@ -36,12 +40,12 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
         learner = fixture.learner();
         jdbc.sql("update users set role='ADMIN' where id=:id").param("id", admin).update();
         jdbc.sql("update users set role='STAFF' where id=:id").param("id", staff).update();
-        ReflectionTestUtils.setField(tutor, "enabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
     }
 
     @AfterEach
     void cleanup() {
-        ReflectionTestUtils.setField(tutor, "enabled", false);
+        ReflectionTestUtils.setField(access, "enabled", false);
         SignedIn.out();
     }
 
@@ -84,7 +88,8 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql(
                 "insert into tutor_memories(conversation_id,content,through_order) values(:id,'Old rule inferred from this answer',2)")
                 .param("id", conversation).update();
-        tutor.report(conversation, answer, new ReportTutorMessageCommand("Vowel sound, not necessarily vowel letter."));
+        conversations.report(conversation, answer,
+                new ReportTutorMessageCommand("Vowel sound, not necessarily vowel letter."));
         as(admin, "ADMIN");
         var report = backOffice.reports("OPEN", PageRequest.of(0, 100)).getContent().stream()
                 .filter(r -> r.messageId().equals(answer)).findFirst().orElseThrow();
@@ -104,7 +109,7 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
         backOffice.reportAction(report.id(),
                 new TutorReviewCommand("RESOLVE", null, "Correction reviewed and approved.", null));
         as(learner, "LEARNER");
-        var reply = tutor.reply(conversation, answer);
+        var reply = conversations.reply(conversation, answer);
         assertThat(reply.reportStatus()).isEqualTo("RESOLVED");
         assertThat(reply.correction()).contains("vowel sound");
         assertThat(jdbc.sql("select content is null from tutor_memories where conversation_id=:id")
@@ -126,7 +131,7 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
                 .send(new SendTutorMessageCommand(null, "Explain articles", null, UUID.randomUUID(), "GENERAL", false));
         UUID conversation = sent.conversation().id(), answer = sent.messages().get(1).id();
         writer.storeReply(answer, 0, "Use an before every vowel letter.", "test", 1, 1);
-        tutor.report(conversation, answer, new ReportTutorMessageCommand("Please check the rule."));
+        conversations.report(conversation, answer, new ReportTutorMessageCommand("Please check the rule."));
         tutor.restart(conversation, answer, UUID.randomUUID(), true);
         writer.storeReply(answer, 1, "A different explanation.", "test", 1, 1);
         as(admin, "ADMIN");
@@ -140,12 +145,12 @@ class TutorBackOfficeIntegrationTest extends PostgresIntegrationTest {
         backOffice.reportAction(ticket.id(),
                 new TutorReviewCommand("RESOLVE", null, "Approved after checking examples.", null));
         as(learner, "LEARNER");
-        assertThat(tutor.reply(conversation, answer).content()).isEqualTo("A different explanation.");
-        assertThat(tutor.reply(conversation, answer).correction()).isNull();
+        assertThat(conversations.reply(conversation, answer).content()).isEqualTo("A different explanation.");
+        assertThat(conversations.reply(conversation, answer).correction()).isNull();
         assertThat(tutor.replyHistory(conversation, answer).items().getFirst().correction()).contains("vowel sound");
         tutor.selectReply(conversation, answer, 0, UUID.randomUUID());
-        assertThat(tutor.reply(conversation, answer).content()).contains("vowel letter");
-        assertThat(tutor.reply(conversation, answer).correction()).contains("vowel sound");
+        assertThat(conversations.reply(conversation, answer).content()).contains("vowel letter");
+        assertThat(conversations.reply(conversation, answer).correction()).contains("vowel sound");
     }
 
 }
