@@ -64,7 +64,7 @@ class DictationServiceTest {
 
     @BeforeEach
     void setUp() {
-        lesson = DictationLesson.draft("airport", "At the airport", "travel", "A2", UUID.randomUUID());
+        lesson = DictationLesson.draft("airport", "At the airport", "travel", "A2", UUID.randomUUID(), Instant.now());
         sentence = DictationSentence.of(lesson.getId(), 1, TRANSCRIPT, "Con mèo ngồi trên tấm thảm.",
                 "dictation/airport/1.mp3", 4, 6, "T c s o t m", "cat", "The ___ sat ___ the ___");
 

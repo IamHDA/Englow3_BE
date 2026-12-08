@@ -94,7 +94,7 @@ class ExamReviewServiceTest {
 
     private static Exam productiveDraft() {
         return Exam.draft("English Writing 1", "General English", ExamType.PLACEMENT, null, null, TargetLevel.B1, 3600,
-                new BigDecimal("200.00"), null, UUID.randomUUID());
+                new BigDecimal("200.00"), null, UUID.randomUUID(), Instant.now());
     }
 
     /** The author sets a Writing or Speaking clock; a section without one is refused at every step, never filled in. */

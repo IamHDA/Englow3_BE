@@ -118,7 +118,8 @@ class IeltsMockTestPublishRulesTest {
     private Exam draftHeldByTheRepositories(CreateExamRequest metadata) {
         Exam exam = Exam.draft(metadata.title(), metadata.description(), metadata.examType(),
                 metadata.certificateType(), metadata.certificateVariant(), metadata.targetLevel(),
-                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(), UUID.randomUUID());
+                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(), UUID.randomUUID(),
+                Instant.now());
         if (metadata.submissionWindowSeconds() != null) {
             exam.allowSittingsOver(metadata.submissionWindowSeconds());
         }

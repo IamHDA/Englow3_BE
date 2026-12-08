@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -63,7 +64,7 @@ class ExamContentServiceTest {
     private final ExamContentService service = new ExamContentService(examRepo, examSectionRepo, sectionPartRepo,
             questionSetRepo, questionRepo, questionOptionRepo, acceptedAnswerRepo, setOptionRepo, matchingAnswerRepo,
             examPaperQuery, objectStorage, mock(PresignedUrlResolver.class), EXAM_BUCKET, Duration.ofHours(1),
-            mock(com.englow3.user.api.UserDirectory.class));
+            mock(com.englow3.user.api.UserDirectory.class), Clock.systemUTC());
 
     @Test
     void uploadsMediaThroughTheObjectStorageClient() {

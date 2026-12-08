@@ -65,7 +65,7 @@ class AdminDictationServiceTest {
 
     @BeforeEach
     void setUp() {
-        lesson = DictationLesson.draft("airport", "At the airport", "travel", "A2", adminId);
+        lesson = DictationLesson.draft("airport", "At the airport", "travel", "A2", adminId, Instant.now());
 
         when(userDirectory.requireCurrentUserId()).thenReturn(adminId);
         when(lessonRepo.findByIdForUpdate(lesson.getId())).thenReturn(Optional.of(lesson));
