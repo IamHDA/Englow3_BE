@@ -177,12 +177,12 @@ public class AccountService {
                 id);
         delete("delete from exam_attempt_drafts where attempt_id in (select id from exam_attempts where user_id = :u)",
                 id);
+        delete("delete from learner_profiles where user_id = :u", id);
         delete("delete from exam_attempts where user_id = :u", id);
         delete("delete from ai_jobs where requested_by_user_id = :u", id);
         delete("delete from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL'", id);
         delete("delete from user_learning_purposes where user_id = :u", id);
         delete("delete from user_target_skills where user_id = :u", id);
-        delete("delete from learner_profiles where user_id = :u", id);
         delete("delete from users where id = :u", id);
 
         jdbc.sql("delete from auth.users where id = :a").param("a", user.getAuthProviderId()).update();
