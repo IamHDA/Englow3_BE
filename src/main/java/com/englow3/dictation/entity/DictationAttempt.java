@@ -45,7 +45,7 @@ public class DictationAttempt {
     private int totalWordCount;
 
     @Column(nullable = false, updatable = false)
-    private boolean completed;
+    private boolean passed;
 
     @Column(name = "attempted_at", nullable = false, updatable = false)
     private Instant attemptedAt;
@@ -70,7 +70,7 @@ public class DictationAttempt {
         attempt.clientSubmissionId = clientSubmissionId;
         attempt.response = response == null ? "" : response;
         attempt.accuracyPercent = accuracyPercent;
-        attempt.completed = DictationScorer.cleared(accuracyPercent);
+        attempt.passed = DictationScorer.cleared(accuracyPercent);
         attempt.correctWordCount = correctWordCount;
         attempt.totalWordCount = totalWordCount;
         attempt.attemptedAt = attemptedAt;

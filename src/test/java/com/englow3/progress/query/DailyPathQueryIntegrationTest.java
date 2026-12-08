@@ -254,7 +254,7 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
     @Nested
     class Dictation {
 
-        /** A lesson is unfinished while any sentence has no completed attempt. */
+        /** A lesson is unfinished while any sentence has no passed attempt. */
         @Test
         void countsTheSentencesStillShortOfTheThreshold() {
             UUID lesson = fixture.publishedDictationLesson("Airport", learner);
