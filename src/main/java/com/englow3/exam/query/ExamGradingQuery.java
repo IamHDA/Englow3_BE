@@ -125,8 +125,7 @@ public class ExamGradingQuery {
         Map<UUID, List<QuestionSetOption>> setOptions = setOptionsBySet;
         Map<UUID, Set<UUID>> matchingAnswers = answersByQuestion;
 
-        // ------------- [4]. One grading view per question; a matching question chooses from its set's list
-        // -------------
+        // ------------- [4]. One grading view per question; matching uses its set's list -------------
         return rows.stream().map(row -> {
             Question question = (Question) row[0];
             List<GradingOption> choices = question.getQuestionType() == QuestionType.MATCHING ? setOptions

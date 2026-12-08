@@ -80,8 +80,7 @@ public class AdminExamPaperQuery {
             List<QuestionSet> questionSets, List<Question> questions, List<QuestionOption> options,
             List<QuestionAcceptedAnswer> accepted, List<QuestionSetOption> setOptions,
             List<QuestionMatchingAnswer> matching) {
-        // ------------- [1]. Index the leaves by their parent: labels, list entries, accepted answers, options
-        // -------------
+        // ------------- [1]. Index labels, list entries, accepted answers and options by parent -------------
         Map<UUID, String> labelById = setOptions.stream()
                 .collect(Collectors.toMap(QuestionSetOption::getId, QuestionSetOption::getLabel));
         Map<UUID, List<String>> labelsByQuestion = matching.stream()

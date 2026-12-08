@@ -123,8 +123,7 @@ public class RoadmapPlanner {
                 roadmap.getTargetCertificate(), roadmap.getTargetScore(), minimum, calendar.today(),
                 roadmap.getTargetDate(), dailyMinutes, passed.size() + 1, candidates, papers);
 
-        // ------------- [5]. The job payload: request, learner goals, and stage history with milestone results
-        // -------------
+        // ------------- [5]. Payload: request, learner goals, stage history and milestone results -------------
         ObjectNode payload = mapper.createObjectNode();
         payload.put("roadmapId", roadmap.getId().toString());
         payload.put("token", token.toString());

@@ -82,8 +82,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
             selected = review.textAnswer() == null ? "" : review.textAnswer();
             correct = String.join(" / ", review.acceptedAnswers());
         }
-        // ------------- [4]. Written or spoken: the learner's text or transcript and the marker's feedback instead
-        // -------------
+        // ------------- [4]. Written or spoken: the learner's text or transcript and the feedback -------------
         String explanation = review.explanation();
         boolean recordingNotIncluded = false;
         if (question.getQuestionType() == QuestionType.WRITTEN_RESPONSE
@@ -113,8 +112,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         StringBuilder feedback = new StringBuilder();
         if (grading.overall() != null)
             feedback.append("Estimated overall band: ").append(grading.overall()).append('\n');
-        // ------------- [2]. Summary, strengths, improvements, then each criterion; an unreadable report adds nothing
-        // -------------
+        // ------------- [2]. Summary, strengths, improvements, then each criterion, if readable -------------
         try {
             JsonNode report = grading.report() == null ? null : mapper.readTree(grading.report());
             if (report != null && report.isObject()) {

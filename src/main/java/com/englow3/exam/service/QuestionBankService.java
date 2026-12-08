@@ -53,8 +53,7 @@ public class QuestionBankService {
         Map<UUID, List<QuestionAcceptedAnswer>> acceptedByQuestion = acceptedAnswerRepo.findAllForQuestions(questionIds)
                 .stream().collect(Collectors.groupingBy(QuestionAcceptedAnswer::getQuestionId));
 
-        // ------------- [3]. Matching questions also need their set's list and the labels that answer them
-        // -------------
+        // ------------- [3]. Matching questions also need their set's list and answer labels -------------
         Collection<UUID> matchingSetIds = page.getContent().stream()
                 .filter(q -> q.getQuestionType() == QuestionType.MATCHING).map(Question::getQuestionSetId)
                 .collect(Collectors.toSet());

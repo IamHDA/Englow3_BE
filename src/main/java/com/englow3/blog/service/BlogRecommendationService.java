@@ -62,8 +62,7 @@ public class BlogRecommendationService {
         Instant now = Instant.now(clock);
         RecommendationFilter filter = new RecommendationFilter(me);
 
-        // ------------- [2]. Posts matching the reader's goals first, then this week's popular ones, then the latest
-        // -------------
+        // ------------- [2]. Posts matching the reader's goals, then this week's popular, then latest -------------
         List<Chosen> chosen = new ArrayList<>(byProfile(me, filter, now, size));
         if (chosen.size() < size) {
             fill(chosen, recommendationQuery.likedSince(filter, now.minus(POPULAR_WINDOW), size),

@@ -185,8 +185,7 @@ public class TutorMessage {
     }
 
     public void restart(boolean regenerate) {
-        // ------------- [1]. Regenerate a ready reply, or retry a failed or cancelled one, at most three times
-        // -------------
+        // ------------- [1]. Regenerate a ready reply or retry a failed one, at most three times -------------
         if (role != TutorMessageRole.ASSISTANT || (regenerate ? status != TutorMessageStatus.READY
                 : status != TutorMessageStatus.FAILED && status != TutorMessageStatus.CANCELLED)) {
             throw new ConflictException("TUTOR_REPLY_NOT_RETRYABLE", "This reply cannot be restarted");

@@ -25,8 +25,7 @@ public final class PcmWav {
         if (Integer.toUnsignedLong(buffer.getInt(4)) != audio.length - 8) {
             invalid();
         }
-        // ------------- [2]. Walk the chunks: exactly one 16 kHz mono 16-bit PCM format chunk and one data chunk
-        // -------------
+        // ------------- [2]. Exactly one 16 kHz mono 16-bit PCM format chunk and one data chunk -------------
         boolean format = false;
         long dataBytes = -1;
         for (int offset = 12; offset + 8 <= audio.length;) {

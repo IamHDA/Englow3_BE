@@ -142,8 +142,7 @@ public class AdminExamService {
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
-        // ------------- [1]. A new paper is created; an existing one must name the version the editor loaded
-        // -------------
+        // ------------- [1]. Create a new paper, or update one at the version the editor loaded -------------
         UUID id = command.id();
         if (id == null) {
             id = create(command.metadata()).id();

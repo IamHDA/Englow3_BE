@@ -29,8 +29,7 @@ public final class ExamBlueprint {
                                 || p.questions() == 0)
                 || (certificate == CertificateType.TOEIC && parts.stream().anyMatch(p -> !p.choicesOnly())))
             invalid();
-        // ------------- [3]. Listening parts in order, with the marks (IELTS) or question counts (TOEIC) of the format
-        // -------------
+        // ------------- [3]. Listening parts in order, with IELTS marks or TOEIC question counts -------------
         int[] expected = certificate == CertificateType.IELTS ? new int[] { 10, 10, 10, 10 }
                 : new int[] { 6, 25, 39, 30 };
         for (int i = 0; i < 4; i++) {

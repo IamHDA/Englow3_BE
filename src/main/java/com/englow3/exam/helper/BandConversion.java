@@ -29,8 +29,7 @@ public final class BandConversion {
         } catch (ArithmeticException notWholePoints) {
             return Optional.empty();
         }
-        // ------------- [2]. Keep this section's rows, for this variant, already in force on the score date
-        // -------------
+        // ------------- [2]. Keep this section's rows for this variant in force on the score date -------------
         List<ScoreConversion> table = rows.stream().filter(row -> row.getSectionType() == sectionType)
                 .filter(row -> row.getCertificateVariant() == null || row.getCertificateVariant() == variant)
                 .filter(row -> !row.getEffectiveFrom().isAfter(scoredOn)).toList();

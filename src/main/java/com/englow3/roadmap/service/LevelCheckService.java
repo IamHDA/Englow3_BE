@@ -48,8 +48,7 @@ public class LevelCheckService {
         if (latest.isPresent() && "AWAITING_GRADES".equals(latest.get().status())) {
             return new StartedLevelCheckResult(latest.get().attemptId(), latest.get().examId(), true);
         }
-        // ------------- [3]. Resume an open test, or pick a paper for the learner's purpose, then start it
-        // -------------
+        // ------------- [3]. Resume an open test, or start a paper for the learner's purpose -------------
         UUID examId = latest.filter(open -> "IN_PROGRESS".equals(open.status())).map(Sitting::examId)
                 .or(() -> catalog.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
                         sittings.examIdsOfFullSittings(userId, LevelCheckRecorder.LEVEL_CHECK_PAPER)))

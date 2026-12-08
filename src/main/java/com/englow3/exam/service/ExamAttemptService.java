@@ -362,8 +362,7 @@ public class ExamAttemptService {
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
         }
-        // ------------- [3]. Score late or abandoned attempts on their saved draft, otherwise on what was sent
-        // -------------
+        // ------------- [3]. Late or abandoned attempts score their saved draft, others what was sent -------------
         if (!now.isBefore(attempt.getExpiresAt())) {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.getExpiresAt());
         }
