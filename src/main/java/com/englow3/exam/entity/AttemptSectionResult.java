@@ -144,6 +144,15 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.status = AttemptSectionStatus.SKIPPED;
     }
 
+    boolean isRunning(Instant now) {
+        return status == AttemptSectionStatus.IN_PROGRESS && now.isBefore(expiresAt);
+    }
+
+    // An overdue section is over even before the sweeper closes it: its clock can no longer take answers.
+    boolean isOver(Instant now) {
+        return isComplete() || status == AttemptSectionStatus.EXPIRED || isOverdue(now);
+    }
+
     public boolean isComplete() {
         return status == AttemptSectionStatus.SUBMITTED || status == AttemptSectionStatus.SKIPPED;
     }

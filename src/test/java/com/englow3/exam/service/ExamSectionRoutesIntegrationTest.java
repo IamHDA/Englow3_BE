@@ -199,6 +199,10 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
         SectionSittingResult afterText = sections.saveDraft(new SaveExamDraftCommand(attemptId, 0,
                 List.of(new SubmittedAnswer(essayQuestion, List.of(), "My essay"))), SectionType.WRITING);
         assertThat(afterText.draftVersion()).isEqualTo(1);
+        // A full sitting runs one clock at a time, so Writing is handed in before Speaking opens.
+        SectionSittingResult writingIn = sections.submitSection(new SubmitExamAttemptCommand(attemptId,
+                List.of(new SubmittedAnswer(essayQuestion, List.of(), "My essay"))), SectionType.WRITING);
+        assertThat(state(writingIn, SectionType.WRITING).status()).isEqualTo(AttemptSectionStatus.SUBMITTED);
 
         sections.openSection(attemptId, SectionType.SPEAKING);
         RecordingTicketResult ticket = recordings.issueTicket(attemptId, spokenQuestion, 44 + 5 * 32_000);
@@ -228,9 +232,6 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> attemptDrafts.saveDraft(new SaveExamDraftCommand(attemptId, 2, List.of()))).satisfies(
                 failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("DRAFT_SAVED_PER_SECTION"));
 
-        SectionSittingResult writingIn = sections.submitSection(new SubmitExamAttemptCommand(attemptId,
-                List.of(new SubmittedAnswer(essayQuestion, List.of(), "My essay"))), SectionType.WRITING);
-        assertThat(state(writingIn, SectionType.WRITING).status()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         SectionSittingResult speakingIn = sections.submitSection(
                 new SubmitExamAttemptCommand(attemptId,
                         List.of(new SubmittedAnswer(spokenQuestion, List.of(), null, spokenQuestion))),
