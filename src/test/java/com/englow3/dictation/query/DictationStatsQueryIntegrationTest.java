@@ -79,11 +79,11 @@ class DictationStatsQueryIntegrationTest extends PostgresIntegrationTest {
         UUID second = fixture.dictationSentence(lesson, 2, "A second line.");
         fixture.dictationAttempt(learner, lesson, sentence, "a", new BigDecimal("100.00"), daysAgo(1));
 
-        assertThat(dictationStats.lessonsCompleted(learner, new BigDecimal("80"))).isZero();
+        assertThat(dictationStats.lessonsCompleted(learner)).isZero();
 
         fixture.dictationAttempt(learner, lesson, second, "b", new BigDecimal("90.00"), daysAgo(1));
 
-        assertThat(dictationStats.lessonsCompleted(learner, new BigDecimal("80"))).isEqualTo(1);
+        assertThat(dictationStats.lessonsCompleted(learner)).isEqualTo(1);
     }
 
     /**

@@ -20,22 +20,22 @@ public class DictationStatsQuery {
     private final JdbcClient jdbcClient;
     private final StudyCalendar calendar;
 
-    public long lessonsCompleted(UUID userId, BigDecimal threshold) {
+    public long lessonsCompleted(UUID userId) {
         Long count = jdbcClient.sql("""
                 select count(*) from (
                   select s.dictation_lesson_id,
                          count(*) as total,
-                         count(*) filter (where best.accuracy >= :threshold) as cleared
+                         count(*) filter (where best.completed) as cleared
                     from dictation_sentences s
                     left join lateral (
-                      select max(a.accuracy_percent) as accuracy
+                      select bool_or(a.completed) as completed
                         from dictation_attempts a
                        where a.dictation_sentence_id = s.id and a.user_id = :userId
                     ) best on true
                    group by s.dictation_lesson_id
                 ) lesson
                  where lesson.total > 0 and lesson.total = lesson.cleared
-                """).param("userId", userId).param("threshold", threshold).query(Long.class).single();
+                """).param("userId", userId).query(Long.class).single();
         return count == null ? 0 : count;
     }
 

@@ -1,6 +1,5 @@
 package com.englow3.progress.query;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -151,7 +150,7 @@ public class DailyPathQuery {
                 .list();
     }
 
-    public List<PendingLesson> unfinishedLessons(UUID userId, BigDecimal threshold, int limit) {
+    public List<PendingLesson> unfinishedLessons(UUID userId, int limit) {
         return jdbcClient.sql("""
                 select lesson.id, lesson.title, lesson.total - lesson.cleared as remaining,
                        cast(round(100.0 * lesson.cleared / nullif(lesson.total, 0)) as integer) as completion_percent,
@@ -159,12 +158,12 @@ public class DailyPathQuery {
                   from (
                     select l.id, l.title,
                            count(*) as total,
-                           count(*) filter (where best.accuracy >= :threshold) as cleared,
-                           count(*) filter (where best.accuracy is not null) as attempted
+                           count(*) filter (where best.completed) as cleared,
+                           count(*) filter (where best.completed is not null) as attempted
                       from dictation_lessons l
                       join dictation_sentences s on s.dictation_lesson_id = l.id
                       left join lateral (
-                        select max(a.accuracy_percent) as accuracy
+                        select bool_or(a.completed) as completed
                           from dictation_attempts a
                          where a.dictation_sentence_id = s.id and a.user_id = :userId
                       ) best on true
@@ -174,7 +173,7 @@ public class DailyPathQuery {
                  where lesson.total > lesson.cleared
                  order by lesson.attempted desc, lesson.title
                  limit :limit
-                """).param("userId", userId).param("threshold", threshold).param("limit", limit)
+                """).param("userId", userId).param("limit", limit)
                 .query((rs, rowNum) -> new PendingLesson(rs.getObject("id", UUID.class), rs.getString("title"),
                         rs.getLong("remaining"), rs.getInt("completion_percent")))
                 .list();

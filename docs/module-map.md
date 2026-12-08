@@ -470,8 +470,10 @@ queue, learner statistics, and shadowing batch import.
   contract remains available to existing mobile clients.
 - **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
   replace the old create-lesson/add-sentences HTTP endpoints.
-- **Public API:** `dictation.api.DictationCompletionPolicy` exposes the completion
-  rule needed by `progress` without exporting the scorer or its internal types.
+- **Completion (V130):** `dictation_attempts.completed` records whether an attempt cleared its sentence
+  (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
+  so the pass mark stays inside this module; a later change to it does not rewrite past attempts. The module has no
+  public API (V130 removed `DictationCompletionPolicy`); it uses `progress.api.StudyStreak`.
 - **Submission retries:** an optional client `submissionId` identifies one submission per learner
   (`dictation_attempts.client_submission_id`, V110). Replaying the same sentence and answer returns
   its stored score; reusing the id for different content is refused. Older clients without an id
@@ -493,8 +495,8 @@ by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
 - **Public API:** `progress.api.ExperiencePointsPolicy` (XP rates) and `progress.api.StudyStreak` (the streak
-  rule), used by `flashcard`. `dictation` keeps its own copy of the streak rule, because `progress` already
-  depends on `dictation.api` and the reverse would make a cycle.
+  rule), used by `flashcard` and `dictation`. `progress` calls no code of either: it reads their tables only, so the
+  dependency runs one way.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard,
   dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
