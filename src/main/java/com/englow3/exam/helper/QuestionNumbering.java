@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
+
 public final class QuestionNumbering {
 
     private QuestionNumbering() {
@@ -15,6 +17,13 @@ public final class QuestionNumbering {
     }
 
     public record Numbers(int from, int to) {
+    }
+
+    /** Numbers for the questions of a whole paper, in paper order. */
+    public static Map<UUID, Numbers> forPaper(List<GradingQuestion> wholePaper, boolean restartEachSection) {
+        return assign(wholePaper.stream()
+                .map(question -> new Slot(question.id(), question.sectionId(), question.key().numberSpan())).toList(),
+                restartEachSection);
     }
 
     public static Map<UUID, Numbers> assign(List<Slot> slotsInPaperOrder, boolean restartEachSection) {

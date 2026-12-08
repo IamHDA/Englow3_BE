@@ -197,12 +197,12 @@ answers, and section results.
     only through the announcement.
   - **Draft saving** is per section (`PUT .../sections/{sectionType}/draft`, see "Learner routes"), so the draft the
     sweep reads holds each section's answers as last saved while that section was open and on its clock. The
-    whole-attempt `ExamAttemptService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
+    whole-attempt `ExamAttemptDraftService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
   `ExamAttempt.settle`, which `ExamAttemptSectionService` calls through one private step, `settleAndAnnounce`, from
   every path: a section's hand-in or skip, `markAnswer` and `sweep`. When that step moves the attempt
   to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
-  being false for a practice - as `ExamAttemptService.scoreAttempt` does for a single sitting, listeners running after
+  being false for a practice - as `ExamAttemptScoringService.scoreAttempt` does for a single sitting, listeners running after
   commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
   percentage and start time (a practice never does). Only that move is
   announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again

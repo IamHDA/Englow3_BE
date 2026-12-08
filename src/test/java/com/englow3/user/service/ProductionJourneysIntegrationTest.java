@@ -38,6 +38,8 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     ExamAttemptService exams;
     @Autowired
+    ExamAttemptScoringService attemptScoring;
+    @Autowired
     PlacementRecorder placements;
     @Autowired
     AccountService accounts;
@@ -115,9 +117,9 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
         UUID learner = person("LEARNER");
         SignedIn.as(jdbc, learner);
         var attempt = exams.start(exam);
-        var result = exams.submit(new SubmitExamAttemptCommand(attempt.id(), answers));
+        var result = attemptScoring.submit(new SubmitExamAttemptCommand(attempt.id(), answers));
         assertThat(result.convertedScore()).isEqualByComparingTo("990");
-        assertThat(exams.result(attempt.id()).convertedScore()).isEqualByComparingTo("990");
+        assertThat(attemptScoring.result(attempt.id()).convertedScore()).isEqualByComparingTo("990");
         assertThat(exams.attemptHistory(PageRequest.of(0, 10)).getContent().getFirst().convertedScore())
                 .isEqualByComparingTo("990");
     }
