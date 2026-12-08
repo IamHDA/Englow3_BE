@@ -8,6 +8,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
+import com.englow3.dictation.helper.DictationScorer;
 import lombok.Getter;
 
 @Entity
@@ -42,6 +44,9 @@ public class DictationAttempt {
     @Column(name = "total_word_count", nullable = false)
     private int totalWordCount;
 
+    @Column(nullable = false, updatable = false)
+    private boolean completed;
+
     @Column(name = "attempted_at", nullable = false, updatable = false)
     private Instant attemptedAt;
 
@@ -65,6 +70,7 @@ public class DictationAttempt {
         attempt.clientSubmissionId = clientSubmissionId;
         attempt.response = response == null ? "" : response;
         attempt.accuracyPercent = accuracyPercent;
+        attempt.completed = DictationScorer.cleared(accuracyPercent);
         attempt.correctWordCount = correctWordCount;
         attempt.totalWordCount = totalWordCount;
         attempt.attemptedAt = attemptedAt;

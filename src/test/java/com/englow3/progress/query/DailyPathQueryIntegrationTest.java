@@ -254,7 +254,7 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
     @Nested
     class Dictation {
 
-        /** A lesson is unfinished while any sentence is below the threshold. */
+        /** A lesson is unfinished while any sentence has no completed attempt. */
         @Test
         void countsTheSentencesStillShortOfTheThreshold() {
             UUID lesson = fixture.publishedDictationLesson("Airport", learner);
@@ -264,9 +264,8 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
             fixture.dictationAttempt(learner, lesson, cleared, "One.", new BigDecimal("100.00"), daysAgo(1));
             fixture.dictationAttempt(learner, lesson, missed, "wrong", new BigDecimal("20.00"), daysAgo(1));
 
-            assertThat(query.unfinishedLessons(learner, new BigDecimal("80"), 50))
-                    .filteredOn(pending -> pending.lessonId().equals(lesson)).singleElement()
-                    .satisfies(pending -> assertThat(pending.remainingSentences()).isEqualTo(2));
+            assertThat(query.unfinishedLessons(learner, 50)).filteredOn(pending -> pending.lessonId().equals(lesson))
+                    .singleElement().satisfies(pending -> assertThat(pending.remainingSentences()).isEqualTo(2));
         }
 
         /** Best attempt counts, not latest: a learner who got it right once has done that line. */
@@ -277,8 +276,7 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
             fixture.dictationAttempt(learner, lesson, sentence, "One.", new BigDecimal("100.00"), daysAgo(2));
             fixture.dictationAttempt(learner, lesson, sentence, "wrong", new BigDecimal("10.00"), daysAgo(1));
 
-            assertThat(query.unfinishedLessons(learner, new BigDecimal("80"), 50))
-                    .noneMatch(pending -> pending.lessonId().equals(lesson));
+            assertThat(query.unfinishedLessons(learner, 50)).noneMatch(pending -> pending.lessonId().equals(lesson));
         }
     }
 

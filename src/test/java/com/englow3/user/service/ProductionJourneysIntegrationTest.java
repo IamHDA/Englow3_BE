@@ -156,7 +156,7 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
         UUID lesson = fixture.publishedDictationLesson("Load fixture " + learner, admin);
         UUID sentence = fixture.dictationSentence(lesson, 1, "The train leaves at noon.");
         jdbc.sql(
-                "insert into dictation_attempts(id,user_id,dictation_lesson_id,dictation_sentence_id,response,accuracy_percent,correct_word_count,total_word_count,attempted_at) select gen_random_uuid(),:user,:lesson,:sentence,'The train leaves at noon.',100,5,5,now()-n*interval '1 hour' from generate_series(1,5000) n")
+                "insert into dictation_attempts(id,user_id,dictation_lesson_id,dictation_sentence_id,response,accuracy_percent,correct_word_count,total_word_count,completed,attempted_at) select gen_random_uuid(),:user,:lesson,:sentence,'The train leaves at noon.',100,5,5,true,now()-n*interval '1 hour' from generate_series(1,5000) n")
                 .param("user", learner).param("lesson", lesson).param("sentence", sentence).update();
         UUID auth = jdbc.sql("select auth_provider_id from users where id=:id").param("id", admin).query(UUID.class)
                 .single();

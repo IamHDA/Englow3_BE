@@ -13,7 +13,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import com.englow3.dictation.api.DictationCompletionPolicy;
 import com.englow3.progress.dto.result.DailyPathResult;
 import com.englow3.progress.entity.DailyTaskKind;
 import com.englow3.progress.helper.DailyPlan;
@@ -38,7 +37,6 @@ public class DailyPathService {
 
     private final DailyPathQuery pathQuery;
     private final RoadmapTodayReader roadmapToday;
-    private final DictationCompletionPolicy dictationCompletionPolicy;
     private final UserDirectory userDirectory;
     private final ParallelReads reads;
     private final Clock clock;
@@ -58,8 +56,7 @@ public class DailyPathService {
         var setsToday = reads.fork(() -> pathQuery.setsStudiedSince(userId, startOfToday));
         var lessonsToday = reads.fork(() -> pathQuery.lessonsPractisedSince(userId, startOfToday));
         var dueSets = reads.fork(() -> pathQuery.dueSets(userId, now, TASKS_PER_KIND));
-        var unfinishedLessons = reads.fork(() -> pathQuery.unfinishedLessons(userId,
-                dictationCompletionPolicy.completionThreshold(), TASKS_PER_KIND));
+        var unfinishedLessons = reads.fork(() -> pathQuery.unfinishedLessons(userId, TASKS_PER_KIND));
         var productiveTasks = reads.fork(() -> pathQuery.productiveTasks(userId, startOfToday, TASKS_PER_KIND * 2));
         var roadmapPlan = reads.fork(() -> roadmapToday.today(userId));
 

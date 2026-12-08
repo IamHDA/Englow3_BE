@@ -17,7 +17,7 @@ import com.englow3.dictation.dto.result.MistakeQueueResult;
 import com.englow3.dictation.dto.result.MistakeSentenceResult;
 import com.englow3.dictation.helper.DictationScorer;
 import com.englow3.dictation.helper.MissedWordCounter;
-import com.englow3.dictation.helper.StudyStreak;
+import com.englow3.progress.api.StudyStreak;
 import com.englow3.dictation.query.DictationStatsQuery;
 import com.englow3.shared.persistence.ParallelReads;
 import com.englow3.shared.storage.PresignedUrlResolver;
@@ -71,8 +71,7 @@ public class DictationStatsService {
         var attempts = reads.fork(() -> statsQuery.recentAttemptTexts(userId, from, MISSED_WORD_SAMPLE));
         var practiceDays = reads
                 .fork(() -> statsQuery.practiceDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
-        var lessonsCompleted = reads
-                .fork(() -> statsQuery.lessonsCompleted(userId, DictationScorer.COMPLETION_THRESHOLD));
+        var lessonsCompleted = reads.fork(() -> statsQuery.lessonsCompleted(userId));
         var averageAccuracy = reads.fork(() -> statsQuery.averageAccuracy(userId, from));
         var listeningSeconds = reads.fork(() -> statsQuery.listeningSeconds(userId, from));
         var sentencesPractised = reads.fork(() -> statsQuery.sentencesPractised(userId, from));
