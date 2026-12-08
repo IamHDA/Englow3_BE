@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,7 +21,13 @@ import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.TargetLevel;
 
+import jakarta.persistence.LockModeType;
+
 public interface ExamRepository extends JpaRepository<Exam, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Exam e where e.id = :id")
+    Optional<Exam> findByIdForUpdate(@Param("id") UUID id);
+
     @Query("select e from Exam e where (:status is null or e.status = :status) and (:examType is null or e.examType = :examType) and (:title is null or lower(e.title) like lower(concat('%', cast(:title as String), '%'))) and (e.createdByUserId = :author or e.status = com.englow3.exam.entity.ExamStatus.PUBLISHED)")
     Page<Exam> searchVisibleForAuthoring(@Param("status") ExamStatus status, @Param("examType") ExamType examType,
             @Param("title") String title, @Param("author") UUID author, Pageable pageable);

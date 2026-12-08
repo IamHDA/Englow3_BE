@@ -143,7 +143,7 @@ public class AdminExamService {
             if (command.version() == null) {
                 throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
             }
-            var e = requireExam(id);
+            var e = requireExamForUpdate(id);
             e.requireAuthoringVersion(command.version());
             var m = command.metadata();
             e.updateDraft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
@@ -166,6 +166,12 @@ public class AdminExamService {
 
     private Exam requireExam(UUID examId) {
         Exam exam = examRepo.findById(examId).orElseThrow(() -> examNotFound(examId));
+        checkAccess(exam);
+        return exam;
+    }
+
+    private Exam requireExamForUpdate(UUID examId) {
+        Exam exam = examRepo.findByIdForUpdate(examId).orElseThrow(() -> examNotFound(examId));
         checkAccess(exam);
         return exam;
     }

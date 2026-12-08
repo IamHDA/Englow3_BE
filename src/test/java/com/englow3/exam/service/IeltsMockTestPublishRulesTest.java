@@ -123,7 +123,7 @@ class IeltsMockTestPublishRulesTest {
             exam.allowSittingsOver(metadata.submissionWindowSeconds());
         }
         UUID id = exam.getId();
-        when(examRepo.findById(id)).thenReturn(Optional.of(exam));
+        when(examRepo.findByIdForUpdate(id)).thenReturn(Optional.of(exam));
         when(examRepo.countSections(id)).thenReturn((long) sections().size());
         when(examRepo.countQuestions(id)).thenReturn(sections().stream().mapToLong(s -> questionsOf(s).size()).sum());
         when(examRepo.sumSectionScores(id)).thenReturn(
