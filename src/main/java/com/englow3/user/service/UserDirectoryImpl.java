@@ -8,7 +8,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.shared.security.Roles;
 import com.englow3.user.api.UserDirectory;
@@ -75,8 +74,7 @@ public class UserDirectoryImpl implements UserDirectory {
         }
         // ------------- [2]. Look the user up by auth provider id -------------
         UUID userId = userRepo.findByAuthProviderId(authProviderId).map(user -> user.getId())
-                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
-                        "No user is linked to auth provider id %s".formatted(authProviderId)));
+                .orElseThrow(UserNotFound::forSignIn);
         // ------------- [3]. Cache the id, emptying a full cache first -------------
         if (userIds.size() >= MAX_CACHED_IDS) {
             userIds.clear();

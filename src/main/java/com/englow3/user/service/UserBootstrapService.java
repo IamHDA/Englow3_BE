@@ -2,7 +2,6 @@ package com.englow3.user.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.user.dto.result.OnboardingStateResult;
 import com.englow3.user.dto.result.UserBootstrapResult;
@@ -23,7 +22,7 @@ public class UserBootstrapService {
     @Transactional(readOnly = true)
     public UserBootstrapResult current() {
         var user = userRepo.findBootstrapByAuthProviderId(currentUser.authProviderId())
-                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "The current account was not found"));
+                .orElseThrow(UserNotFound::forSignIn);
         var information = UserInformationResult.of(user);
         if (user.getRole() != Role.LEARNER)
             return new UserBootstrapResult(information, null);

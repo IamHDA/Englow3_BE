@@ -5,7 +5,6 @@ import java.time.Clock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.user.entity.User;
 import com.englow3.user.repository.UserRepository;
@@ -22,17 +21,13 @@ public class UserTourService {
 
     @Transactional(readOnly = true)
     public boolean completed() {
-        return userRepo.findByAuthProviderId(currentUser.authProviderId()).orElseThrow(UserTourService::notFound)
+        return userRepo.findByAuthProviderId(currentUser.authProviderId()).orElseThrow(UserNotFound::forSignIn)
                 .hasCompletedTour();
     }
 
     @Transactional
     public void complete() {
-        userRepo.lockByAuthProviderId(currentUser.authProviderId()).orElseThrow(UserTourService::notFound)
+        userRepo.lockByAuthProviderId(currentUser.authProviderId()).orElseThrow(UserNotFound::forSignIn)
                 .completeTour(clock.instant());
-    }
-
-    private static NotFoundException notFound() {
-        return new NotFoundException("USER_NOT_FOUND", "No user is linked to this account");
     }
 }

@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.dto.result.PublicProfileResult;
 import com.englow3.user.entity.Role;
 import com.englow3.user.entity.User;
@@ -29,8 +28,7 @@ public class PublicProfileService {
 
     @Transactional(readOnly = true)
     public PublicProfileResult wall(UUID userId) {
-        User user = userRepo.findById(userId)
-                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "No such user"));
+        User user = userRepo.findById(userId).orElseThrow(UserNotFound::byId);
         boolean staff = user.getRole() == Role.ADMIN || user.getRole() == Role.STAFF;
         String bannerUrl = user.getBannerObjectKey() == null ? null : publicBaseUrl + "/" + user.getBannerObjectKey();
         return new PublicProfileResult(user.getId(), user.getDisplayName(),

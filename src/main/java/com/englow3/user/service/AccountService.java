@@ -17,7 +17,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.ratelimit.UserRateLimiter;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.shared.storage.ObjectStorageClient;
@@ -217,8 +216,7 @@ public class AccountService {
     }
 
     private User requireUser() {
-        return userRepo.findByAuthProviderId(currentUser.authProviderId())
-                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "No user is linked to this sign-in"));
+        return userRepo.findByAuthProviderId(currentUser.authProviderId()).orElseThrow(UserNotFound::forSignIn);
     }
 
     private void afterCommit(Runnable action) {
