@@ -34,8 +34,7 @@ public class UserRateLimiter {
                 windows.clear();
             }
         }
-        // ------------- [2]. Count this request in the user's current window, opening a new one if it expired
-        // -------------
+        // ------------- [2]. Count this request, opening a new window if the last one expired -------------
         Window result = windows.compute(userId + ":" + action, (key, current) -> {
             if (current == null || !current.start().plus(window).isAfter(now)) {
                 return new Window(now, 1);

@@ -247,8 +247,7 @@ public class FlashcardSet {
     }
 
     public void updateDraft(CreateFlashcardSetCommand source, long expectedVersion, Instant now) {
-        // ------------- [1]. Only an unpublished catalogue draft or rejected set, at the version the editor loaded
-        // -------------
+        // ------------- [1]. Only a catalogue draft or rejected set, at the editor's version -------------
         requireCatalogue();
         if ((status != FlashcardSetStatus.DRAFT && status != FlashcardSetStatus.REJECTED) || publishedAt != null) {
             throw new ConflictException("CONTENT_NOT_EDITABLE",

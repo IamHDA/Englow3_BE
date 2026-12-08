@@ -114,8 +114,7 @@ public final class RoadmapPlanValidator {
         List<ProposedItem> items = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
         Map<Integer, Integer> minutesByWeek = new HashMap<>();
-        // ------------- [2]. Each item is offered content, once, in a week of the stage, with a sane target
-        // -------------
+        // ------------- [2]. Each item: offered content, once, in a week of the stage, sane target -------------
         for (JsonNode item : node) {
             UUID contentId = uuid(item.path("contentId"), "stage %d item contentId".formatted(position));
             Candidate candidate = candidates.get(contentId);

@@ -92,8 +92,7 @@ public class RoadmapService {
             throw new BadRequestException("ROADMAP_GOAL_INCOMPLETE", "Set your goal before asking for a roadmap");
         }
 
-        // ------------- [2]. An open roadmap of the same kind is kept or adjusted; another kind is superseded
-        // -------------
+        // ------------- [2]. Keep or adjust an open roadmap of this kind; supersede another kind -------------
         Optional<LearningRoadmap> open = roadmapRepo.findOpen(userId)
                 .flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()));
         if (open.isPresent()) {
@@ -222,8 +221,7 @@ public class RoadmapService {
                     item.getTargetPercent(), item.getPlannedWeek(), item.getEstimatedMinutes(), percent,
                     percent >= item.getTargetPercent());
         }).toList();
-        // ------------- [2]. Stage progress counts required items only; the milestone is ready once they are all done
-        // -------------
+        // ------------- [2]. Progress counts required items; the milestone opens once all are done -------------
         List<RoadmapResult.Item> required = itemResults.stream().filter(RoadmapResult.Item::required).toList();
         int percentDone = required.isEmpty() ? 100
                 : (int) required.stream()

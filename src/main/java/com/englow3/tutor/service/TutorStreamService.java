@@ -177,8 +177,7 @@ public class TutorStreamService {
         }
 
         private void sendNewText(TutorMessage message) {
-            // ------------- [1]. A new revision or stream epoch restarts the text: tell the client to clear it
-            // -------------
+            // ------------- [1]. A new revision or epoch restarts the text: the client clears it -------------
             String epoch = message.getRevision() + ":"
                     + (message.getStreamEpoch() == null ? "-" : message.getStreamEpoch());
             String text = message.getContent() == null ? "" : message.getContent();

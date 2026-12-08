@@ -134,8 +134,7 @@ public final class AnswerMatcher {
         if (text == null) {
             return pieces;
         }
-        // ------------- [2]. Unify quotes and dashes, split numbers from attached markers, collapse spaces
-        // -------------
+        // ------------- [2]. Unify quotes and dashes, split off attached markers, collapse spaces -------------
         String s = text.toLowerCase(Locale.ROOT).replaceAll("[‘’‚‛′`´]", "'").replaceAll("[“”„‟″]", "\"")
                 .replaceAll("[‐‑‒–—―−]", "-");
         s = DOTTED_MARKER.matcher(s).replaceAll(" $1m ");
@@ -173,8 +172,7 @@ public final class AnswerMatcher {
             pieces.add(new Text(word));
             return;
         }
-        // ------------- [3]. Split at dashes; keep the dash between two numbers or times as a range marker
-        // -------------
+        // ------------- [3]. Split at dashes, but a dash between two numbers or times marks a range -------------
         String previous = null;
         for (String part : word.split("-+")) {
             if (part.isEmpty()) {
@@ -198,8 +196,7 @@ public final class AnswerMatcher {
         if (part.isEmpty()) {
             return;
         }
-        // ------------- [2]. Percent, o'clock, times, money, ordinals, fractions and numbers get their own pieces
-        // -------------
+        // ------------- [2]. Percent, o'clock, times, money, ordinals, fractions and numbers stand alone -------------
         Matcher m;
         if (part.equals("%")) {
             pieces.add(new Text("percent"));

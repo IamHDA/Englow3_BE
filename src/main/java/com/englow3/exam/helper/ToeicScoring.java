@@ -22,8 +22,7 @@ public final class ToeicScoring {
                     || r.rawScoreFrom() < 0 || r.rawScoreTo() > 100 || r.rawScoreFrom() > r.rawScoreTo()
                     || !validSectionScore(r.convertedScore()))
                 throw invalid();
-        // ------------- [2]. Every raw score 0..100 maps to exactly one row, never lower than the score below it
-        // -------------
+        // ------------- [2]. Each raw score 0..100 has one row, never below the score before it -------------
         for (SectionType section : List.of(SectionType.LISTENING, SectionType.READING)) {
             BigDecimal previous = BigDecimal.ZERO;
             for (int raw = 0; raw <= 100; raw++) {

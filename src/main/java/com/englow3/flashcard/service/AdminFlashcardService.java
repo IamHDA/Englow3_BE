@@ -196,8 +196,7 @@ public class AdminFlashcardService {
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
-        // ------------- [1]. A new set is created; an existing one is locked and updated at the editor's version
-        // -------------
+        // ------------- [1]. Create a new set, or lock and update one at the editor's version -------------
         UUID id = command.id();
         if (id == null) {
             id = createSet(command.metadata()).id();

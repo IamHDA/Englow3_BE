@@ -345,8 +345,7 @@ public class ExamContentService {
             throw new BadRequestException("RESPONSE_QUESTION_HAS_ANSWER_KEY",
                     "A written or spoken response is graded against a rubric; remove its options, accepted answers and matching labels");
         }
-        // ------------- [2]. Options, matching labels and accepted answers each belong to one question type
-        // -------------
+        // ------------- [2]. Options, matching labels and accepted answers each fit one question type -------------
         boolean typed = question.questionType() == QuestionType.TEXT_ENTRY;
         boolean matched = question.questionType() == QuestionType.MATCHING;
         if (typed && !question.options().isEmpty()) {

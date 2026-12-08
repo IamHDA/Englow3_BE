@@ -95,8 +95,7 @@ public class TutorAudioService {
             return new Reserved(recordingRepo
                     .saveAndFlush(TutorRecording.receiving(user, clientId, fingerprint, wav.length, locale)), true);
         });
-        // ------------- [3]. Store the file, then queue the transcription unless the recording was deleted meanwhile
-        // -------------
+        // ------------- [3]. Store the file, then queue transcription unless it was deleted meanwhile -------------
         TutorRecording recording = reserved.recording();
         if (!reserved.accepted())
             return TutorRecordingResult.of(recording);

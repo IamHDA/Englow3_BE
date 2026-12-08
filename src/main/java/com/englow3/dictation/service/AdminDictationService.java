@@ -221,8 +221,7 @@ public class AdminDictationService {
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
-        // ------------- [1]. A new lesson is created; an existing one is locked and updated at the editor's version
-        // -------------
+        // ------------- [1]. Create a new lesson, or lock and update one at the editor's version -------------
         UUID id = command.id();
         if (id == null) {
             id = create(command.metadata()).id();

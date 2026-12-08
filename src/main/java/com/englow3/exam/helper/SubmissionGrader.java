@@ -59,8 +59,7 @@ public final class SubmissionGrader {
                 throw new BadRequestException("OPTION_NOT_IN_QUESTION",
                         "A selected option does not belong to question %s".formatted(answer.questionId()));
             }
-            // ------------- [4]. Typed answers: within the length limit, and only where typing is the answer
-            // -------------
+            // ------------- [4]. Typed answers: within the limit, and only where typing is the answer -------------
             QuestionType type = question.questionType();
             if (type == QuestionType.TEXT_ENTRY && answer.textAnswer() != null
                     && answer.textAnswer().length() > MAX_TEXT_ENTRY_LENGTH) {

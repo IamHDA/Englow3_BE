@@ -371,8 +371,7 @@ public class ExamAttemptSectionService {
         if (overdue.isEmpty()) {
             return Map.of();
         }
-        // ------------- [2]. For each overdue section, gather its questions, its drafted answers and its recordings
-        // -------------
+        // ------------- [2]. Gather each overdue section's questions, drafted answers and recordings -------------
         List<GradingQuestion> paper = gradingQuery.load(open.get());
         List<SubmittedAnswer> draft = draftAnswers(attemptId);
         Map<SectionType, OverdueSection> prepared = new EnumMap<>(SectionType.class);
