@@ -171,7 +171,7 @@ class GradingReviewServiceTest {
         when(query.find(gradingId, actor, false)).thenReturn(Optional.of(row(gradingId, null, false)));
 
         assertThatThrownBy(() -> service.detail(gradingId)).isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_ASSIGNED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
     }
 
     @Test
@@ -200,7 +200,7 @@ class GradingReviewServiceTest {
 
         assertThatThrownBy(() -> service.assign(gradingId, 1, null, reviewer, "note"))
                 .isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verifyNoInteractions(gradingService);
     }
@@ -232,7 +232,7 @@ class GradingReviewServiceTest {
         existing(2);
 
         assertThatThrownBy(() -> service.review(gradingId, 1, "{}", null, "note")).isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verifyNoInteractions(gradingService);
     }
@@ -254,7 +254,7 @@ class GradingReviewServiceTest {
     @Test
     void staffCannotCorrect() {
         assertThatThrownBy(() -> service.correct(gradingId, 1, "{}", "note")).isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CORRECTION_FORBIDDEN"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
 
         verifyNoInteractions(gradingService, answerGradingRepo);
     }
@@ -265,7 +265,7 @@ class GradingReviewServiceTest {
         existing(2);
 
         assertThatThrownBy(() -> service.correct(gradingId, 1, "{}", "note")).isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verify(gradingService, never()).correct(any());
     }

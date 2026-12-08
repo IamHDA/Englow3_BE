@@ -36,14 +36,14 @@ public class TutorBackOfficeService {
 
     private void requireAdmin() {
         if (!currentUser.hasRole(Roles.ADMIN))
-            throw new ForbiddenException("ACCESS_DENIED", "Administrator access required");
+            throw new ForbiddenException("Administrator access required");
     }
 
     private TutorResource ownResource(UUID id) {
         TutorResource resource = resourceRepo.lockById(id)
                 .orElseThrow(() -> new NotFoundException("Resource not found"));
         if (!currentUser.hasRole(Roles.ADMIN) && !resource.getAuthorId().equals(users.requireCurrentUserId()))
-            throw new ForbiddenException("ACCESS_DENIED", "Only the author can change this resource");
+            throw new ForbiddenException("Only the author can change this resource");
         return resource;
     }
 
@@ -101,7 +101,7 @@ public class TutorBackOfficeService {
         if (action == TutorResourceAction.REVISION) {
             if (!currentUser.hasRole(Roles.ADMIN) && !"PUBLISHED".equals(preview.getStatus())
                     && !preview.getAuthorId().equals(users.requireCurrentUserId())) {
-                throw new ForbiddenException("ACCESS_DENIED", "Resource unavailable");
+                throw new ForbiddenException("Resource unavailable");
             }
             TutorResource draft = resourceRepo.save(preview.revision(users.requireCurrentUserId(),
                     resourceRepo.maxVersion(preview.getDocumentId()) + 1));
@@ -117,7 +117,7 @@ public class TutorBackOfficeService {
             requireAdmin();
             boolean refusal = action == TutorResourceAction.REJECT || action == TutorResourceAction.ARCHIVE;
             if (refusal && isBlank(command.note())) {
-                throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain this decision");
+                throw new BadRequestException("REVIEW_NOTE_REQUIRED", "Explain this decision");
             }
             if (action == TutorResourceAction.PUBLISH) {
                 resourceRepo.retirePublished(resource.getDocumentId(), id);
@@ -168,14 +168,14 @@ public class TutorBackOfficeService {
             }
             case PROPOSE -> {
                 if (isBlank(command.note())) {
-                    throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain your review");
+                    throw new BadRequestException("REVIEW_NOTE_REQUIRED", "Explain your review");
                 }
                 report.propose(command.note(), command.correction());
             }
             case RESOLVE, DISMISS -> {
                 requireAdmin();
                 if (isBlank(command.note())) {
-                    throw new BadRequestException("TUTOR_REVIEW_NOTE_REQUIRED", "Explain this decision");
+                    throw new BadRequestException("REVIEW_NOTE_REQUIRED", "Explain this decision");
                 }
                 report.resolve(action == TutorReportAction.DISMISS, command.note(), clock.instant());
             }

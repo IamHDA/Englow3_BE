@@ -63,11 +63,11 @@ public final class DictationImport {
         // ------------- [1]. A batch with a clips array, within the size limit -------------
         JsonNode clips = parse(objectMapper, json).path("clips");
         if (!clips.isArray()) {
-            throw new BadRequestException("DICTATION_IMPORT_NOT_A_BATCH",
+            throw new BadRequestException("IMPORT_WRONG_SHAPE",
                     "The file must be a shadowing batch with a clips array");
         }
         if (clips.size() > MAX_CLIPS) {
-            throw new BadRequestException("DICTATION_IMPORT_TOO_LARGE",
+            throw new BadRequestException("IMPORT_TOO_LARGE",
                     "A file may hold at most %d clips; this one has %d".formatted(MAX_CLIPS, clips.size()));
         }
 
@@ -172,7 +172,7 @@ public final class DictationImport {
         try {
             return objectMapper.readTree(json);
         } catch (JacksonException malformed) {
-            throw new BadRequestException("DICTATION_IMPORT_UNREADABLE", "The file is not valid JSON");
+            throw new BadRequestException("IMPORT_UNREADABLE", "The file is not valid JSON");
         }
     }
 }

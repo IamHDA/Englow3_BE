@@ -244,14 +244,14 @@ class FlashcardImportTest {
         void refusesSomethingThatIsNotAListOfCards() {
             assertThatThrownBy(() -> FlashcardImport.read(MAPPER, "{\"lemma\":\"agenda\"}"))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("FLASHCARD_IMPORT_NOT_A_LIST");
+                    .isEqualTo("IMPORT_WRONG_SHAPE");
         }
 
         @Test
         void refusesSomethingThatIsNotJson() {
             assertThatThrownBy(() -> FlashcardImport.read(MAPPER, "lemma,definition\nagenda,A list."))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("FLASHCARD_IMPORT_UNREADABLE");
+                    .isEqualTo("IMPORT_UNREADABLE");
         }
 
         @Test
@@ -264,7 +264,7 @@ class FlashcardImportTest {
 
             assertThatThrownBy(() -> FlashcardImport.read(MAPPER, json.append("]").toString()))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("FLASHCARD_IMPORT_TOO_LARGE");
+                    .isEqualTo("IMPORT_TOO_LARGE");
         }
 
         /** An empty list is a file that does nothing, not a file that is wrong. */

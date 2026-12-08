@@ -421,7 +421,7 @@ class BlogPostServiceTest {
             postIsLoadable(post);
 
             assertThatThrownBy(() -> service.update(post.getId(), command("New body", 2L))).isInstanceOfSatisfying(
-                    ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_STALE"));
+                    ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("CONTENT_CHANGED"));
 
             verify(transactions, times(1)).execute(any());
             assertThat(post.getBody()).isEqualTo("Old body");
@@ -433,7 +433,7 @@ class BlogPostServiceTest {
             postIsLoadable(post);
 
             assertThatThrownBy(() -> service.update(post.getId(), command("New body", null))).isInstanceOfSatisfying(
-                    ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_STALE"));
+                    ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("CONTENT_CHANGED"));
         }
 
         @Test
@@ -670,7 +670,7 @@ class BlogPostServiceTest {
 
             assertThatThrownBy(() -> service.delete(post.getId())).isInstanceOfSatisfying(
                     com.englow3.shared.error.ForbiddenException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                    e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
 
             verify(postRepo, never()).delete(any());
             verifyNoInteractions(objectStorage);

@@ -225,14 +225,14 @@ public class FriendshipService {
 
     private void requireLearnerCaller(UUID me) {
         if (!publicProfileReader.isLearner(me)) {
-            throw new ForbiddenException("FRIENDSHIP_LEARNERS_ONLY", "Only learners can use friends");
+            throw new ForbiddenException("Only learners can use friends");
         }
     }
 
     private void requireLearnerPair(UUID me, UUID other) {
         Set<UUID> learners = publicProfileReader.lockLearners(new HashSet<>(List.of(me, other)));
         if (!learners.contains(me)) {
-            throw new ForbiddenException("FRIENDSHIP_LEARNERS_ONLY", "Only learners can use friends");
+            throw new ForbiddenException("Only learners can use friends");
         }
         if (!learners.contains(other)) {
             throw new NotFoundException("No such learner");

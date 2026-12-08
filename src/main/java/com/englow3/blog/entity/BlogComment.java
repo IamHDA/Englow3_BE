@@ -57,7 +57,7 @@ public class BlogComment extends BasePersistedEntity {
 
     public void edit(UUID actorId, String body, Instant now) {
         if (!isAuthor(actorId)) {
-            throw new ForbiddenException("BLOG_COMMENT_NOT_AUTHOR", "Only the author can edit a comment");
+            throw new ForbiddenException("Only the author can edit a comment");
         }
         if (status != BlogCommentStatus.VISIBLE) {
             throw new ConflictException("BLOG_COMMENT_NOT_EDITABLE", "A hidden or removed comment cannot be edited");
@@ -93,7 +93,7 @@ public class BlogComment extends BasePersistedEntity {
 
     public void ensureDeletableBy(UUID actorId) {
         if (!isAuthor(actorId)) {
-            throw new ForbiddenException("BLOG_COMMENT_NOT_AUTHOR", "Only the author can delete a comment");
+            throw new ForbiddenException("Only the author can delete a comment");
         }
         if (status != BlogCommentStatus.VISIBLE) {
             throw new ConflictException("BLOG_COMMENT_MODERATED", "A hidden or removed comment cannot be deleted");

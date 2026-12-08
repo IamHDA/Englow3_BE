@@ -207,8 +207,7 @@ public class BlogModerationService {
             case COMMENT -> commentRepo.existsByIdAndAuthorId(targetId, me);
         };
         if (own) {
-            throw new ForbiddenException("BLOG_MODERATION_OWN_CONTENT",
-                    "Another moderator has to review your own content");
+            throw new ForbiddenException("Another moderator has to review your own content");
         }
     }
 

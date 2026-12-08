@@ -130,7 +130,7 @@ class AdminFlashcardServiceTest {
 
             assertThatThrownBy(() -> service.addCards(new AddFlashcardsCommand(set.getId(), List.of(card("delta")))))
                     .isInstanceOf(ForbiddenException.class).extracting(e -> ((ForbiddenException) e).getCode())
-                    .isEqualTo("FLASHCARD_SET_LIVE_ADMIN_ONLY");
+                    .isEqualTo("ACCESS_DENIED");
             verify(cardRepo, never()).saveAll(any());
         }
 

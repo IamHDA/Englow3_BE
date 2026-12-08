@@ -37,7 +37,7 @@ public class ReviewTrail {
 
     public void markRejected(UUID reviewerId, String note, Instant now) {
         if (note == null || note.isBlank()) {
-            throw new BadRequestException("EXAM_REVIEW_NOTE_REQUIRED", "A rejection must say why");
+            throw new BadRequestException("REVIEW_NOTE_REQUIRED", "A rejection must say why");
         }
         reviewedByUserId = reviewerId;
         reviewedAt = now;

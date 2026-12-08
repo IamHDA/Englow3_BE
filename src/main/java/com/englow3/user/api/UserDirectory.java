@@ -18,7 +18,7 @@ public interface UserDirectory {
     default void requireAuthorAccess(UUID authorId) {
         UUID scope = authoringScope();
         if (scope != null && !scope.equals(authorId)) {
-            throw new ForbiddenException("CONTENT_NOT_OWNED", "You can only edit your own content");
+            throw new ForbiddenException("You can only edit your own content");
         }
     }
 

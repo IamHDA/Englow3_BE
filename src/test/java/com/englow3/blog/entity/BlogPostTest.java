@@ -157,7 +157,7 @@ class BlogPostTest {
             BlogPost post = post();
 
             assertThatThrownBy(() -> post.edit(reader, "Hijacked", "body", Set.of(), EDITED)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             assertThat(post.getTitle()).isEqualTo("Ten tips for IELTS writing");
             assertThat(post.getEditedAt()).isNull();
         }
@@ -207,7 +207,7 @@ class BlogPostTest {
             assertThat(orphan.isAuthor(null)).isFalse();
             assertThat(orphan.isAuthor(author)).isFalse();
             assertThatThrownBy(() -> orphan.edit(author, "T", "b", Set.of(), EDITED)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             assertThatThrownBy(() -> orphan.ensureDeletableBy(author)).isInstanceOf(ForbiddenException.class);
         }
 
@@ -250,7 +250,7 @@ class BlogPostTest {
 
             post.ensureDeletableBy(author);
             assertThatThrownBy(() -> post.ensureDeletableBy(reader)).isInstanceOfSatisfying(ForbiddenException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                    e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         }
 
         @Test
@@ -261,7 +261,7 @@ class BlogPostTest {
                 assertThatThrownBy(() -> post.ensureDeletableBy(author)).isInstanceOfSatisfying(ConflictException.class,
                         e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_MODERATED"));
                 assertThatThrownBy(() -> post.ensureDeletableBy(reader)).isInstanceOfSatisfying(
-                        ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                        ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             }
         }
 

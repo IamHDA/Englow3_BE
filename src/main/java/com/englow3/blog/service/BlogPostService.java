@@ -283,7 +283,7 @@ public class BlogPostService {
 
     private static void requireCurrentVersion(BlogPost post, Long expectedVersion) {
         if (expectedVersion == null || post.getVersion() != expectedVersion) {
-            throw new ConflictException("BLOG_POST_STALE", "The post changed since you opened it");
+            throw new ConflictException("CONTENT_CHANGED", "The post changed since you opened it");
         }
     }
 

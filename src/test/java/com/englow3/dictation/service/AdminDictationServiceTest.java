@@ -174,7 +174,7 @@ class AdminDictationServiceTest {
             assertThatThrownBy(() -> service.addSentences(new AddDictationSentencesCommand(lesson.getId(),
                     List.of(new NewSentence("One.", null, "a.mp3", 2, null, null, null)))))
                             .isInstanceOf(ForbiddenException.class).extracting(e -> ((ForbiddenException) e).getCode())
-                            .isEqualTo("DICTATION_LESSON_LIVE_ADMIN_ONLY");
+                            .isEqualTo("ACCESS_DENIED");
         }
 
         @Test

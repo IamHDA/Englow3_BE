@@ -361,12 +361,12 @@ class AdminBlogModerationControllerTest {
     @Test
     void theServicesRefusalsKeepTheirStatusAndCode() throws Exception {
         when(moderationService.act(any(), any(), any()))
-                .thenThrow(new ForbiddenException("BLOG_MODERATION_OWN_CONTENT", "Another moderator has to review"))
+                .thenThrow(new ForbiddenException("Another moderator has to review"))
                 .thenThrow(new ConflictException("BLOG_MODERATION_INVALID_TRANSITION", "Already hidden"))
                 .thenThrow(new ConflictException("BLOG_NO_OPEN_REPORTS", "Nothing to dismiss"));
 
         mockMvc.perform(asStaff(json(post("/api/admin/blog/targets/post/{id}/actions", postId), VALID_ACTION)))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BLOG_MODERATION_OWN_CONTENT"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         mockMvc.perform(asStaff(json(post("/api/admin/blog/targets/post/{id}/actions", postId), VALID_ACTION)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("BLOG_MODERATION_INVALID_TRANSITION"));

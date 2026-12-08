@@ -163,11 +163,11 @@ public class AnswerGradingService implements AnswerGrader {
         UUID holder = held.map(AnswerReviewAssignment::getReviewerId).orElse(null);
         // ------------- [3]. Check the caller may assign it and nothing changed meanwhile -------------
         if (!admin && !inQueueOf(command.assignedBy(), grading, held.isPresent(), holder)) {
-            throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to assign");
+            throw new ForbiddenException("This grading is not yours to assign");
         }
         if (grading.getRevision() != command.expectedRevision()
                 || grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW) {
-            throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
         }
         // ------------- [4]. Check the chosen reviewer -------------
         UUID reviewerId = command.reviewerId();
@@ -175,14 +175,14 @@ public class AnswerGradingService implements AnswerGrader {
             throw new BadRequestException("REVIEWER_INVALID", "Choose a staff member or administrator");
         }
         if (!admin && !reviewerId.equals(command.assignedBy())) {
-            throw new ForbiddenException("ASSIGNMENT_FORBIDDEN", "Only an administrator may assign another reviewer");
+            throw new ForbiddenException("Only an administrator may assign another reviewer");
         }
         if (reviewerId.equals(grading.getSubmittedBy()) || !users.isBackOfficeUser(reviewerId)) {
             throw new BadRequestException("REVIEWER_INVALID", "Choose a different staff member or administrator");
         }
         // ------------- [5]. The caller must see the current holder -------------
         if (!Objects.equals(command.expectedAssignee(), holder)) {
-            throw new ConflictException("GRADING_ASSIGNMENT_CHANGED", "The assignment changed. Reload and try again");
+            throw new ConflictException("CONTENT_CHANGED", "The assignment changed. Reload and try again");
         }
         if (held.isPresent() && reviewerId.equals(holder)) {
             return;
@@ -216,7 +216,7 @@ public class AnswerGradingService implements AnswerGrader {
                 .findByGradingIdAndEndedAtIsNull(grading.getId());
         UUID responsible = held.isPresent() ? held.get().getReviewerId() : grading.getPromptAuthorId();
         if (!admin && !command.reviewerId().equals(responsible)) {
-            throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to mark");
+            throw new ForbiddenException("This grading is not yours to mark");
         }
         // ------------- [3]. Validate the report and complete the grading -------------
         GradingRubric.Scored scored = GradingRubric.validate(mapper, grading.getSkill(), command.report());
@@ -234,7 +234,7 @@ public class AnswerGradingService implements AnswerGrader {
 
     private static void requireRevision(AnswerGrading grading, int expectedRevision) {
         if (grading.getRevision() != expectedRevision) {
-            throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
         }
     }
 

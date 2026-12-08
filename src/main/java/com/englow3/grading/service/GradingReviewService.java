@@ -59,7 +59,7 @@ public class GradingReviewService {
         Row row = query.find(id, users.requireCurrentUserId(), isAdmin())
                 .orElseThrow(() -> new NotFoundException("Grading not found"));
         if (!row.visible()) {
-            throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not in your queue");
+            throw new ForbiddenException("This grading is not in your queue");
         }
         return result(row);
     }
@@ -80,8 +80,7 @@ public class GradingReviewService {
 
     public ReviewGradingResult correct(UUID id, int revision, String report, String note) {
         if (!isAdmin()) {
-            throw new ForbiddenException("GRADE_CORRECTION_FORBIDDEN",
-                    "Only an administrator may correct a completed grade");
+            throw new ForbiddenException("Only an administrator may correct a completed grade");
         }
         AnswerGrading grading = requireRevision(id, revision);
         UUID correction = gradingService.correct(
@@ -93,7 +92,7 @@ public class GradingReviewService {
         AnswerGrading grading = answerGradingRepo.findById(id)
                 .orElseThrow(() -> new NotFoundException("Grading not found"));
         if (grading.getRevision() != revision) {
-            throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
         }
         return grading;
     }

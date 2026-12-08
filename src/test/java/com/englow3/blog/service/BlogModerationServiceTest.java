@@ -290,7 +290,7 @@ class BlogModerationServiceTest {
             for (BlogModerationActionType action : BlogModerationActionType.values()) {
                 assertThatThrownBy(() -> service.act(BlogTargetType.POST, post.getId(), command(action)))
                         .isInstanceOfSatisfying(ForbiddenException.class,
-                                e -> assertThat(e.getCode()).isEqualTo("BLOG_MODERATION_OWN_CONTENT"));
+                                e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             }
 
             nothingIsLockedOrClosed();

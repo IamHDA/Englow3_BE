@@ -544,7 +544,7 @@ class ExamAttemptServiceTest {
         when(draftRepo.findById(attempt.getId())).thenReturn(Optional.of(draft));
         assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_DRAFT_CHANGED");
+                .isEqualTo("CONTENT_CHANGED");
         assertThat(draft.getRevision()).isEqualTo(1);
         verify(draftRepo, never()).saveAndFlush(any());
     }

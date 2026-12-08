@@ -73,7 +73,7 @@ class FriendshipTest {
             Friendship friendship = pending();
 
             assertThatThrownBy(() -> friendship.accept(requester, ACCEPTED)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_ADDRESSEE"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             assertThat(friendship.getStatus()).isEqualTo(FriendshipStatus.PENDING);
         }
 
@@ -103,7 +103,7 @@ class FriendshipTest {
             Friendship friendship = pending();
 
             assertThatThrownBy(() -> friendship.ensureWithdrawableBy(stranger)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_NOT_INVOLVED"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         }
 
         @Test
@@ -139,7 +139,7 @@ class FriendshipTest {
             Friendship friendship = accepted();
 
             assertThatThrownBy(() -> friendship.ensureUnfriendableBy(stranger)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_NOT_INVOLVED"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         }
     }
 

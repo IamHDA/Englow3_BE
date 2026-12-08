@@ -294,11 +294,11 @@ class BlogControllerTest {
     @Test
     void aStaleVersionIsA409WithTheCode() throws Exception {
         when(postService.update(any(), any()))
-                .thenThrow(new ConflictException("BLOG_POST_STALE", "The post changed since you opened it"));
+                .thenThrow(new ConflictException("CONTENT_CHANGED", "The post changed since you opened it"));
 
         mockMvc.perform(json(put("/api/blog/posts/{id}", postId),
                 "{\"title\":\"A title\",\"body\":\"b\",\"tags\":[],\"version\":1}")).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("BLOG_POST_STALE"));
+                .andExpect(jsonPath("$.code").value("CONTENT_CHANGED"));
     }
 
     @Test

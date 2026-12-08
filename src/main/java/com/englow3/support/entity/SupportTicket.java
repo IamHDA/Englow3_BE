@@ -58,7 +58,7 @@ public class SupportTicket extends BasePersistedEntity {
 
     public void handle(SupportTicketStatus status, String response, long expectedVersion, UUID actor, Instant now) {
         if (version != expectedVersion)
-            throw new ConflictException("SUPPORT_TICKET_CHANGED", "Ticket changed; reload before saving");
+            throw new ConflictException("CONTENT_CHANGED", "Ticket changed; reload before saving");
         if (status == null)
             throw new BadRequestException("SUPPORT_STATUS_REQUIRED", "A status is required");
         String note = response == null || response.isBlank() ? null : required(response, 5000);

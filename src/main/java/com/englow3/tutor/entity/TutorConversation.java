@@ -90,7 +90,7 @@ public class TutorConversation {
 
     public void archive(Instant now) {
         if (archivedAt != null) {
-            throw new ConflictException("TUTOR_CONVERSATION_ALREADY_ARCHIVED", "This conversation is already archived");
+            throw new ConflictException("ALREADY_ARCHIVED", "This conversation is already archived");
         }
         this.archivedAt = now;
     }
