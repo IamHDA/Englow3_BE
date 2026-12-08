@@ -26,7 +26,7 @@ public class Exam extends BasePersistedEntity {
     @Version
     private long authoringVersion;
     @Column(name = "authoring_updated_at", nullable = false)
-    private Instant authoringUpdatedAt = Instant.now();
+    private Instant authoringUpdatedAt;
 
     public void requireAuthoringVersion(long version) {
         requireEditable();
@@ -35,9 +35,9 @@ public class Exam extends BasePersistedEntity {
         }
     }
 
-    public void touchContent() {
+    public void touchContent(Instant now) {
         requireEditable();
-        authoringUpdatedAt = Instant.now();
+        authoringUpdatedAt = now;
     }
 
     @Column(nullable = false)
@@ -106,7 +106,7 @@ public class Exam extends BasePersistedEntity {
 
     public static Exam draft(String title, String description, ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
-            BigDecimal passScore, UUID createdByUserId) {
+            BigDecimal passScore, UUID createdByUserId, Instant now) {
         // ------------- [1]. The certificate type and variant must agree -------------
         requireCoherentCertificate(certificateType, certificateVariant);
 
@@ -124,6 +124,7 @@ public class Exam extends BasePersistedEntity {
         exam.passScore = passScore;
         exam.status = ExamStatus.DRAFT;
         exam.createdByUserId = createdByUserId;
+        exam.authoringUpdatedAt = now;
         return exam;
     }
 

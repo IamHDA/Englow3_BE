@@ -90,7 +90,8 @@ class FlashcardServiceTest {
     }
 
     private void setIsPublished(boolean published) {
-        FlashcardSet set = FlashcardSet.draft("core-500", "Core 500", "", "general", "B1", UUID.randomUUID());
+        FlashcardSet set = FlashcardSet.draft("core-500", "Core 500", "", "general", "B1", UUID.randomUUID(),
+                Instant.now());
         if (published) {
             set.publish(1, Instant.now());
         }

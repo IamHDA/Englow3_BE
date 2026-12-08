@@ -26,7 +26,7 @@ public class DictationLesson {
     private long version;
 
     @Column(name = "authoring_updated_at", nullable = false)
-    private Instant authoringUpdatedAt = Instant.now();
+    private Instant authoringUpdatedAt;
 
     @Id
     private UUID id;
@@ -71,7 +71,7 @@ public class DictationLesson {
     }
 
     public static DictationLesson draft(String slug, String title, String topic, String targetLevel,
-            UUID createdByUserId) {
+            UUID createdByUserId, Instant now) {
         DictationLesson lesson = new DictationLesson();
         lesson.id = UUID.randomUUID();
         lesson.slug = slug;
@@ -80,6 +80,7 @@ public class DictationLesson {
         lesson.targetLevel = targetLevel;
         lesson.status = DictationLessonStatus.DRAFT;
         lesson.createdByUserId = createdByUserId;
+        lesson.authoringUpdatedAt = now;
         return lesson;
     }
 
@@ -164,8 +165,8 @@ public class DictationLesson {
         authoringUpdatedAt = now;
     }
 
-    public void touchContent() {
-        authoringUpdatedAt = Instant.now();
+    public void touchContent(Instant now) {
+        authoringUpdatedAt = now;
     }
 
     public void restore() {

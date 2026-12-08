@@ -21,6 +21,6 @@ public class SupabaseRoleConverter implements Converter<Jwt, Collection<GrantedA
         if (appMetadata == null || !(appMetadata.get(ROLE) instanceof String role) || role.isBlank()) {
             return List.of();
         }
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.trim().toUpperCase(Locale.ROOT)));
+        return List.of(new SimpleGrantedAuthority(Roles.authority(role.trim().toUpperCase(Locale.ROOT))));
     }
 }

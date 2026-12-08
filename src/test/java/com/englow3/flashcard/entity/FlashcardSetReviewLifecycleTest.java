@@ -94,7 +94,7 @@ class FlashcardSetReviewLifecycleTest {
     }
 
     private static FlashcardSet draftSet() {
-        return FlashcardSet.draft("core-500", "Core 500", "", "general", "B1", AUTHOR_ID);
+        return FlashcardSet.draft("core-500", "Core 500", "", "general", "B1", AUTHOR_ID, Instant.now());
     }
 
     private static FlashcardSet pendingSet() {
@@ -115,7 +115,7 @@ class FlashcardSetReviewLifecycleTest {
     /** Archiving was one-way. A published set comes back published; it was reviewed and is never edited. */
     @Test
     void restoresAnArchivedPublishedSetToPublished() {
-        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID());
+        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID(), Instant.now());
         set.publish(3, Instant.now());
         set.archive();
 
@@ -126,7 +126,7 @@ class FlashcardSetReviewLifecycleTest {
 
     @Test
     void restoresAnArchivedDraftToDraft() {
-        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID());
+        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID(), Instant.now());
         set.archive();
 
         set.restore();
@@ -136,7 +136,7 @@ class FlashcardSetReviewLifecycleTest {
 
     @Test
     void refusesToRestoreASetThatIsNotArchived() {
-        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID());
+        FlashcardSet set = FlashcardSet.draft("kitchen", "Kitchen", "", "home", "A1", UUID.randomUUID(), Instant.now());
 
         assertThatThrownBy(set::restore).isInstanceOf(ConflictException.class)
                 .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("FLASHCARD_SET_NOT_ARCHIVED");

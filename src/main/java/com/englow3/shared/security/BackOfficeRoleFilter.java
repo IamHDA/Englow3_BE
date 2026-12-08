@@ -34,12 +34,13 @@ public final class BackOfficeRoleFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         // ------------- [1]. Only a token claiming a back-office role is checked -------------
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth instanceof JwtAuthenticationToken token && token.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_STAFF".equals(a.getAuthority()))) {
+        if (auth instanceof JwtAuthenticationToken token
+                && token.getAuthorities().stream().anyMatch(a -> Roles.authority(Roles.ADMIN).equals(a.getAuthority())
+                        || Roles.authority(Roles.STAFF).equals(a.getAuthority()))) {
             // ------------- [2]. The stored role must still match, else 403 so the user signs in again -------------
             String role = users.currentRole();
-            boolean matches = ("ADMIN".equals(role) || "STAFF".equals(role))
-                    && token.getAuthorities().stream().anyMatch(a -> ("ROLE_" + role).equals(a.getAuthority()));
+            boolean matches = Roles.isBackOffice(role)
+                    && token.getAuthorities().stream().anyMatch(a -> Roles.authority(role).equals(a.getAuthority()));
             if (!matches) {
                 response.setStatus(403);
                 response.setContentType("application/json");

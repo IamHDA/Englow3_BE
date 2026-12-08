@@ -551,7 +551,8 @@ class ExamAttemptServiceTest {
 
     private static Exam publishedExam() {
         Exam exam = Exam.draft("TOEIC Practice Test", "Listening and reading", ExamType.MOCK, CertificateType.TOEIC,
-                CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("2.00"), null, UUID.randomUUID());
+                CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("2.00"), null, UUID.randomUUID(),
+                Instant.now());
         exam.publish(1, 2, new BigDecimal("2.00"), List.of(), 0, Instant.now());
         return exam;
     }
@@ -694,7 +695,8 @@ class ExamAttemptServiceTest {
 
     private static Exam publishedIelts(int questions) {
         Exam exam = Exam.draft("IELTS Academic Mock", "Listening", ExamType.MOCK, CertificateType.IELTS,
-                CertificateVariant.ACADEMIC, TargetLevel.B2, 1800, new BigDecimal(questions), null, UUID.randomUUID());
+                CertificateVariant.ACADEMIC, TargetLevel.B2, 1800, new BigDecimal(questions), null, UUID.randomUUID(),
+                Instant.now());
         exam.publish(1, questions, new BigDecimal(questions), List.of(), 0, Instant.now());
         return exam;
     }
@@ -841,7 +843,8 @@ class ExamAttemptServiceTest {
 
     private static Exam publishedWithWindow() {
         Exam exam = Exam.draft("IELTS Academic Mock", "Four skills", ExamType.MOCK, CertificateType.IELTS,
-                CertificateVariant.ACADEMIC, TargetLevel.B2, 10_800, new BigDecimal("3"), null, UUID.randomUUID());
+                CertificateVariant.ACADEMIC, TargetLevel.B2, 10_800, new BigDecimal("3"), null, UUID.randomUUID(),
+                Instant.now());
         exam.allowSittingsOver(7 * 24 * 3600);
         exam.publish(2, 3, new BigDecimal("3"), List.of(), 0, Instant.now());
         return exam;

@@ -21,9 +21,9 @@ class AttemptOwnershipTest {
     private static final Instant NOW = Instant.parse("2026-10-21T10:00:00Z");
 
     private final UUID owner = UUID.randomUUID();
-    private final ExamAttempt attempt = ExamAttempt.start(Exam.draft("IELTS Test", "Band scale", ExamType.MOCK, null,
-            null, TargetLevel.B2, 7200, new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID()), owner, 80,
-            NOW);
+    private final ExamAttempt attempt = ExamAttempt
+            .start(Exam.draft("IELTS Test", "Band scale", ExamType.MOCK, null, null, TargetLevel.B2, 7200,
+                    new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID(), Instant.now()), owner, 80, NOW);
     private final UUID attemptId = UUID.randomUUID();
 
     private static void assertAttemptNotFound(Throwable thrown, UUID attemptId) {
