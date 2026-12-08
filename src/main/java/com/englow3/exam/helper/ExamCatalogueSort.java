@@ -6,8 +6,7 @@ import com.englow3.shared.page.StablePage;
 
 public enum ExamCatalogueSort {
 
-    NEWEST, LEVEL_ASC, LEVEL_DESC,
-    SCORE_DESC;
+    NEWEST, LEVEL_ASC, LEVEL_DESC, SCORE_DESC;
 
     public boolean isPerLearner() {
         return this == SCORE_DESC;

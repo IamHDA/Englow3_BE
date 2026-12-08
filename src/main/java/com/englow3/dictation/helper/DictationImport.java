@@ -111,8 +111,8 @@ public final class DictationImport {
     private static Lesson lessonFrom(JsonNode clip, String clipId) {
         String topic = text(clip, "topic");
         return new Lesson(clipId, title(clip, clipId), topic == null ? DEFAULT_TOPIC : topic, text(clip, "cefr_level"),
-                PipelineObjectKey.objectKey(text(clip, "audio_url")),
-                ceilSeconds(clip.path("duration_ms").asInt(0)), segments(clip));
+                PipelineObjectKey.objectKey(text(clip, "audio_url")), ceilSeconds(clip.path("duration_ms").asInt(0)),
+                segments(clip));
     }
 
     private static String title(JsonNode clip, String clipId) {
