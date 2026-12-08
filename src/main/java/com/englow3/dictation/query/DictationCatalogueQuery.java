@@ -7,7 +7,6 @@ import org.springframework.data.domain.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import com.englow3.dictation.dto.result.*;
-import com.englow3.dictation.helper.DictationScorer;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -29,11 +28,11 @@ public class DictationCatalogueQuery {
         // ------------- [2]. One query: progress per lesson, the page, its total and the lesson to resume -------------
         String sql = """
                 with best as (
-                  select dictation_sentence_id, max(accuracy_percent) as accuracy
+                  select dictation_sentence_id, bool_or(passed) as passed
                   from dictation_attempts where user_id=:user group by dictation_sentence_id
                 ), sentence_totals as (
                   select s.dictation_lesson_id, count(*) as sentence_count,
-                    count(*) filter(where b.accuracy>=:threshold) as completed_count,
+                    count(*) filter(where b.passed) as completed_count,
                     sum(s.audio_duration_seconds) as duration
                   from dictation_sentences s left join best b on b.dictation_sentence_id=s.id
                   group by s.dictation_lesson_id
@@ -64,10 +63,10 @@ public class DictationCatalogueQuery {
                   order by last_practised_at desc,id limit 1) h on true
                 """.replace("__ORDER__", sort);
         // ------------- [3]. Run it and split the rows into the page and the resume card -------------
-        var rows = jdbc.sql(sql).param("user", user).param("threshold", DictationScorer.COMPLETION_THRESHOLD)
-                .param("topic", topic, Types.VARCHAR).param("title", title, Types.VARCHAR)
-                .param("level", level, Types.VARCHAR).param("progress", progress, Types.VARCHAR)
-                .param("limit", Math.min(100, pageable.getPageSize())).param("offset", pageable.getOffset())
+        var rows = jdbc.sql(sql).param("user", user).param("topic", topic, Types.VARCHAR)
+                .param("title", title, Types.VARCHAR).param("level", level, Types.VARCHAR)
+                .param("progress", progress, Types.VARCHAR).param("limit", Math.min(100, pageable.getPageSize()))
+                .param("offset", pageable.getOffset())
                 .query((rs, n) -> new Row(summary(rs, ""), summary(rs, "resume_"), rs.getLong("total"))).list();
         var first = rows.getFirst();
         return new DictationCatalogueResult(

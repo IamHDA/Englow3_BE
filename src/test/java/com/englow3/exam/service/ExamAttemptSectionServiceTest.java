@@ -146,7 +146,7 @@ class ExamAttemptSectionServiceTest {
     private void sitting(ExamType examType, CertificateType certificate, CertificateVariant variant,
             SectionType... sectionTypes) {
         exam = Exam.draft("Paper", "Sections", examType, certificate, variant, TargetLevel.B2, PAPER_SECONDS,
-                new BigDecimal("10"), null, authorId);
+                new BigDecimal("10"), null, authorId, Instant.now());
         exam.allowSittingsOver(7 * 24 * 3600);
         attempt = ExamAttempt.start(exam, userId, 4, startedAt);
         register(sectionTypes);
@@ -160,7 +160,7 @@ class ExamAttemptSectionServiceTest {
             SectionType... sectionTypes) {
         exam = Exam.draft("Paper", "Sections", examType, certificate,
                 certificate == null ? null : CertificateVariant.ACADEMIC, TargetLevel.B2, PAPER_SECONDS,
-                new BigDecimal("10"), null, authorId);
+                new BigDecimal("10"), null, authorId, Instant.now());
         attempt = ExamAttempt.startSectionedPractice(exam, userId, java.util.Set.of(UUID.randomUUID()), 4,
                 new BigDecimal("20"), limitSeconds, startedAt);
         register(sectionTypes);

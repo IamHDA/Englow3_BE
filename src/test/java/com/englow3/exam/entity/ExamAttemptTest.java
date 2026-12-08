@@ -15,7 +15,7 @@ class ExamAttemptTest {
     /** A paper that declares 9 (a band scale) over questions worth 80 in all. */
     private static Exam bandScaledPaper() {
         return Exam.draft("IELTS Test", "Band scale", ExamType.MOCK, null, null, TargetLevel.B2, 7200,
-                new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID());
+                new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID(), Instant.now());
     }
 
     /**

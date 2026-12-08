@@ -1,6 +1,5 @@
 package com.englow3.dictation.query;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -146,7 +145,7 @@ public class DictationStatsQuery {
                 .query(LocalDate.class).list();
     }
 
-    public List<MistakeSentence> mistakeQueue(UUID userId, BigDecimal threshold, int limit) {
+    public List<MistakeSentence> mistakeQueue(UUID userId, int limit) {
         return jdbcClient.sql("""
                 select s.id, s.audio_object_key, s.audio_duration_seconds, s.audio_start_ms, s.audio_end_ms,
                        l.id as lesson_id, l.title as lesson_title,
@@ -159,10 +158,10 @@ public class DictationStatsQuery {
                  where a.user_id = :userId and l.status = 'PUBLISHED'
                  group by s.id, s.audio_object_key, s.audio_duration_seconds, s.audio_start_ms, s.audio_end_ms,
                           l.id, l.title
-                having max(a.accuracy_percent) < :threshold
+                having not bool_or(a.passed)
                  order by max(a.accuracy_percent) asc, count(*) desc
                  limit :limit
-                """).param("userId", userId).param("threshold", threshold).param("limit", limit)
+                """).param("userId", userId).param("limit", limit)
                 .query((rs, rowNum) -> new MistakeSentence(rs.getObject("id", UUID.class),
                         rs.getString("audio_object_key"), rs.getInt("audio_duration_seconds"),
                         rs.getObject("audio_start_ms", Integer.class), rs.getObject("audio_end_ms", Integer.class),

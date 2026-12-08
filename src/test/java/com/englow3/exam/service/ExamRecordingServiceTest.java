@@ -85,7 +85,7 @@ class ExamRecordingServiceTest {
     void aLearnerWithASpeakingSectionToSit() throws Exception {
         when(userDirectory.requireCurrentUserId()).thenReturn(userId);
         Exam exam = Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("10"), null, UUID.randomUUID());
+                new BigDecimal("10"), null, UUID.randomUUID(), Instant.now());
         exam.allowSittingsOver(7 * 24 * 3600);
         attempt = ExamAttempt.start(exam, userId, 2, NOW);
         sections.add(AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING, BigDecimal.TEN, 1));
@@ -238,7 +238,7 @@ class ExamRecordingServiceTest {
      */
     private ExamAttempt speakingPractice(Integer limitSeconds) {
         Exam exam = Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("10"), null, UUID.randomUUID());
+                new BigDecimal("10"), null, UUID.randomUUID(), Instant.now());
         ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, userId, java.util.Set.of(UUID.randomUUID()), 1,
                 BigDecimal.TEN, limitSeconds, NOW.minusSeconds(60));
         sections.clear();

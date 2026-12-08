@@ -34,6 +34,7 @@ import com.englow3.dictation.service.AdminDictationService;
 import com.englow3.flashcard.service.AdminFlashcardService;
 import com.englow3.flashcard.helper.FlashcardImport;
 import com.englow3.shared.error.ConflictException;
+import com.englow3.shared.security.Roles;
 import com.englow3.user.service.UserService;
 import tools.jackson.databind.ObjectMapper;
 
@@ -139,7 +140,7 @@ class PipelineImportRunner implements ApplicationRunner {
 
     private void requireAdministrator() {
         var me = users.me();
-        if (!"ADMIN".equals(me.role().name())) {
+        if (!Roles.ADMIN.equals(me.role().name())) {
             throw new IllegalStateException("%s is %s, not an administrator".formatted(me.email(), me.role()));
         }
         log.info("Importing as {}", me.email());
