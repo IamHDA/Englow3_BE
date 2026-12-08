@@ -346,11 +346,6 @@ public class ExamAttemptSectionService {
                 .ifPresent(attemptId -> takeInMarks(attemptId, answer -> answer.getId().equals(answerId)));
     }
 
-    @Transactional
-    public void reconcileMarks(UUID attemptId) {
-        takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
-    }
-
     private record OverdueSection(List<GradingQuestion> questions, List<SubmittedAnswer> answers,
             Map<UUID, String> sealedKeys) {
     }
