@@ -240,6 +240,7 @@ public class ExamAttemptService {
     }
 
     private ExamAttempt newAttempt(Exam exam, UUID userId, PracticePlan practice, Instant now) {
+        // ------------- [1]. A full sitting is worth what its questions add up to -------------
         if (practice == null) {
             int questionCount = Math.toIntExact(examRepo.countQuestions(exam.getId()));
             BigDecimal questionsWorth = examRepo.sumQuestionScores(exam.getId());
@@ -248,6 +249,7 @@ public class ExamAttemptService {
                     : exam.getMaxRawScore();
             return ExamAttempt.start(exam, userId, questionCount, maxRawScore, now);
         }
+        // ------------- [2]. A practice sitting of the chosen parts, sectioned or not -------------
         return practice.sectioned()
                 ? ExamAttempt.startSectionedPractice(exam, userId, practice.partIds(), practice.questionCount(),
                         practice.maxRawScore(), practice.timeLimitSeconds(), now)
@@ -467,10 +469,12 @@ public class ExamAttemptService {
     }
 
     private ExamAttemptResult scoredResult(ExamAttempt attempt) {
+        // ------------- [1]. Only a scored attempt has a result -------------
         UUID attemptId = attempt.getId();
         if (attempt.getStatus() != ExamAttemptStatus.SCORED) {
             throw new ConflictException("ATTEMPT_RESULT_NOT_READY", "This exam attempt has not been scored yet");
         }
+        // ------------- [2]. Load the answers, chosen options, paper and section scores -------------
         List<AttemptAnswer> answers = answerRepo.findByExamAttemptId(attemptId);
         List<UUID> answerIds = answers.stream().map(AttemptAnswer::getId).toList();
         List<AttemptAnswerOption> selectedOptions = answerIds.isEmpty() ? List.of()
@@ -478,6 +482,7 @@ public class ExamAttemptService {
         Exam exam = examRepo.findById(attempt.getExamId()).orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<ExamAttemptResult.SectionScore> sections = sectionScores(sectionResultRepo.findByExamAttemptId(attemptId))
                 .stream().sorted(Comparator.comparing(ExamAttemptResult.SectionScore::sectionType)).toList();
+        // ------------- [3]. Build the reviewed result -------------
         return named(ExamAttemptResult.scored(attempt,
                 buildReview(exam, gradingQuery.load(attempt), answers, selectedOptions), sections));
     }

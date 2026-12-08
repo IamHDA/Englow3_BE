@@ -73,6 +73,7 @@ public class RoadmapMilestone extends BasePersistedEntity {
 
     public void recordMockSitting(UUID attemptId, UUID examId, boolean scored, boolean full, BigDecimal score,
             Instant now) {
+        // ------------- [1]. A mock milestone still open, for this paper and a scored full sitting -------------
         requireKind(MilestoneKind.CERTIFICATE_MOCK);
         requireOpenFor(attemptId.equals(resultExamAttemptId));
         if (!examId.equals(this.examId)) {
@@ -82,6 +83,7 @@ public class RoadmapMilestone extends BasePersistedEntity {
             throw new BadRequestException("MILESTONE_RESULT_NOT_SCORED",
                     "Only a finished, scored sitting of the whole paper counts");
         }
+        // ------------- [2]. Keep the result and settle against the required score -------------
         resultExamAttemptId = attemptId;
         resultScore = score;
         settle(score.compareTo(requiredScore) >= 0, now);

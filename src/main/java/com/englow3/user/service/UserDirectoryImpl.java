@@ -66,14 +66,17 @@ public class UserDirectoryImpl implements UserDirectory {
     }
 
     public UUID requireCurrentUserId() {
+        // ------------- [1]. Answer from the cache when the id is there -------------
         UUID authProviderId = currentUser.authProviderId();
         UUID cached = userIds.get(authProviderId);
         if (cached != null) {
             return cached;
         }
+        // ------------- [2]. Look the user up by auth provider id -------------
         UUID userId = userRepo.findByAuthProviderId(authProviderId).map(user -> user.getId())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
                         "No user is linked to auth provider id %s".formatted(authProviderId)));
+        // ------------- [3]. Cache the id, emptying a full cache first -------------
         if (userIds.size() >= MAX_CACHED_IDS) {
             userIds.clear();
         }

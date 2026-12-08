@@ -29,11 +29,13 @@ public class TraceIdFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // ------------- [1]. Reuse a safe request id or make a new one, and echo it back -------------
         String requestId = request.getHeader(REQUEST_ID_HEADER);
         MDC.put(TRACE_ID, requestId != null && SAFE_REQUEST_ID.matcher(requestId).matches() ? requestId
                 : UUID.randomUUID().toString().substring(0, 8));
         long start = System.nanoTime();
         response.setHeader(REQUEST_ID_HEADER, MDC.get(TRACE_ID));
+        // ------------- [2]. Run the request, then log it and clear the trace id -------------
         try {
             chain.doFilter(request, response);
         } finally {

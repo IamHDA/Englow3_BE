@@ -36,11 +36,13 @@ public class TutorMemoryRepository {
     }
 
     public void complete(UUID message, int revision, long epoch, int through, String content) {
+        // ------------- [1]. Lock the conversation the message belongs to -------------
         var conversation = jdbc.sql("select tutor_conversation_id from tutor_messages where id=:id")
                 .param("id", message).query(UUID.class).optional();
         if (conversation.isEmpty())
             return;
         lock(conversation.get());
+        // ------------- [2]. Save the summary if the memory still waits on this message -------------
         jdbc.sql(
                 """
                         update tutor_memories mem set content=:content,through_order=:through,source_message_id=:message,pending_message_id=null,pending_through_order=0,updated_at=now()
