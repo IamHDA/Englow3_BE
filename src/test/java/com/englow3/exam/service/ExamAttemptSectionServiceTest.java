@@ -1245,7 +1245,7 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void reconcilingTakesInTheMarksOfAnAnnouncementThatWasLost() {
+    void theSweepTakesInTheMarksOfAnAnnouncementThatWasLost() {
         ieltsSitting(SectionType.WRITING, SectionType.SPEAKING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
@@ -1253,7 +1253,7 @@ class ExamAttemptSectionServiceTest {
         essays.forEach(essay -> graded(essay, "7.0"));
         parts.forEach(part -> graded(part, "7.0"));
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         var asked = ArgumentCaptor.forClass(java.util.Collection.class);
         verify(answerGrader).current(asked.capture());
@@ -1265,7 +1265,7 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void reconcilingAsksOnlyAboutAnswersStillAwaitingMarks() {
+    void theSweepAsksOnlyAboutAnswersStillAwaitingMarks() {
         ieltsSitting(SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
@@ -1273,7 +1273,7 @@ class ExamAttemptSectionServiceTest {
         service.markAnswer(essays.get(0).getId());
         org.mockito.Mockito.clearInvocations(answerGrader);
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         var asked = ArgumentCaptor.forClass(java.util.Collection.class);
         verify(answerGrader).current(asked.capture());
@@ -1282,11 +1282,11 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void reconcilingAnAttemptThatIsGoneChangesNothing() {
+    void sweepingAnAttemptThatIsGoneTakesInNoMarks() {
         UUID attemptId = UUID.randomUUID();
         when(attemptRepo.findByIdForUpdate(attemptId)).thenReturn(Optional.empty());
 
-        service.reconcileMarks(attemptId);
+        service.sweep(attemptId);
 
         verifyNoInteractions(answerGrader);
     }
@@ -1297,7 +1297,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         doThrow(new IllegalStateException("grading unavailable")).when(answerGrader).current(any());
 
-        assertThatThrownBy(() -> service.reconcileMarks(attempt.getId())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
 
         assertThat(essays.get(0).isAwaitingMarks()).isTrue();
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
@@ -1311,7 +1311,7 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "5.0");
         graded(essays.get(1), "7.0");
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("6.5");
     }
@@ -1324,7 +1324,7 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "7.0");
         graded(essays.get(1), "5.0");
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("6.5");
     }
@@ -1339,7 +1339,7 @@ class ExamAttemptSectionServiceTest {
         paper.add(first);
         graded(essays.get(0), "6.0");
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("4.0");
     }
@@ -1351,7 +1351,7 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Second essay"));
         essays.forEach(essay -> graded(essay, "7.0"));
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isNotNull();
         assertThat(section(SectionType.WRITING).getConvertedScore()).isNull();
@@ -1366,7 +1366,7 @@ class ExamAttemptSectionServiceTest {
         graded(parts.get(1), "7.0");
         graded(parts.get(2), "7.5");
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.SPEAKING).getConvertedScore()).isEqualByComparingTo("7.0");
     }
@@ -1386,7 +1386,7 @@ class ExamAttemptSectionServiceTest {
         essays.forEach(essay -> graded(essay, "6.5"));
         parts.forEach(part -> graded(part, "7.0"));
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("7.0");
@@ -1399,7 +1399,7 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "6.0"));
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("13.34");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isNull();
@@ -1835,12 +1835,12 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void announcesTheScoringOfMarksTakenInByReconciling() {
+    void announcesTheScoringOfMarksTakenInByTheSweep() {
         sitting(ExamType.MOCK, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        service.reconcileMarks(attempt.getId());
+        service.sweep(attempt.getId());
 
         assertAnnouncedOnce();
     }
