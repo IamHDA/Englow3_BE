@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -237,6 +238,43 @@ public class ExamAttempt {
         }
         Instant clockEnd = isPractice() ? expiresAt : now.plusSeconds(limitSeconds);
         section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
+    }
+
+    /**
+     * A full sitting runs as IELTS does: one clock at a time, the written skills in paper order back to back, and
+     * Speaking before them all or after them all, never between.
+     */
+    public void requireTurn(AttemptSectionResult section, List<AttemptSectionResult> inPaperOrder, Instant now) {
+        // ------------- [1]. A practice picks its own order -------------
+        if (isPractice() || !isSectioned()) {
+            return;
+        }
+        // ------------- [2]. One clock at a time -------------
+        if (inPaperOrder.stream()
+                .anyMatch(other -> other.getSectionType() != section.getSectionType() && other.isRunning(now))) {
+            throw new ConflictException("SECTION_OUT_OF_ORDER", "Another section is still running; hand it in first");
+        }
+        // ------------- [3]. Speaking goes before or after the written skills -------------
+        List<AttemptSectionResult> written = inPaperOrder.stream()
+                .filter(other -> other.getSectionType() != SectionType.SPEAKING).toList();
+        if (section.getSectionType() == SectionType.SPEAKING) {
+            boolean begun = written.stream().anyMatch(other -> other.getStatus() != AttemptSectionStatus.NOT_STARTED);
+            if (begun && !written.stream().allMatch(other -> other.isOver(now))) {
+                throw new ConflictException("SECTION_OUT_OF_ORDER",
+                        "Speaking comes before the written skills or after them, not between");
+            }
+            return;
+        }
+        // ------------- [4]. A written skill waits for the ones before it on the paper -------------
+        for (AttemptSectionResult earlier : written) {
+            if (earlier.getSectionType() == section.getSectionType()) {
+                return;
+            }
+            if (!earlier.isOver(now)) {
+                throw new ConflictException("SECTION_OUT_OF_ORDER",
+                        "%s comes first".formatted(earlier.getSectionType()));
+            }
+        }
     }
 
     public void submitSection(AttemptSectionResult section, Instant now) {

@@ -338,10 +338,21 @@ class ExamAttemptSectionServiceTest {
         when(answerGrader.canAfford(any(), anyString(), anyInt())).thenReturn(false);
 
         service.openSection(attempt.getId(), SectionType.LISTENING);
+        attempt.submitSection(section(SectionType.LISTENING), NOW);
         service.openSection(attempt.getId(), SectionType.READING);
 
-        assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
         assertThat(section(SectionType.READING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+        verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
+    }
+
+    @Test
+    void refusesASectionOutOfTurnBeforeAskingAboutTheAllowance() {
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING, SectionType.WRITING);
+
+        assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.WRITING))
+                .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("SECTION_OUT_OF_ORDER"));
+
+        assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
         verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
     }
 
