@@ -26,7 +26,7 @@ import com.englow3.roadmap.entity.RoadmapContentKind;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
-import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.exam.service.ExamAttemptScoringService;
 import com.englow3.roadmap.api.RoadmapTodayReader;
 import com.englow3.roadmap.worker.RoadmapGenerationHandler;
 import com.englow3.shared.time.StudyCalendar;
@@ -50,7 +50,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private LevelCheckService levelCheckService;
     @Autowired
-    private ExamAttemptService attempts;
+    private ExamAttemptScoringService attemptScoring;
     @Autowired
     private RoadmapPlanWriter writer;
     @Autowired
@@ -147,7 +147,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         // The paper has no Speaking section, so the written parts make the whole. Reading 2/2 is C2 and listening
         // 1/2 is B1: (6x40 + 3x30) / 70 = 4.7, rounded down to B2. Submitting scores it, and the exam module's
         // announcement records the level and closes the stage with nobody on the page.
-        attempts.submit(new SubmitExamAttemptCommand(started.examAttemptId(), rightAnswers(paper, 2, 1)));
+        attemptScoring.submit(new SubmitExamAttemptCommand(started.examAttemptId(), rightAnswers(paper, 2, 1)));
 
         assertThat(jdbc.sql("select status from learning_roadmaps where id = :id").param("id", requested.id())
                 .query(String.class).single()).isEqualTo("COMPLETED");

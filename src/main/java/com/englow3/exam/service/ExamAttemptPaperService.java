@@ -1,0 +1,143 @@
+package com.englow3.exam.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Part;
+import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Question;
+import com.englow3.exam.dto.projection.LearnerExamPaperProjection.QuestionSet;
+import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Section;
+import com.englow3.exam.dto.projection.LearnerExamPaperProjection;
+import com.englow3.exam.dto.result.LearnerExamPaperResult;
+import com.englow3.exam.entity.CertificateType;
+import com.englow3.exam.entity.ExamAttempt;
+import com.englow3.exam.entity.ExamAttemptStatus;
+import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.helper.AnswerKey;
+import com.englow3.exam.helper.AttemptOwnership;
+import com.englow3.exam.helper.QuestionNumbering;
+import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
+import com.englow3.exam.query.ExamGradingQuery;
+import com.englow3.exam.query.LearnerExamPaperQuery;
+import com.englow3.exam.repository.ExamAttemptRepository;
+import com.englow3.shared.error.ConflictException;
+import com.englow3.shared.error.NotFoundException;
+import com.englow3.shared.storage.PresignedUrlResolver;
+import com.englow3.user.api.UserDirectory;
+
+/** The paper of an attempt in progress, numbered as in the whole paper, with signed media links. */
+@Service
+public class ExamAttemptPaperService {
+
+    private final ExamAttemptRepository attemptRepo;
+    private final LearnerExamPaperQuery paperQuery;
+    private final ExamGradingQuery gradingQuery;
+    private final UserDirectory userDirectory;
+    private final PresignedUrlResolver presignedUrls;
+    private final Clock clock;
+    private final String examBucket;
+    private final Duration mediaUrlTtl;
+    private final Duration fullAttemptGrace;
+
+    public ExamAttemptPaperService(ExamAttemptRepository attemptRepo, LearnerExamPaperQuery paperQuery,
+            ExamGradingQuery gradingQuery, UserDirectory userDirectory, PresignedUrlResolver presignedUrls, Clock clock,
+            @Value("${app.storage.exam-bucket}") String examBucket,
+            @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl,
+            @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace) {
+        this.attemptRepo = attemptRepo;
+        this.paperQuery = paperQuery;
+        this.gradingQuery = gradingQuery;
+        this.userDirectory = userDirectory;
+        this.presignedUrls = presignedUrls;
+        this.clock = clock;
+        this.examBucket = examBucket;
+        this.mediaUrlTtl = mediaUrlTtl;
+        this.fullAttemptGrace = fullAttemptGrace;
+    }
+
+    @Transactional(readOnly = true)
+    public LearnerExamPaperResult paperForAttempt(UUID attemptId) {
+        // ------------- [1]. The caller's attempt, still open and not abandoned -------------
+        ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
+        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
+            throw new ConflictException("ATTEMPT_NOT_IN_PROGRESS", "This exam attempt is no longer in progress");
+        }
+        if (!clock.instant().isBefore(attempt.getExpiresAt())) {
+            throw new ConflictException("ATTEMPT_EXPIRED", "This exam attempt has expired");
+        }
+        attempt.requireNotAbandoned(clock.instant(), fullAttemptGrace);
+        // ------------- [2]. The paper, or only the practised parts, numbered as in the whole paper -------------
+        var paper = attempt.isPractice() ? paperQuery.load(attempt.getExamId(), attempt.getPartIds())
+                : paperQuery.load(attempt.getExamId());
+        LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
+        List<GradingQuestion> wholePaper = gradingQuery.load(attempt.getExamId());
+        return toResult(loaded,
+                QuestionNumbering.forPaper(wholePaper, loaded.exam().getCertificateType() == CertificateType.IELTS),
+                wholePaper.stream().collect(Collectors.toMap(GradingQuestion::id, GradingQuestion::key)));
+    }
+
+    private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
+    }
+
+    private LearnerExamPaperResult toResult(LearnerExamPaperProjection paper,
+            Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
+        PaperNumbers extra = new PaperNumbers(numbers, keys);
+        return LearnerExamPaperResult.of(paper.exam(),
+                paper.sections().stream().map(section -> toSection(section, extra)).toList());
+    }
+
+    private LearnerExamPaperResult.LearnerSection toSection(Section section, PaperNumbers extra) {
+        return new LearnerExamPaperResult.LearnerSection(section.id(), section.sectionType(), section.orderNo(),
+                section.maxRawScore(), section.scoredByCriteria(), section.timeLimitSeconds(),
+                section.parts().stream().map(part -> toPart(part, extra)).toList());
+    }
+
+    private LearnerExamPaperResult.LearnerPart toPart(Part part, PaperNumbers extra) {
+        return new LearnerExamPaperResult.LearnerPart(part.id(), part.orderNo(), part.title(), part.instruction(),
+                part.content(), presignedUrls.resolve(examBucket, part.audioObjectKey(), mediaUrlTtl),
+                presignedUrls.resolve(examBucket, part.imageObjectKey(), mediaUrlTtl),
+                part.questionSets().stream().map(set -> toQuestionSet(set, extra)).toList());
+    }
+
+    private LearnerExamPaperResult.QuestionSetResult toQuestionSet(QuestionSet questionSet, PaperNumbers extra) {
+        return new LearnerExamPaperResult.QuestionSetResult(questionSet.id(), questionSet.title(),
+                questionSet.instruction(), questionSet.orderNo(), questionSet.content(),
+                presignedUrls.resolve(examBucket, questionSet.audioObjectKey(), mediaUrlTtl),
+                presignedUrls.resolve(examBucket, questionSet.imageObjectKey(), mediaUrlTtl),
+                questionSet.questions().stream().map(question -> toQuestion(question, extra)).toList(),
+                questionSet.setOptions().stream().map(entry -> new LearnerExamPaperResult.SetOptionResult(entry.id(),
+                        entry.label(), entry.content(), entry.orderNo())).toList());
+    }
+
+    private LearnerExamPaperResult.QuestionResult toQuestion(Question question, PaperNumbers extra) {
+        QuestionNumbering.Numbers number = extra.numbers().getOrDefault(question.id(),
+                new QuestionNumbering.Numbers(question.orderNo(), question.orderNo()));
+        AnswerKey key = extra.keys().get(question.id());
+        int choiceLimit = question.questionType() == QuestionType.TEXT_ENTRY ? 0 : key == null ? 1 : key.choiceLimit();
+        return new LearnerExamPaperResult.QuestionResult(question.id(), question.questionType(), question.content(),
+                question.difficultyLevel(), question.skillType(), question.questionCategory(), question.orderNo(),
+                question.maxRawScore(),
+                question.options().stream()
+                        .map(option -> new LearnerExamPaperResult.QuestionOptionResult(option.id(), option.content(),
+                                option.orderNo()))
+                        .toList(),
+                number.from(), number.to(), choiceLimit, question.taskType());
+    }
+
+    private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {
+        return AttemptOwnership.requireOwned(candidate, userDirectory.requireCurrentUserId(), attemptId);
+    }
+
+    private static NotFoundException examNotFound(UUID examId) {
+        return new NotFoundException("EXAM_NOT_FOUND", "No published exam with id %s".formatted(examId));
+    }
+}

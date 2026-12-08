@@ -78,12 +78,17 @@ class ExamAttemptServiceTest {
             com.englow3.exam.repository.ScoreConversionRepository.class);
     private final com.englow3.exam.repository.AttemptSectionResultRepository sectionResultRepo = mock(
             com.englow3.exam.repository.AttemptSectionResultRepository.class);
-    private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, answerRepo,
-            answerOptionRepo, paperQuery, gradingQuery, userDirectory, placementRecorder, presignedUrls, CLOCK, "exams",
-            Duration.ofHours(1), draftRepo,
-            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), outlineQuery,
-            Duration.ofMinutes(2), mock(org.springframework.context.ApplicationEventPublisher.class), conversionRepo,
-            sectionResultRepo);
+    private final ExamAttemptScoringService scoring = new ExamAttemptScoringService(examRepo, attemptRepo, answerRepo,
+            answerOptionRepo, sectionResultRepo, draftRepo, conversionRepo, gradingQuery, outlineQuery, userDirectory,
+            placementRecorder, mock(org.springframework.context.ApplicationEventPublisher.class),
+            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK, Duration.ofMinutes(2));
+    private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, sectionResultRepo,
+            gradingQuery, outlineQuery, userDirectory, scoring, CLOCK, Duration.ofMinutes(2));
+    private final ExamAttemptDraftService drafts = new ExamAttemptDraftService(attemptRepo, draftRepo, gradingQuery,
+            userDirectory, scoring, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
+            Duration.ofMinutes(2));
+    private final ExamAttemptPaperService papers = new ExamAttemptPaperService(attemptRepo, paperQuery, gradingQuery,
+            userDirectory, presignedUrls, CLOCK, "exams", Duration.ofHours(1), Duration.ofMinutes(2));
 
     private static final UUID SECTION_ID = UUID.randomUUID();
 
@@ -358,7 +363,7 @@ class ExamAttemptServiceTest {
         when(presignedUrls.resolve("exams", "sets/image.png", Duration.ofHours(1)))
                 .thenReturn("https://storage.example/sets-image");
 
-        var result = service.paperForAttempt(attempt.getId());
+        var result = papers.paperForAttempt(attempt.getId());
 
         assertThat(result.sections().get(0).parts().get(0).audioUrl()).isEqualTo("https://storage.example/parts-audio");
         assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).imageUrl())
@@ -387,7 +392,7 @@ class ExamAttemptServiceTest {
         when(paperQuery.load(exam.getId()))
                 .thenReturn(Optional.of(new LearnerExamPaperProjection(exam, List.of(section))));
 
-        var result = service.paperForAttempt(attempt.getId());
+        var result = papers.paperForAttempt(attempt.getId());
 
         assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).questions())
                 .extracting(question -> question.taskType())
@@ -408,7 +413,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(question));
 
-        ExamAttemptResult result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        ExamAttemptResult result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(correctOptionId)))));
 
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.SCORED);
@@ -435,7 +440,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(question));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(UUID.randomUUID()))))))
                         .isInstanceOf(BadRequestException.class)
                         .extracting(error -> ((BadRequestException) error).getCode())
@@ -450,7 +455,7 @@ class ExamAttemptServiceTest {
         ExamAttempt someoneElsesAttempt = ExamAttempt.start(exam, UUID.randomUUID(), 1, Instant.now());
         when(attemptRepo.findByIdForUpdate(someoneElsesAttempt.getId())).thenReturn(Optional.of(someoneElsesAttempt));
 
-        assertThatThrownBy(() -> service.result(someoneElsesAttempt.getId())).isInstanceOf(NotFoundException.class)
+        assertThatThrownBy(() -> scoring.result(someoneElsesAttempt.getId())).isInstanceOf(NotFoundException.class)
                 .extracting(error -> ((NotFoundException) error).getCode()).isEqualTo("ATTEMPT_NOT_FOUND");
     }
 
@@ -469,13 +474,13 @@ class ExamAttemptServiceTest {
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(question));
-        var result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        var result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(wrong)))));
         assertThat(result.rawScore()).isEqualByComparingTo("1");
         assertThat(result.submittedAt()).isEqualTo(attempt.getExpiresAt());
-        service.finalizeExpired(attempt.getId());
-        service.result(attempt.getId());
-        service.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of()));
+        scoring.finalizeExpired(attempt.getId());
+        scoring.result(attempt.getId());
+        scoring.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of()));
         verify(answerRepo, org.mockito.Mockito.times(1)).saveAll(any());
         verify(answerOptionRepo, org.mockito.Mockito.times(1)).saveAll(any());
     }
@@ -487,7 +492,7 @@ class ExamAttemptServiceTest {
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of());
-        assertThat(service.result(attempt.getId()).status()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(scoring.result(attempt.getId()).status()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getSubmittedAt()).isEqualTo(attempt.getExpiresAt());
     }
 
@@ -496,7 +501,7 @@ class ExamAttemptServiceTest {
         Exam exam = publishedExam();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minusSeconds(7200));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
-        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
+        assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("ATTEMPT_EXPIRED");
         verify(draftRepo, never()).saveAndFlush(any());
@@ -508,7 +513,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(3600));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
+        assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("DRAFT_SAVED_PER_SECTION");
         verify(draftRepo, never()).saveAndFlush(any());
@@ -522,7 +527,7 @@ class ExamAttemptServiceTest {
                 BigDecimal.TEN, 30, CLOCK.instant().minusSeconds(60));
         when(attemptRepo.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
 
-        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(practice.getId(), 0, List.of())))
+        assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(practice.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("DRAFT_SAVED_PER_SECTION");
         verify(draftRepo, never()).saveAndFlush(any());
@@ -537,7 +542,7 @@ class ExamAttemptServiceTest {
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of());
         when(draftRepo.findById(attempt.getId())).thenReturn(Optional.of(draft));
-        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
+        assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("EXAM_DRAFT_CHANGED");
         assertThat(draft.getRevision()).isEqualTo(1);
@@ -600,7 +605,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(100));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        assertThat(service.heartbeat(attempt.getId())).isTrue();
+        assertThat(drafts.heartbeat(attempt.getId())).isTrue();
 
         assertThat(attempt.lastSeen()).isEqualTo(CLOCK.instant());
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
@@ -615,7 +620,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of());
 
-        assertThat(service.heartbeat(attempt.getId())).isFalse();
+        assertThat(drafts.heartbeat(attempt.getId())).isFalse();
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
     }
@@ -628,7 +633,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, left);
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        assertThatThrownBy(() -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
+        assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("ATTEMPT_EXPIRED");
 
@@ -652,7 +657,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(question));
 
-        var result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        var result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(wrong)))));
 
         assertThat(result.rawScore()).isEqualByComparingTo("1");
@@ -665,7 +670,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minusSeconds(900));
         when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        assertThatThrownBy(() -> service.paperForAttempt(attempt.getId())).isInstanceOf(ConflictException.class)
+        assertThatThrownBy(() -> papers.paperForAttempt(attempt.getId())).isInstanceOf(ConflictException.class)
                 .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_EXPIRED");
     }
 
@@ -680,8 +685,8 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of());
 
-        service.finalizeAbandoned(gone.getId());
-        service.finalizeAbandoned(here.getId());
+        scoring.finalizeAbandoned(gone.getId());
+        scoring.finalizeAbandoned(here.getId());
 
         assertThat(gone.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(here.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
@@ -711,7 +716,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(typed(questionId, "museum")));
 
-        ExamAttemptResult result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        ExamAttemptResult result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(), "Museum"))));
 
         var stored = org.mockito.ArgumentCaptor.forClass(Iterable.class);
@@ -738,7 +743,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         paperHolds(exam, attempt, List.of(essay));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(essay.id(), List.of(), "My essay")))))
                         .isInstanceOf(BadRequestException.class)
                         .extracting(error -> ((BadRequestException) error).getCode())
@@ -758,7 +763,7 @@ class ExamAttemptServiceTest {
         paperHolds(exam, attempt, List.of(graded(questionId, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, null,
                 List.of(new GradingOption(option, true, null), new GradingOption(UUID.randomUUID(), false, null)))));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(option), "B")))))
                         .isInstanceOf(BadRequestException.class)
                         .extracting(error -> ((BadRequestException) error).getCode())
@@ -778,7 +783,7 @@ class ExamAttemptServiceTest {
                         List.of(new GradingOption(a, true, null), new GradingOption(b, true, null),
                                 new GradingOption(c, false, null)))));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(a, b, c)))))).isInstanceOf(BadRequestException.class)
                         .extracting(error -> ((BadRequestException) error).getCode())
                         .isEqualTo("TOO_MANY_SELECTED_OPTIONS");
@@ -801,7 +806,7 @@ class ExamAttemptServiceTest {
                         com.englow3.exam.entity.SectionType.LISTENING, 1, 1, new BigDecimal("9.0"),
                         java.time.LocalDate.parse("2026-01-01"))));
 
-        ExamAttemptResult result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        ExamAttemptResult result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(), "museum"))));
 
         var saved = org.mockito.ArgumentCaptor.forClass(Iterable.class);
@@ -827,7 +832,7 @@ class ExamAttemptServiceTest {
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(attempt)).thenReturn(List.of(typed(questionId, "museum")));
 
-        ExamAttemptResult result = service.submit(new SubmitExamAttemptCommand(attempt.getId(),
+        ExamAttemptResult result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
                 List.of(new SubmittedAnswer(questionId, List.of(), "museum"))));
 
         verify(conversionRepo, never()).findByCertificateType(any());
@@ -952,7 +957,7 @@ class ExamAttemptServiceTest {
                 BigDecimal.TEN, null, CLOCK.instant());
         when(attemptRepo.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(practice.getId(), List.of())))
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(practice.getId(), List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("ATTEMPT_SUBMITTED_PER_SECTION");
         verify(answerRepo, never()).saveAll(any());
@@ -993,7 +998,7 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        assertThatThrownBy(() -> service.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of())))
+        assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of())))
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("ATTEMPT_SUBMITTED_PER_SECTION");
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
@@ -1006,8 +1011,8 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(8 * 24 * 3600));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
-        service.finalizeExpired(attempt.getId());
-        assertThatThrownBy(() -> service.result(attempt.getId())).isInstanceOf(ConflictException.class)
+        scoring.finalizeExpired(attempt.getId());
+        assertThatThrownBy(() -> scoring.result(attempt.getId())).isInstanceOf(ConflictException.class)
                 .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_RESULT_NOT_READY");
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);

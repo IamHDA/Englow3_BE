@@ -34,7 +34,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
     private final QuestionSetOptionRepository setOptionRepo;
     private final SectionPartRepository sectionPartRepo;
     private final AttemptAnswerRepository answerRepo;
-    private final ExamAttemptService exams;
+    private final ExamAttemptScoringService exams;
     private final AnswerGrader answerGrader;
     private final UserDirectory users;
     private final ObjectMapper mapper;

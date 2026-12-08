@@ -29,6 +29,10 @@ class IeltsMatchingIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptPaperService attemptPapers;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private QuestionRepository questionRepo;
@@ -102,7 +106,7 @@ class IeltsMatchingIntegrationTest extends PostgresIntegrationTest {
     @Test
     void theLearnerChoosesFromTheSharedListAndIsGradedPerQuestion() {
         ExamAttemptResult sitting = attempts.start(StartExamAttemptCommand.full(examId));
-        var set = attempts.paperForAttempt(sitting.id()).sections().getFirst().parts().getFirst().questionSets()
+        var set = attemptPapers.paperForAttempt(sitting.id()).sections().getFirst().parts().getFirst().questionSets()
                 .getFirst();
         assertThat(set.setOptions()).extracting(entry -> entry.label()).containsExactly("i", "ii", "iii");
         assertThat(set.questions()).allSatisfy(question -> {
@@ -110,11 +114,11 @@ class IeltsMatchingIntegrationTest extends PostgresIntegrationTest {
             assertThat(question.choiceLimit()).isEqualTo(1);
         });
 
-        ExamAttemptResult scored = attempts.submit(new SubmitExamAttemptCommand(sitting.id(), List
+        ExamAttemptResult scored = attemptScoring.submit(new SubmitExamAttemptCommand(sitting.id(), List
                 .of(new SubmittedAnswer(first, List.of(headingIi)), new SubmittedAnswer(second, List.of(headingIi)))));
 
         assertThat(scored.rawScore()).isEqualByComparingTo("1");
-        var reloaded = attempts.result(sitting.id()).questions();
+        var reloaded = attemptScoring.result(sitting.id()).questions();
         assertThat(reloaded).filteredOn(review -> review.questionId().equals(second)).singleElement()
                 .satisfies(review -> {
                     assertThat(review.selectedOptionIds()).containsExactly(headingIi);
