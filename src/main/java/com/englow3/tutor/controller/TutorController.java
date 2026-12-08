@@ -16,6 +16,8 @@ import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 import com.englow3.tutor.dto.result.TutorConversationResult;
 import com.englow3.tutor.dto.result.TutorConversationSummaryResult;
 import com.englow3.tutor.dto.result.TutorMessageResult;
+import com.englow3.tutor.service.TutorConversationService;
+import com.englow3.tutor.service.TutorMemoryService;
 import com.englow3.tutor.service.TutorService;
 
 import jakarta.validation.Valid;
@@ -42,21 +44,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class TutorController {
 
     private final TutorService tutorService;
+    private final TutorConversationService conversationService;
+    private final TutorMemoryService memoryService;
 
     @GetMapping("/conversations/{id}/memory")
     public ResponseEntity<TutorMemoryResult> memory(@PathVariable UUID id) {
-        return ResponseEntity.ok(tutorService.memory(id));
+        return ResponseEntity.ok(memoryService.memory(id));
     }
 
     @PostMapping("/conversations/{id}/memory/summarize")
     public ResponseEntity<TutorConversationResult> summarize(@PathVariable UUID id,
             @Valid @RequestBody TutorActionCommand request) {
-        return ResponseEntity.ok(tutorService.summarize(id, request.clientMessageId()));
+        return ResponseEntity.ok(memoryService.summarize(id, request.clientMessageId()));
     }
 
     @DeleteMapping("/conversations/{id}/memory")
     public ResponseEntity<Void> clearMemory(@PathVariable UUID id) {
-        tutorService.clearMemory(id);
+        memoryService.clearMemory(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -93,18 +97,18 @@ public class TutorController {
     public ResponseEntity<PageResponse<TutorConversationSummaryResult>> history(
             @RequestParam(defaultValue = "") @Size(max = 200) String search,
             @RequestParam(defaultValue = "false") boolean archived, @PageableDefault(size = 20) Pageable page) {
-        return ResponseEntity.ok(PageResponse.from(tutorService.search(search, archived, StablePage.of(page))));
+        return ResponseEntity.ok(PageResponse.from(conversationService.search(search, archived, StablePage.of(page))));
     }
 
     @GetMapping("/conversations/{id}/messages")
     public ResponseEntity<TutorMessagePageResult> messages(@PathVariable UUID id,
             @PageableDefault(size = 30) Pageable page) {
-        return ResponseEntity.ok(tutorService.messages(id, StablePage.of(page)));
+        return ResponseEntity.ok(conversationService.messages(id, StablePage.of(page)));
     }
 
     @GetMapping("/conversations/{id}/messages/{messageId}")
     public ResponseEntity<TutorMessageResult> reply(@PathVariable UUID id, @PathVariable UUID messageId) {
-        return ResponseEntity.ok(tutorService.reply(id, messageId));
+        return ResponseEntity.ok(conversationService.reply(id, messageId));
     }
 
     @PostMapping("/conversations/{id}/messages/{messageId}/retry")
@@ -121,18 +125,18 @@ public class TutorController {
 
     @PostMapping("/conversations/{id}/messages/{messageId}/cancel")
     public ResponseEntity<TutorMessageResult> cancel(@PathVariable UUID id, @PathVariable UUID messageId) {
-        return ResponseEntity.ok(tutorService.cancel(id, messageId));
+        return ResponseEntity.ok(conversationService.cancel(id, messageId));
     }
 
     @PostMapping("/conversations/{id}/restore")
     public ResponseEntity<TutorConversationSummaryResult> restore(@PathVariable UUID id) {
-        return ResponseEntity.ok(tutorService.restore(id));
+        return ResponseEntity.ok(conversationService.restore(id));
     }
 
     @PutMapping("/conversations/{id}/title")
     public ResponseEntity<TutorConversationSummaryResult> rename(@PathVariable UUID id,
             @Valid @RequestBody RenameTutorCommand command) {
-        return ResponseEntity.ok(tutorService.rename(id, command.title()));
+        return ResponseEntity.ok(conversationService.rename(id, command.title()));
     }
 
     @PostMapping("/messages")
@@ -142,17 +146,17 @@ public class TutorController {
 
     @GetMapping("/conversations/{id}")
     public ResponseEntity<TutorConversationResult> conversation(@PathVariable UUID id) {
-        return ResponseEntity.ok(tutorService.conversation(id));
+        return ResponseEntity.ok(conversationService.conversation(id));
     }
 
     @DeleteMapping("/conversations/{id}")
     public ResponseEntity<TutorConversationSummaryResult> archive(@PathVariable UUID id) {
-        return ResponseEntity.ok(tutorService.archive(id));
+        return ResponseEntity.ok(conversationService.archive(id));
     }
 
     @PostMapping("/conversations/{conversationId}/messages/{messageId}/report")
     public ResponseEntity<TutorMessageResult> report(@PathVariable UUID conversationId, @PathVariable UUID messageId,
             @Valid @RequestBody(required = false) ReportTutorMessageCommand command) {
-        return ResponseEntity.ok(tutorService.report(conversationId, messageId, command));
+        return ResponseEntity.ok(conversationService.report(conversationId, messageId, command));
     }
 }

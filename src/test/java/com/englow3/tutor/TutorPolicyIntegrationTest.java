@@ -20,6 +20,10 @@ class TutorPolicyIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     TutorService tutor;
     @Autowired
+    TutorAccessService access;
+    @Autowired
+    TutorConversationService conversations;
+    @Autowired
     TutorReplyWriter writer;
     @Autowired
     JdbcClient jdbc;
@@ -30,7 +34,7 @@ class TutorPolicyIntegrationTest extends PostgresIntegrationTest {
     void setup() {
         previousScope = ReflectionTestUtils.getField(policy, "scope");
         ReflectionTestUtils.setField(policy, "scope", "policy-test-" + UUID.randomUUID());
-        ReflectionTestUtils.setField(tutor, "enabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
         user = new LearnerFixture(jdbc).learner();
         as("ADMIN");
     }
@@ -38,7 +42,7 @@ class TutorPolicyIntegrationTest extends PostgresIntegrationTest {
     @AfterEach
     void cleanup() {
         ReflectionTestUtils.setField(policy, "scope", previousScope);
-        ReflectionTestUtils.setField(tutor, "enabled", false);
+        ReflectionTestUtils.setField(access, "enabled", false);
         SignedIn.out();
     }
 
@@ -59,7 +63,7 @@ class TutorPolicyIntegrationTest extends PostgresIntegrationTest {
                 new TutorPolicyCommand(false, List.of("GENERAL"), before.version(), "Pause during maintenance"));
         assertThat(saved.version()).isEqualTo(before.version() + 1);
         assertThat(tutor.usage().enabled()).isFalse();
-        assertThat(tutor.conversation(sent.conversation().id()).messages()).hasSize(2);
+        assertThat(conversations.conversation(sent.conversation().id()).messages()).hasSize(2);
         assertThat(tutor.send(command).conversation().id()).isEqualTo(sent.conversation().id());
         assertThatThrownBy(() -> tutor.send(new SendTutorMessageCommand(null, "Another question", null)))
                 .hasMessageContaining("unavailable");

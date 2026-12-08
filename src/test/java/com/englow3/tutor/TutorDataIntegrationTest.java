@@ -12,6 +12,7 @@ import com.englow3.support.LearnerFixture;
 import com.englow3.support.SignedIn;
 import com.englow3.tutor.service.TutorDataService;
 import com.englow3.tutor.service.TutorService;
+import com.englow3.tutor.service.TutorAccessService;
 import com.englow3.tutor.service.TutorReplyWriter;
 import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 import com.englow3.ai.api.AiJobQueue;
@@ -19,6 +20,8 @@ import com.englow3.ai.api.AiJobQueue;
 class TutorDataIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     TutorService tutor;
+    @Autowired
+    TutorAccessService access;
     @Autowired
     TutorDataService data;
     @Autowired
@@ -38,7 +41,7 @@ class TutorDataIntegrationTest extends PostgresIntegrationTest {
         var fixture = new LearnerFixture(jdbc);
         UUID user = fixture.learner(), other = fixture.learner();
         SignedIn.as(jdbc, user);
-        ReflectionTestUtils.setField(tutor, "enabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
         UUID key = UUID.randomUUID();
         var command = new SendTutorMessageCommand(null, "Explain articles.", null, key, "GENERAL", false);
         var sent = tutor.send(command);
