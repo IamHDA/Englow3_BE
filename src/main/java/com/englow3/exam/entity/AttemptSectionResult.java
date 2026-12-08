@@ -114,7 +114,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
         }
     }
 
-    void mark(BigDecimal rawScore, int correctAnswerCount, BigDecimal convertedScore) {
+    void recordScore(BigDecimal rawScore, int correctAnswerCount, BigDecimal convertedScore) {
         this.rawScore = rawScore;
         this.correctAnswerCount = correctAnswerCount;
         this.convertedScore = convertedScore;
@@ -148,7 +148,7 @@ public class AttemptSectionResult extends BasePersistedEntity {
         return status == AttemptSectionStatus.SUBMITTED || status == AttemptSectionStatus.SKIPPED;
     }
 
-    boolean isAwaitingMarks() {
+    boolean isAwaitingGrade() {
         return status == AttemptSectionStatus.SUBMITTED && rawScore == null;
     }
 }

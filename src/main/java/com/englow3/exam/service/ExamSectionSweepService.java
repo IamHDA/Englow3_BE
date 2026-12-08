@@ -36,7 +36,7 @@ import com.englow3.shared.error.DomainException;
 
 import tools.jackson.databind.ObjectMapper;
 
-/** What the sweeper does for an attempt nobody is at: hands in overdue sections and takes in lost marks. */
+/** What the sweeper does for an attempt nobody is at: hands in overdue sections and takes in lost grades. */
 @Service
 public class ExamSectionSweepService {
 
@@ -138,8 +138,8 @@ public class ExamSectionSweepService {
                         section.getExpiresAt());
             }
         }
-        // ------------- [3]. Take in finished marks, then settle and announce -------------
-        settlement.takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
+        // ------------- [3]. Take in finished grades, then settle and announce -------------
+        settlement.takeInGrades(attemptId, AttemptAnswer::isAwaitingGrade);
         settlement.settleAndAnnounce(attempt, sections, now, provisionalBefore);
     }
 

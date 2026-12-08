@@ -21,7 +21,7 @@ import com.englow3.roadmap.entity.LearningRoadmap;
 import com.englow3.roadmap.entity.RoadmapContentKind;
 import com.englow3.roadmap.entity.RoadmapItem;
 import com.englow3.roadmap.entity.RoadmapStage;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.query.ItemProgressQuery;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
 import com.englow3.roadmap.repository.RoadmapItemRepository;
@@ -39,10 +39,10 @@ class RoadmapTodayReaderImplTest {
     private final RoadmapItemRepository itemRepo = mock(RoadmapItemRepository.class);
     private final RoadmapMilestoneRepository milestoneRepo = mock(RoadmapMilestoneRepository.class);
     private final ItemProgressQuery itemProgress = mock(ItemProgressQuery.class);
-    private final ContentCatalogQuery catalog = mock(ContentCatalogQuery.class);
+    private final ContentCatalogueQuery catalogue = mock(ContentCatalogueQuery.class);
     private final StudyCalendar calendar = mock(StudyCalendar.class);
     private final RoadmapTodayReaderImpl reader = new RoadmapTodayReaderImpl(roadmapRepo, stageRepo, itemRepo,
-            milestoneRepo, itemProgress, catalog, calendar);
+            milestoneRepo, itemProgress, catalogue, calendar);
 
     private final UUID learner = UUID.randomUUID();
     private final UUID lesson = UUID.randomUUID();
@@ -74,7 +74,7 @@ class RoadmapTodayReaderImplTest {
         when(itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()))
                 .thenReturn(List.of(item(RoadmapContentKind.DICTATION_LESSON, lesson, 1, "LISTENING"),
                         item(RoadmapContentKind.EXAM_PART, part, 2, "WRITING")));
-        when(catalog.examIdsOfParts(any())).thenReturn(Map.of(part, exam));
+        when(catalogue.examIdsOfParts(any())).thenReturn(Map.of(part, exam));
         when(itemProgress.percentDone(any(), any())).thenReturn(Map.of());
 
         var plan = reader.today(learner).orElseThrow();
@@ -91,7 +91,7 @@ class RoadmapTodayReaderImplTest {
     void anExamPartWhosePaperIsGoneIsNotOffered() {
         when(itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId()))
                 .thenReturn(List.of(item(RoadmapContentKind.EXAM_PART, part, 1, "SPEAKING")));
-        when(catalog.examIdsOfParts(any())).thenReturn(Map.of());
+        when(catalogue.examIdsOfParts(any())).thenReturn(Map.of());
         when(itemProgress.percentDone(any(), any())).thenReturn(Map.of());
 
         assertThat(reader.today(learner).orElseThrow().items()).isEmpty();

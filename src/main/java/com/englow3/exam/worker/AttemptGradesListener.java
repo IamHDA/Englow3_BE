@@ -13,16 +13,16 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class AttemptMarksListener {
+public class AttemptGradesListener {
 
     private final ExamAttemptSettlementService sections;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAnswerGraded(AnswerGraded event) {
         try {
-            sections.markAnswer(event.answerId());
+            sections.gradeAnswer(event.answerId());
         } catch (RuntimeException failure) {
-            log.warn("Marks of answer {} not taken in yet: {}", event.answerId(), failure.toString());
+            log.warn("Grades of answer {} not taken in yet: {}", event.answerId(), failure.toString());
         }
     }
 }

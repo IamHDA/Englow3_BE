@@ -54,7 +54,7 @@ class TutorReplyHandlerTest {
         Outcome result = handler.run(job.getId(), job.getTargetId(), job.getInputPayload());
         org.mockito.Mockito.verifyNoInteractions(writer);
         if (result.success())
-            handler.complete(job.getTargetId(), job.getInputPayload(), result.outputPayload());
+            handler.onSucceeded(job.getTargetId(), job.getInputPayload(), result.outputPayload());
         return result;
     }
 
@@ -161,7 +161,7 @@ class TutorReplyHandlerTest {
     /** The queue dispatches on this; a handler answering for the wrong type would silently take work it cannot do. */
     @Test
     void handlesOnlyTutorReplies() {
-        assertThat(handler.handles()).isEqualTo("TUTOR_REPLY");
+        assertThat(handler.jobType()).isEqualTo("TUTOR_REPLY");
     }
 
     /**

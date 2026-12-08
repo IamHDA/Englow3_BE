@@ -167,12 +167,12 @@ public class BlogModerationService {
 
     private Optional<Loaded> load(BlogTargetType type, UUID targetId) {
         return switch (type) {
-            case POST -> postRepo.findWithTagsById(targetId).map(this::loaded);
-            case COMMENT -> commentRepo.findById(targetId).map(this::loaded);
+            case POST -> postRepo.findWithTagsById(targetId).map(this::toLoaded);
+            case COMMENT -> commentRepo.findById(targetId).map(this::toLoaded);
         };
     }
 
-    private Loaded loaded(BlogPost post) {
+    private Loaded toLoaded(BlogPost post) {
         List<BlogTagResult> tags = post.getTags().stream().map(tag -> new BlogTagResult(tag.getKind(), tag.getValue()))
                 .sorted(BlogTagResult.DISPLAY_ORDER).toList();
         return new Loaded(post.getStatus().name(), post.getAuthorId(),
@@ -180,7 +180,7 @@ public class BlogModerationService {
                         imageLinks.of(post.getId(), post.getBody()), tags, null, post.getCreatedAt()));
     }
 
-    private Loaded loaded(BlogComment comment) {
+    private Loaded toLoaded(BlogComment comment) {
         String postTitle = postRepo.findById(comment.getPostId()).map(BlogPost::getTitle).orElse(null);
         return new Loaded(comment.getStatus().name(), comment.getAuthorId(), new ModerationTargetResult.Content(
                 postTitle, comment.getBody(), List.of(), List.of(), comment.getPostId(), comment.getCreatedAt()));

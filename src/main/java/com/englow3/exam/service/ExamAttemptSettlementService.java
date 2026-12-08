@@ -36,7 +36,7 @@ import com.englow3.grading.api.AnswerGrader;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.PlacementRecorder;
 
-/** Marks from the AI markers, settling a sectioned attempt, and announcing it once it is scored. */
+/** Grades from the AI graders, settling a sectioned attempt, and announcing it once it is scored. */
 @Service
 public class ExamAttemptSettlementService {
 
@@ -66,16 +66,16 @@ public class ExamAttemptSettlementService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markAnswer(UUID answerId) {
+    public void gradeAnswer(UUID answerId) {
         answerRepo.findExamAttemptIdById(answerId)
-                .ifPresent(attemptId -> takeInMarks(attemptId, answer -> answer.getId().equals(answerId)));
+                .ifPresent(attemptId -> takeInGrades(attemptId, answer -> answer.getId().equals(answerId)));
     }
 
     /**
-     * Takes in the finished marks of the chosen answers, then settles the attempt; runs in the caller's transaction.
+     * Takes in the finished grades of the chosen answers, then settles the attempt; runs in the caller's transaction.
      */
-    public void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
-        // ------------- [1]. Lock the attempt and find the answers whose marking has finished -------------
+    public void takeInGrades(UUID attemptId, Predicate<AttemptAnswer> chosen) {
+        // ------------- [1]. Lock the attempt and find the answers whose grading has finished -------------
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
         if (locked.isEmpty()) {
             return;
@@ -96,11 +96,12 @@ public class ExamAttemptSettlementService {
         for (AttemptAnswer answer : answers) {
             AnswerGrader.Grading grading = completed.get(answer.getId());
             if (grading != null) {
-                answer.mark(IeltsBand.pointsFor(grading.overall(), questions.get(answer.getQuestionId()).maxRawScore()),
+                answer.recordGrade(
+                        IeltsBand.pointsFor(grading.overall(), questions.get(answer.getQuestionId()).maxRawScore()),
                         grading.gradedAt(), grading.revision());
             }
         }
-        // ------------- [3]. Re-mark each Writing or Speaking section, then settle the attempt -------------
+        // ------------- [3]. Re-score each Writing or Speaking section, then settle the attempt -------------
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         answers.stream().filter(answer -> questions.get(answer.getQuestionId()).questionType().isProductive())
                 .collect(Collectors.groupingBy(answer -> questions.get(answer.getQuestionId()).sectionType()))
@@ -109,16 +110,16 @@ public class ExamAttemptSettlementService {
         settleAndAnnounce(attempt, sections, clock.instant());
     }
 
-    /** Marks a Writing or Speaking section once none of its answers still awaits a marker. */
+    /** Scores a Writing or Speaking section once none of its answers still awaits a grader. */
     public void markResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section, List<AttemptAnswer> answers,
             Map<UUID, GradingQuestion> questions) {
-        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
+        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingGrade)) {
             return;
         }
         BigDecimal band = exam.getCertificateType() == CertificateType.IELTS && !attempt.isPractice()
                 ? IeltsBand.responseBand(section.getSectionType(), answers, questions)
                 : null;
-        attempt.markSection(section, answers, band);
+        attempt.scoreSection(section, answers, band);
     }
 
     /** Settles the attempt and, the first time it is scored, tells other modules and records the band. */

@@ -145,7 +145,7 @@ class WindowedAttemptRoadmapIntegrationTest extends PostgresIntegrationTest {
         var sitting = reader.read(attempt, learner).orElseThrow();
 
         assertThat(sitting.scored()).isTrue();
-        assertThat(sitting.full()).isTrue();
+        assertThat(sitting.fullMode()).isTrue();
         assertThat(sitting.scoredAt()).isNotNull();
         assertThat(sitting.scorePercentage()).isNotNull();
         assertThat(sitting.convertedScore()).isNull();

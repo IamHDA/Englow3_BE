@@ -89,8 +89,8 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
         var job = queue.claimBatch(1000, List.of("TUTOR_REPLY"), Duration.ofMinutes(3)).stream()
                 .filter(candidate -> candidate.getTargetId().equals(pendingMessageId)).findFirst().orElseThrow();
         var outcome = handler.run(job.getId(), job.getTargetId(), job.getInputPayload());
-        if (queue.record(job.getId(), job.getStartedAt(), outcome,
-                () -> handler.complete(job.getTargetId(), job.getInputPayload(), outcome.outputPayload()))) {
+        if (queue.recordAndCheckGaveUp(job.getId(), job.getStartedAt(), outcome,
+                () -> handler.onSucceeded(job.getTargetId(), job.getInputPayload(), outcome.outputPayload()))) {
             handler.onGaveUp(job.getTargetId(), outcome.errorCode());
         }
     }

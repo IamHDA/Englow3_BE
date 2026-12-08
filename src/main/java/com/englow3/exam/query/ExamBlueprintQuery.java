@@ -11,11 +11,13 @@ import lombok.RequiredArgsConstructor;
 public class ExamBlueprintQuery {
     private final JdbcClient jdbc;
 
-    public record Part(UUID sectionId, String skill, int seconds, int orderNo, long questions, BigDecimal marks,
-            boolean audio, boolean text, boolean choicesOnly, List<String> taskTypes) {
-        public Part(UUID sectionId, String skill, int seconds, int orderNo, long questions, BigDecimal marks,
-                boolean audio, boolean text) {
-            this(sectionId, skill, seconds, orderNo, questions, marks, audio, text, true, List.of());
+    public record Part(UUID sectionId, String skill, int timeLimitSeconds, int orderNo, long questionCount,
+            BigDecimal maxRawScore, boolean allHaveAudio, boolean allHaveText, boolean choicesOnly,
+            List<String> taskTypes) {
+        public Part(UUID sectionId, String skill, int timeLimitSeconds, int orderNo, long questionCount,
+                BigDecimal maxRawScore, boolean allHaveAudio, boolean allHaveText) {
+            this(sectionId, skill, timeLimitSeconds, orderNo, questionCount, maxRawScore, allHaveAudio, allHaveText,
+                    true, List.of());
         }
     }
 

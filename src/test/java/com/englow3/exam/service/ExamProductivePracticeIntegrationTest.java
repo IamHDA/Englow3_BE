@@ -208,7 +208,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("select count(*) from learner_profiles where placement_attempt_id = :id", started.id()))
                 .isZero();
         assertThat(events.stream(ExamSittingScored.class).filter(event -> event.attemptId().equals(started.id())))
-                .singleElement().satisfies(event -> assertThat(event.full()).isFalse());
+                .singleElement().satisfies(event -> assertThat(event.fullMode()).isFalse());
         // The band and the criteria stay with grading.
         assertThat(count("select count(*) from answer_gradings where answer_id = :id and status = 'COMPLETED'", answer))
                 .isEqualTo(1);

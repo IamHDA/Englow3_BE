@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 import com.englow3.exam.service.ExamAttemptSettlementService;
 import com.englow3.grading.api.AnswerGraded;
 
-class AttemptMarksListenerTest {
+class AttemptGradesListenerTest {
 
     private final ExamAttemptSettlementService sections = mock(ExamAttemptSettlementService.class);
-    private final AttemptMarksListener listener = new AttemptMarksListener(sections);
+    private final AttemptGradesListener listener = new AttemptGradesListener(sections);
 
     @Test
     void takesInTheMarksOfTheAnswerThatWasGraded() {
@@ -23,13 +23,13 @@ class AttemptMarksListenerTest {
 
         listener.onAnswerGraded(new AnswerGraded(answerId));
 
-        verify(sections).markAnswer(answerId);
+        verify(sections).gradeAnswer(answerId);
     }
 
     @Test
     void aFailureIsNotRaisedToTheGradingThatAnnouncedTheResult() {
         UUID answerId = UUID.randomUUID();
-        doThrow(new IllegalStateException("attempt busy")).when(sections).markAnswer(answerId);
+        doThrow(new IllegalStateException("attempt busy")).when(sections).gradeAnswer(answerId);
 
         assertThatCode(() -> listener.onAnswerGraded(new AnswerGraded(answerId))).doesNotThrowAnyException();
     }

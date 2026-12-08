@@ -13,7 +13,7 @@ import com.englow3.exam.api.ScoredExamAttemptReader.Sitting;
 import com.englow3.roadmap.dto.result.LevelCheckResult;
 import com.englow3.roadmap.dto.result.StartedLevelCheckResult;
 import com.englow3.roadmap.helper.LevelCheckReading;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.query.LevelBandQuery;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
@@ -28,7 +28,7 @@ public class LevelCheckService {
 
     private final ScoredExamAttemptReader sittings;
     private final FullAttemptStarter starter;
-    private final ContentCatalogQuery catalog;
+    private final ContentCatalogueQuery catalogue;
     private final LevelBandQuery bands;
     private final LearnerGoalReader goalReader;
     private final UserDirectory userDirectory;
@@ -50,7 +50,7 @@ public class LevelCheckService {
         }
         // ------------- [3]. Resume an open test, or start a paper for the learner's purpose -------------
         UUID examId = latest.filter(open -> "IN_PROGRESS".equals(open.status())).map(Sitting::examId)
-                .or(() -> catalog.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
+                .or(() -> catalogue.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
                         sittings.examIdsOfFullSittings(userId, LevelCheckRecorder.LEVEL_CHECK_PAPER)))
                 .orElseThrow(() -> new NotFoundException("No level test is published yet"));
         FullAttemptStarter.Started started = starter.start(examId);

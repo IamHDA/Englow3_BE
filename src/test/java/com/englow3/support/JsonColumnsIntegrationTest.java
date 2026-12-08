@@ -62,7 +62,8 @@ class JsonColumnsIntegrationTest extends PostgresIntegrationTest {
         AiJob job = jobRepo.findByIdempotencyKey("tutor:" + target).orElseThrow();
         workerQueue.claimBatch(50);
 
-        workerQueue.record(job.getId(), AiJobHandler.Outcome.succeeded("{\"content\":\"A verb used as a noun.\"}"));
+        workerQueue.recordAndCheckGaveUp(job.getId(),
+                AiJobHandler.Outcome.succeeded("{\"content\":\"A verb used as a noun.\"}"));
 
         assertThat(jobRepo.findById(job.getId())).get().extracting(AiJob::getOutputPayload).asString()
                 .contains("A verb used as a noun.");

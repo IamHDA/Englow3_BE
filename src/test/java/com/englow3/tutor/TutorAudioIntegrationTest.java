@@ -91,8 +91,8 @@ class TutorAudioIntegrationTest extends PostgresIntegrationTest {
                 .filter(row -> row.getTargetId().equals(first.id())).findFirst().orElseThrow();
         var outcome = handler.run(job.getId(), first.id(), job.getInputPayload());
         assertThat(outcome.success()).isTrue();
-        worker.record(job.getId(), job.getStartedAt(), outcome,
-                () -> handler.complete(first.id(), job.getInputPayload(), outcome.outputPayload()));
+        worker.recordAndCheckGaveUp(job.getId(), job.getStartedAt(), outcome,
+                () -> handler.onSucceeded(first.id(), job.getInputPayload(), outcome.outputPayload()));
         assertThat(audio.receipt(key).transcript()).isEqualTo("Explain the past perfect.");
         audio.discard(first.id());
         writer.complete(first.id(), "Late answer must be ignored");

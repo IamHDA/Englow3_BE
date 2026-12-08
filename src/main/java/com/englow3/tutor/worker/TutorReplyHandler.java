@@ -50,7 +50,7 @@ public class TutorReplyHandler implements AiJobHandler {
     private boolean streamingEnabled;
 
     @Override
-    public String handles() {
+    public String jobType() {
         return "TUTOR_REPLY";
     }
 
@@ -142,7 +142,7 @@ public class TutorReplyHandler implements AiJobHandler {
     }
 
     @Override
-    public void complete(UUID targetId, String inputPayload, String outputPayload) {
+    public void onSucceeded(UUID targetId, String inputPayload, String outputPayload) {
         Reply reply = parse(outputPayload);
         JsonNode request = readRequest(targetId, inputPayload);
         if (request != null && "MEMORY".equals(request.path("purpose").asString(""))) {

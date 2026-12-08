@@ -25,7 +25,7 @@ public final class GradingRubric {
                 : List.of("FLUENCY_COHERENCE", "LEXICAL_RESOURCE", "GRAMMATICAL_RANGE", "PRONUNCIATION");
     }
 
-    public static Scored validate(ObjectMapper mapper, GradingSkill skill, String json) {
+    public static Scored parseScored(ObjectMapper mapper, GradingSkill skill, String json) {
         try {
             // ------------- [1]. The report must be an object with four criteria -------------
             JsonNode root = mapper.readTree(json);

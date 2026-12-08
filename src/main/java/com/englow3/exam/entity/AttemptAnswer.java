@@ -75,17 +75,17 @@ public class AttemptAnswer extends BasePersistedEntity {
         if (textAnswer == null || textAnswer.isBlank()) {
             throw new IllegalArgumentException("A written answer carries its text");
         }
-        return awaitingMarks(attemptId, questionId, textAnswer, null, now);
+        return awaitingGrade(attemptId, questionId, textAnswer, null, now);
     }
 
     public static AttemptAnswer spoken(UUID attemptId, UUID questionId, String audioObjectKey, Instant now) {
         if (audioObjectKey == null || audioObjectKey.isBlank()) {
             throw new IllegalArgumentException("A spoken answer carries its recording");
         }
-        return awaitingMarks(attemptId, questionId, null, audioObjectKey, now);
+        return awaitingGrade(attemptId, questionId, null, audioObjectKey, now);
     }
 
-    public void mark(BigDecimal awardedRawScore, Instant gradedAt, int revision) {
+    public void recordGrade(BigDecimal awardedRawScore, Instant gradedAt, int revision) {
         if (gradingStatus == AnswerGradingStatus.GRADED && revision <= this.gradingRevision) {
             return;
         }
@@ -95,11 +95,11 @@ public class AttemptAnswer extends BasePersistedEntity {
         this.gradingStatus = AnswerGradingStatus.GRADED;
     }
 
-    public boolean isAwaitingMarks() {
-        return gradingStatus == AnswerGradingStatus.AWAITING_MARKS;
+    public boolean isAwaitingGrade() {
+        return gradingStatus == AnswerGradingStatus.AWAITING_GRADE;
     }
 
-    private static AttemptAnswer awaitingMarks(UUID attemptId, UUID questionId, String textAnswer,
+    private static AttemptAnswer awaitingGrade(UUID attemptId, UUID questionId, String textAnswer,
             String audioObjectKey, Instant now) {
         AttemptAnswer answer = new AttemptAnswer();
         answer.id = UUID.randomUUID();
@@ -107,7 +107,7 @@ public class AttemptAnswer extends BasePersistedEntity {
         answer.questionId = questionId;
         answer.textAnswer = textAnswer;
         answer.audioObjectKey = audioObjectKey;
-        answer.gradingStatus = AnswerGradingStatus.AWAITING_MARKS;
+        answer.gradingStatus = AnswerGradingStatus.AWAITING_GRADE;
         answer.answeredAt = now;
         return answer;
     }

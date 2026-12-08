@@ -32,6 +32,6 @@ public class AdminSupportTicketController {
     @PutMapping("/{id}")
     public ResponseEntity<SupportTicketResponse> handle(@PathVariable UUID id,
             @Valid @RequestBody HandleSupportTicketRequest request) {
-        return ResponseEntity.ok(SupportTicketResponse.from(service.handle(id, request.toCommand())));
+        return ResponseEntity.ok(SupportTicketResponse.from(service.respond(id, request.toCommand())));
     }
 }

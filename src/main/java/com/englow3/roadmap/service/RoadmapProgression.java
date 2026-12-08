@@ -124,7 +124,7 @@ public class RoadmapProgression {
         }
         // ------------- [4]. Record it and move the roadmap on -------------
         context.milestone().recordMockSitting(sitting.get().attemptId(), sitting.get().examId(), sitting.get().scored(),
-                sitting.get().full(), sitting.get().convertedScore(), clock.instant());
+                sitting.get().fullMode(), sitting.get().convertedScore(), clock.instant());
         settle(context);
         return Optional.of(context);
     }

@@ -25,7 +25,7 @@ import com.englow3.roadmap.helper.RoadmapPlan.Candidate;
 import com.englow3.roadmap.helper.RoadmapPlan.Context;
 import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
 import com.englow3.roadmap.helper.RoadmapPrompt;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.repository.RoadmapMilestoneRepository;
 import com.englow3.roadmap.repository.RoadmapStageRepository;
 import com.englow3.shared.error.ConflictException;
@@ -45,7 +45,7 @@ public class RoadmapPlanner {
 
     private final RoadmapStageRepository stageRepo;
     private final RoadmapMilestoneRepository milestoneRepo;
-    private final ContentCatalogQuery catalog;
+    private final ContentCatalogueQuery catalogue;
     private final LearnerGoalReader goalReader;
     private final AiJobQueue queue;
     private final StudyCalendar calendar;
@@ -110,9 +110,9 @@ public class RoadmapPlanner {
                 .orElse(BigDecimal.ZERO);
 
         // ------------- [3]. Content the model may choose from; none means no plan can be made -------------
-        List<Candidate> candidates = catalog.candidates(bottom, top, roadmap.getTargetCertificate(),
+        List<Candidate> candidates = catalogue.candidates(bottom, top, roadmap.getTargetCertificate(),
                 CANDIDATES_PER_KIND);
-        List<MockPaper> papers = certificate ? catalog.mockPapers(roadmap.getTargetCertificate()) : List.of();
+        List<MockPaper> papers = certificate ? catalogue.mockPapers(roadmap.getTargetCertificate()) : List.of();
         if (candidates.isEmpty() || (certificate && papers.isEmpty())) {
             return Optional.empty();
         }

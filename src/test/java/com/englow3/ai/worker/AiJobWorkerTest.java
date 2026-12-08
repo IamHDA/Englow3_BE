@@ -36,7 +36,7 @@ class AiJobWorkerTest {
             worker.queued(new com.englow3.ai.service.AiJobQueued());
             assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
         }
-        verify(queue).record(eq(job.getId()), eq(job.getStartedAt()), any(), any());
+        verify(queue).recordAndCheckGaveUp(eq(job.getId()), eq(job.getStartedAt()), any(), any());
     }
 
     @Test
@@ -49,8 +49,8 @@ class AiJobWorkerTest {
             worker.drain();
             assertThat(completed.await(3, TimeUnit.SECONDS)).isTrue();
         }
-        verify(queue).record(eq(first.getId()), eq(first.getStartedAt()), any(), any());
-        verify(queue).record(eq(second.getId()), eq(second.getStartedAt()), any(), any());
+        verify(queue).recordAndCheckGaveUp(eq(first.getId()), eq(first.getStartedAt()), any(), any());
+        verify(queue).recordAndCheckGaveUp(eq(second.getId()), eq(second.getStartedAt()), any(), any());
     }
 
     @Test
@@ -60,14 +60,14 @@ class AiJobWorkerTest {
         queueHandsOut(GRADING);
         var readiness = mock(com.englow3.ai.client.AiServiceReadiness.class);
         var handler = mock(AiJobHandler.class);
-        when(handler.handles()).thenReturn("TUTOR_REPLY");
+        when(handler.jobType()).thenReturn("TUTOR_REPLY");
         try (var worker = new AiJobWorker(queue, List.of(handler), Duration.ofMinutes(3), Duration.ofSeconds(140),
                 readiness, java.time.Clock.systemUTC())) {
             worker.drain();
         }
         verify(queue).defer(claimed.getId(), claimed.getStartedAt(), Duration.ofSeconds(10));
         verify(handler, never()).run(any(), any(), any());
-        verify(queue, never()).record(any(), any(), any(), any());
+        verify(queue, never()).recordAndCheckGaveUp(any(), any(), any(), any());
     }
 
     private static final List<String> TUTOR = List.of("TUTOR_REPLY", "TUTOR_TRANSCRIPTION");
@@ -96,7 +96,7 @@ class AiJobWorkerTest {
 
     private AiJobHandler handler(String type, Runnable action) {
         return new AiJobHandler() {
-            public String handles() {
+            public String jobType() {
                 return type;
             }
 
@@ -130,8 +130,8 @@ class AiJobWorkerTest {
             verify(queue, times(1)).claimBatch(eq(1), eq(GRADING), any());
             release.countDown();
         }
-        verify(queue).record(eq(tutor.getId()), eq(tutor.getStartedAt()), any(), any());
-        verify(queue).record(eq(grading.getId()), eq(grading.getStartedAt()), any(), any());
+        verify(queue).recordAndCheckGaveUp(eq(tutor.getId()), eq(tutor.getStartedAt()), any(), any());
+        verify(queue).recordAndCheckGaveUp(eq(grading.getId()), eq(grading.getStartedAt()), any(), any());
     }
 
     @Test
@@ -139,9 +139,9 @@ class AiJobWorkerTest {
         AiJob job = job(AiJobType.TUTOR_REPLY);
         queueHandsOut(TUTOR, job);
         queueHandsOut(GRADING);
-        when(queue.record(eq(job.getId()), any(), any(), any())).thenReturn(true);
+        when(queue.recordAndCheckGaveUp(eq(job.getId()), any(), any(), any())).thenReturn(true);
         AiJobHandler handler = mock(AiJobHandler.class);
-        when(handler.handles()).thenReturn("TUTOR_REPLY");
+        when(handler.jobType()).thenReturn("TUTOR_REPLY");
         String privateSentinel = "PRIVATE_LEARNER_CONTENT_MUST_NOT_BE_LOGGED";
         when(handler.run(any(), any(), any())).thenThrow(new IllegalStateException(privateSentinel));
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(AiJobWorker.class);
@@ -161,7 +161,7 @@ class AiJobWorkerTest {
             capture.stop();
         }
         verify(handler).onGaveUp(job.getTargetId(), job.getInputPayload(), "AI_JOB_HANDLER_ERROR");
-        verify(handler, never()).complete(any(), any(), any());
+        verify(handler, never()).onSucceeded(any(), any(), any());
     }
 
     @Test
@@ -173,7 +173,7 @@ class AiJobWorkerTest {
         })), Duration.ofMinutes(3), Duration.ZERO)) {
             worker.drain();
         }
-        verify(queue).record(eq(job.getId()), any(),
+        verify(queue).recordAndCheckGaveUp(eq(job.getId()), any(),
                 argThat(result -> !result.success() && result.errorCode().equals("AI_JOB_DEADLINE")), any());
     }
 
@@ -188,7 +188,7 @@ class AiJobWorkerTest {
             worker.drain();
         }
         assertThat(ran).isFalse();
-        verify(queue).record(eq(grade.getId()), any(),
+        verify(queue).recordAndCheckGaveUp(eq(grade.getId()), any(),
                 argThat(result -> !result.success() && result.errorCode().equals("AI_JOB_EXPIRED")), any());
     }
 

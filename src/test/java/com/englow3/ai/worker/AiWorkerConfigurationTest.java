@@ -30,7 +30,7 @@ class AiWorkerConfigurationTest {
                 .withBean(AiServiceReadiness.class, () -> mock(AiServiceReadiness.class))
                 .withBean(java.time.Clock.class, java.time.Clock::systemUTC).withBean(AiJobHandler.class, () -> {
                     var handler = mock(AiJobHandler.class);
-                    when(handler.handles()).thenReturn("TUTOR_REPLY");
+                    when(handler.jobType()).thenReturn("TUTOR_REPLY");
                     return handler;
                 }).withPropertyValues("app.ai.enabled=true");
     }

@@ -45,7 +45,7 @@ class SectionSittingResponseTest {
                 List.of(new SubmittedAnswer(question, List.of(), null, question)),
                 List.of(new SectionState(UUID.randomUUID(), SectionType.SPEAKING, AttemptSectionStatus.SUBMITTED, at,
                         at, at, new BigDecimal("5.5"), BigDecimal.TEN, new BigDecimal("6.0"), 3)),
-                List.of(new AnswerResult(question, AnswerGradingStatus.AWAITING_MARKS, null, "https://url", "{}",
+                List.of(new AnswerResult(question, AnswerGradingStatus.AWAITING_GRADE, null, "https://url", "{}",
                         BigDecimal.ZERO)),
                 null, true);
 
@@ -70,7 +70,7 @@ class SectionSittingResponseTest {
         JsonNode answer = json.path("answers").get(0);
         assertThat(fieldsOf(answer)).containsExactlyInAnyOrder("questionId", "gradingStatus", "textAnswer", "audioUrl",
                 "report", "rawScore");
-        assertThat(answer.path("gradingStatus").asString()).isEqualTo("AWAITING_MARKS");
+        assertThat(answer.path("gradingStatus").asString()).isEqualTo("AWAITING_GRADE");
     }
 
     @Test

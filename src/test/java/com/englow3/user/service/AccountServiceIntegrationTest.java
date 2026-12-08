@@ -160,7 +160,7 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql("""
                 insert into attempt_answers (id, exam_attempt_id, question_id, audio_object_key, is_correct,
                                              grading_status, answered_at)
-                values (:id, :attempt, :question, :key, false, 'AWAITING_MARKS', now())
+                values (:id, :attempt, :question, :key, false, 'AWAITING_GRADE', now())
                 """).param("id", answer).param("attempt", attempt).param("question", question).param("key", recording)
                 .update();
         jdbc.sql("""

@@ -34,7 +34,7 @@ public class RoadmapGenerationHandler implements AiJobHandler {
     private final ObjectMapper mapper;
 
     @Override
-    public String handles() {
+    public String jobType() {
         return "ROADMAP_GENERATION";
     }
 
@@ -79,7 +79,7 @@ public class RoadmapGenerationHandler implements AiJobHandler {
     }
 
     @Override
-    public void complete(UUID targetId, String inputPayload, String outputPayload) {
+    public void onSucceeded(UUID targetId, String inputPayload, String outputPayload) {
         try {
             JsonNode input = mapper.readTree(inputPayload);
             JsonNode output = mapper.readTree(outputPayload);

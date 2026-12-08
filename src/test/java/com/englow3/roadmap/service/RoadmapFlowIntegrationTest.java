@@ -454,7 +454,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         String payload = payload(roadmapId);
         Outcome outcome = handler.run(UUID.randomUUID(), roadmapId, payload);
         assertThat(outcome.success()).as(outcome.errorMessage()).isTrue();
-        handler.complete(roadmapId, payload, outcome.outputPayload());
+        handler.onSucceeded(roadmapId, payload, outcome.outputPayload());
     }
 
     private UUID levelCheckPaper() {

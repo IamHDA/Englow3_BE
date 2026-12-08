@@ -80,12 +80,13 @@ public class AdminExamService {
     public AuthoringResult authoringDetail(UUID id) {
         // ------------- [1]. Load the paper and check the caller may author it -------------
         var paper = examPaperQuery.loadForAdmin(id).orElseThrow(() -> examNotFound(id));
-        var e = paper.exam();
-        checkAccess(e);
+        var exam = paper.exam();
+        checkAccess(exam);
         // ------------- [2]. Rebuild the commands the editor saves, so it can round-trip them -------------
-        var metadata = new CreateExamCommand(e.getTitle(), e.getDescription(), e.getExamType(), e.getCertificateType(),
-                e.getCertificateVariant(), e.getTargetLevel(), e.getDurationSeconds(), e.getMaxRawScore(),
-                e.getPassScore(), e.getSubmissionWindowSeconds(), e.getLearningPurpose());
+        var metadata = new CreateExamCommand(exam.getTitle(), exam.getDescription(), exam.getExamType(),
+                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
+                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(),
+                exam.getSubmissionWindowSeconds(), exam.getLearningPurpose());
         var sections = paper.sections().stream().map(s -> new UpdateExamContentCommand.SectionCommand(s.sectionType(),
                 s.orderNo(), s.maxRawScore(), s.scoredByCriteria(), s.timeLimitSeconds(),
                 s.parts().stream().map(p -> new UpdateExamContentCommand.PartCommand(p.orderNo(), p.title(),
@@ -115,8 +116,9 @@ public class AdminExamService {
                         .toList()))
                 .toList();
         // ------------- [3]. Hand back the version to save against and signed media links -------------
-        return new AuthoringResult(id, e.getAuthoringVersion(), e.getStatus().name(), e.getReview().getReviewNote(),
-                metadata, new UpdateExamContentCommand(id, sections), mediaUrls(paper));
+        return new AuthoringResult(id, exam.getAuthoringVersion(), exam.getStatus().name(),
+                exam.getReview().getReviewNote(), metadata, new UpdateExamContentCommand(id, sections),
+                mediaUrls(paper));
     }
 
     private Map<String, String> mediaUrls(AdminExamPaperProjection paper) {
@@ -154,14 +156,15 @@ public class AdminExamService {
             if (command.version() == null) {
                 throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
             }
-            var e = requireExamForUpdate(id);
-            e.requireAuthoringVersion(command.version());
+            var exam = requireExamForUpdate(id);
+            exam.requireAuthoringVersion(command.version());
             // ------------- [2]. Overwrite its metadata -------------
-            var m = command.metadata();
-            e.updateDraft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
-                    m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore());
-            setSubmissionWindow(e, m.submissionWindowSeconds());
-            e.meantFor(m.learningPurpose());
+            var metadata = command.metadata();
+            exam.updateDraft(metadata.title(), metadata.description(), metadata.examType(), metadata.certificateType(),
+                    metadata.certificateVariant(), metadata.targetLevel(), metadata.durationSeconds(),
+                    metadata.maxRawScore(), metadata.passScore());
+            setSubmissionWindow(exam, metadata.submissionWindowSeconds());
+            exam.meantFor(metadata.learningPurpose());
         }
         // ------------- [3]. Replace the whole content tree and return the fresh state -------------
         contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
@@ -207,12 +210,13 @@ public class AdminExamService {
     }
 
     public void validateAuthoring(SaveAuthoringCommand command) {
-        var m = command.metadata();
-        Exam draft = Exam.draft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
-                m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore(),
+        var metadata = command.metadata();
+        Exam draft = Exam.draft(metadata.title(), metadata.description(), metadata.examType(),
+                metadata.certificateType(), metadata.certificateVariant(), metadata.targetLevel(),
+                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(),
                 userDirectory.requireCurrentUserId(), clock.instant());
-        setSubmissionWindow(draft, m.submissionWindowSeconds());
-        draft.meantFor(m.learningPurpose());
+        setSubmissionWindow(draft, metadata.submissionWindowSeconds());
+        draft.meantFor(metadata.learningPurpose());
         contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));
     }
 

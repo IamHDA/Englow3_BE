@@ -276,18 +276,19 @@ public class AiJobWorkerQueue implements AiJobQueue {
     }
 
     @Transactional
-    public boolean record(UUID jobId, AiJobHandler.Outcome outcome) {
-        return record(jobId, null, outcome);
+    public boolean recordAndCheckGaveUp(UUID jobId, AiJobHandler.Outcome outcome) {
+        return recordAndCheckGaveUp(jobId, null, outcome);
     }
 
     @Transactional
-    public boolean record(UUID jobId, Instant claimedAt, AiJobHandler.Outcome outcome) {
-        return record(jobId, claimedAt, outcome, () -> {
+    public boolean recordAndCheckGaveUp(UUID jobId, Instant claimedAt, AiJobHandler.Outcome outcome) {
+        return recordAndCheckGaveUp(jobId, claimedAt, outcome, () -> {
         });
     }
 
     @Transactional
-    public boolean record(UUID jobId, Instant claimedAt, AiJobHandler.Outcome outcome, Runnable complete) {
+    public boolean recordAndCheckGaveUp(UUID jobId, Instant claimedAt, AiJobHandler.Outcome outcome,
+            Runnable onSuccess) {
         // ------------- [1]. Lock the job -------------
         Instant now = clock.instant();
         return jobRepo.lockById(jobId).map(job -> {
@@ -300,7 +301,7 @@ public class AiJobWorkerQueue implements AiJobQueue {
             }
             if (outcome.success()) {
                 // ------------- [3]. Success: apply the result, then mark the job done -------------
-                complete.run();
+                onSuccess.run();
                 job.succeed(outcome.outputPayload(), now);
             } else {
                 // ------------- [4]. Failure: record it and schedule any retry -------------

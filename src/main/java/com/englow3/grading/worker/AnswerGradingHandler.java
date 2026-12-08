@@ -37,7 +37,7 @@ public class AnswerGradingHandler implements AiJobHandler {
     private String bucket;
 
     @Override
-    public String handles() {
+    public String jobType() {
         return "ANSWER_GRADING";
     }
 
@@ -86,7 +86,7 @@ public class AnswerGradingHandler implements AiJobHandler {
             String raw = llm.generateStructured(GradingRubric.systemPrompt(skill), mapper.writeValueAsString(evidence),
                     3000);
             String content = mapper.readTree(raw).path("content").asString("");
-            String normalized = GradingRubric.validate(mapper, skill, content).report();
+            String normalized = GradingRubric.parseScored(mapper, skill, content).report();
             // ------------- [5]. Return the report and the transcript -------------
             var result = mapper.createObjectNode();
             result.set("report", mapper.readTree(normalized));
@@ -105,7 +105,7 @@ public class AnswerGradingHandler implements AiJobHandler {
     }
 
     @Override
-    public void complete(UUID targetId, String inputPayload, String outputPayload) {
+    public void onSucceeded(UUID targetId, String inputPayload, String outputPayload) {
         try {
             JsonNode result = mapper.readTree(outputPayload);
             gradingService.recordResult(targetId, result.path("report").toString(),

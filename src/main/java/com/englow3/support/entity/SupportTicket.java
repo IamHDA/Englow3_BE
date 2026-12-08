@@ -56,7 +56,7 @@ public class SupportTicket extends BasePersistedEntity {
         return ticket;
     }
 
-    public void handle(SupportTicketStatus status, String response, long expectedVersion, UUID actor, Instant now) {
+    public void respond(SupportTicketStatus status, String response, long expectedVersion, UUID actor, Instant now) {
         if (version != expectedVersion)
             throw new ConflictException("CONTENT_CHANGED", "Ticket changed; reload before saving");
         if (status == null)

@@ -23,7 +23,7 @@ import com.englow3.exam.api.ScoredExamAttemptReader;
 import com.englow3.exam.api.ScoredExamAttemptReader.SectionScore;
 import com.englow3.exam.api.ScoredExamAttemptReader.Sitting;
 import com.englow3.roadmap.entity.CefrLevel;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.query.LevelBandQuery;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
@@ -36,11 +36,11 @@ class LevelCheckServiceImplTest {
 
     private final ScoredExamAttemptReader sittings = mock(ScoredExamAttemptReader.class);
     private final FullAttemptStarter starter = mock(FullAttemptStarter.class);
-    private final ContentCatalogQuery catalog = mock(ContentCatalogQuery.class);
+    private final ContentCatalogueQuery catalogue = mock(ContentCatalogueQuery.class);
     private final LevelBandQuery bands = mock(LevelBandQuery.class);
     private final LearnerGoalReader goalReader = mock(LearnerGoalReader.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
-    private final LevelCheckService service = new LevelCheckService(sittings, starter, catalog, bands, goalReader,
+    private final LevelCheckService service = new LevelCheckService(sittings, starter, catalogue, bands, goalReader,
             userDirectory, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID learner = UUID.randomUUID();
@@ -68,7 +68,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(signedIn);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
+        when(catalogue.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
         when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
 
         var started = service.start();
@@ -84,7 +84,7 @@ class LevelCheckServiceImplTest {
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.of(sitting("SCORED", List.of())));
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of(paper));
         UUID other = UUID.randomUUID();
-        when(catalog.levelCheckPaper(null, List.of(paper))).thenReturn(Optional.of(other));
+        when(catalogue.levelCheckPaper(null, List.of(paper))).thenReturn(Optional.of(other));
         when(starter.start(other)).thenReturn(new FullAttemptStarter.Started(UUID.randomUUID(), other, false));
 
         assertThat(service.start().examId()).isEqualTo(other);
@@ -100,7 +100,7 @@ class LevelCheckServiceImplTest {
 
         assertThat(started.examAttemptId()).isEqualTo(attempt);
         assertThat(started.resumed()).isTrue();
-        verify(catalog, never()).levelCheckPaper(any(), any());
+        verify(catalogue, never()).levelCheckPaper(any(), any());
     }
 
     @Test
@@ -121,7 +121,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(learner);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(any(), any())).thenReturn(Optional.empty());
+        when(catalogue.levelCheckPaper(any(), any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(service::start).isInstanceOf(NotFoundException.class);
     }
@@ -203,7 +203,7 @@ class LevelCheckServiceImplTest {
         when(goalReader.read(learner)).thenReturn(Optional.of(goal(false, "TRAVEL")));
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper("TRAVEL", List.of())).thenReturn(Optional.of(paper));
+        when(catalogue.levelCheckPaper("TRAVEL", List.of())).thenReturn(Optional.of(paper));
         when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
 
         assertThat(service.start().examId()).isEqualTo(paper);
@@ -224,7 +224,7 @@ class LevelCheckServiceImplTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(learner);
         when(sittings.latestFull(learner, "LEVEL_CHECK")).thenReturn(Optional.empty());
         when(sittings.examIdsOfFullSittings(learner, "LEVEL_CHECK")).thenReturn(List.of());
-        when(catalog.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
+        when(catalogue.levelCheckPaper(null, List.of())).thenReturn(Optional.of(paper));
         when(starter.start(paper)).thenReturn(new FullAttemptStarter.Started(attempt, paper, false));
 
         when(goalReader.read(learner)).thenReturn(Optional.of(goal(false)));

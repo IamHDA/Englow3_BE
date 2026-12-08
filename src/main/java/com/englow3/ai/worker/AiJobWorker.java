@@ -62,7 +62,7 @@ public class AiJobWorker implements AutoCloseable {
             @Value("${app.ai.worker.lock-timeout}") Duration lockTimeout,
             @Value("${app.ai.worker.max-run}") Duration maxRun, AiServiceReadiness readiness, Clock clock) {
         this.queue = queue;
-        this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(AiJobHandler::handles, h -> h));
+        this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(AiJobHandler::jobType, h -> h));
         this.lockTimeout = lockTimeout;
         this.maxRun = maxRun;
         this.readiness = readiness;
@@ -124,7 +124,7 @@ public class AiJobWorker implements AutoCloseable {
             busy.set(false);
             if (claimed != null) {
                 running.remove(claimed.getId());
-                queue.record(claimed.getId(), claimed.getStartedAt(),
+                queue.recordAndCheckGaveUp(claimed.getId(), claimed.getStartedAt(),
                         AiJobHandler.Outcome.transientFailure("AI_WORKER_STOPPING", "Worker could not start"));
             }
             log.error("AI dispatch failed for lane {} exceptionType={}", types, failure.getClass().getSimpleName());
@@ -162,9 +162,9 @@ public class AiJobWorker implements AutoCloseable {
         // ------------- [5]. Record the outcome and apply it -------------
         AiJobHandler.Outcome result = outcome;
         try {
-            if (queue.record(job.getId(), job.getStartedAt(), result, () -> {
+            if (queue.recordAndCheckGaveUp(job.getId(), job.getStartedAt(), result, () -> {
                 if (handler != null)
-                    handler.complete(job.getTargetId(), job.getInputPayload(), result.outputPayload());
+                    handler.onSucceeded(job.getTargetId(), job.getInputPayload(), result.outputPayload());
             }))
                 gaveUp(job, result.errorCode());
         } catch (RuntimeException failure) {

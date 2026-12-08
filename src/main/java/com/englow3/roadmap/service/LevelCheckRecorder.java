@@ -26,8 +26,8 @@ public class LevelCheckRecorder {
 
     public void record(UUID userId, UUID examAttemptId) {
         // ------------- [1]. Only a scored, full sitting of a level-check paper counts -------------
-        sittings.read(examAttemptId, userId)
-                .filter(sitting -> LEVEL_CHECK_PAPER.equals(sitting.examType()) && sitting.scored() && sitting.full())
+        sittings.read(examAttemptId, userId).filter(
+                sitting -> LEVEL_CHECK_PAPER.equals(sitting.examType()) && sitting.scored() && sitting.fullMode())
                 .ifPresent(sitting -> {
                     // ------------- [2]. Read the level from the section bands -------------
                     var level = LevelCheckReading

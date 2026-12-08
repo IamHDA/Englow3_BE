@@ -27,12 +27,13 @@ class GradingRubricTest {
     }
 
     private void assertInvalid(GradingSkill skill, String json) {
-        assertThatThrownBy(() -> GradingRubric.validate(mapper, skill, json)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> GradingRubric.parseScored(mapper, skill, json))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void aValidReportKeepsItsFeedbackAndIsLabelledAnEstimate() throws Exception {
-        var scored = GradingRubric.validate(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 7));
+        var scored = GradingRubric.parseScored(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 7));
 
         var stored = mapper.readTree(scored.report());
         assertThat(stored.path("criteria")).hasSize(4);
@@ -42,7 +43,7 @@ class GradingRubricTest {
 
     @Test
     void theOverallIsTheMeanOfTheFourCriteriaNotWhatTheReportClaims() throws Exception {
-        var scored = GradingRubric.validate(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 7));
+        var scored = GradingRubric.parseScored(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 7));
 
         assertThat(scored.overall()).isEqualByComparingTo(new BigDecimal("6.5"));
         assertThat(mapper.readTree(scored.report()).path("overall").decimalValue())
@@ -51,9 +52,9 @@ class GradingRubricTest {
 
     @Test
     void theOverallRoundsToTheNearestHalfBand() {
-        assertThat(GradingRubric.validate(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 6.5)).overall())
+        assertThat(GradingRubric.parseScored(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 6.5)).overall())
                 .isEqualByComparingTo(new BigDecimal("6"));
-        assertThat(GradingRubric.validate(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 8)).overall())
+        assertThat(GradingRubric.parseScored(mapper, GradingSkill.WRITING, report("TASK_RESPONSE", 8)).overall())
                 .isEqualByComparingTo(new BigDecimal("6.5"));
     }
 

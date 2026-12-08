@@ -8,11 +8,11 @@ import com.englow3.ai.client.SpeechAssessmentException;
 
 public interface AiJobHandler {
 
-    String handles();
+    String jobType();
 
     Outcome run(UUID jobId, UUID targetId, String inputPayload);
 
-    default void complete(UUID targetId, String inputPayload, String outputPayload) {
+    default void onSucceeded(UUID targetId, String inputPayload, String outputPayload) {
     }
 
     default void onGaveUp(UUID targetId, String errorCode) {

@@ -35,7 +35,7 @@ class SupportTicketTest {
     @Test
     void requiresResponseToResolveAndPreservesStateOnFailure() {
         var t = ticket();
-        assertThatThrownBy(() -> t.handle(SupportTicketStatus.RESOLVED, " ", 0, UUID.randomUUID(), now))
+        assertThatThrownBy(() -> t.respond(SupportTicketStatus.RESOLVED, " ", 0, UUID.randomUUID(), now))
                 .isInstanceOf(BadRequestException.class);
         assertThat(t.getStatus()).isEqualTo(SupportTicketStatus.OPEN);
     }
@@ -44,10 +44,10 @@ class SupportTicketTest {
     void recordsHandlerAndRejectsStaleEdits() {
         var t = ticket();
         var actor = UUID.randomUUID();
-        t.handle(SupportTicketStatus.RESOLVED, " Fixed ", 0, actor, now.plusSeconds(1));
+        t.respond(SupportTicketStatus.RESOLVED, " Fixed ", 0, actor, now.plusSeconds(1));
         assertThat(t.getResponse()).isEqualTo("Fixed");
         assertThat(t.getHandledBy()).isEqualTo(actor);
-        assertThatThrownBy(() -> t.handle(SupportTicketStatus.CLOSED, null, 9, actor, now))
+        assertThatThrownBy(() -> t.respond(SupportTicketStatus.CLOSED, null, 9, actor, now))
                 .isInstanceOf(ConflictException.class);
         assertThat(t.getStatus()).isEqualTo(SupportTicketStatus.RESOLVED);
     }

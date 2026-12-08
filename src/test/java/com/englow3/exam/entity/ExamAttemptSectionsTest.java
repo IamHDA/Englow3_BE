@@ -528,7 +528,7 @@ class ExamAttemptSectionsTest {
 
     private static AttemptAnswer answerMarked(ExamAttempt attempt, String points) {
         AttemptAnswer answer = AttemptAnswer.written(attempt.getId(), UUID.randomUUID(), "My essay", NOW);
-        answer.mark(new BigDecimal(points), NOW.plusSeconds(60), 1);
+        answer.recordGrade(new BigDecimal(points), NOW.plusSeconds(60), 1);
         return answer;
     }
 
@@ -537,13 +537,13 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
 
-        attempt.markSection(writing, List.of(answerMarked(attempt, "6"), answerMarked(attempt, "4")),
+        attempt.scoreSection(writing, List.of(answerMarked(attempt, "6"), answerMarked(attempt, "4")),
                 new BigDecimal("6.5"));
 
         assertThat(writing.getRawScore()).isEqualByComparingTo("10");
         assertThat(writing.getCorrectAnswerCount()).isZero();
         assertThat(writing.getConvertedScore()).isEqualByComparingTo("6.5");
-        assertThat(writing.isAwaitingMarks()).isFalse();
+        assertThat(writing.isAwaitingGrade()).isFalse();
         assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
     }
 
@@ -553,19 +553,19 @@ class ExamAttemptSectionsTest {
         AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
         AttemptAnswer waiting = AttemptAnswer.written(attempt.getId(), UUID.randomUUID(), "My essay", NOW);
 
-        assertRefused(() -> attempt.markSection(writing, List.of(answerMarked(attempt, "6"), waiting), null),
-                "SECTION_MARKS_PENDING");
+        assertRefused(() -> attempt.scoreSection(writing, List.of(answerMarked(attempt, "6"), waiting), null),
+                "SECTION_GRADES_PENDING");
         assertThat(writing.getRawScore()).isNull();
-        assertThat(writing.isAwaitingMarks()).isTrue();
+        assertThat(writing.isAwaitingGrade()).isTrue();
     }
 
     @Test
     void aCorrectionReplacesThePointsAndBandOfAScoredSection() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult writing = submitted(attempt, SectionType.WRITING, NOW);
-        attempt.markSection(writing, List.of(answerMarked(attempt, "6")), new BigDecimal("6.0"));
+        attempt.scoreSection(writing, List.of(answerMarked(attempt, "6")), new BigDecimal("6.0"));
 
-        attempt.markSection(writing, List.of(answerMarked(attempt, "8")), new BigDecimal("8.0"));
+        attempt.scoreSection(writing, List.of(answerMarked(attempt, "8")), new BigDecimal("8.0"));
 
         assertThat(writing.getRawScore()).isEqualByComparingTo("8");
         assertThat(writing.getConvertedScore()).isEqualByComparingTo("8.0");
@@ -618,7 +618,7 @@ class ExamAttemptSectionsTest {
         attempt.settle(sections, NOW.plusSeconds(600));
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("6.5");
 
-        attempt.markSection(writing, List.of(answerMarked(attempt, "9")), new BigDecimal("9.0"));
+        attempt.scoreSection(writing, List.of(answerMarked(attempt, "9")), new BigDecimal("9.0"));
         attempt.settle(sections, NOW.plusSeconds(86_400));
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
@@ -743,7 +743,7 @@ class ExamAttemptSectionsTest {
         practice.settle(List.of(writing), NOW.plusSeconds(200));
         assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
 
-        practice.markSection(writing, List.of(answerMarked(practice, "6.67")), null);
+        practice.scoreSection(writing, List.of(answerMarked(practice, "6.67")), null);
         practice.settle(List.of(writing), NOW.plusSeconds(300));
 
         assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);

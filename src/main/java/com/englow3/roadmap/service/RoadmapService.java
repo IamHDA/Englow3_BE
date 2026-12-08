@@ -29,7 +29,7 @@ import com.englow3.roadmap.entity.RoadmapSchedule;
 import com.englow3.roadmap.entity.RoadmapStage;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.query.ItemProgressQuery;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
 import com.englow3.roadmap.repository.RoadmapAdjustmentRepository;
@@ -59,7 +59,7 @@ public class RoadmapService {
     private final RoadmapPlanner planner;
     private final RoadmapProgression progression;
     private final ItemProgressQuery itemProgress;
-    private final ContentCatalogQuery catalog;
+    private final ContentCatalogueQuery catalogue;
     private final LearnerGoalReader goalReader;
     private final ScoredExamAttemptReader sittings;
     private final UserDirectory userDirectory;
@@ -150,7 +150,7 @@ public class RoadmapService {
                     "This sitting already passed an earlier milestone; take a new test");
         }
         // ------------- [3]. Record it and move the roadmap on -------------
-        context.milestone().recordMockSitting(examAttemptId, sitting.examId(), sitting.scored(), sitting.full(),
+        context.milestone().recordMockSitting(examAttemptId, sitting.examId(), sitting.scored(), sitting.fullMode(),
                 sitting.convertedScore(), clock.instant());
         progression.settle(context);
         return assemble(context.roadmap());
@@ -187,7 +187,8 @@ public class RoadmapService {
         itemsByStage.values().stream().flatMap(List::stream).forEach(item -> byKind
                 .computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>()).add(item.getContentId()));
         Map<UUID, Integer> done = itemProgress.percentDone(roadmap.getUserId(), byKind);
-        Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
+        Map<UUID, UUID> examIds = catalogue
+                .examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
         // ------------- [3]. Behind schedule when the current stage should have ended -------------
         LocalDate today = calendar.today();

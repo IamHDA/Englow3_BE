@@ -106,7 +106,7 @@ class ExamAttemptSweepIntegrationTest extends PostgresIntegrationTest {
         assertThat(one("select text_answer from attempt_answers where exam_attempt_id = :id", attempt))
                 .isEqualTo("What I had typed");
         assertThat(one("select grading_status from attempt_answers where exam_attempt_id = :id", attempt))
-                .isEqualTo("AWAITING_MARKS");
+                .isEqualTo("AWAITING_GRADE");
         assertThat(
                 count("""
                         select count(*) from attempt_answers a join attempt_section_results s on s.exam_attempt_id = a.exam_attempt_id

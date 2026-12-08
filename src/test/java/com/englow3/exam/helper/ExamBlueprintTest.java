@@ -28,8 +28,8 @@ class ExamBlueprintTest {
     void refusesMissingAudioEvenWithFortyMarks() {
         var parts = ielts();
         var p = parts.get(0);
-        parts.set(0,
-                new Part(p.sectionId(), p.skill(), p.seconds(), p.orderNo(), p.questions(), p.marks(), false, true));
+        parts.set(0, new Part(p.sectionId(), p.skill(), p.timeLimitSeconds(), p.orderNo(), p.questionCount(),
+                p.maxRawScore(), false, true));
         assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, parts))
                 .hasMessageContaining("audio");
     }
@@ -72,8 +72,8 @@ class ExamBlueprintTest {
             if (!skill.equals(p.skill()))
                 out.add(p);
             else if (i < taskTypes.size())
-                out.add(new Part(p.sectionId(), p.skill(), seconds, p.orderNo(), p.questions(), p.marks(), p.audio(),
-                        p.text(), p.choicesOnly(), taskTypes.get(i++)));
+                out.add(new Part(p.sectionId(), p.skill(), seconds, p.orderNo(), p.questionCount(), p.maxRawScore(),
+                        p.allHaveAudio(), p.allHaveText(), p.choicesOnly(), taskTypes.get(i++)));
         }
         return out;
     }

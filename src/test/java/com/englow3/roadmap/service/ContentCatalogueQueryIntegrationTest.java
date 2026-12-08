@@ -11,25 +11,25 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.englow3.roadmap.entity.CefrLevel;
 import com.englow3.roadmap.entity.RoadmapContentKind;
 import com.englow3.roadmap.helper.RoadmapPlan.Candidate;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
 import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 
-class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
+class ContentCatalogueQueryIntegrationTest extends PostgresIntegrationTest {
     @Test
     @org.springframework.transaction.annotation.Transactional
     void refusesScoreMilestonesWhenToeicReferenceDataIsMissing() {
         jdbc.sql("delete from score_conversions where certificate_type='TOEIC'").update();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> catalog.mockPapers("TOEIC"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> catalogue.mockPapers("TOEIC"))
                 .isInstanceOf(com.englow3.shared.error.ConflictException.class).hasMessageContaining("conversion");
     }
 
     @Autowired
     private JdbcClient jdbc;
     @Autowired
-    private ContentCatalogQuery catalog;
+    private ContentCatalogueQuery catalogue;
 
     /**
      * A level check is a paper written for the learner's first purpose, then the general paper; one the learner has not
@@ -45,16 +45,16 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         UUID general = levelCheck(exams, author, null, 2);
         UUID travel = levelCheck(exams, author, "TRAVEL", 1);
 
-        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of())).contains(work);
+        assertThat(catalogue.levelCheckPaper("WORK", java.util.List.of())).contains(work);
         // A work learner only ever sits work papers, even once they have sat them all.
-        assertThat(catalog.levelCheckPaper("WORK", java.util.List.of(work))).contains(work);
-        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of())).contains(general);
-        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of(general))).contains(general);
-        assertThat(catalog.levelCheckPaper(null, java.util.List.of())).contains(general);
+        assertThat(catalogue.levelCheckPaper("WORK", java.util.List.of(work))).contains(work);
+        assertThat(catalogue.levelCheckPaper("SCHOOL", java.util.List.of())).contains(general);
+        assertThat(catalogue.levelCheckPaper("SCHOOL", java.util.List.of(general))).contains(general);
+        assertThat(catalogue.levelCheckPaper(null, java.util.List.of())).contains(general);
 
         jdbc.sql("update exams set status = 'DRAFT' where id = :id").param("id", general).update();
-        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of())).contains(travel);
-        assertThat(catalog.levelCheckPaper("SCHOOL", java.util.List.of(travel))).contains(work);
+        assertThat(catalogue.levelCheckPaper("SCHOOL", java.util.List.of())).contains(travel);
+        assertThat(catalogue.levelCheckPaper("SCHOOL", java.util.List.of(travel))).contains(work);
     }
 
     private UUID levelCheck(ExamFixture exams, UUID author, String purpose, int minutesAgo) {
@@ -79,7 +79,8 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         UUID ieltsLesson = level(fixture.publishedDictationLesson("IELTS lesson " + author, author),
                 "dictation_lessons", "IELTS");
 
-        var offered = catalog.candidates(CefrLevel.C2, CefrLevel.C2, "IELTS", 500).stream().map(Candidate::id).toList();
+        var offered = catalogue.candidates(CefrLevel.C2, CefrLevel.C2, "IELTS", 500).stream().map(Candidate::id)
+                .toList();
 
         assertThat(offered).contains(generalLesson, ieltsLesson).doesNotContain(toeicLesson);
     }
@@ -97,7 +98,7 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         UUID draft = ieltsMock(exams, "IELTS draft " + author, author, "READING", "LISTENING", "WRITING", "SPEAKING");
         jdbc.sql("update exams set status = 'DRAFT' where id = :id").param("id", draft).update();
 
-        var ielts = catalog.mockPapers("IELTS").stream().map(MockPaper::id).toList();
+        var ielts = catalogue.mockPapers("IELTS").stream().map(MockPaper::id).toList();
 
         assertThat(ielts).contains(fourSections).doesNotContain(listeningReadingOnly, toeic, draft);
     }
@@ -130,7 +131,7 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
                 + "join section_parts p on p.exam_section_id = s.id where p.id = :id)").param("id", levelCheckPart)
                 .update();
 
-        var offered = catalog.candidates(CefrLevel.A1, CefrLevel.C2, "IELTS", 500);
+        var offered = catalogue.candidates(CefrLevel.A1, CefrLevel.C2, "IELTS", 500);
 
         var parts = offered.stream().filter(c -> c.kind() == RoadmapContentKind.EXAM_PART).toList();
         assertThat(parts).extracting(Candidate::id).contains(task1, task2, speaking).doesNotContain(listeningPart,
@@ -142,11 +143,11 @@ class ContentCatalogQueryIntegrationTest extends PostgresIntegrationTest {
         });
         assertThat(parts).filteredOn(c -> c.id().equals(speaking)).singleElement()
                 .satisfies(c -> assertThat(c.skill()).isEqualTo("SPEAKING"));
-        assertThat(catalog.examIdsOfParts(java.util.List.of(task1, speaking, UUID.randomUUID())))
+        assertThat(catalogue.examIdsOfParts(java.util.List.of(task1, speaking, UUID.randomUUID())))
                 .containsOnly(java.util.Map.entry(task1, paper), java.util.Map.entry(speaking, paper));
 
         for (String certificate : new String[] { "TOEIC", null }) {
-            assertThat(catalog.candidates(CefrLevel.A1, CefrLevel.C2, certificate, 500))
+            assertThat(catalogue.candidates(CefrLevel.A1, CefrLevel.C2, certificate, 500))
                     .as("certificate %s", certificate).noneMatch(c -> c.kind() == RoadmapContentKind.EXAM_PART);
         }
     }

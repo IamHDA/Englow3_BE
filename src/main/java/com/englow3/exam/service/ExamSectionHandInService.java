@@ -59,7 +59,7 @@ public class ExamSectionHandInService {
         this.calendar = calendar;
     }
 
-    /** Hands in one section: Listening or Reading is graded now, Writing or Speaking goes to the markers. */
+    /** Hands in one section: Listening or Reading is graded now, Writing or Speaking goes to the graders. */
     public void handInSection(ExamAttempt attempt, AttemptSectionResult section, List<GradingQuestion> sectionQuestions,
             List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys, Instant handedInAt) {
         // ------------- [1]. Validate the answers against this section's questions -------------
@@ -67,7 +67,7 @@ public class ExamSectionHandInService {
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(submitted, questions);
         Exam exam = requireExam(attempt);
-        // ------------- [2]. Writing or Speaking goes to markers; Listening or Reading is graded now -------------
+        // ------------- [2]. Writing or Speaking goes to graders; Listening or Reading is graded now -------------
         if (sectionQuestions.stream().anyMatch(question -> question.questionType().isProductive())) {
             handInResponses(attempt, exam, section, sectionQuestions, submitted, sealedKeys, handedInAt);
         } else {
@@ -98,7 +98,7 @@ public class ExamSectionHandInService {
                 .collect(Collectors.toMap(SubmittedAnswer::questionId, SubmittedAnswer::textAnswer));
         List<AttemptAnswer> answers = new ArrayList<>();
         List<AnswerGrader.Request> requests = new ArrayList<>();
-        // ------------- [2]. Unanswered questions score zero; the rest wait for a marker -------------
+        // ------------- [2]. Unanswered questions score zero; the rest wait for a grader -------------
         for (GradingQuestion question : questions) {
             String text = texts.get(question.id());
             String recording = sealedKeys.get(question.id());
@@ -113,13 +113,13 @@ public class ExamSectionHandInService {
             requests.add(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
                     written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
         }
-        // ------------- [3]. Close the section; with nothing to mark, score it at once -------------
+        // ------------- [3]. Close the section; with nothing to grade, score it at once -------------
         attempt.submitSection(section, now);
         if (requests.isEmpty()) {
             settlement.markResponses(attempt, exam, section, answers,
                     questions.stream().collect(Collectors.toMap(GradingQuestion::id, Function.identity())));
         }
-        // ------------- [4]. Save the answers, then ask for marking -------------
+        // ------------- [4]. Save the answers, then ask for grading -------------
         answerRepo.saveAll(answers);
         requests.forEach(answerGrader::request);
     }

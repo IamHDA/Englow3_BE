@@ -21,7 +21,7 @@ public class RoadmapResultListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSittingScored(ExamSittingScored event) {
-        if (!event.full()) {
+        if (!event.fullMode()) {
             return;
         }
         try {

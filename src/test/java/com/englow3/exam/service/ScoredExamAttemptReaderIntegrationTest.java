@@ -49,7 +49,7 @@ class ScoredExamAttemptReaderIntegrationTest extends PostgresIntegrationTest {
         var sitting = reader.read(attempt, learner).orElseThrow();
 
         assertThat(sitting.scored()).isTrue();
-        assertThat(sitting.full()).isTrue();
+        assertThat(sitting.fullMode()).isTrue();
         assertThat(sitting.sections()).extracting(SectionScore::sectionType).containsExactly("READING", "LISTENING");
         assertThat(sitting.sections().get(0).awarded()).isEqualByComparingTo("1");
         assertThat(sitting.sections().get(0).max()).isEqualByComparingTo("3");

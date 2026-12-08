@@ -120,7 +120,7 @@ answers, and section results.
   recording `ExamRecordingService.sealRecording` seals before the transaction opens: `submitSection` runs its
   transaction through a `TransactionTemplate`, and a section no longer open is refused before anything is sealed. The
   sealed key is stored as `audio_object_key` and sent to grading. A blank text or an unlisted question is unanswered:
-  stored GRADED with 0 and not sent. An answered row is `AWAITING_MARKS` with no score; the section is SUBMITTED with no
+  stored GRADED with 0 and not sent. An answered row is `AWAITING_GRADE` with no score; the section is SUBMITTED with no
   raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
   only); the sample answer is not sent. The AI's marking counts against the learner's daily AI allowance (one call per
@@ -155,8 +155,8 @@ answers, and section results.
     (`ExamAttempt.setAside`, 2026-12-05): sections not handed in are closed `EXPIRED` without sending their drafts for
     marking, handed-in sections keep their marks, and the attempt ends `EXPIRED`. A FULL attempt with a submission window
     still cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`).
-- **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
-  commit and calls `ExamAttemptSettlementService.markAnswer`, which runs in a transaction of its own under the attempt's row
+- **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptGradesListener` hears `grading.api.AnswerGraded` after
+  commit and calls `ExamAttemptSettlementService.gradeAnswer`, which runs in a transaction of its own under the attempt's row
   lock; the event is not durable, so the sweeper (`ExamSectionSweepService.sweep`) reads `AnswerGrader.current` for the
   attempt's answers still awaiting marks. Exam keeps only the mark: a COMPLETED grading's `overall` band
   becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
@@ -165,7 +165,7 @@ answers, and section results.
   `revision`, kept in `attempt_answers.grading_revision` (0 until a grading is taken in): it takes a mark only while the
   answer awaits marks or from a higher revision than the one held (an administrator's correction, also after SCORED); the
   same or a lower revision changes nothing. `graded_at` is stored as data and no longer compared. `is_correct` stays false on a Writing or Speaking answer, so its
-  section's correct count is 0. `ExamAttempt.markSection` scores a section from its answers once every one is marked.
+  section's correct count is 0. `ExamAttempt.gradeSection` scores a section from its answers once every one is marked.
   - **Bands** exist only for an IELTS paper (`exams.certificate_type`), none for any other windowed paper. Writing is
     `IeltsBand.writing` of the one TASK_1 and one TASK_2 answer (any other composition has no band), Speaking the mean
     of its parts, each answer's band being its stored points taken back to the 9-band scale (`IeltsBand.bandFor`); an
@@ -201,7 +201,7 @@ answers, and section results.
     whole-attempt `ExamAttemptDraftService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
   `ExamAttempt.settle`, which the section services call through one step, `ExamAttemptSettlementService.settleAndAnnounce`, from
-  every path: a section's hand-in or skip, `markAnswer` and `sweep`. When that step moves the attempt
+  every path: a section's hand-in or skip, `gradeAnswer` and `sweep`. When that step moves the attempt
   to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
   being false for a practice - as `ExamAttemptScoringService.scoreAttempt` does for a single sitting, listeners running after
   commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
@@ -307,7 +307,7 @@ answers, and section results.
   `attempt_answers.grading_revision` (V108) holds the revision of the grading whose marks the answer carries (see "Marks and
   bands"). V117 dropped V108's `grading_criteria` (and its 24 seed rows) and `attempt_answer_criterion_scores`.
   `attempt_answers.grading_status` is
-  `GRADED` or `AWAITING_MARKS` (CHECK from V114; V114 also turned `PENDING` rows into `AWAITING_MARKS` with nothing
+  `GRADED` or `AWAITING_GRADE` (CHECK from V114; V114 also turned `PENDING` rows into `AWAITING_GRADE` with nothing
   awarded). The learner catalogue lists an IELTS paper only when it has all four section types (D-EXAM-1 step 6, one correlated count on
   `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper is not a
   complete mock and stays hidden. Detail, outline and start of a published
@@ -582,7 +582,7 @@ of how the plan changed.
   stages are never replaced. A different goal supersedes the plan.
 - **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
   not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
-  learner has not sat where there is one, else the open attempt; `ContentCatalogQuery.levelCheckPaper` keeps each
+  learner has not sat where there is one, else the open attempt; `ContentCatalogueQuery.levelCheckPaper` keeps each
   learner to one kind of paper: those written for their primary purpose where any is published, otherwise the general
   papers, otherwise one for another purpose - never a second kind once theirs are all sat. The same start is the
   onboarding entry test of a non-certificate learner at `CURRENT_LEVEL`, and its result moves them on to
@@ -609,8 +609,8 @@ of how the plan changed.
   next replan replaces it.
 - **Writing/Speaking items (D-EXAM-1 step 5d):** a roadmap item of kind `EXAM_PART` is one part of a published IELTS
   `MOCK` paper (`contentId` = `section_parts.id`, `skill` WRITING or SPEAKING, title = paper title + " - " + part
-  title); the paper is derived by join (`ContentCatalogQuery.examIdsOfParts`) and returned as `examId` on the roadmap
-  item and on `RoadmapTodayReader.TodayItem`, never stored. `ContentCatalogQuery.candidates` offers such parts, the
+  title); the paper is derived by join (`ContentCatalogueQuery.examIdsOfParts`) and returned as `examId` on the roadmap
+  item and on `RoadmapTodayReader.TodayItem`, never stored. `ContentCatalogueQuery.candidates` offers such parts, the
   ones holding a `WRITTEN_RESPONSE` or `SPOKEN_RESPONSE` question, only when the roadmap's certificate is IELTS (a
   roadmap has one only for a learner with the certificate purpose, the rule `DailyPathQuery.productiveTasks` applies);
   a level-goal or TOEIC roadmap is offered no Writing or Speaking. Parts are not filtered by the stage's levels.
@@ -622,7 +622,7 @@ of how the plan changed.
   and the kind; V122 did the same for `SPEAKING_PROMPT` and `TRANSLATION_SET` when pronunciation and translation
   practice were taken out, and V126 for `QUIZ` when quizzes were. A level-goal roadmap therefore schedules flashcards
   and dictation, and each of its stages closes with the `LEVEL_CHECK` paper.
-- **Cross-module read:** `ContentCatalogQuery` reads published
+- **Cross-module read:** `ContentCatalogueQuery` reads published
   `flashcard_sets`, `dictation_lessons`, `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
   reads the certificate-less rows of `score_conversions`; `ItemProgressQuery` reads `flashcards`,
   `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,

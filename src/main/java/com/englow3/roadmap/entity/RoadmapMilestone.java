@@ -71,7 +71,7 @@ public class RoadmapMilestone extends BasePersistedEntity {
         return milestone;
     }
 
-    public void recordMockSitting(UUID attemptId, UUID examId, boolean scored, boolean full, BigDecimal score,
+    public void recordMockSitting(UUID attemptId, UUID examId, boolean scored, boolean fullMode, BigDecimal score,
             Instant now) {
         // ------------- [1]. A mock milestone still open, for this paper and a scored full sitting -------------
         requireKind(MilestoneKind.CERTIFICATE_MOCK);
@@ -79,7 +79,7 @@ public class RoadmapMilestone extends BasePersistedEntity {
         if (!examId.equals(this.examId)) {
             throw new BadRequestException("MILESTONE_WRONG_EXAM", "That sitting is of a different paper");
         }
-        if (!scored || !full || score == null) {
+        if (!scored || !fullMode || score == null) {
             throw new BadRequestException("MILESTONE_RESULT_NOT_SCORED",
                     "Only a finished, scored sitting of the whole paper counts");
         }

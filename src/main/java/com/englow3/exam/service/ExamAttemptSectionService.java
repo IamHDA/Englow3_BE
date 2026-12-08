@@ -132,7 +132,7 @@ public class ExamAttemptSectionService {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
-        requireMarkingAllowance(attempt, section);
+        requireGradingAllowance(attempt, section);
         Exam exam = requireExam(attempt);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
@@ -140,7 +140,7 @@ public class ExamAttemptSectionService {
         return sitting(attempt, sections);
     }
 
-    private void requireMarkingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
+    private void requireGradingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
         // ------------- [1]. Only opening a Writing or Speaking section of a live attempt is checked -------------
         SectionType sectionType = section.getSectionType();
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS
@@ -148,13 +148,13 @@ public class ExamAttemptSectionService {
                 || (sectionType != SectionType.WRITING && sectionType != SectionType.SPEAKING)) {
             return;
         }
-        // ------------- [2]. Count the answers AI must mark and check today's allowance -------------
+        // ------------- [2]. Count the answers AI must grade and check today's allowance -------------
         long productive = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType && question.questionType().isProductive())
                 .count();
         if (productive > 0 && !answerGrader.canAfford(attempt.getUserId(), sectionType.name(), (int) productive)) {
             throw new ConflictException("GRADING_DAILY_LIMIT_REACHED",
-                    "Today's AI marking allowance is used up; come back tomorrow to open this section");
+                    "Today's AI grading allowance is used up; come back tomorrow to open this section");
         }
     }
 
@@ -238,10 +238,10 @@ public class ExamAttemptSectionService {
                         section.getConvertedScore(), section.getQuestionCount()))
                 .toList();
 
-        // ------------- [2]. Handed-in answers, with the marker's report where there is one -------------
+        // ------------- [2]. Handed-in answers, with the grader's report where there is one -------------
         List<AttemptAnswer> handedIn = answerRepo.findByExamAttemptId(attempt.getId());
         List<UUID> graded = handedIn.stream().filter(answer -> answer.getTextAnswer() != null
-                || answer.getAudioObjectKey() != null || answer.isAwaitingMarks()).map(AttemptAnswer::getId).toList();
+                || answer.getAudioObjectKey() != null || answer.isAwaitingGrade()).map(AttemptAnswer::getId).toList();
         Map<UUID, AnswerGrader.Grading> gradings = graded.isEmpty() ? Map.of()
                 : answerGrader.current(graded).stream()
                         .collect(Collectors.toMap(AnswerGrader.Grading::answerId, Function.identity()));

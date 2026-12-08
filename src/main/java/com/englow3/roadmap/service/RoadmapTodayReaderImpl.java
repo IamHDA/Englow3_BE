@@ -21,7 +21,7 @@ import com.englow3.roadmap.entity.RoadmapItem;
 import com.englow3.roadmap.entity.RoadmapStage;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
-import com.englow3.roadmap.query.ContentCatalogQuery;
+import com.englow3.roadmap.query.ContentCatalogueQuery;
 import com.englow3.roadmap.query.ItemProgressQuery;
 import com.englow3.roadmap.repository.LearningRoadmapRepository;
 import com.englow3.roadmap.repository.RoadmapItemRepository;
@@ -42,7 +42,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
     private final RoadmapItemRepository itemRepo;
     private final RoadmapMilestoneRepository milestoneRepo;
     private final ItemProgressQuery itemProgress;
-    private final ContentCatalogQuery catalog;
+    private final ContentCatalogueQuery catalogue;
     private final StudyCalendar calendar;
 
     @Override
@@ -66,7 +66,8 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         items.forEach(item -> byKind.computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>())
                 .add(item.getContentId()));
         Map<UUID, Integer> done = itemProgress.percentDone(userId, byKind);
-        Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
+        Map<UUID, UUID> examIds = catalogue
+                .examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
         // ------------- [3]. Unfinished items due by this week of the stage, required first -------------
         LocalDate today = calendar.today();

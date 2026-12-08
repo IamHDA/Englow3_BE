@@ -108,7 +108,7 @@ public class AnswerGradingService implements AnswerGrader {
     @Transactional
     public void recordResult(UUID gradingId, String report, String transcript) {
         answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
-            GradingRubric.Scored scored = GradingRubric.validate(mapper, grading.getSkill(), report);
+            GradingRubric.Scored scored = GradingRubric.parseScored(mapper, grading.getSkill(), report);
             if (grading.completeByAi(scored.report(), scored.overall(), transcript, clock.instant())) {
                 events.publishEvent(new AnswerGraded(grading.getAnswerId()));
             }
@@ -124,7 +124,7 @@ public class AnswerGradingService implements AnswerGrader {
     public UUID correct(CorrectGradingCommand command) {
         AnswerGrading latest = lockLatest(command.answerId());
         requireRevision(latest, command.expectedRevision());
-        GradingRubric.Scored scored = GradingRubric.validate(mapper, latest.getSkill(), command.report());
+        GradingRubric.Scored scored = GradingRubric.parseScored(mapper, latest.getSkill(), command.report());
         AnswerGrading correction = latest.correct(command.correctedBy(), scored.report(), scored.overall(),
                 command.note(), clock.instant());
         answerGradingRepo.save(correction);
@@ -219,7 +219,7 @@ public class AnswerGradingService implements AnswerGrader {
             throw new ForbiddenException("This grading is not yours to mark");
         }
         // ------------- [3]. Validate the report and complete the grading -------------
-        GradingRubric.Scored scored = GradingRubric.validate(mapper, grading.getSkill(), command.report());
+        GradingRubric.Scored scored = GradingRubric.parseScored(mapper, grading.getSkill(), command.report());
         Instant now = clock.instant();
         grading.completeByReviewer(command.reviewerId(), scored.report(), scored.overall(), command.transcript(),
                 command.note(), now);

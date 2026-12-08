@@ -166,7 +166,7 @@ public class ExamAttempt {
     }
 
     public boolean isAbandoned(Instant now, Duration grace) {
-        return mode == ExamAttemptMode.FULL && deadlineAt == null && status == ExamAttemptStatus.IN_PROGRESS
+        return mode == ExamAttemptMode.FULL && !isSectioned() && status == ExamAttemptStatus.IN_PROGRESS
                 && !now.isBefore(lastSeen().plus(grace));
     }
 
@@ -180,6 +180,7 @@ public class ExamAttempt {
         return mode == ExamAttemptMode.PRACTICE;
     }
 
+    // Only a sectioned attempt gets a deadline, so the deadline is what marks it as sectioned.
     public boolean isSectioned() {
         return deadlineAt != null;
     }
@@ -246,17 +247,17 @@ public class ExamAttempt {
     public void submitSection(AttemptSectionResult section, BigDecimal rawScore, int correctAnswerCount,
             BigDecimal band, Instant now) {
         submitSection(section, now);
-        section.mark(rawScore, correctAnswerCount, band);
+        section.recordScore(rawScore, correctAnswerCount, band);
     }
 
-    public void markSection(AttemptSectionResult section, Collection<AttemptAnswer> answers, BigDecimal band) {
-        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
-            throw new ConflictException("SECTION_MARKS_PENDING", "A section is scored once every answer has its marks");
+    public void scoreSection(AttemptSectionResult section, Collection<AttemptAnswer> answers, BigDecimal band) {
+        if (answers.stream().anyMatch(AttemptAnswer::isAwaitingGrade)) {
+            throw new ConflictException("SECTION_GRADES_PENDING", "A section is scored once every answer is graded");
         }
         BigDecimal rawScore = answers.stream().map(AttemptAnswer::getAwardedRawScore).reduce(BigDecimal.ZERO,
                 BigDecimal::add);
         int correctAnswerCount = (int) answers.stream().filter(AttemptAnswer::isCorrect).count();
-        section.mark(rawScore, correctAnswerCount, band);
+        section.recordScore(rawScore, correctAnswerCount, band);
     }
 
     public void requireSectionOpen(AttemptSectionResult section, Instant now) {
@@ -304,7 +305,7 @@ public class ExamAttempt {
 
     public void settle(Collection<AttemptSectionResult> sections, Instant now) {
         // ------------- [1]. Only a sectioned attempt settles -------------
-        if (deadlineAt == null) {
+        if (!isSectioned()) {
             return;
         }
         // ------------- [2]. Already scored: refresh the totals and the band -------------
@@ -330,8 +331,8 @@ public class ExamAttempt {
             submittedAt = sections.stream().map(AttemptSectionResult::getSubmittedAt).filter(Objects::nonNull)
                     .max(Comparator.naturalOrder()).orElse(now);
         }
-        // ------------- [6]. Wait for marks, or expire once the grading window has closed -------------
-        if (sections.stream().anyMatch(AttemptSectionResult::isAwaitingMarks)) {
+        // ------------- [6]. Wait for grades, or expire once the grading window has closed -------------
+        if (sections.stream().anyMatch(AttemptSectionResult::isAwaitingGrade)) {
             status = now.isBefore(deadlineAt.plus(GRADING_WINDOW)) ? ExamAttemptStatus.AWAITING_GRADES
                     : ExamAttemptStatus.EXPIRED;
             return;

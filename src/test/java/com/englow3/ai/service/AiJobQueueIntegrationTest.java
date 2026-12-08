@@ -260,7 +260,7 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         AiJob job = claimed;
         workerQueue.reclaimStalled(Duration.ZERO);
 
-        boolean gaveUp = workerQueue.record(job.getId(), claimed.getStartedAt(),
+        boolean gaveUp = workerQueue.recordAndCheckGaveUp(job.getId(), claimed.getStartedAt(),
                 AiJobHandler.Outcome.transientFailure("PROVIDER_TIMEOUT", "late"));
 
         assertThat(gaveUp).isFalse();
@@ -274,9 +274,10 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         AiJob claimed = workerQueue.claimBatch(1000).stream()
                 .filter(candidate -> candidate.getTargetId().equals(target)).findFirst().orElseThrow();
         AiJob job = claimed;
-        workerQueue.record(job.getId(), claimed.getStartedAt(), AiJobHandler.Outcome.succeeded("{\"content\":\"ok\"}"));
+        workerQueue.recordAndCheckGaveUp(job.getId(), claimed.getStartedAt(),
+                AiJobHandler.Outcome.succeeded("{\"content\":\"ok\"}"));
 
-        workerQueue.record(job.getId(), claimed.getStartedAt(),
+        workerQueue.recordAndCheckGaveUp(job.getId(), claimed.getStartedAt(),
                 AiJobHandler.Outcome.transientFailure("PROVIDER_TIMEOUT", "late"));
 
         assertThat(statusOf(job.getId())).isEqualTo("SUCCEEDED");
@@ -313,7 +314,7 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         jdbc.sql("update ai_jobs set next_retry_at = null where id = :id").param("id", claimed.getId()).update();
         var next = workerQueue.claimBatch(1000, java.util.List.of("TUTOR_REPLY"), Duration.ofSeconds(30)).stream()
                 .filter(job -> job.getId().equals(claimed.getId())).findFirst().orElseThrow();
-        workerQueue.record(next.getId(), next.getStartedAt(),
+        workerQueue.recordAndCheckGaveUp(next.getId(), next.getStartedAt(),
                 AiJobHandler.Outcome.transientFailure("RATE_LIMIT", "later").retryAfter(Duration.ofSeconds(60)));
         assertThat(jdbc.sql("select next_retry_at > now() + interval '55 seconds' from ai_jobs where id = :id")
                 .param("id", next.getId()).query(Boolean.class).single()).isTrue();
@@ -329,7 +330,7 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
                 .param("id", claimed.getId()).update();
         workerQueue.reclaimStalled(Duration.ofSeconds(30));
         var published = new java.util.concurrent.atomic.AtomicBoolean();
-        workerQueue.record(claimed.getId(), claimed.getStartedAt(), AiJobHandler.Outcome.succeeded("{}"),
+        workerQueue.recordAndCheckGaveUp(claimed.getId(), claimed.getStartedAt(), AiJobHandler.Outcome.succeeded("{}"),
                 () -> published.set(true));
         assertThat(published).isFalse();
         assertThat(workerQueue.heartbeat(claimed.getId(), claimed.getStartedAt(), Duration.ofSeconds(30))).isFalse();
@@ -341,7 +342,7 @@ class AiJobQueueIntegrationTest extends PostgresIntegrationTest {
         queue.enqueueTutorReply(target, "{}", "tutor:" + target, "v1", learner);
         AiJob claimed = workerQueue.claimBatch(1000, java.util.List.of("TUTOR_REPLY"), Duration.ofSeconds(30)).stream()
                 .filter(candidate -> candidate.getTargetId().equals(target)).findFirst().orElseThrow();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> workerQueue.record(claimed.getId(),
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> workerQueue.recordAndCheckGaveUp(claimed.getId(),
                 claimed.getStartedAt(), AiJobHandler.Outcome.succeeded("{}"), () -> {
                     throw new IllegalStateException("write failed");
                 })).isInstanceOf(IllegalStateException.class);

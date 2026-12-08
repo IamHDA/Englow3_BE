@@ -237,7 +237,7 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
                 SectionType.SPEAKING);
         assertThat(speakingIn.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(speakingIn.answers()).hasSize(2).allSatisfy(answer -> {
-            assertThat(answer.gradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+            assertThat(answer.gradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
             assertThat(answer.report()).isNull();
         });
         assertThat(speakingIn.answers()).filteredOn(answer -> answer.questionId().equals(spokenQuestion))

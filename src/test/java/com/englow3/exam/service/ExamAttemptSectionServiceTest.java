@@ -565,7 +565,7 @@ class ExamAttemptSectionServiceTest {
                 .submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "My essay")), SectionType.WRITING);
 
         AttemptAnswer stored = storedAnswers().get(0);
-        assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         assertThat(stored.getTextAnswer()).isEqualTo("My essay");
         assertThat(stored.getAwardedRawScore()).isNull();
         AnswerGrader.Request request = gradingRequests(1).get(0);
@@ -651,7 +651,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(storedAnswers()).extracting(AttemptAnswer::getQuestionId, AttemptAnswer::getGradingStatus)
                 .containsExactlyInAnyOrder(
                         org.assertj.core.api.Assertions.tuple(first.id(), AnswerGradingStatus.GRADED),
-                        org.assertj.core.api.Assertions.tuple(second.id(), AnswerGradingStatus.AWAITING_MARKS));
+                        org.assertj.core.api.Assertions.tuple(second.id(), AnswerGradingStatus.AWAITING_GRADE));
         assertThat(gradingRequests(1).get(0).promptSnapshot()).contains("Task 2");
         assertThat(section(SectionType.WRITING).getRawScore()).isNull();
     }
@@ -679,9 +679,9 @@ class ExamAttemptSectionServiceTest {
                         AttemptAnswer::getGradingStatus)
                 .containsExactlyInAnyOrder(
                         org.assertj.core.api.Assertions.tuple(first.id(), "sealed/first.wav",
-                                AnswerGradingStatus.AWAITING_MARKS),
+                                AnswerGradingStatus.AWAITING_GRADE),
                         org.assertj.core.api.Assertions.tuple(second.id(), "sealed/second.wav",
-                                AnswerGradingStatus.AWAITING_MARKS),
+                                AnswerGradingStatus.AWAITING_GRADE),
                         org.assertj.core.api.Assertions.tuple(unlisted.id(), null, AnswerGradingStatus.GRADED));
         assertThat(gradingRequests(2))
                 .extracting(AnswerGrader.Request::skill, AnswerGrader.Request::audioObjectKey,
@@ -969,11 +969,11 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
         assertThat(essays.get(0).getGradedAt()).isEqualTo(GRADED_AT);
-        assertThat(essays.get(1).isAwaitingMarks()).isTrue();
+        assertThat(essays.get(1).isAwaitingGrade()).isTrue();
         assertThat(section(SectionType.WRITING).getRawScore()).isNull();
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
     }
@@ -984,10 +984,10 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
         graded(essays.get(1), "9.0");
 
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         AttemptSectionResult writing = section(SectionType.WRITING);
         assertThat(writing.getRawScore()).isEqualByComparingTo("16.67");
@@ -1004,12 +1004,12 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "7.0"));
-        settlement.markAnswer(essays.get(0).getId());
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
         BigDecimal raw = section(SectionType.WRITING).getRawScore();
         BigDecimal band = section(SectionType.WRITING).getConvertedScore();
 
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo(raw);
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo(band);
@@ -1024,9 +1024,9 @@ class ExamAttemptSectionServiceTest {
         gradings.put(essays.get(0).getId(),
                 new AnswerGrader.Grading(essays.get(0).getId(), 1, "NEEDS_REVIEW", null, null, null, null));
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
-        assertThat(essays.get(0).isAwaitingMarks()).isTrue();
+        assertThat(essays.get(0).isAwaitingGrade()).isTrue();
         assertThat(section(SectionType.WRITING).getRawScore()).isNull();
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         verifyNoInteractions(gradingQuery);
@@ -1037,7 +1037,7 @@ class ExamAttemptSectionServiceTest {
         UUID elsewhere = UUID.randomUUID();
         when(answerRepo.findExamAttemptIdById(elsewhere)).thenReturn(Optional.empty());
 
-        settlement.markAnswer(elsewhere);
+        settlement.gradeAnswer(elsewhere);
 
         verifyNoInteractions(attemptRepo, answerGrader);
     }
@@ -1048,7 +1048,7 @@ class ExamAttemptSectionServiceTest {
         when(answerRepo.findExamAttemptIdById(answerId)).thenReturn(Optional.of(attemptId));
         when(attemptRepo.findByIdForUpdate(attemptId)).thenReturn(Optional.empty());
 
-        settlement.markAnswer(answerId);
+        settlement.gradeAnswer(answerId);
 
         verifyNoInteractions(answerGrader);
     }
@@ -1059,7 +1059,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         var order = inOrder(attemptRepo, answerRepo, answerGrader);
         order.verify(attemptRepo).findByIdForUpdate(attempt.getId());
@@ -1082,13 +1082,13 @@ class ExamAttemptSectionServiceTest {
                 talk("Part 2", ResponseTaskType.PART_2), talk("Part 3", ResponseTaskType.PART_3));
         essays.forEach(essay -> graded(essay, "6.0"));
         parts.forEach(part -> graded(part, "6.0"));
-        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
-        parts.forEach(part -> settlement.markAnswer(part.getId()));
+        essays.forEach(essay -> settlement.gradeAnswer(essay.getId()));
+        parts.forEach(part -> settlement.gradeAnswer(part.getId()));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("6.5");
 
         corrected(essays.get(1), "9.0");
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("8.0");
@@ -1152,8 +1152,8 @@ class ExamAttemptSectionServiceTest {
                 talk("Part 2", ResponseTaskType.PART_2), talk("Part 3", ResponseTaskType.PART_3));
         essays.forEach(essay -> graded(essay, "6.0"));
         parts.forEach(part -> graded(part, "6.0"));
-        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
-        parts.forEach(part -> settlement.markAnswer(part.getId()));
+        essays.forEach(essay -> settlement.gradeAnswer(essay.getId()));
+        parts.forEach(part -> settlement.gradeAnswer(part.getId()));
         return essays;
     }
 
@@ -1173,14 +1173,14 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = scoredIeltsAttempt();
         org.mockito.Mockito.clearInvocations(placementRecorder);
 
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
         verifyNoInteractions(placementRecorder);
         corrected(essays.get(1), "9.0");
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         verify(placementRecorder).recordIeltsBand(userId, attempt.getId(), "C1", new BigDecimal("7.0"),
                 attempt.getStartedAt(), true);
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
         verify(placementRecorder, org.mockito.Mockito.times(1)).recordIeltsBand(any(), any(), any(), any(), any(),
                 org.mockito.Mockito.anyBoolean());
     }
@@ -1223,13 +1223,13 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
         graded(essays.get(1), "6.0");
-        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
+        essays.forEach(essay -> settlement.gradeAnswer(essay.getId()));
         corrected(essays.get(1), "9.0");
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
         BigDecimal band = section(SectionType.WRITING).getConvertedScore();
         graded(essays.get(1), "3.0");
 
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo(band);
@@ -1243,7 +1243,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         graded(essays.get(0), "6.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("6.67");
@@ -1277,7 +1277,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
         org.mockito.Mockito.clearInvocations(answerGrader);
 
         sweeper.sweep(attempt.getId());
@@ -1306,7 +1306,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> sweeper.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
 
-        assertThat(essays.get(0).isAwaitingMarks()).isTrue();
+        assertThat(essays.get(0).isAwaitingGrade()).isTrue();
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
     }
 
@@ -1485,7 +1485,7 @@ class ExamAttemptSectionServiceTest {
         sweeper.sweep(attempt.getId());
 
         AttemptAnswer stored = storedAnswers().get(0);
-        assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         assertThat(stored.getTextAnswer()).isEqualTo("What I had typed");
         assertThat(stored.getAnsweredAt()).isEqualTo(clockRanOutAt);
         AnswerGrader.Request request = gradingRequests(1).get(0);
@@ -1549,7 +1549,7 @@ class ExamAttemptSectionServiceTest {
                         AttemptAnswer::getGradingStatus)
                 .containsExactlyInAnyOrder(
                         org.assertj.core.api.Assertions.tuple(kept.id(), "sealed/kept.wav",
-                                AnswerGradingStatus.AWAITING_MARKS),
+                                AnswerGradingStatus.AWAITING_GRADE),
                         org.assertj.core.api.Assertions.tuple(lost.id(), null, AnswerGradingStatus.GRADED));
         assertThat(gradingRequests(1)).extracting(AnswerGrader.Request::audioObjectKey)
                 .containsExactly("sealed/kept.wav");
@@ -1722,7 +1722,7 @@ class ExamAttemptSectionServiceTest {
         sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
-        assertThat(essays.get(0).isAwaitingMarks()).isTrue();
+        assertThat(essays.get(0).isAwaitingGrade()).isTrue();
     }
 
     @Test
@@ -1819,11 +1819,11 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
         verifyNoInteractions(events, placementRecorder);
         graded(essays.get(1), "9.0");
 
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertAnnouncedOnce();
@@ -1835,8 +1835,8 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        settlement.markAnswer(essays.get(0).getId());
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         assertAnnouncedOnce();
     }
@@ -1901,11 +1901,11 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "6.0"));
-        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
+        essays.forEach(essay -> settlement.gradeAnswer(essay.getId()));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
 
         corrected(essays.get(1), "9.0");
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(attempt.getRawScore()).isEqualByComparingTo("16.67");
@@ -1932,7 +1932,7 @@ class ExamAttemptSectionServiceTest {
         attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
         graded(essays.get(0), "6.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         verifyNoInteractions(events, placementRecorder);
@@ -1960,10 +1960,10 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.PLACEMENT, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
         corrected(essays.get(0), "9.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         verify(placementRecorder).record(eq(userId), eq(attempt.getId()), any(), eq(attempt.getStartedAt()));
     }
@@ -1994,7 +1994,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThat(storedAnswers()).singleElement().satisfies(answer -> {
             assertThat(answer.getQuestionId()).isEqualTo(chosen.id());
-            assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+            assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         });
         AnswerGrader.Request request = gradingRequests(1).get(0);
         assertThat(request.skill()).isEqualTo("WRITING");
@@ -2053,7 +2053,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThat(storedAnswers()).extracting(AttemptAnswer::getQuestionId, AttemptAnswer::getGradingStatus)
                 .containsExactlyInAnyOrder(
-                        org.assertj.core.api.Assertions.tuple(first.id(), AnswerGradingStatus.AWAITING_MARKS),
+                        org.assertj.core.api.Assertions.tuple(first.id(), AnswerGradingStatus.AWAITING_GRADE),
                         org.assertj.core.api.Assertions.tuple(second.id(), AnswerGradingStatus.GRADED));
         assertThat(gradingRequests(1)).extracting(AnswerGrader.Request::audioObjectKey)
                 .containsExactly("sealed/first.wav");
@@ -2080,8 +2080,8 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "6.0");
         graded(essays.get(1), "9.0");
 
-        settlement.markAnswer(essays.get(0).getId());
-        settlement.markAnswer(essays.get(1).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(1).getId());
 
         assertThat(essays).extracting(AttemptAnswer::getAwardedRawScore).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("6.67"), new BigDecimal("10.00"));
@@ -2102,7 +2102,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        settlement.markAnswer(essays.get(0).getId());
+        settlement.gradeAnswer(essays.get(0).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         verify(events).publishEvent((Object) new ExamSittingScored(attempt.getId(), userId, exam.getId(), false));
@@ -2268,7 +2268,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(written.report()).isEqualTo("{\"summary\":\"Good\"}");
         assertThat(written.textAnswer()).isEqualTo("My answer");
         assertThat(written.audioUrl()).isNull();
-        assertThat(written.gradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        assertThat(written.gradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         SectionSittingResult.AnswerResult spoken = sitting.answers().stream()
                 .filter(answer -> !answer.questionId().equals(essay.id())).findFirst().orElseThrow();
         assertThat(spoken.audioUrl()).isEqualTo("https://storage.example/get");

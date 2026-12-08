@@ -30,7 +30,7 @@ public class TutorTranscriptionHandler implements AiJobHandler {
     private String bucket;
 
     @Override
-    public String handles() {
+    public String jobType() {
         return "TUTOR_TRANSCRIPTION";
     }
 
@@ -65,7 +65,7 @@ public class TutorTranscriptionHandler implements AiJobHandler {
     }
 
     @Override
-    public void complete(UUID targetId, String input, String output) {
+    public void onSucceeded(UUID targetId, String input, String output) {
         try {
             writer.complete(targetId, mapper.readTree(output).path("transcript").asString(""));
         } catch (JacksonException invalid) {

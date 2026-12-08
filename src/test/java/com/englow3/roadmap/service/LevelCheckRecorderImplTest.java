@@ -43,8 +43,8 @@ class LevelCheckRecorderImplTest {
         return new SectionScore(type, awarded == null ? null : new BigDecimal(awarded), new BigDecimal("10"), status);
     }
 
-    private Sitting sitting(String examType, boolean scored, boolean full, List<SectionScore> sections) {
-        return new Sitting(attempt, UUID.randomUUID(), examType, null, null, scored, full, null, null,
+    private Sitting sitting(String examType, boolean scored, boolean fullMode, List<SectionScore> sections) {
+        return new Sitting(attempt, UUID.randomUUID(), examType, null, null, scored, fullMode, null, null,
                 scored ? NOW : null, sections, STARTED, scored ? "SCORED" : "AWAITING_GRADES");
     }
 

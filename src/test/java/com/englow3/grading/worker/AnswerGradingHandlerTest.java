@@ -92,7 +92,7 @@ class AnswerGradingHandlerTest {
 
     @Test
     void handlesTheJobTypeTheQueueEnqueues() {
-        assertThat(handler.handles()).isEqualTo(AiJobType.ANSWER_GRADING.name());
+        assertThat(handler.jobType()).isEqualTo(AiJobType.ANSWER_GRADING.name());
     }
 
     @Test
@@ -172,7 +172,7 @@ class AnswerGradingHandlerTest {
         verifyNoInteractions(gradingService, speech, storage);
         var report = mapper.readTree(result.outputPayload()).path("report");
         assertThat(report.path("overall").asInt()).isEqualTo(6);
-        handler.complete(id, input("WRITING"), result.outputPayload());
+        handler.onSucceeded(id, input("WRITING"), result.outputPayload());
         verify(gradingService).recordResult(eq(id), eq(report.toString()), isNull());
     }
 
@@ -188,7 +188,7 @@ class AnswerGradingHandlerTest {
         verify(llm).generateStructured(anyString(), contains("I think that"), anyInt());
         verify(llm).generateStructured(anyString(), contains("\"pronunciation\":71"), anyInt());
         assertThat(mapper.readTree(result.outputPayload()).path("transcript").asString()).isEqualTo("I think that");
-        handler.complete(id, input("SPEAKING"), result.outputPayload());
+        handler.onSucceeded(id, input("SPEAKING"), result.outputPayload());
         verify(gradingService).recordResult(eq(id), anyString(), eq("I think that"));
     }
 
@@ -244,7 +244,8 @@ class AnswerGradingHandlerTest {
 
     @Test
     void aCompletionThatCannotBeReadIsNotSilentlyDropped() {
-        assertThatThrownBy(() -> handler.complete(id, "{}", "not json")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> handler.onSucceeded(id, "{}", "not json"))
+                .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(gradingService);
     }
 

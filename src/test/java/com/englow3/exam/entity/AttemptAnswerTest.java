@@ -40,7 +40,7 @@ class AttemptAnswerTest {
 
         AttemptAnswer answer = AttemptAnswer.written(attemptId, questionId, "My essay", now);
 
-        assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         assertThat(answer.getExamAttemptId()).isEqualTo(attemptId);
         assertThat(answer.getQuestionId()).isEqualTo(questionId);
         assertThat(answer.getTextAnswer()).isEqualTo("My essay");
@@ -57,7 +57,7 @@ class AttemptAnswerTest {
         AttemptAnswer answer = AttemptAnswer.spoken(UUID.randomUUID(), UUID.randomUUID(),
                 "exam-recordings/a/q/answer.wav", Instant.now());
 
-        assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
+        assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_GRADE);
         assertThat(answer.getAudioObjectKey()).isEqualTo("exam-recordings/a/q/answer.wav");
         assertThat(answer.getTextAnswer()).isNull();
         assertThat(answer.getAwardedRawScore()).isNull();
@@ -100,9 +100,9 @@ class AttemptAnswerTest {
         AttemptAnswer answer = essay();
         Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
 
-        answer.mark(new BigDecimal("7.00"), gradedAt, 1);
+        answer.recordGrade(new BigDecimal("7.00"), gradedAt, 1);
 
-        assertThat(answer.isAwaitingMarks()).isFalse();
+        assertThat(answer.isAwaitingGrade()).isFalse();
         assertThat(answer.getGradingStatus()).isEqualTo(AnswerGradingStatus.GRADED);
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
         assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
@@ -113,9 +113,9 @@ class AttemptAnswerTest {
     void theSameRevisionAgainChangesNothing() {
         AttemptAnswer answer = essay();
         Instant gradedAt = Instant.parse("2026-11-29T11:00:00Z");
-        answer.mark(new BigDecimal("7.00"), gradedAt, 1);
+        answer.recordGrade(new BigDecimal("7.00"), gradedAt, 1);
 
-        answer.mark(new BigDecimal("5.00"), gradedAt.plusSeconds(60), 1);
+        answer.recordGrade(new BigDecimal("5.00"), gradedAt.plusSeconds(60), 1);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("7");
         assertThat(answer.getGradedAt()).isEqualTo(gradedAt);
@@ -125,10 +125,10 @@ class AttemptAnswerTest {
     @Test
     void aNewerRevisionReplacesTheMarks() {
         AttemptAnswer answer = essay();
-        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
+        answer.recordGrade(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
         Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
 
-        answer.mark(new BigDecimal("5.00"), correctedAt, 2);
+        answer.recordGrade(new BigDecimal("5.00"), correctedAt, 2);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
         assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
@@ -139,9 +139,9 @@ class AttemptAnswerTest {
     void anOlderRevisionChangesNothing() {
         AttemptAnswer answer = essay();
         Instant correctedAt = Instant.parse("2026-11-30T09:00:00Z");
-        answer.mark(new BigDecimal("5.00"), correctedAt, 2);
+        answer.recordGrade(new BigDecimal("5.00"), correctedAt, 2);
 
-        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
+        answer.recordGrade(new BigDecimal("7.00"), Instant.parse("2026-11-29T11:00:00Z"), 1);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
         assertThat(answer.getGradedAt()).isEqualTo(correctedAt);
@@ -151,10 +151,10 @@ class AttemptAnswerTest {
     @Test
     void theTimestampDecidesNothing() {
         AttemptAnswer answer = essay();
-        answer.mark(new BigDecimal("7.00"), Instant.parse("2026-11-30T09:00:00Z"), 1);
+        answer.recordGrade(new BigDecimal("7.00"), Instant.parse("2026-11-30T09:00:00Z"), 1);
         Instant earlier = Instant.parse("2026-11-29T11:00:00Z");
 
-        answer.mark(new BigDecimal("5.00"), earlier, 2);
+        answer.recordGrade(new BigDecimal("5.00"), earlier, 2);
 
         assertThat(answer.getAwardedRawScore()).isEqualByComparingTo("5");
         assertThat(answer.getGradedAt()).isEqualTo(earlier);

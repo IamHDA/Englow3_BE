@@ -21,7 +21,7 @@ import com.englow3.shared.error.ConflictException;
 
 @Component
 @RequiredArgsConstructor
-public class ContentCatalogQuery {
+public class ContentCatalogueQuery {
 
     private final JdbcClient jdbc;
 
