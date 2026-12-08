@@ -56,6 +56,7 @@ import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ScoreConversion;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
+import com.englow3.exam.helper.AttemptOwnership;
 import com.englow3.exam.helper.BandConversion;
 import com.englow3.exam.helper.QuestionNumbering;
 import com.englow3.exam.helper.SubmissionGrader;
@@ -672,10 +673,7 @@ public class ExamAttemptService {
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {
-        UUID userId = userDirectory.requireCurrentUserId();
-        return candidate.filter(attempt -> attempt.getUserId().equals(userId))
-                .orElseThrow(() -> new NotFoundException("EXAM_ATTEMPT_NOT_FOUND",
-                        "No exam attempt with id %s".formatted(attemptId)));
+        return AttemptOwnership.requireOwned(candidate, userDirectory.requireCurrentUserId(), attemptId);
     }
 
     private static NotFoundException examNotFound(UUID examId) {

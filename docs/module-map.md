@@ -156,8 +156,8 @@ answers, and section results.
     still cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`).
 - **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
   commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
-  lock; the event is not durable, so `reconcileMarks(attemptId)` reads `AnswerGrader.current` for the attempt's answers
-  still awaiting marks (the sweeper takes the same step). Exam keeps only the mark: a COMPLETED grading's `overall` band
+  lock; the event is not durable, so the sweeper (`ExamAttemptSectionService.sweep`) reads `AnswerGrader.current` for the
+  attempt's answers still awaiting marks. Exam keeps only the mark: a COMPLETED grading's `overall` band
   becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
   report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
   (the old `grading_criteria` and `attempt_answer_criterion_scores` tables are dropped by V117). `AttemptAnswer.mark` is idempotent by the grading's
@@ -200,7 +200,7 @@ answers, and section results.
     whole-attempt `ExamAttemptService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
   `ExamAttempt.settle`, which `ExamAttemptSectionService` calls through one private step, `settleAndAnnounce`, from
-  every path: a section's hand-in or skip, `markAnswer`, `reconcileMarks` and `sweep`. When that step moves the attempt
+  every path: a section's hand-in or skip, `markAnswer` and `sweep`. When that step moves the attempt
   to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
   being false for a practice - as `ExamAttemptService.scoreAttempt` does for a single sitting, listeners running after
   commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
