@@ -34,6 +34,10 @@ class IeltsSittingIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptPaperService attemptPapers;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private QuestionRepository questionRepo;
@@ -91,7 +95,7 @@ class IeltsSittingIntegrationTest extends PostgresIntegrationTest {
     @Test
     void thirtyCorrectAnswersOutOfFortyAreBandSevenAndTheBandIsKept() {
         ExamAttemptResult sitting = attempts.start(StartExamAttemptCommand.full(examId));
-        LearnerExamPaperResult paper = attempts.paperForAttempt(sitting.id());
+        LearnerExamPaperResult paper = attemptPapers.paperForAttempt(sitting.id());
         var numbered = paper.sections().getFirst().parts().getFirst().questionSets().getFirst().questions();
         assertThat(numbered.getFirst().numberFrom()).isEqualTo(1);
         assertThat(numbered.getLast().numberTo()).isEqualTo(QUESTIONS);
@@ -101,15 +105,15 @@ class IeltsSittingIntegrationTest extends PostgresIntegrationTest {
         for (int i = 0; i < QUESTIONS; i++) {
             answers.add(new SubmittedAnswer(questions.get(i), List.of(), i < 30 ? " Museum " : "musuem"));
         }
-        ExamAttemptResult scored = attempts.submit(new SubmitExamAttemptCommand(sitting.id(), answers));
+        ExamAttemptResult scored = attemptScoring.submit(new SubmitExamAttemptCommand(sitting.id(), answers));
 
         assertThat(scored.rawScore()).isEqualByComparingTo("30");
         assertThat(scored.sections()).singleElement().satisfies(section -> {
             assertThat(section.sectionType()).isEqualTo(SectionType.LISTENING);
             assertThat(section.band()).isEqualByComparingTo("7.0");
         });
-        assertThat(attempts.result(sitting.id()).sections()).singleElement()
+        assertThat(attemptScoring.result(sitting.id()).sections()).singleElement()
                 .satisfies(section -> assertThat(section.band()).isEqualByComparingTo("7.0"));
-        assertThat(attempts.result(sitting.id()).questions().getFirst().textAnswer()).isEqualTo(" Museum ");
+        assertThat(attemptScoring.result(sitting.id()).questions().getFirst().textAnswer()).isEqualTo(" Museum ");
     }
 }

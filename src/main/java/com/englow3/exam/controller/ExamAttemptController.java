@@ -23,6 +23,9 @@ import com.englow3.exam.dto.response.RecordingTicketResponse;
 import com.englow3.exam.dto.response.SectionSittingResponse;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.exam.service.ExamAttemptDraftService;
+import com.englow3.exam.service.ExamAttemptPaperService;
+import com.englow3.exam.service.ExamAttemptScoringService;
 import com.englow3.exam.service.ExamAttemptService;
 import com.englow3.exam.service.ExamRecordingService;
 import com.englow3.shared.error.BadRequestException;
@@ -35,12 +38,19 @@ import jakarta.validation.Valid;
 public class ExamAttemptController {
 
     private final ExamAttemptService examAttemptService;
+    private final ExamAttemptPaperService paperService;
+    private final ExamAttemptDraftService draftService;
+    private final ExamAttemptScoringService scoringService;
     private final ExamAttemptSectionService sectionService;
     private final ExamRecordingService recordingService;
 
-    public ExamAttemptController(ExamAttemptService examAttemptService, ExamAttemptSectionService sectionService,
-            ExamRecordingService recordingService) {
+    public ExamAttemptController(ExamAttemptService examAttemptService, ExamAttemptPaperService paperService,
+            ExamAttemptDraftService draftService, ExamAttemptScoringService scoringService,
+            ExamAttemptSectionService sectionService, ExamRecordingService recordingService) {
         this.examAttemptService = examAttemptService;
+        this.paperService = paperService;
+        this.draftService = draftService;
+        this.scoringService = scoringService;
         this.sectionService = sectionService;
         this.recordingService = recordingService;
     }
@@ -53,23 +63,23 @@ public class ExamAttemptController {
 
     @GetMapping("/{id}/paper")
     public ResponseEntity<LearnerExamPaperResponse> getPaper(@PathVariable UUID id) {
-        return ResponseEntity.ok(LearnerExamPaperResponse.from(examAttemptService.paperForAttempt(id)));
+        return ResponseEntity.ok(LearnerExamPaperResponse.from(paperService.paperForAttempt(id)));
     }
 
     @GetMapping("/{id}/draft")
     public ResponseEntity<ExamDraftResponse> draft(@PathVariable UUID id) {
-        return ResponseEntity.ok(ExamDraftResponse.from(examAttemptService.draft(id)));
+        return ResponseEntity.ok(ExamDraftResponse.from(draftService.draft(id)));
     }
 
     @PutMapping("/{id}/draft")
     public ResponseEntity<ExamDraftResponse> saveDraft(@PathVariable UUID id,
             @Valid @RequestBody SaveExamDraftRequest request) {
-        return ResponseEntity.ok(ExamDraftResponse.from(examAttemptService.saveDraft(request.toCommand(id))));
+        return ResponseEntity.ok(ExamDraftResponse.from(draftService.saveDraft(request.toCommand(id))));
     }
 
     @PostMapping("/{id}/heartbeat")
     public ResponseEntity<HeartbeatResponse> heartbeat(@PathVariable UUID id) {
-        return ResponseEntity.ok(new HeartbeatResponse(examAttemptService.heartbeat(id)));
+        return ResponseEntity.ok(new HeartbeatResponse(draftService.heartbeat(id)));
     }
 
     public record HeartbeatResponse(boolean open) {
@@ -78,7 +88,7 @@ public class ExamAttemptController {
     @PostMapping("/{id}/submit")
     public ResponseEntity<ExamAttemptResponse> submit(@PathVariable UUID id,
             @Valid @RequestBody SubmitExamAttemptRequest request) {
-        return ResponseEntity.ok(ExamAttemptResponse.from(examAttemptService.submit(request.toCommand(id))));
+        return ResponseEntity.ok(ExamAttemptResponse.from(scoringService.submit(request.toCommand(id))));
     }
 
     @GetMapping("/{id}/sections")
@@ -133,6 +143,6 @@ public class ExamAttemptController {
 
     @GetMapping("/{id}/result")
     public ResponseEntity<ExamAttemptResponse> result(@PathVariable UUID id) {
-        return ResponseEntity.ok(ExamAttemptResponse.from(examAttemptService.result(id)));
+        return ResponseEntity.ok(ExamAttemptResponse.from(scoringService.result(id)));
     }
 }

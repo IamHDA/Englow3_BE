@@ -50,6 +50,8 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private ExamAttemptSectionService sections;
@@ -176,14 +178,14 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
         assertThat(jdbc.sql("select question_id from attempt_answers where id = :id").param("id", answer)
                 .query(UUID.class).single()).isEqualTo(taskTwoQuestion);
         assertThat(count("select count(*) from answer_gradings where answer_id = :id", answer)).isEqualTo(1);
-        assertThatThrownBy(() -> attempts.result(started.id())).satisfies(
+        assertThatThrownBy(() -> attemptScoring.result(started.id())).satisfies(
                 failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("ATTEMPT_RESULT_NOT_READY"));
 
         SignedIn.as(jdbc, author, "STAFF");
         grading.markByReviewer(new MarkGradingCommand(answer, 1, author, REPORT, null, "Clear position"));
         SignedIn.as(jdbc, learner);
 
-        ExamAttemptResult result = attempts.result(started.id());
+        ExamAttemptResult result = attemptScoring.result(started.id());
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(result.rawScore()).isEqualByComparingTo("7.78");
         assertThat(result.maxRawScore()).isEqualByComparingTo("10");

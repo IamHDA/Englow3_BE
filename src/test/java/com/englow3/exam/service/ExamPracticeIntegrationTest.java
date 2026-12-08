@@ -40,6 +40,10 @@ class ExamPracticeIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptPaperService attemptPapers;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private LearnerExamService catalogue;
@@ -129,7 +133,7 @@ class ExamPracticeIntegrationTest extends PostgresIntegrationTest {
         assertThat(started.parts()).extracting(ExamAttemptResult.AttemptPart::title)
                 .containsExactly("Part 1: Photographs");
 
-        LearnerExamPaperResult paper = attempts.paperForAttempt(started.id());
+        LearnerExamPaperResult paper = attemptPapers.paperForAttempt(started.id());
         assertThat(paper.sections()).hasSize(1);
         assertThat(paper.sections().getFirst().parts()).extracting(LearnerExamPaperResult.LearnerPart::id)
                 .containsExactly(partOne);
@@ -140,11 +144,11 @@ class ExamPracticeIntegrationTest extends PostgresIntegrationTest {
         ExamAttemptResult started = practise(Set.of(partOne), 10, null);
         assertThat(started.timeLimitSeconds()).isEqualTo(600);
 
-        assertThatThrownBy(() -> attempts.submit(new SubmitExamAttemptCommand(started.id(),
+        assertThatThrownBy(() -> attemptScoring.submit(new SubmitExamAttemptCommand(started.id(),
                 List.of(new SubmittedAnswer(readingQuestion, List.of(readingRight))))))
                         .satisfies(failure -> assertThat(codeOf(failure)).isEqualTo("QUESTION_NOT_IN_EXAM"));
 
-        ExamAttemptResult scored = attempts.submit(new SubmitExamAttemptCommand(started.id(),
+        ExamAttemptResult scored = attemptScoring.submit(new SubmitExamAttemptCommand(started.id(),
                 List.of(new SubmittedAnswer(firstQuestion, List.of(firstRight)),
                         new SubmittedAnswer(secondQuestion, List.of(secondWrong)))));
 
@@ -173,21 +177,21 @@ class ExamPracticeIntegrationTest extends PostgresIntegrationTest {
                 Set.of(partFive), null, OpenAttempt.REPLACE));
         assertThat(replacement.id()).isNotEqualTo(practice.id());
         assertThat(attempts.activeAttempt(examId, ExamAttemptMode.FULL).orElseThrow().id()).isEqualTo(full.id());
-        assertThat(attempts.result(practice.id()).status()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attemptScoring.result(practice.id()).status()).isEqualTo(ExamAttemptStatus.SCORED);
     }
 
     @Test
     void onlyAFullSittingCountsTowardExperienceAndTheBestScore() {
         Instant before = Instant.now().minusSeconds(60);
         ExamAttemptResult practice = practise(Set.of(partFive), null, null);
-        attempts.submit(new SubmitExamAttemptCommand(practice.id(),
+        attemptScoring.submit(new SubmitExamAttemptCommand(practice.id(),
                 List.of(new SubmittedAnswer(readingQuestion, List.of(readingRight)))));
 
         assertThat(progress.activityTotals(learner, before).examAttempts()).isZero();
         assertThat(catalogue.detail(examId).bestScorePercentage()).isNull();
 
         ExamAttemptResult full = attempts.start(StartExamAttemptCommand.full(examId));
-        attempts.submit(new SubmitExamAttemptCommand(full.id(),
+        attemptScoring.submit(new SubmitExamAttemptCommand(full.id(),
                 List.of(new SubmittedAnswer(firstQuestion, List.of(firstRight)))));
 
         assertThat(progress.activityTotals(learner, before).examAttempts()).isEqualTo(1);
