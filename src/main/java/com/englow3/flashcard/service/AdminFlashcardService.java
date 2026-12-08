@@ -64,7 +64,7 @@ public class AdminFlashcardService {
         }
 
         FlashcardSet set = setRepo.save(FlashcardSet.draft(command.slug(), command.name(), command.description(),
-                command.topic(), command.targetLevel(), userDirectory.requireCurrentUserId()));
+                command.topic(), command.targetLevel(), userDirectory.requireCurrentUserId(), clock.instant()));
         return summaryOf(set);
     }
 
@@ -73,7 +73,7 @@ public class AdminFlashcardService {
         // ------------- [1]. Lock the set and check cards may still be added -------------
         FlashcardSet set = requireSetForUpdate(command.flashcardSetId());
         set.requireAppendable(currentUser.hasRole(Roles.ADMIN));
-        set.touchContent();
+        set.touchContent(clock.instant());
         // ------------- [2]. Append them after the last card -------------
         int nextOrderNo = cardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
 

@@ -167,7 +167,7 @@ class PersonalFlashcardSetTest {
     }
 
     private static FlashcardSet catalogue() {
-        return FlashcardSet.draft("core", "Core", "", "general", "B1", OWNER);
+        return FlashcardSet.draft("core", "Core", "", "general", "B1", OWNER, Instant.now());
     }
 
     private String code(Throwable e) {

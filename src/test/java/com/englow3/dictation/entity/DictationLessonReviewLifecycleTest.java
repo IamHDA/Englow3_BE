@@ -59,7 +59,7 @@ class DictationLessonReviewLifecycleTest {
     }
 
     private static DictationLesson draftLesson() {
-        return DictationLesson.draft("airport", "At the airport", "travel", "A2", AUTHOR_ID);
+        return DictationLesson.draft("airport", "At the airport", "travel", "A2", AUTHOR_ID, Instant.now());
     }
 
     private static DictationLesson pendingLesson() {

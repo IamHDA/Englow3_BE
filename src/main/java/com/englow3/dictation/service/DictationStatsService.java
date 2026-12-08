@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.englow3.dictation.dto.result.DictationStatsResult;
 import com.englow3.dictation.dto.result.MistakeQueueResult;
 import com.englow3.dictation.dto.result.MistakeSentenceResult;
-import com.englow3.dictation.helper.DictationScorer;
 import com.englow3.dictation.helper.MissedWordCounter;
 import com.englow3.progress.api.StudyStreak;
 import com.englow3.dictation.query.DictationStatsQuery;
@@ -93,8 +92,7 @@ public class DictationStatsService {
     public MistakeQueueResult mistakeQueue() {
         UUID userId = userDirectory.requireCurrentUserId();
 
-        List<MistakeSentenceResult> sentences = statsQuery
-                .mistakeQueue(userId, DictationScorer.COMPLETION_THRESHOLD, MISTAKE_QUEUE_LIMIT).stream()
+        List<MistakeSentenceResult> sentences = statsQuery.mistakeQueue(userId, MISTAKE_QUEUE_LIMIT).stream()
                 .map(sentence -> new MistakeSentenceResult(sentence.sentenceId(),
                         presignedUrls.resolve(learningBucket, sentence.audioObjectKey(), mediaUrlTtl),
                         sentence.audioDurationSeconds(), sentence.audioStartMs(), sentence.audioEndMs(),

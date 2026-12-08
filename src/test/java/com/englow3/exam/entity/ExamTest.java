@@ -578,6 +578,6 @@ class ExamTest {
 
     private static Exam buildDraft(CertificateType type, CertificateVariant variant) {
         return Exam.draft("TOEIC Practice Test 1", "Two skills, seven parts", ExamType.MOCK, type, variant,
-                TargetLevel.B1, 7200, DECLARED_SCORE, new BigDecimal("600.0"), ADMIN_ID);
+                TargetLevel.B1, 7200, DECLARED_SCORE, new BigDecimal("600.0"), ADMIN_ID, Instant.now());
     }
 }

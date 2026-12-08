@@ -15,7 +15,6 @@ import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import java.util.List;
-import java.util.Set;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -39,8 +38,7 @@ public class UserDirectoryImpl implements UserDirectory {
 
     @Transactional(readOnly = true)
     public boolean isBackOfficeUser(UUID id) {
-        return userRepo.findById(id).map(user -> Set.of("ADMIN", "STAFF").contains(user.getRole().name()))
-                .orElse(false);
+        return userRepo.findById(id).map(user -> Roles.isBackOffice(user.getRole().name())).orElse(false);
     }
 
     @Transactional(readOnly = true)
