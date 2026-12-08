@@ -119,6 +119,71 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void theWrittenSkillsGoInPaperOrder() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
+        AttemptSectionResult reading = section(attempt, SectionType.READING);
+        List<AttemptSectionResult> paper = List.of(listening, reading, section(attempt, SectionType.SPEAKING));
+
+        assertRefused(() -> attempt.requireTurn(reading, paper, NOW), "SECTION_OUT_OF_ORDER");
+        attempt.requireTurn(listening, paper, NOW);
+        attempt.openSection(listening, SECTION_SECONDS, NOW);
+        attempt.submitSection(listening, NOW.plusSeconds(60));
+
+        attempt.requireTurn(reading, paper, NOW.plusSeconds(60));
+    }
+
+    @Test
+    void aSectionWhoseClockRanOutIsOverForTheNextOne() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);
+        AttemptSectionResult reading = section(attempt, SectionType.READING);
+        List<AttemptSectionResult> paper = List.of(listening, reading);
+
+        assertRefused(() -> attempt.requireTurn(reading, paper, NOW.plusSeconds(SECTION_SECONDS - 1)),
+                "SECTION_OUT_OF_ORDER");
+        attempt.requireTurn(reading, paper, NOW.plusSeconds(SECTION_SECONDS));
+    }
+
+    @Test
+    void speakingGoesBeforeTheWrittenSkillsOrAfterThemButNotBetween() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
+        AttemptSectionResult reading = section(attempt, SectionType.READING);
+        AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
+        List<AttemptSectionResult> paper = List.of(listening, reading, speaking);
+
+        attempt.requireTurn(speaking, paper, NOW);
+        attempt.openSection(listening, SECTION_SECONDS, NOW);
+        attempt.submitSection(listening, NOW.plusSeconds(60));
+        assertRefused(() -> attempt.requireTurn(speaking, paper, NOW.plusSeconds(60)), "SECTION_OUT_OF_ORDER");
+        attempt.openSection(reading, SECTION_SECONDS, NOW.plusSeconds(60));
+        attempt.submitSection(reading, NOW.plusSeconds(120));
+
+        attempt.requireTurn(speaking, paper, NOW.plusSeconds(120));
+    }
+
+    @Test
+    void noSectionOpensWhileAnotherOnesClockRuns() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);
+        AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
+
+        assertRefused(() -> attempt.requireTurn(listening, List.of(listening, speaking), NOW.plusSeconds(60)),
+                "SECTION_OUT_OF_ORDER");
+    }
+
+    @Test
+    void aPracticeTakesItsSectionsInAnyOrder() {
+        ExamAttempt practice = sectionedPractice(900);
+        AttemptSectionResult listening = section(practice, SectionType.LISTENING);
+        AttemptSectionResult speaking = opened(practice, SectionType.SPEAKING, NOW);
+        AttemptSectionResult reading = section(practice, SectionType.READING);
+
+        practice.requireTurn(reading, List.of(listening, reading, speaking), NOW);
+    }
+
+    @Test
     void refusesToOpenASectionTwice() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);

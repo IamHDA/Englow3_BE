@@ -132,8 +132,9 @@ public class ExamAttemptSectionService {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
-        requireGradingAllowance(attempt, section);
         Exam exam = requireExam(attempt);
+        attempt.requireTurn(section, inPaperOrder(exam, sections), clock.instant());
+        requireGradingAllowance(attempt, section);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
         attempt.openSection(section, limitSeconds, clock.instant());
@@ -221,15 +222,10 @@ public class ExamAttemptSectionService {
         // ------------- [1]. Sections in paper order, with the paper's own section ids -------------
         Exam exam = requireExam(attempt);
         Map<SectionType, ExamSection> paperSections = new EnumMap<>(SectionType.class);
-        Map<SectionType, Integer> position = new EnumMap<>(SectionType.class);
         for (ExamSection paperSection : examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())) {
-            position.putIfAbsent(paperSection.getSectionType(), position.size());
             paperSections.putIfAbsent(paperSection.getSectionType(), paperSection);
         }
-        List<SectionState> states = sections.stream()
-                .sorted(Comparator.comparingInt((AttemptSectionResult section) -> position
-                        .getOrDefault(section.getSectionType(), Integer.MAX_VALUE))
-                        .thenComparing(AttemptSectionResult::getSectionType))
+        List<SectionState> states = inPaperOrder(exam, sections).stream()
                 .map(section -> new SectionState(
                         Optional.ofNullable(paperSections.get(section.getSectionType())).map(ExamSection::getId)
                                 .orElse(null),
@@ -264,6 +260,18 @@ public class ExamAttemptSectionService {
                 draft.map(ExamAttemptDraft::getRevision).orElse(0L),
                 draft.map(found -> DraftAnswers.read(mapper, found.getAnswers())).orElse(List.of()), states, answers,
                 attempt.getConvertedScore(), attempt.getConvertedScore() == null && open);
+    }
+
+    private List<AttemptSectionResult> inPaperOrder(Exam exam, List<AttemptSectionResult> sections) {
+        Map<SectionType, Integer> position = new EnumMap<>(SectionType.class);
+        for (ExamSection paperSection : examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())) {
+            position.putIfAbsent(paperSection.getSectionType(), position.size());
+        }
+        return sections.stream()
+                .sorted(Comparator.comparingInt((AttemptSectionResult section) -> position
+                        .getOrDefault(section.getSectionType(), Integer.MAX_VALUE))
+                        .thenComparing(AttemptSectionResult::getSectionType))
+                .toList();
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {
