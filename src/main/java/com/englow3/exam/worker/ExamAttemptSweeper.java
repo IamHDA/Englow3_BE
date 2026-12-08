@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.englow3.exam.repository.ExamAttemptRepository;
-import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.exam.service.ExamSectionSweepService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +24,7 @@ public class ExamAttemptSweeper {
 
     private static final PageRequest PAGE = PageRequest.of(0, 50);
 
-    private final ExamAttemptSectionService sections;
+    private final ExamSectionSweepService sections;
     private final ExamAttemptRepository attemptRepo;
     private final Clock clock;
 

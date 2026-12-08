@@ -19,13 +19,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 
 import com.englow3.exam.repository.ExamAttemptRepository;
-import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.exam.service.ExamSectionSweepService;
 
 class ExamAttemptSweeperTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
 
-    private final ExamAttemptSectionService sections = mock(ExamAttemptSectionService.class);
+    private final ExamSectionSweepService sections = mock(ExamSectionSweepService.class);
     private final ExamAttemptRepository attemptRepo = mock(ExamAttemptRepository.class);
     private final ExamAttemptSweeper sweeper = new ExamAttemptSweeper(sections, attemptRepo, CLOCK);
 

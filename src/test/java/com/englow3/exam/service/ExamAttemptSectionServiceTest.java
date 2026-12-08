@@ -102,9 +102,15 @@ class ExamAttemptSectionServiceTest {
     private final PlacementRecorder placementRecorder = mock(PlacementRecorder.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final JsonMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final ExamAttemptSettlementService settlement = new ExamAttemptSettlementService(attemptRepo, answerRepo,
+            sectionResultRepo, examRepo, gradingQuery, answerGrader, events, placementRecorder, CLOCK);
+    private final ExamSectionHandInService handIn = new ExamSectionHandInService(answerRepo, answerOptionRepo,
+            conversionRepo, examRepo, answerGrader, settlement, mapper);
+    private final ExamSectionSweepService sweeper = new ExamSectionSweepService(attemptRepo, sectionResultRepo,
+            draftRepo, gradingQuery, recordingService, handIn, settlement, transactions, mapper, CLOCK);
     private final ExamAttemptSectionService service = new ExamAttemptSectionService(attemptRepo, sectionResultRepo,
-            examRepo, examSectionRepo, conversionRepo, gradingQuery, answerRepo, answerOptionRepo, draftRepo,
-            userDirectory, recordingService, answerGrader, events, placementRecorder, transactions, mapper, CLOCK);
+            examRepo, examSectionRepo, gradingQuery, answerRepo, draftRepo, userDirectory, recordingService,
+            answerGrader, handIn, settlement, transactions, mapper, CLOCK);
 
     private final UUID userId = UUID.randomUUID();
     private final UUID authorId = UUID.randomUUID();
@@ -962,7 +968,7 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
         assertThat(essays.get(0).getGradedAt()).isEqualTo(GRADED_AT);
@@ -977,10 +983,10 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
         graded(essays.get(1), "9.0");
 
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         AttemptSectionResult writing = section(SectionType.WRITING);
         assertThat(writing.getRawScore()).isEqualByComparingTo("16.67");
@@ -997,12 +1003,12 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "7.0"));
-        service.markAnswer(essays.get(0).getId());
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(1).getId());
         BigDecimal raw = section(SectionType.WRITING).getRawScore();
         BigDecimal band = section(SectionType.WRITING).getConvertedScore();
 
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo(raw);
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo(band);
@@ -1017,7 +1023,7 @@ class ExamAttemptSectionServiceTest {
         gradings.put(essays.get(0).getId(),
                 new AnswerGrader.Grading(essays.get(0).getId(), 1, "NEEDS_REVIEW", null, null, null, null));
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertThat(essays.get(0).isAwaitingMarks()).isTrue();
         assertThat(section(SectionType.WRITING).getRawScore()).isNull();
@@ -1030,7 +1036,7 @@ class ExamAttemptSectionServiceTest {
         UUID elsewhere = UUID.randomUUID();
         when(answerRepo.findExamAttemptIdById(elsewhere)).thenReturn(Optional.empty());
 
-        service.markAnswer(elsewhere);
+        settlement.markAnswer(elsewhere);
 
         verifyNoInteractions(attemptRepo, answerGrader);
     }
@@ -1041,7 +1047,7 @@ class ExamAttemptSectionServiceTest {
         when(answerRepo.findExamAttemptIdById(answerId)).thenReturn(Optional.of(attemptId));
         when(attemptRepo.findByIdForUpdate(attemptId)).thenReturn(Optional.empty());
 
-        service.markAnswer(answerId);
+        settlement.markAnswer(answerId);
 
         verifyNoInteractions(answerGrader);
     }
@@ -1052,7 +1058,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         var order = inOrder(attemptRepo, answerRepo, answerGrader);
         order.verify(attemptRepo).findByIdForUpdate(attempt.getId());
@@ -1075,13 +1081,13 @@ class ExamAttemptSectionServiceTest {
                 talk("Part 2", ResponseTaskType.PART_2), talk("Part 3", ResponseTaskType.PART_3));
         essays.forEach(essay -> graded(essay, "6.0"));
         parts.forEach(part -> graded(part, "6.0"));
-        essays.forEach(essay -> service.markAnswer(essay.getId()));
-        parts.forEach(part -> service.markAnswer(part.getId()));
+        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
+        parts.forEach(part -> settlement.markAnswer(part.getId()));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("6.5");
 
         corrected(essays.get(1), "9.0");
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("8.0");
@@ -1145,8 +1151,8 @@ class ExamAttemptSectionServiceTest {
                 talk("Part 2", ResponseTaskType.PART_2), talk("Part 3", ResponseTaskType.PART_3));
         essays.forEach(essay -> graded(essay, "6.0"));
         parts.forEach(part -> graded(part, "6.0"));
-        essays.forEach(essay -> service.markAnswer(essay.getId()));
-        parts.forEach(part -> service.markAnswer(part.getId()));
+        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
+        parts.forEach(part -> settlement.markAnswer(part.getId()));
         return essays;
     }
 
@@ -1166,14 +1172,14 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = scoredIeltsAttempt();
         org.mockito.Mockito.clearInvocations(placementRecorder);
 
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
         verifyNoInteractions(placementRecorder);
         corrected(essays.get(1), "9.0");
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         verify(placementRecorder).recordIeltsBand(userId, attempt.getId(), "C1", new BigDecimal("7.0"),
                 attempt.getStartedAt(), true);
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
         verify(placementRecorder, org.mockito.Mockito.times(1)).recordIeltsBand(any(), any(), any(), any(), any(),
                 org.mockito.Mockito.anyBoolean());
     }
@@ -1216,13 +1222,13 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
         graded(essays.get(1), "6.0");
-        essays.forEach(essay -> service.markAnswer(essay.getId()));
+        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
         corrected(essays.get(1), "9.0");
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
         BigDecimal band = section(SectionType.WRITING).getConvertedScore();
         graded(essays.get(1), "3.0");
 
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo(band);
@@ -1236,7 +1242,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         graded(essays.get(0), "6.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("6.67");
@@ -1253,7 +1259,7 @@ class ExamAttemptSectionServiceTest {
         essays.forEach(essay -> graded(essay, "7.0"));
         parts.forEach(part -> graded(part, "7.0"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         var asked = ArgumentCaptor.forClass(java.util.Collection.class);
         verify(answerGrader).current(asked.capture());
@@ -1270,10 +1276,10 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
         org.mockito.Mockito.clearInvocations(answerGrader);
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         var asked = ArgumentCaptor.forClass(java.util.Collection.class);
         verify(answerGrader).current(asked.capture());
@@ -1286,7 +1292,7 @@ class ExamAttemptSectionServiceTest {
         UUID attemptId = UUID.randomUUID();
         when(attemptRepo.findByIdForUpdate(attemptId)).thenReturn(Optional.empty());
 
-        service.sweep(attemptId);
+        sweeper.sweep(attemptId);
 
         verifyNoInteractions(answerGrader);
     }
@@ -1297,7 +1303,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         doThrow(new IllegalStateException("grading unavailable")).when(answerGrader).current(any());
 
-        assertThatThrownBy(() -> service.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> sweeper.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
 
         assertThat(essays.get(0).isAwaitingMarks()).isTrue();
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
@@ -1311,7 +1317,7 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "5.0");
         graded(essays.get(1), "7.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("6.5");
     }
@@ -1324,7 +1330,7 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "7.0");
         graded(essays.get(1), "5.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("6.5");
     }
@@ -1339,7 +1345,7 @@ class ExamAttemptSectionServiceTest {
         paper.add(first);
         graded(essays.get(0), "6.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getConvertedScore()).isEqualByComparingTo("4.0");
     }
@@ -1351,7 +1357,7 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Second essay"));
         essays.forEach(essay -> graded(essay, "7.0"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isNotNull();
         assertThat(section(SectionType.WRITING).getConvertedScore()).isNull();
@@ -1366,7 +1372,7 @@ class ExamAttemptSectionServiceTest {
         graded(parts.get(1), "7.0");
         graded(parts.get(2), "7.5");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.SPEAKING).getConvertedScore()).isEqualByComparingTo("7.0");
     }
@@ -1386,7 +1392,7 @@ class ExamAttemptSectionServiceTest {
         essays.forEach(essay -> graded(essay, "6.5"));
         parts.forEach(part -> graded(part, "7.0"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getConvertedScore()).isEqualByComparingTo("7.0");
@@ -1399,7 +1405,7 @@ class ExamAttemptSectionServiceTest {
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "6.0"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getRawScore()).isEqualByComparingTo("13.34");
         assertThat(section(SectionType.WRITING).getConvertedScore()).isNull();
@@ -1433,7 +1439,7 @@ class ExamAttemptSectionServiceTest {
         Instant clockRanOutAt = openedAndOverdue(SectionType.LISTENING, 60);
         draftOf(new SubmittedAnswer(listening.id(), List.of(right)), new SubmittedAnswer(reading.id(), List.of(right)));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         AttemptSectionResult handedIn = section(SectionType.LISTENING);
         assertThat(handedIn.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
@@ -1460,7 +1466,7 @@ class ExamAttemptSectionServiceTest {
         openedAndOverdue(SectionType.WRITING, 60);
         draftOf(new SubmittedAnswer(task.id(), List.of(), "What I had typed"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         gradingRequests(1);
@@ -1475,7 +1481,7 @@ class ExamAttemptSectionServiceTest {
         Instant clockRanOutAt = openedAndOverdue(SectionType.WRITING, 60);
         draftOf(new SubmittedAnswer(task.id(), List.of(), "What I had typed"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         AttemptAnswer stored = storedAnswers().get(0);
         assertThat(stored.getGradingStatus()).isEqualTo(AnswerGradingStatus.AWAITING_MARKS);
@@ -1498,7 +1504,7 @@ class ExamAttemptSectionServiceTest {
                 .thenReturn(List.of(choice(SectionType.LISTENING, UUID.randomUUID(), UUID.randomUUID())));
         openedAndOverdue(SectionType.LISTENING, 60);
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         assertThat(section(SectionType.LISTENING).getRawScore()).isEqualByComparingTo("0");
@@ -1512,7 +1518,7 @@ class ExamAttemptSectionServiceTest {
                 .thenReturn(List.of(task(ResponseTaskType.TASK_1, "Chart"), task(ResponseTaskType.TASK_2, "Essay")));
         openedAndOverdue(SectionType.WRITING, 60);
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(storedAnswers()).extracting(AttemptAnswer::getGradingStatus)
                 .containsOnly(AnswerGradingStatus.GRADED);
@@ -1532,7 +1538,7 @@ class ExamAttemptSectionServiceTest {
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(kept.id(), List.of()), new SubmittedAnswer(lost.id(), List.of()));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         var order = inOrder(recordingService, transactions);
         order.verify(recordingService).sealRecording(attempt.getId(), kept);
@@ -1556,7 +1562,7 @@ class ExamAttemptSectionServiceTest {
         when(gradingQuery.load(attempt)).thenReturn(List.of(unlisted));
         openedAndOverdue(SectionType.SPEAKING, 60);
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         verifyNoInteractions(recordingService);
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
@@ -1572,7 +1578,7 @@ class ExamAttemptSectionServiceTest {
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(part.id(), List.of()));
 
-        assertThatThrownBy(() -> service.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> sweeper.sweep(attempt.getId())).isInstanceOf(IllegalStateException.class);
 
         verify(transactions, never()).executeWithoutResult(any());
         verify(answerRepo, never()).saveAll(any());
@@ -1595,7 +1601,7 @@ class ExamAttemptSectionServiceTest {
         verify(answerRepo, never()).saveAll(any());
         assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         assertThat(gradingRequests(1)).extracting(AnswerGrader.Request::audioObjectKey)
@@ -1607,7 +1613,7 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.WRITING);
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         verifyNoInteractions(gradingQuery);
         verify(answerRepo, never()).saveAll(any());
@@ -1619,7 +1625,7 @@ class ExamAttemptSectionServiceTest {
     void sweepOfAnAttemptThatIsGoneChangesNothing() {
         UUID attemptId = UUID.randomUUID();
 
-        service.sweep(attemptId);
+        sweeper.sweep(attemptId);
 
         verify(answerRepo, never()).saveAll(any());
         verify(answerGrader, never()).request(any());
@@ -1632,7 +1638,7 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
@@ -1650,7 +1656,7 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
         draftOf(new SubmittedAnswer(listening.id(), List.of(right)));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         assertThat(section(SectionType.LISTENING).getSubmittedAt()).isEqualTo(attempt.getDeadlineAt());
@@ -1670,7 +1676,7 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
         draftOf(new SubmittedAnswer(reading.id(), List.of(right)));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(attempt.getRawScore()).isEqualByComparingTo("3");
@@ -1684,7 +1690,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         essays.forEach(essay -> graded(essay, "7.0"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         var asked = ArgumentCaptor.forClass(java.util.Collection.class);
         verify(answerGrader).current(asked.capture());
@@ -1698,7 +1704,7 @@ class ExamAttemptSectionServiceTest {
         ieltsSitting(SectionType.WRITING);
         handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
     }
@@ -1712,7 +1718,7 @@ class ExamAttemptSectionServiceTest {
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(NOW).isAfter(attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         assertThat(essays.get(0).isAwaitingMarks()).isTrue();
@@ -1726,7 +1732,7 @@ class ExamAttemptSectionServiceTest {
                 SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(essays.get(0).getAwardedRawScore()).isEqualByComparingTo("6.67");
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
@@ -1741,9 +1747,9 @@ class ExamAttemptSectionServiceTest {
         openedAndOverdue(SectionType.SPEAKING, 60);
         draftOf(new SubmittedAnswer(part.id(), List.of()));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
         Instant submittedAt = section(SectionType.SPEAKING).getSubmittedAt();
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         verify(recordingService, org.mockito.Mockito.times(1)).sealRecording(attempt.getId(), part);
         verify(answerRepo, org.mockito.Mockito.times(1)).saveAll(any());
@@ -1760,9 +1766,9 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
         Instant submittedAt = attempt.getSubmittedAt();
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         assertThat(attempt.getSubmittedAt()).isEqualTo(submittedAt);
@@ -1812,11 +1818,11 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "6.0");
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
         verifyNoInteractions(events, placementRecorder);
         graded(essays.get(1), "9.0");
 
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertAnnouncedOnce();
@@ -1828,8 +1834,8 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        service.markAnswer(essays.get(0).getId());
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertAnnouncedOnce();
     }
@@ -1840,7 +1846,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertAnnouncedOnce();
     }
@@ -1857,7 +1863,7 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
         draftOf(new SubmittedAnswer(reading.id(), List.of(right)));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertAnnouncedOnce();
@@ -1870,7 +1876,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         assertAnnouncedOnce();
@@ -1881,9 +1887,9 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertAnnouncedOnce();
     }
@@ -1894,11 +1900,11 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_1, "Chart"),
                 task(ResponseTaskType.TASK_2, "Essay"));
         essays.forEach(essay -> graded(essay, "6.0"));
-        essays.forEach(essay -> service.markAnswer(essay.getId()));
+        essays.forEach(essay -> settlement.markAnswer(essay.getId()));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
 
         corrected(essays.get(1), "9.0");
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(essays.get(1).getAwardedRawScore()).isEqualByComparingTo("10");
         assertThat(attempt.getRawScore()).isEqualByComparingTo("16.67");
@@ -1912,7 +1918,7 @@ class ExamAttemptSectionServiceTest {
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         verifyNoInteractions(events, placementRecorder);
@@ -1925,7 +1931,7 @@ class ExamAttemptSectionServiceTest {
         attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
         graded(essays.get(0), "6.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
         verifyNoInteractions(events, placementRecorder);
@@ -1953,10 +1959,10 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.PLACEMENT, SectionType.WRITING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
         corrected(essays.get(0), "9.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         verify(placementRecorder).record(eq(userId), eq(attempt.getId()), any(), eq(attempt.getStartedAt()));
     }
@@ -2073,8 +2079,8 @@ class ExamAttemptSectionServiceTest {
         graded(essays.get(0), "6.0");
         graded(essays.get(1), "9.0");
 
-        service.markAnswer(essays.get(0).getId());
-        service.markAnswer(essays.get(1).getId());
+        settlement.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(1).getId());
 
         assertThat(essays).extracting(AttemptAnswer::getAwardedRawScore).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("6.67"), new BigDecimal("10.00"));
@@ -2095,7 +2101,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         graded(essays.get(0), "7.0");
 
-        service.markAnswer(essays.get(0).getId());
+        settlement.markAnswer(essays.get(0).getId());
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
         verify(events).publishEvent((Object) new ExamSittingScored(attempt.getId(), userId, exam.getId(), false));
@@ -2128,7 +2134,7 @@ class ExamAttemptSectionServiceTest {
         Instant clockRanOutAt = openedAndOverdue(SectionType.WRITING, 60);
         draftOf(new SubmittedAnswer(chosen.id(), List.of(), "What I had typed"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(storedAnswers()).singleElement().satisfies(answer -> {
             assertThat(answer.getQuestionId()).isEqualTo(chosen.id());
@@ -2153,7 +2159,7 @@ class ExamAttemptSectionServiceTest {
         openedAndOverdue(SectionType.WRITING, 60);
         draftOf(new SubmittedAnswer(notChosen.id(), List.of(), "Not part of this practice"));
 
-        service.sweep(attempt.getId());
+        sweeper.sweep(attempt.getId());
 
         assertThat(storedAnswers()).singleElement().satisfies(answer -> {
             assertThat(answer.getQuestionId()).isEqualTo(chosen.id());
