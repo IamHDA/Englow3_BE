@@ -16,6 +16,7 @@ public final class PcmWav {
     }
 
     public static void validate(byte[] audio, int maximumSeconds) {
+        // ------------- [1]. A RIFF/WAVE file of an accepted size whose header length matches -------------
         if (audio == null || audio.length < MIN_FILE_BYTES || audio.length > MAX_FILE_BYTES
                 || !tag(audio, 0).equals("RIFF") || !tag(audio, 8).equals("WAVE")) {
             invalid();
@@ -24,6 +25,8 @@ public final class PcmWav {
         if (Integer.toUnsignedLong(buffer.getInt(4)) != audio.length - 8) {
             invalid();
         }
+        // ------------- [2]. Walk the chunks: exactly one 16 kHz mono 16-bit PCM format chunk and one data chunk
+        // -------------
         boolean format = false;
         long dataBytes = -1;
         for (int offset = 12; offset + 8 <= audio.length;) {
@@ -47,6 +50,7 @@ public final class PcmWav {
             }
             offset += 8 + (int) length + (int) (length % 2);
         }
+        // ------------- [3]. At least a second of sound, and no longer than allowed -------------
         if (!format || dataBytes < BYTES_PER_SECOND || dataBytes > (maximumSeconds + 1L) * BYTES_PER_SECOND) {
             invalid();
         }

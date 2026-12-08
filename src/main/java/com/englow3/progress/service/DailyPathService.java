@@ -45,11 +45,13 @@ public class DailyPathService {
     private final StudyCalendar calendar;
 
     public DailyPathResult dailyPath() {
+        // ------------- [1]. Read the clock once for the whole path -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
         LocalDate today = calendar.today();
         Instant startOfToday = calendar.startOfToday();
 
+        // ------------- [2]. Start every read in parallel -------------
         var studyDaysRead = reads
                 .fork(() -> pathQuery.studyDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
         var countersRead = reads.fork(() -> pathQuery.counters(userId, startOfToday, now));
@@ -61,6 +63,7 @@ public class DailyPathService {
         var productiveTasks = reads.fork(() -> pathQuery.productiveTasks(userId, startOfToday, TASKS_PER_KIND * 2));
         var roadmapPlan = reads.fork(() -> roadmapToday.today(userId));
 
+        // ------------- [3]. Work out the streak, XP and level -------------
         List<LocalDate> studyDays = studyDaysRead.get();
         var counters = countersRead.get();
         DailyPathQuery.ActivityTotals totals = counters.totals();
@@ -68,6 +71,7 @@ public class DailyPathService {
                 totals.dictationSentences(), totals.examAttempts(), totals.productiveAttempts()));
         ExperiencePoints.Level level = ExperiencePoints.levelFor(totalXp);
 
+        // ------------- [4]. Build the path, the quests and the stage title -------------
         var plan = roadmapPlan.get();
         var doneToday = new Today(setsToday.get(), lessonsToday.get());
         return new DailyPathResult(StudyStreak.count(studyDays, today), level.totalXp(), level.level(),
@@ -80,6 +84,7 @@ public class DailyPathService {
     private static List<DailyPlan.Node> nodes(Today today, List<DailyPathQuery.DueSet> dueSets,
             List<DailyPathQuery.PendingLesson> unfinishedLessons, List<DailyPathQuery.ProductiveTask> productiveTasks,
             RoadmapTodayReader.TodayPlan roadmap) {
+        // ------------- [1]. Count what was already studied today -------------
         Map<UUID, Long> cardsPerSetToday = today.sets().stream().collect(
                 Collectors.toMap(DailyPathQuery.StudiedSet::setId, DailyPathQuery.StudiedSet::cardCount, Long::sum));
         Map<UUID, Long> sentencesPerLessonToday = today.lessons().stream().collect(Collectors.toMap(
@@ -87,9 +92,11 @@ public class DailyPathService {
 
         List<DailyPlan.Finished> finished = finishedToday(today);
 
+        // ------------- [2]. Due flashcard sets are always candidates -------------
         List<DailyPlan.Candidate> candidates = new ArrayList<>();
         dueSets.forEach(set -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.FLASHCARD_REVIEW, set.setId(),
                 set.name(), set.dueCount(), cardsPerSetToday.getOrDefault(set.setId(), 0L), set.completionPercent())));
+        // ------------- [3]. With a roadmap, the roadmap decides the order -------------
         if (roadmap != null) {
             productiveTasks.stream().filter(DailyPathQuery.ProductiveTask::submittedToday)
                     .forEach(task -> finished.add(new DailyPlan.Finished(productiveKind(task.skill()), task.examId(),
@@ -101,6 +108,7 @@ public class DailyPathService {
             }
             return DailyPlan.buildInPlanOrder(finished, candidates);
         }
+        // ------------- [4]. Without one, add unfinished lessons and productive tasks -------------
         unfinishedLessons.forEach(lesson -> candidates.add(new DailyPlan.Candidate(DailyTaskKind.DICTATION,
                 lesson.lessonId(), lesson.title(), lesson.remainingSentences(),
                 sentencesPerLessonToday.getOrDefault(lesson.lessonId(), 0L), lesson.completionPercent())));

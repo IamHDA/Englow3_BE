@@ -15,6 +15,7 @@ public final class MissedWordCounter {
     }
 
     public static List<MissedWord> count(List<String[]> attempts, int limit) {
+        // ------------- [1]. Per expected word, count how often it was typed right and wrong -------------
         Map<String, long[]> tally = new LinkedHashMap<>();
 
         for (String[] attempt : attempts) {
@@ -42,6 +43,7 @@ public final class MissedWordCounter {
             }
         }
 
+        // ------------- [2]. Keep words missed at least once, with their accuracy -------------
         List<MissedWord> missed = new ArrayList<>();
         tally.forEach((word, counts) -> {
             if (counts[1] == 0) {
@@ -51,6 +53,7 @@ public final class MissedWordCounter {
             missed.add(new MissedWord(word, counts[1], counts[0], (int) Math.round(100.0 * counts[0] / total)));
         });
 
+        // ------------- [3]. Least accurate first, then most often missed -------------
         missed.sort(Comparator.comparingInt(MissedWord::accuracyPercent)
                 .thenComparing(Comparator.comparingLong(MissedWord::missedCount).reversed()));
 

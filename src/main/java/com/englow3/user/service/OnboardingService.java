@@ -56,6 +56,7 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingStateResult selectLearningPurposes(SelectLearningPurposesCommand command) {
+        // ------------- [1]. Resolve the chosen purposes -------------
         User user = lockCurrentUser();
         Set<LearningPurpose> purposes = EnumSet.noneOf(LearningPurpose.class);
         for (Integer id : command.purposeIds()) {
@@ -68,6 +69,7 @@ public class OnboardingService {
                 : LearningPurpose.fromId(command.primaryPurposeId())
                         .orElseThrow(() -> new NotFoundException("LEARNING_PURPOSE_NOT_FOUND",
                                 "One or more learning purposes do not exist"));
+        // ------------- [2]. Save them and move to the next step -------------
         user.selectLearningPurposes(purposes, primary);
         user.moveTo(isCertificateLearner(user) ? OnboardingStep.CERTIFICATE_TARGET : OnboardingStep.CURRENT_LEVEL);
 
@@ -91,6 +93,7 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingStateResult setCurrentLevel(SetCurrentLevelCommand command) {
+        // ------------- [1]. The level step needs a level and a purpose -------------
         User user = lockCurrentUser();
         if (command.level() == null) {
             throw levelAssessmentUnavailable(isCertificateLearner(user));
@@ -100,6 +103,7 @@ public class OnboardingService {
                     "The level step opens only once a learning purpose is chosen");
         }
 
+        // ------------- [2]. Record the level and move on -------------
         LearnerProfile profile = profileOf(user);
         profile.declareCurrentLevel(command.level(), clock.instant());
         user.moveTo(OnboardingStep.LEARNING_GOAL);
@@ -109,6 +113,7 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingStateResult setLearningGoal(SetLearningGoalCommand command) {
+        // ------------- [1]. The goal step needs a known level -------------
         User user = lockCurrentUser();
         LearnerProfile profile = profileOf(user);
         boolean certificateLearner = isCertificateLearner(user);
@@ -116,6 +121,7 @@ public class OnboardingService {
             throw new ConflictException("ONBOARDING_LEVEL_REQUIRED",
                     "The goal step opens only once the level is known");
         }
+        // ------------- [2]. Score goals are for certificate learners, level goals for the rest -------------
         if (command.targetScore() != null && !certificateLearner) {
             throw new BadRequestException("TARGET_SCORE_NOT_APPLICABLE",
                     "Only a certificate learner has a score to aim at");
@@ -128,6 +134,7 @@ public class OnboardingService {
         if (certificateLearner && command.certificateType() == null) {
             throw new BadRequestException("ONBOARDING_CERTIFICATE_TARGET_REQUIRED", "Choose a certificate first");
         }
+        // ------------- [3]. Scores must be on the scale and the target above the current score -------------
         requireGoal(certificateLearner, profile.getCurrentLevel(), command.targetScore(), command.targetLevel());
         BigDecimal currentScore = command.currentScore() != null ? command.currentScore()
                 : profile.getTargetCertificateType() == command.certificateType() ? profile.getCurrentScore() : null;
@@ -139,6 +146,7 @@ public class OnboardingService {
                     "The target score must be higher than the current score");
         }
 
+        // ------------- [4]. Save the goal and move on -------------
         profile.setGoal(certificateLearner ? command.certificateType() : null, certificateLearner ? currentScore : null,
                 command.targetScore(), command.targetDate(), command.targetLevel(), command.dailyStudyMinutes());
         user.moveTo(OnboardingStep.TARGET_SKILLS);

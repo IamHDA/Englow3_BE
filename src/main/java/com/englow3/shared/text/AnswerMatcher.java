@@ -129,18 +129,23 @@ public final class AnswerMatcher {
     }
 
     private static List<Piece> pieces(String text) {
+        // ------------- [1]. Nothing to read -------------
         List<Piece> pieces = new ArrayList<>();
         if (text == null) {
             return pieces;
         }
+        // ------------- [2]. Unify quotes and dashes, split numbers from attached markers, collapse spaces
+        // -------------
         String s = text.toLowerCase(Locale.ROOT).replaceAll("[‘’‚‛′`´]", "'").replaceAll("[“”„‟″]", "\"")
                 .replaceAll("[‐‑‒–—―−]", "-");
         s = DOTTED_MARKER.matcher(s).replaceAll(" $1m ");
         s = ATTACHED_MARKER.matcher(s).replaceAll("$1 $2");
         s = stripEdges(s.replaceAll("[\\s\\p{Z}]+", " ").strip());
+        // ------------- [3]. Drop quotes around the whole answer -------------
         while (s.length() >= 2 && s.startsWith("'") && s.endsWith("'")) {
             s = stripEdges(s.substring(1, s.length() - 1)).strip();
         }
+        // ------------- [4]. Read each word -------------
         if (s.isEmpty()) {
             return pieces;
         }
@@ -151,6 +156,7 @@ public final class AnswerMatcher {
     }
 
     private static void readWord(String raw, List<Piece> pieces) {
+        // ------------- [1]. A lone dash, or bare symbols, stay as they are -------------
         if (raw.matches("-+")) {
             pieces.add(new Text("-"));
             return;
@@ -162,10 +168,13 @@ public final class AnswerMatcher {
             }
             return;
         }
+        // ------------- [2]. A leading dash is kept with its word -------------
         if (word.startsWith("-")) {
             pieces.add(new Text(word));
             return;
         }
+        // ------------- [3]. Split at dashes; keep the dash between two numbers or times as a range marker
+        // -------------
         String previous = null;
         for (String part : word.split("-+")) {
             if (part.isEmpty()) {
@@ -181,6 +190,7 @@ public final class AnswerMatcher {
     }
 
     private static void readPart(String raw, List<Piece> pieces) {
+        // ------------- [1]. Trim edges and surrounding quotes -------------
         String part = stripEdges(raw);
         if (part.length() >= 2 && part.startsWith("'") && part.endsWith("'")) {
             part = stripEdges(part.substring(1, part.length() - 1));
@@ -188,6 +198,8 @@ public final class AnswerMatcher {
         if (part.isEmpty()) {
             return;
         }
+        // ------------- [2]. Percent, o'clock, times, money, ordinals, fractions and numbers get their own pieces
+        // -------------
         Matcher m;
         if (part.equals("%")) {
             pieces.add(new Text("percent"));
@@ -209,6 +221,7 @@ public final class AnswerMatcher {
         } else if ((m = NUMBER.matcher(part)).matches()) {
             pieces.add(number(part, m.group(1), m.group(2)));
         } else {
+            // ------------- [3]. Anything else is plain text -------------
             pieces.add(new Text(part));
         }
     }
@@ -249,6 +262,7 @@ public final class AnswerMatcher {
     }
 
     private static List<Piece> numberWords(List<Piece> pieces) {
+        // ------------- [1]. Find each run of number words from left to right -------------
         List<String> keys = pieces.stream().map(p -> p instanceof Text text ? text.key() : "").toList();
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -260,6 +274,7 @@ public final class AnswerMatcher {
                 i++;
                 continue;
             }
+            // ------------- [2]. Replace it by one number, or an ordinal -------------
             NumberWords.Run r = run.get();
             out.add(r.ordinal() ? new Text("#" + r.value()) : new Num(r.value(), true));
             i = r.end();
@@ -273,6 +288,7 @@ public final class AnswerMatcher {
         while (i < pieces.size()) {
             Piece piece = pieces.get(i);
             Piece next = i + 1 < pieces.size() ? pieces.get(i + 1) : null;
+            // ------------- [1]. "5 dollars" and "$5" read the same -------------
             if (isAmount(piece) && next instanceof Text unit && CURRENCY_WORDS.containsKey(unit.key())) {
                 out.add(new Text(amountOf(CURRENCY_WORDS.get(unit.key()), piece)));
                 i += 2;
@@ -280,9 +296,11 @@ public final class AnswerMatcher {
                 out.add(new Text(amountOf(symbol.key(), next)));
                 i += 2;
             } else if (keyOf(piece).equals("per") && next != null && keyOf(next).equals("cent")) {
+                // ------------- [2]. "per cent" is one word -------------
                 out.add(new Text("percent"));
                 i += 2;
             } else {
+                // ------------- [3]. Anything else passes through -------------
                 out.add(piece);
                 i++;
             }
@@ -308,6 +326,7 @@ public final class AnswerMatcher {
         while (i < pieces.size()) {
             Piece piece = pieces.get(i);
             String key = piece instanceof Text text ? text.key() : "";
+            // ------------- [1]. "half past three", "a quarter to four" -------------
             int skip = key.equals("a") && i + 1 < pieces.size() && keyOf(pieces.get(i + 1)).equals("quarter") ? 1 : 0;
             Optional<Clock> phrase = pastOrTo(pieces, i + skip);
             if (phrase.isPresent()) {
@@ -315,6 +334,7 @@ public final class AnswerMatcher {
                 i += skip + 3;
                 continue;
             }
+            // ------------- [2]. "seven thirty" -------------
             Piece next = i + 1 < pieces.size() ? pieces.get(i + 1) : null;
             if (piece instanceof Num hour && hour.spelled() && hour.value() >= 1 && hour.value() <= 23
                     && next instanceof Num minute && minute.spelled() && minute.value() >= 10 && minute.value() <= 59) {
@@ -322,11 +342,13 @@ public final class AnswerMatcher {
                 i += 2;
                 continue;
             }
+            // ------------- [3]. "five o'clock" -------------
             if (piece instanceof Num hour && hour.value() >= 1 && hour.value() <= 12 && keyOf(next).equals("oclock")) {
                 out.add(new Clock((int) hour.value(), 0, Half.ANY));
                 i += 2;
                 continue;
             }
+            // ------------- [4]. "7.30" -------------
             if (piece instanceof Decimal decimal && decimal.fraction().length() == 2 && decimal.whole().length() <= 2) {
                 Optional<Clock> clock = clock(decimal.whole(), decimal.fraction());
                 if (clock.isPresent()) {
@@ -335,6 +357,7 @@ public final class AnswerMatcher {
                     continue;
                 }
             }
+            // ------------- [5]. "am" or "pm" marks the time before it -------------
             if ((key.equals("am") || key.equals("pm")) && !out.isEmpty()) {
                 Optional<Piece> marked = mark(out.get(out.size() - 1), key.equals("am") ? Half.AM : Half.PM);
                 if (marked.isPresent()) {
@@ -343,10 +366,12 @@ public final class AnswerMatcher {
                     continue;
                 }
             }
+            // ------------- [6]. A redundant "o'clock" after a time -------------
             if (key.equals("oclock") && !out.isEmpty() && out.get(out.size() - 1) instanceof Clock) {
                 i++;
                 continue;
             }
+            // ------------- [7]. Anything else passes through -------------
             out.add(piece);
             i++;
         }
@@ -354,6 +379,7 @@ public final class AnswerMatcher {
     }
 
     private static Optional<Clock> pastOrTo(List<Piece> pieces, int i) {
+        // ------------- [1]. "half" or "quarter", then "past" or "to", then an hour -------------
         if (i + 2 >= pieces.size()) {
             return Optional.empty();
         }
@@ -365,6 +391,7 @@ public final class AnswerMatcher {
                 || hour.value() < 1 || hour.value() > 12) {
             return Optional.empty();
         }
+        // ------------- [2]. As hours and minutes; "quarter to" counts back from the next hour -------------
         int h = (int) hour.value();
         int minutes = key.equals("half") ? 30 : past ? 15 : 45;
         return Optional.of(new Clock(past ? h : (h == 1 ? 12 : h - 1), minutes, Half.ANY));
@@ -387,6 +414,7 @@ public final class AnswerMatcher {
         List<Piece> out = new ArrayList<>();
         int i = 0;
         while (i < pieces.size()) {
+            // ------------- [1]. "(the) 5th (of) May" -------------
             int j = keyOf(pieces.get(i)).equals("the") ? i + 1 : i;
             Optional<Integer> day = j < pieces.size() ? day(pieces.get(j)) : Optional.empty();
             if (day.isPresent()) {
@@ -398,6 +426,7 @@ public final class AnswerMatcher {
                     continue;
                 }
             }
+            // ------------- [2]. "May (the) 5th" -------------
             String month = MONTHS.get(keyOf(pieces.get(i)));
             if (month != null) {
                 j = i + 1 < pieces.size() && keyOf(pieces.get(i + 1)).equals("the") ? i + 2 : i + 1;
@@ -408,6 +437,7 @@ public final class AnswerMatcher {
                     continue;
                 }
             }
+            // ------------- [3]. Anything else passes through -------------
             out.add(pieces.get(i));
             i++;
         }
@@ -433,6 +463,7 @@ public final class AnswerMatcher {
         int i = 0;
         while (i < pieces.size()) {
             Piece piece = pieces.get(i);
+            // ------------- [1]. "three quarters", "a half" -------------
             Integer denominator = i + 1 < pieces.size() ? DENOMINATORS.get(keyOf(pieces.get(i + 1))) : null;
             long numerator = piece instanceof Num num && num.value() >= 1 && num.value() <= 9 ? num.value()
                     : keyOf(piece).equals("a") ? 1 : 0;
@@ -441,6 +472,7 @@ public final class AnswerMatcher {
                 i += 2;
                 continue;
             }
+            // ------------- [2]. Anything else passes through -------------
             out.add(piece);
             i++;
         }
@@ -451,6 +483,7 @@ public final class AnswerMatcher {
         List<Piece> out = new ArrayList<>();
         for (int i = 0; i < pieces.size(); i++) {
             String key = keyOf(pieces.get(i));
+            // ------------- [1]. "-" or "to" between two quantities is a range -------------
             if (key.equals("-") || key.equals("to")) {
                 boolean between = !out.isEmpty() && isQuantity(out.get(out.size() - 1)) && i + 1 < pieces.size()
                         && isQuantity(pieces.get(i + 1));
@@ -458,10 +491,12 @@ public final class AnswerMatcher {
                     out.add(new Text("-"));
                     continue;
                 }
+                // ------------- [2]. A stray dash is dropped -------------
                 if (key.equals("-")) {
                     continue;
                 }
             }
+            // ------------- [3]. Anything else passes through -------------
             out.add(pieces.get(i));
         }
         return out;

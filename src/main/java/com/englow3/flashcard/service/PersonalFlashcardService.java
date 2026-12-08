@@ -49,6 +49,7 @@ public class PersonalFlashcardService {
 
     @Transactional
     public PersonalSetResult createSet(SavePersonalSetCommand command) {
+        // ------------- [1]. The set, shared only with the owner's friends -------------
         UUID ownerId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
         Set<UUID> friendIds = distinct(command.friendIds());
@@ -59,6 +60,7 @@ public class PersonalFlashcardService {
         FlashcardSet set = flashcardSetRepo.save(draft);
         replaceShares(set.getId(), friendIds, now);
 
+        // ------------- [2]. Its cards, in the order given -------------
         int orderNo = 1;
         List<Flashcard> cards = new ArrayList<>();
         for (PersonalCardCommand card : command.cards()) {
@@ -77,6 +79,7 @@ public class PersonalFlashcardService {
 
     @Transactional
     public PersonalSetResult updateSet(UUID setId, SavePersonalSetCommand command) {
+        // ------------- [1]. The owner's own set, at the version they loaded -------------
         if (command.version() == null) {
             throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
         }
@@ -85,6 +88,7 @@ public class PersonalFlashcardService {
         Instant now = clock.instant();
         Set<UUID> friendIds = distinct(command.friendIds());
 
+        // ------------- [2]. Update it and who it is shared with -------------
         set.revisePersonal(command.name(), command.description(), command.topic(), command.targetLevel(),
                 command.visibility(), friendIds.size(), command.version(), now);
         requireFriends(ownerId, friendIds);
@@ -109,14 +113,17 @@ public class PersonalFlashcardService {
 
     @Transactional
     public PersonalCardImportResult importCards(UUID setId, ImportPersonalCardsCommand command) {
+        // ------------- [1]. Lock the owner's set -------------
         UUID ownerId = userDirectory.requireCurrentUserId();
         FlashcardSet set = requireOwnSetForUpdate(setId, ownerId);
+        // ------------- [2]. Drop duplicates when asked -------------
         List<Flashcard> existing = command.duplicatePolicy() == PersonalCardDuplicatePolicy.SKIP_EXACT
                 ? flashcardRepo.findByFlashcardSetIdOrderByOrderNo(set.getId())
                 : List.of();
         List<PersonalCardCommand> accepted = PersonalCardImport.accepted(command.cards(), command.duplicatePolicy(),
                 existing);
         int skippedCount = command.cards().size() - accepted.size();
+        // ------------- [3]. Append the rest after the last card -------------
         int orderNo = flashcardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
         List<Flashcard> cards = new ArrayList<>(accepted.size());
         for (PersonalCardCommand card : accepted) {

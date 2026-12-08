@@ -48,11 +48,13 @@ public class BlogImageService {
 
     @Transactional
     public BlogImageUploadTicket startUpload(StartImageUploadCommand command) {
+        // ------------- [1]. An accepted image type and size, within the upload rate limit -------------
         BlogImages.requireAccepted(command.contentType(), command.contentLength());
 
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "blog-image-upload", MAX_STARTS_PER_WINDOW, START_WINDOW);
 
+        // ------------- [2]. Record the image, then hand out a signed upload link -------------
         UUID imageId = UUID.randomUUID();
         String objectKey = BlogImages.objectKey(me, imageId, command.contentType());
         imageRepo.save(BlogPostImage.issue(imageId, me, objectKey, command.contentType(), (int) command.contentLength(),
@@ -66,11 +68,13 @@ public class BlogImageService {
     }
 
     public int removeUnattached() {
+        // ------------- [1]. Images never attached to a post, older than the cutoff -------------
         Instant cutoff = Instant.now(clock).minus(UNATTACHED_IMAGE_AGE);
         int removed = 0;
         while (true) {
             List<BlogPostImage> stale = imageRepo.findTop100ByPostIdIsNullAndCreatedAtBeforeOrderByCreatedAtAsc(cutoff);
             int removedInBatch = 0;
+            // ------------- [2]. Delete each row that is still unattached, then its stored file -------------
             for (BlogPostImage image : stale) {
                 Integer deleted = transactions.execute(tx -> imageRepo.deleteIfUnattached(image.getId()));
                 if (deleted == null || deleted == 0) {
@@ -83,6 +87,7 @@ public class BlogImageService {
                     log.warn("Could not remove the object of unattached blog image {}", image.getId(), failure);
                 }
             }
+            // ------------- [3]. Repeat until a batch removes nothing -------------
             removed += removedInBatch;
             if (removedInBatch == 0) {
                 return removed;

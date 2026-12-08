@@ -17,10 +17,12 @@ public final class PersonalCardImport {
 
     public static List<PersonalCardCommand> accepted(List<PersonalCardCommand> incoming,
             PersonalCardDuplicatePolicy policy, List<Flashcard> existing) {
+        // ------------- [1]. KEEP accepts everything -------------
         if (policy == PersonalCardDuplicatePolicy.KEEP) {
             return List.copyOf(incoming);
         }
 
+        // ------------- [2]. Otherwise skip cards whose word and meaning the set or the batch already has -------------
         Set<Pair> known = new HashSet<>();
         existing.forEach(card -> known.add(pair(card.getLemma(), card.getDefinitionVi())));
         List<PersonalCardCommand> accepted = new ArrayList<>(incoming.size());
@@ -37,7 +39,9 @@ public final class PersonalCardImport {
     }
 
     private static String canonical(String text) {
+        // ------------- [1]. Unify line ends and Unicode composition -------------
         String lineEnds = Normalizer.normalize(text.replace("\r\n", "\n").replace('\r', '\n'), Normalizer.Form.NFC);
+        // ------------- [2]. Trim whitespace the way JavaScript's trim() does, so client and server agree -------------
         int start = 0;
         while (start < lineEnds.length()) {
             int codePoint = lineEnds.codePointAt(start);

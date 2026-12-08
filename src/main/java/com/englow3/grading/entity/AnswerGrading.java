@@ -55,6 +55,7 @@ public class AnswerGrading extends BasePersistedEntity {
 
     public static AnswerGrading request(UUID answerId, UUID submittedBy, UUID promptAuthorId, GradingSkill skill,
             String promptSnapshot, String answerText, String audioObjectKey, Instant now) {
+        // ------------- [1]. Writing needs text, speaking needs a recording -------------
         if (skill == GradingSkill.WRITING && (answerText == null || answerText.isBlank())) {
             throw new BadRequestException("GRADING_ANSWER_EMPTY", "There is no writing to mark");
         }
@@ -64,6 +65,7 @@ public class AnswerGrading extends BasePersistedEntity {
             throw new BadRequestException("GRADING_REQUEST_INVALID",
                     "A grading needs the prompt, and text for writing or a recording for speaking");
         }
+        // ------------- [2]. Queue the first revision -------------
         AnswerGrading grading = new AnswerGrading();
         grading.id = UUID.randomUUID();
         grading.answerId = answerId;
@@ -113,10 +115,12 @@ public class AnswerGrading extends BasePersistedEntity {
     }
 
     public AnswerGrading correct(UUID administratorId, String report, BigDecimal overall, String note, Instant now) {
+        // ------------- [1]. Only a completed grading can be corrected, by a reviewer with a note -------------
         if (status != AnswerGradingStatus.COMPLETED) {
             throw new ConflictException("GRADING_NOT_CORRECTABLE", "Only a completed grading can be corrected");
         }
         requireReviewer(administratorId, note);
+        // ------------- [2]. The correction is a new revision of the same answer -------------
         AnswerGrading correction = new AnswerGrading();
         correction.id = UUID.randomUUID();
         correction.answerId = answerId;

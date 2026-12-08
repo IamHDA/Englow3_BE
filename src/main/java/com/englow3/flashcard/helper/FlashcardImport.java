@@ -39,6 +39,7 @@ public final class FlashcardImport {
     }
 
     public static Report read(ObjectMapper objectMapper, String json) {
+        // ------------- [1]. A list of cards within the size limit -------------
         JsonNode root = cardsOf(parse(objectMapper, json));
         if (root == null) {
             throw new BadRequestException("FLASHCARD_IMPORT_NOT_A_LIST",
@@ -49,6 +50,7 @@ public final class FlashcardImport {
                     "A file may hold at most %d cards; this one has %d".formatted(MAX_CARDS, root.size()));
         }
 
+        // ------------- [2]. Each row becomes a card or a rejection with its reason; repeats are rejected -------------
         List<NewCard> cards = new ArrayList<>();
         List<Rejection> rejections = new ArrayList<>();
         Set<String> seen = new HashSet<>();

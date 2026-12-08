@@ -51,6 +51,7 @@ public class TutorAudioService {
     }
 
     public UploadPermit reserveUpload() {
+        // ------------- [1]. Voice is on, and the user has no other upload running -------------
         if (!enabled || !aiEnabled || !policy.accepting())
             throw new ConflictException("TUTOR_VOICE_DISABLED", "Voice input is unavailable");
         UUID user = users.requireCurrentUserId();
@@ -60,6 +61,7 @@ public class TutorAudioService {
             active.remove(user);
             throw new ConflictException("TUTOR_AUDIO_BUSY", "Voice input is busy; retry shortly");
         }
+        // ------------- [2]. The permit frees both slots once, however often it is closed -------------
         AtomicBoolean closed = new AtomicBoolean();
         return () -> {
             if (closed.compareAndSet(false, true)) {
@@ -70,11 +72,13 @@ public class TutorAudioService {
     }
 
     public TutorRecordingResult upload(UUID clientId, String locale, byte[] wav) {
+        // ------------- [1]. Voice is on, the language is supported, the file is valid WAV -------------
         if (!enabled || !aiEnabled || !policy.accepting())
             throw new ConflictException("TUTOR_VOICE_DISABLED", "Voice input is unavailable");
         if (!Set.of("en-US", "vi-VN").contains(locale))
             throw new BadRequestException("TUTOR_AUDIO_LOCALE", "Choose English or Vietnamese");
         TutorWav.validate(wav);
+        // ------------- [2]. Reserve the recording under the client's id; a retry returns the first one -------------
         UUID user = users.requireCurrentUserId();
         String fingerprint = TutorDelivery.fingerprint(locale, wav);
         Reserved reserved = transactions.execute(tx -> {
@@ -91,6 +95,8 @@ public class TutorAudioService {
             return new Reserved(recordingRepo
                     .saveAndFlush(TutorRecording.receiving(user, clientId, fingerprint, wav.length, locale)), true);
         });
+        // ------------- [3]. Store the file, then queue the transcription unless the recording was deleted meanwhile
+        // -------------
         TutorRecording recording = reserved.recording();
         if (!reserved.accepted())
             return TutorRecordingResult.of(recording);
@@ -112,10 +118,12 @@ public class TutorAudioService {
                 return TutorRecordingResult.of(locked);
             });
         } catch (RuntimeException failure) {
+            // ------------- [4]. On failure mark the recording failed -------------
             transactions.executeWithoutResult(tx -> recordingRepo.lockById(recording.getId())
                     .ifPresent(row -> row.failed("TUTOR_AUDIO_UPLOAD_FAILED")));
             throw failure;
         } finally {
+            // ------------- [5]. Delete the stored file unless a job will read it -------------
             boolean keep = recordingRepo.findById(recording.getId())
                     .map(row -> "QUEUED".equals(row.getStatus()) || "READY".equals(row.getStatus())).orElse(false);
             if (!keep)

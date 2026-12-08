@@ -52,10 +52,12 @@ public final class DictationTokenizer {
     }
 
     private static List<Piece> pieces(String text) {
+        // ------------- [1]. Nothing to read -------------
         List<Piece> pieces = new ArrayList<>();
         if (text == null) {
             return pieces;
         }
+        // ------------- [2]. Each spoken word, split at dashes; punctuation alone is skipped -------------
         int index = 0;
         for (String raw : text.trim().split("\\s+")) {
             if (raw.replaceAll(PUNCTUATION, "").isEmpty()) {
@@ -70,6 +72,7 @@ public final class DictationTokenizer {
     }
 
     private static void read(String part, int index, List<Piece> pieces) {
+        // ------------- [1]. Times, money, percentages, ordinals and numbers become number pieces -------------
         String core = EDGES.matcher(part).replaceAll("");
         Matcher m;
         if ((m = CLOCK.matcher(core)).matches()) {
@@ -91,6 +94,7 @@ public final class DictationTokenizer {
         } else if ((m = NUMBER.matcher(core)).matches()) {
             pieces.add(amount(m.group(1), m.group(2), index));
         } else {
+            // ------------- [2]. Anything else is a plain word -------------
             String word = part.replaceAll(PUNCTUATION, "");
             if (!word.isEmpty()) {
                 pieces.add(Piece.word(word, index));
@@ -111,6 +115,7 @@ public final class DictationTokenizer {
     }
 
     private static List<Piece> numbers(List<Piece> pieces) {
+        // ------------- [1]. Find each run of number words ("twenty one") from left to right -------------
         List<String> keys = pieces.stream().map(Piece::key).toList();
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -122,6 +127,7 @@ public final class DictationTokenizer {
                 i++;
                 continue;
             }
+            // ------------- [2]. Replace the run by one number piece covering the same words -------------
             long number = run.get().value();
             int to = pieces.get(run.get().end() - 1).to();
             out.add(run.get().ordinal() ? new Piece("#" + number, null, start.from(), to)
@@ -137,6 +143,7 @@ public final class DictationTokenizer {
         while (i < pieces.size()) {
             Piece piece = pieces.get(i);
             String key = piece.key();
+            // ------------- [1]. "half past three", "quarter to four": an hour and minutes -------------
             if ((key.equals("half") || key.equals("quarter")) && i + 2 < pieces.size()) {
                 String relation = pieces.get(i + 1).key();
                 Long hour = pieces.get(i + 2).value();
@@ -152,6 +159,7 @@ public final class DictationTokenizer {
                     continue;
                 }
             }
+            // ------------- [2]. "o'clock", "am", "pm" join the number before them -------------
             if ((key.equals("oclock") || key.equals("am") || key.equals("pm")) && !out.isEmpty()) {
                 Piece previous = out.get(out.size() - 1);
                 if (previous.value() != null && previous.value() < 60) {
@@ -160,6 +168,7 @@ public final class DictationTokenizer {
                     continue;
                 }
             }
+            // ------------- [3]. "per cent" is one word -------------
             if (key.equals("per") && i + 1 < pieces.size() && pieces.get(i + 1).key().equals("cent")) {
                 out.add(new Piece("percent", null, piece.from(), pieces.get(i + 1).to()));
                 i += 2;
@@ -168,6 +177,7 @@ public final class DictationTokenizer {
             out.add(piece);
             i++;
         }
+        // ------------- [4]. Pieces become tokens -------------
         return out.stream().map(p -> new Token(p.key(), p.from(), p.to())).toList();
     }
 }

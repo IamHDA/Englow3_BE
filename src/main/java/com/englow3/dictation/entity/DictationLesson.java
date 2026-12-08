@@ -146,6 +146,7 @@ public class DictationLesson {
     }
 
     public void updateDraft(CreateDictationLessonCommand source, long expectedVersion, Instant now) {
+        // ------------- [1]. Only an unpublished draft or rejected item, at the version the editor loaded -------------
         if ((status != DictationLessonStatus.DRAFT && status != DictationLessonStatus.REJECTED)
                 || publishedAt != null) {
             throw new ConflictException("CONTENT_NOT_EDITABLE",
@@ -154,6 +155,7 @@ public class DictationLesson {
         if (version != expectedVersion) {
             throw new ConflictException("CONTENT_CHANGED", "This item changed. Reload before saving again");
         }
+        // ------------- [2]. Overwrite its fields -------------
         this.slug = source.slug();
         this.title = source.title();
         this.topic = source.topic();

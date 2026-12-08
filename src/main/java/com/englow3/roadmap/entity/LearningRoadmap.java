@@ -85,9 +85,11 @@ public class LearningRoadmap extends BasePersistedEntity {
 
     private static LearningRoadmap base(UUID id, UUID userId, RoadmapGoalType goalType, LocalDate targetDate,
             CefrLevel startLevel, Integer dailyMinutes, UUID token) {
+        // ------------- [1]. The starting level must be known -------------
         if (startLevel == null) {
             throw new BadRequestException("ROADMAP_LEVEL_UNKNOWN", "The starting level is not known yet");
         }
+        // ------------- [2]. A roadmap waiting for its plan -------------
         LearningRoadmap roadmap = new LearningRoadmap();
         roadmap.id = Objects.requireNonNull(id);
         roadmap.userId = Objects.requireNonNull(userId);

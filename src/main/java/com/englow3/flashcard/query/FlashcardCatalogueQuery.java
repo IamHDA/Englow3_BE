@@ -69,6 +69,7 @@ public class FlashcardCatalogueQuery {
 
     public Page<FlashcardSetSummaryResult> search(UUID userId, Collection<UUID> friendIds, Instant now,
             FlashcardSetScope scope, String topic, String term, String sort, Pageable page) {
+        // ------------- [1]. Sort and shelf chosen from fixed lists, never from the caller's text -------------
         String order = switch (sort) {
             case "due" -> "due_count desc";
             case "progress" -> "(mastered_count::numeric / nullif(card_count, 0)) desc nulls last";
@@ -81,12 +82,14 @@ public class FlashcardCatalogueQuery {
             case MINE -> "s.kind = 'PERSONAL' and s.created_by_user_id = :userId";
             case COMMUNITY -> "s.kind = 'PERSONAL' and s.created_by_user_id <> :userId and " + VISIBLE;
         };
+        // ------------- [2]. The search term as an escaped LIKE pattern -------------
         String query = term == null ? "" : term.trim().toLowerCase(Locale.ROOT);
         String pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         var params = audience(userId, friendIds).addValue("now", SqlTime.at(now))
                 .addValue("topic", topic == null ? "" : topic.trim()).addValue("term", query)
                 .addValue("pattern", pattern).addValue("limit", page.getPageSize())
                 .addValue("offset", page.getOffset());
+        // ------------- [3]. Count, then read the page -------------
         String with = CATALOGUE.formatted(shelf);
         long total = jdbc.sql(with + "select count(*) " + FILTER).paramSource(params).query(Long.class).single();
         var items = jdbc.sql(

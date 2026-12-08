@@ -78,16 +78,19 @@ public class BlogModerationService {
 
     @Transactional(readOnly = true)
     public Page<ModerationQueueItemResult> queue(ModerationQueueFilter filter, Pageable page) {
+        // ------------- [1]. Page and sort -------------
         Pageable pageable = PageRequest.of(page.getPageNumber(), pageSize(page));
         int offset = (int) Math.min(pageable.getOffset(), Integer.MAX_VALUE);
         BlogQueueSort sort = filter.sort() == null ? BlogQueueSort.OLDEST : filter.sort();
 
+        // ------------- [2]. Reported targets with previews and author profiles -------------
         List<QueueRow> rows = queueQuery.queue(filter.type(), sort, pageable.getPageSize(), offset);
         Map<TargetKey, TargetPreviewRow> previews = previewsOf(rows);
         Set<UUID> authorIds = previews.values().stream().map(TargetPreviewRow::authorId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, PublicProfile> profiles = profilesOf(authorIds);
 
+        // ------------- [3]. One queue item per target -------------
         List<ModerationQueueItemResult> content = rows.stream()
                 .map(row -> queueItem(row, previews.get(new TargetKey(row.targetType(), row.targetId())), profiles))
                 .toList();
@@ -137,18 +140,21 @@ public class BlogModerationService {
     }
 
     private ModerationTargetResult describe(BlogTargetType type, UUID targetId) {
+        // ------------- [1]. The target and its reports; with neither, there is nothing to show -------------
         Optional<Loaded> loaded = load(type, targetId);
         List<BlogReport> reports = reportRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(type, targetId);
         if (loaded.isEmpty() && reports.isEmpty()) {
             throw targetNotFound(type, targetId);
         }
 
+        // ------------- [2]. Profiles of the author and every reporter -------------
         Set<UUID> personIds = new HashSet<>();
         loaded.map(Loaded::authorId).ifPresent(personIds::add);
         reports.forEach(report -> personIds.add(report.getReporterId()));
         personIds.remove(null);
         Map<UUID, PublicProfile> profiles = profilesOf(personIds);
 
+        // ------------- [3]. Assemble; a deleted target still shows its reports -------------
         List<ModerationTargetResult.Report> reportResults = reports.stream()
                 .map(report -> new ModerationTargetResult.Report(report.getId(),
                         authorOf(report.getReporterId(), profiles), report.getReason(), report.getDetail(),

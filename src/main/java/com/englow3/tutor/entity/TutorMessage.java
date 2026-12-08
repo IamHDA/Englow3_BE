@@ -148,11 +148,13 @@ public class TutorMessage {
 
     public void answer(String content, String model, String promptVersion, Integer inputTokens, Integer outputTokens,
             Instant now) {
+        // ------------- [1]. Only a pending reply with real content -------------
         requirePending("answered");
         if (content == null || content.isBlank()) {
             throw new BadRequestException("TUTOR_REPLY_EMPTY", "The tutor returned nothing to show");
         }
 
+        // ------------- [2]. Store the answer and mark it ready -------------
         this.content = content.strip();
         this.model = model;
         this.promptVersion = promptVersion;
@@ -183,6 +185,8 @@ public class TutorMessage {
     }
 
     public void restart(boolean regenerate) {
+        // ------------- [1]. Regenerate a ready reply, or retry a failed or cancelled one, at most three times
+        // -------------
         if (role != TutorMessageRole.ASSISTANT || (regenerate ? status != TutorMessageStatus.READY
                 : status != TutorMessageStatus.FAILED && status != TutorMessageStatus.CANCELLED)) {
             throw new ConflictException("TUTOR_REPLY_NOT_RETRYABLE", "This reply cannot be restarted");
@@ -190,6 +194,7 @@ public class TutorMessage {
         if (restartCount >= 3) {
             throw new ConflictException("TUTOR_RETRY_LIMIT", "Start a new question after three restarts");
         }
+        // ------------- [2]. New revision, back to pending, everything about the old answer cleared -------------
         revision++;
         restartCount++;
         streamEpoch = null;
@@ -215,8 +220,10 @@ public class TutorMessage {
 
     public void selectAnswer(String text, String model, Integer input, Integer output, String sources,
             String correction, Instant now) {
+        // ------------- [1]. Only a finished tutor reply -------------
         if (role != TutorMessageRole.ASSISTANT || status == TutorMessageStatus.PENDING)
             throw new ConflictException("TUTOR_HISTORY_UNAVAILABLE", "Wait for this reply to finish");
+        // ------------- [2]. New revision carrying the chosen earlier answer -------------
         revision++;
         content = text;
         status = TutorMessageStatus.READY;

@@ -106,6 +106,7 @@ public class UserService {
     }
 
     private String upload(MultipartFile image, UUID userId, String kind) {
+        // ------------- [1]. Check size and declared type -------------
         if (image == null || image.isEmpty()) {
             throw new BadRequestException("IMAGE_REQUIRED", "No image was uploaded");
         }
@@ -118,6 +119,7 @@ public class UserService {
                     "Only PNG, JPEG and WebP images are accepted, got %s".formatted(image.getContentType()));
         }
 
+        // ------------- [2]. Check the file really is that image, then store it -------------
         String objectKey = "users/%s/%s/%s.%s".formatted(userId, kind, UUID.randomUUID(), extension);
         try {
             var content = new BufferedInputStream(image.getInputStream());

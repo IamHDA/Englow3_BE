@@ -31,10 +31,12 @@ public class BlogModerationQueueQuery {
     private final JdbcClient jdbcClient;
 
     public List<QueueRow> queue(BlogTargetType type, BlogQueueSort sort, int limit, int offset) {
+        // ------------- [1]. Order chosen from fixed values, never from the caller's text -------------
         String order = switch (sort) {
             case OLDEST -> "min(r.created_at), r.target_id";
             case MOST_REPORTED -> "count(*) desc, min(r.created_at), r.target_id";
         };
+        // ------------- [2]. Open reports grouped by target -------------
         Map<String, Object> params = new HashMap<>();
         params.put("open", BlogReportStatus.OPEN.name());
         params.put("limit", limit);
@@ -68,6 +70,7 @@ public class BlogModerationQueueQuery {
 
     public List<TargetPreviewRow> previews(Collection<UUID> postIds, Collection<UUID> commentIds) {
         List<TargetPreviewRow> rows = new ArrayList<>();
+        // ------------- [1]. Posts: title and the start of the body -------------
         if (!postIds.isEmpty()) {
             rows.addAll(jdbcClient.sql("""
                     select id, author_id, title, left(body, :bodyHeadLength) as body_head, status, created_at
@@ -79,6 +82,7 @@ public class BlogModerationQueueQuery {
                             rs.getString("status"), SqlTime.read(rs, "created_at"), null))
                     .list());
         }
+        // ------------- [2]. Comments: the start of the body and the post they sit under -------------
         if (!commentIds.isEmpty()) {
             rows.addAll(jdbcClient.sql("""
                     select c.id, c.author_id, left(c.body, :bodyHeadLength) as body_head, c.status, c.created_at,

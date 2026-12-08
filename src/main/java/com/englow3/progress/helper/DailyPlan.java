@@ -54,11 +54,13 @@ public final class DailyPlan {
 
     private static List<Node> nodes(List<Finished> finished, List<Candidate> ordered) {
 
+        // ------------- [1]. Remember which tasks are still outstanding -------------
         Set<String> outstanding = new HashSet<>();
         for (Candidate candidate : ordered) {
             outstanding.add(key(candidate.kind(), candidate.targetId(), candidate.partId()));
         }
 
+        // ------------- [2]. Finished tasks come first, unless they are still outstanding -------------
         List<Node> nodes = new ArrayList<>();
         int order = 1;
 
@@ -70,6 +72,7 @@ public final class DailyPlan {
                     order++, 0, done.unitsDoneToday(), done.completionPercent(), 0));
         }
 
+        // ------------- [3]. The first outstanding task is current, the rest are upcoming -------------
         for (int i = 0; i < ordered.size(); i++) {
             Candidate candidate = ordered.get(i);
             DailyTaskStatus status = i == 0 ? DailyTaskStatus.CURRENT : DailyTaskStatus.UPCOMING;

@@ -43,6 +43,7 @@ public class AnswerGradingHandler implements AiJobHandler {
     @Override
     public Outcome run(UUID jobId, UUID targetId, String inputPayload) {
         try {
+            // ------------- [1]. Read the payload and check it is this grading's -------------
             JsonNode input = mapper.readTree(inputPayload);
             if (!targetId.toString().equals(input.path("gradingId").asString(""))) {
                 return Outcome.permanentFailure("GRADING_PAYLOAD_INVALID", "Grading identity does not match");
@@ -50,6 +51,7 @@ public class AnswerGradingHandler implements AiJobHandler {
             GradingSkill skill = GradingSkill.valueOf(input.path("skill").asString(""));
             String transcript = null;
             JsonNode acoustic = null;
+            // ------------- [2]. Speaking: transcribe and assess the recording -------------
             if (skill == GradingSkill.SPEAKING) {
                 byte[] audio = storage.download(bucket, input.path("objectKey").asString(""));
                 if (audio.length < 44 || audio[0] != 'R' || audio[1] != 'I' || audio[2] != 'F' || audio[3] != 'F'
@@ -64,6 +66,7 @@ public class AnswerGradingHandler implements AiJobHandler {
                             "Acoustic evidence is incomplete; request human review");
                 }
             }
+            // ------------- [3]. Gather the task, the response and any speech evidence -------------
             var evidence = mapper.createObjectNode();
             evidence.set("task", mapper.readTree(input.path("promptSnapshot").asString("")));
             evidence.put("response",
@@ -79,15 +82,18 @@ public class AnswerGradingHandler implements AiJobHandler {
                 }
                 evidence.set("speechEvidence", speechEvidence);
             }
+            // ------------- [4]. Ask the model and validate its report -------------
             String raw = llm.generateStructured(GradingRubric.systemPrompt(skill), mapper.writeValueAsString(evidence),
                     3000);
             String content = mapper.readTree(raw).path("content").asString("");
             String normalized = GradingRubric.validate(mapper, skill, content).report();
+            // ------------- [5]. Return the report and the transcript -------------
             var result = mapper.createObjectNode();
             result.set("report", mapper.readTree(normalized));
             result.put("transcript", transcript);
             return Outcome.succeeded(result.toString());
         } catch (LlmException e) {
+            // ------------- [6]. Map provider failures to retryable or final outcomes -------------
             return e.isRetryable()
                     ? Outcome.transientFailure(e.getCode(), "The grading provider is unavailable")
                             .retryAfter(e.getRetryAfter())

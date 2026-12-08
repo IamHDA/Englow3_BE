@@ -70,6 +70,7 @@ public class Question extends BasePersistedEntity {
             DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, int orderNo,
             BigDecimal maxRawScore, String explanation, UUID sourceQuestionId, String rubricNotes, String sampleAnswer,
             Integer minimumWords, ResponseTaskType taskType) {
+        // ------------- [1]. Fields only a written or spoken response question may carry -------------
         if (!questionType.isProductive() && (rubricNotes != null || sampleAnswer != null || minimumWords != null)) {
             throw new BadRequestException("QUESTION_PRODUCTIVE_FIELDS_NOT_ALLOWED",
                     "Rubric notes, a sample answer and a minimum word count belong only to a written or spoken response question");
@@ -90,6 +91,7 @@ public class Question extends BasePersistedEntity {
             throw new BadRequestException("QUESTION_TASK_TYPE_INVALID",
                     "A written response question is TASK_1 or TASK_2 and a spoken response question is PART_1, PART_2 or PART_3");
         }
+        // ------------- [2]. Build the question -------------
         Question question = new Question();
         question.id = UUID.randomUUID();
         question.questionSetId = questionSetId;

@@ -63,8 +63,10 @@ public class AccountService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, JsonNode> exportData() {
+        // ------------- [1]. Rate-limit exports -------------
         UUID userId = requireUser().getId();
         rateLimiter.check(userId, "account-export", 3, Duration.ofMinutes(10));
+        // ------------- [2]. Collect every row the user owns, per kind -------------
         Map<String, JsonNode> out = new LinkedHashMap<>();
         out.put("supportTickets", rows("support_tickets", "reporter_id = :u", userId));
         out.put("account", rows("users", "id = :u", userId));
@@ -114,6 +116,7 @@ public class AccountService {
                 rows("blog_post_tags", "post_id in (select id from blog_posts where author_id = :u)", userId));
         out.put("blogLikes", rows("blog_post_likes", "user_id = :u", userId));
         out.put("blogSaves", rows("blog_post_saves", "user_id = :u", userId));
+        // ------------- [3]. Say which kinds may have hit the row limit -------------
         var possiblyTruncated = out.entrySet().stream()
                 .filter(e -> e.getValue().isArray() && e.getValue().size() >= MAX_ROWS_PER_KIND).map(Map.Entry::getKey)
                 .toList();

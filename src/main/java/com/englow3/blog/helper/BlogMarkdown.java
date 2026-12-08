@@ -65,9 +65,11 @@ public final class BlogMarkdown {
     }
 
     private static String cut(String text) {
+        // ------------- [1]. Short enough already -------------
         if (text.length() <= EXCERPT_LENGTH) {
             return text;
         }
+        // ------------- [2]. Cut at the last space before the limit, never inside an emoji -------------
         int limit = EXCERPT_LENGTH - ELLIPSIS.length();
         int end = limit;
         if (!Character.isWhitespace(text.charAt(limit))) {
@@ -78,6 +80,7 @@ public final class BlogMarkdown {
                 end--;
             }
         }
+        // ------------- [3]. Close with the ellipsis -------------
         return text.substring(0, end).stripTrailing() + ELLIPSIS;
     }
 }

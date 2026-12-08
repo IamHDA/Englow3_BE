@@ -62,9 +62,11 @@ public class DictationService {
 
     @Transactional(readOnly = true)
     public Page<DictationLessonSummaryResult> searchPublished(String topic, String title, Pageable pageable) {
+        // ------------- [1]. One page of published lessons -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Page<DictationLesson> page = lessonRepo.searchByStatus(DictationLessonStatus.PUBLISHED, topic, title, pageable);
 
+        // ------------- [2]. Their sentences, the learner's best scores and last practice -------------
         List<UUID> lessonIds = page.getContent().stream().map(DictationLesson::getId).toList();
         List<DictationSentence> allSentences = lessonIds.isEmpty() ? List.of()
                 : sentenceRepo.findByDictationLessonIdInOrderByOrderNo(lessonIds);
@@ -73,6 +75,7 @@ public class DictationService {
         Map<UUID, BigDecimal> best = bestAccuracyFor(userId, allSentences);
         Map<UUID, Instant> lastPractised = lastPractisedFor(userId, lessonIds);
 
+        // ------------- [3]. Per lesson: how many sentences are cleared -------------
         return page.map(lesson -> {
             List<DictationSentence> sentences = sentencesByLesson.getOrDefault(lesson.getId(), List.of());
             long completed = sentences.stream().map(sentence -> best.get(sentence.getId()))
@@ -84,11 +87,13 @@ public class DictationService {
 
     @Transactional(readOnly = true)
     public DictationLessonDetailResult lessonDetail(UUID lessonId) {
+        // ------------- [1]. The published lesson and the learner's best score per sentence -------------
         UUID userId = userDirectory.requireCurrentUserId();
         DictationLesson lesson = requirePublished(lessonId);
         List<DictationSentence> sentences = sentenceRepo.findByDictationLessonIdOrderByOrderNo(lessonId);
         Map<UUID, BigDecimal> best = bestAccuracyFor(userId, sentences);
 
+        // ------------- [2]. Each sentence with a signed audio link -------------
         return new DictationLessonDetailResult(
                 DictationLessonSummaryResult.of(lesson, sentences.size(), completedCount(userId, sentences),
                         totalDuration(sentences), lastPractisedFor(userId, List.of(lessonId)).get(lessonId)),
@@ -102,15 +107,18 @@ public class DictationService {
 
     @Transactional
     public DictationSubmissionResult submit(SubmitDictationCommand command) {
+        // ------------- [1]. A sentence of a published lesson -------------
         UUID userId = userDirectory.requireCurrentUserId();
         DictationSentence sentence = sentenceRepo.findById(command.sentenceId())
                 .orElseThrow(() -> new NotFoundException("DICTATION_SENTENCE_NOT_FOUND",
                         "No dictation sentence with id %s".formatted(command.sentenceId())));
         requirePublished(sentence.getDictationLessonId());
 
+        // ------------- [2]. Score the answer -------------
         String response = command.response() == null ? "" : command.response();
         DictationScorer.Score score = DictationScorer.score(sentence.getText(), response);
 
+        // ------------- [3]. Save it once per submission id; a resent id must carry the same answer -------------
         DictationAttempt attempt = DictationAttempt.of(userId, sentence.getDictationLessonId(), sentence.getId(),
                 response, score.accuracyPercent(), score.correctWordCount(), score.totalWordCount(), clock.instant(),
                 command.submissionId());
@@ -128,6 +136,7 @@ public class DictationService {
                     existing.getTotalWordCount());
         }
 
+        // ------------- [4]. Return the score -------------
         return new DictationSubmissionResult(sentence.getId(), sentence.getText(), sentence.getTranslationVi(),
                 response, score.accuracyPercent(), score.correctWordCount(), score.totalWordCount(),
                 DictationScorer.cleared(score.accuracyPercent()));

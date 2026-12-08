@@ -93,15 +93,18 @@ public class AiJobWorker implements AutoCloseable {
     }
 
     private void dispatch(AtomicBoolean busy, List<String> types) {
+        // ------------- [1]. One job per lane at a time -------------
         if (closing || !busy.compareAndSet(false, true))
             return;
         AiJob claimed = null;
         try {
+            // ------------- [2]. Claim the next job -------------
             List<AiJob> jobs = queue.claimBatch(1, types, lockTimeout);
             if (jobs.isEmpty()) {
                 busy.set(false);
                 return;
             }
+            // ------------- [3]. Run it on the executor and free the lane afterwards -------------
             claimed = jobs.getFirst();
             AiJob job = claimed;
             running.put(job.getId(), new Running(job, System.nanoTime()));
@@ -115,6 +118,7 @@ public class AiJobWorker implements AutoCloseable {
                 }
             });
         } catch (RuntimeException failure) {
+            // ------------- [4]. Could not start: release the lane and hand the job back -------------
             busy.set(false);
             if (claimed != null) {
                 running.remove(claimed.getId());
@@ -126,10 +130,12 @@ public class AiJobWorker implements AutoCloseable {
     }
 
     private void execute(AiJob job) {
+        // ------------- [1]. Find the handler -------------
         long start = System.nanoTime();
         AiJobHandler handler = handlers.get(job.getJobType().name());
         AiJobHandler.Outcome outcome;
         try {
+            // ------------- [2]. Expired jobs fail, jobs wait while the AI service is down, others run -------------
             if (job.getCreatedAt() != null
                     && Duration.between(job.getCreatedAt(), Instant.now()).compareTo(EXPIRY) > 0) {
                 outcome = AiJobHandler.Outcome.permanentFailure("AI_JOB_EXPIRED",
@@ -141,14 +147,17 @@ public class AiJobWorker implements AutoCloseable {
                 outcome = handler == null
                         ? AiJobHandler.Outcome.permanentFailure("AI_JOB_NO_HANDLER", "No handler registered")
                         : handler.run(job.getId(), job.getTargetId(), job.getInputPayload());
+            // ------------- [3]. Too slow counts as a transient failure -------------
             if (Duration.ofNanos(System.nanoTime() - start).compareTo(maxRun) > 0) {
                 outcome = AiJobHandler.Outcome.transientFailure("AI_JOB_DEADLINE",
                         "Processing exceeded its time budget");
             }
         } catch (RuntimeException failure) {
+            // ------------- [4]. The handler threw -------------
             log.error("AI computation failed id={} exceptionType={}", job.getId(), failure.getClass().getSimpleName());
             outcome = AiJobHandler.Outcome.transientFailure("AI_JOB_HANDLER_ERROR", "Processing failed");
         }
+        // ------------- [5]. Record the outcome and apply it -------------
         AiJobHandler.Outcome result = outcome;
         try {
             if (queue.record(job.getId(), job.getStartedAt(), result, () -> {
@@ -159,6 +168,7 @@ public class AiJobWorker implements AutoCloseable {
         } catch (RuntimeException failure) {
             log.error("AI completion failed id={} exceptionType={}", job.getId(), failure.getClass().getSimpleName());
         } finally {
+            // ------------- [6]. Log how the attempt went -------------
             log.info("AI attempt finished id={} type={} durationMs={} success={}", job.getId(), job.getJobType(),
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), result.success());
         }

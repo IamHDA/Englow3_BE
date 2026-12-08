@@ -65,11 +65,13 @@ public class ExamRecordingService {
 
     @Transactional(readOnly = true)
     public RecordingTicketResult issueTicket(UUID attemptId, UUID questionId, long contentLength) {
+        // ------------- [1]. The caller's attempt, a recording of an accepted size -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptId);
         if (contentLength < PcmWav.MIN_FILE_BYTES || contentLength > PcmWav.MAX_FILE_BYTES) {
             throw new BadRequestException("RECORDING_INVALID", "Upload WAV audio between %d bytes and %d MB"
                     .formatted(PcmWav.MIN_FILE_BYTES, PcmWav.MAX_FILE_BYTES / (1024 * 1024)));
         }
+        // ------------- [2]. A spoken question of this attempt, in a section still open -------------
         GradingQuestion question = gradingQuery.load(attempt).stream()
                 .filter(candidate -> candidate.id().equals(questionId)).findFirst()
                 .orElseThrow(() -> new BadRequestException("QUESTION_NOT_IN_EXAM",
@@ -80,6 +82,7 @@ public class ExamRecordingService {
         AttemptSectionResult section = requireSection(attemptId, question);
         Instant now = clock.instant();
         attempt.requireSectionOpen(section, now);
+        // ------------- [3]. An upload link that dies with the section -------------
         Duration remaining = Duration.between(now, section.getExpiresAt());
         Duration lifetime = remaining.compareTo(uploadUrlTtl) < 0 ? remaining : uploadUrlTtl;
 
@@ -113,17 +116,20 @@ public class ExamRecordingService {
     }
 
     private Optional<String> seal(UUID attemptId, GradingQuestion question, Optional<StoredObjectMetadata> upload) {
+        // ------------- [1]. Nothing uploaded: use the recording sealed earlier, if any -------------
         String uploadKey = uploadKey(attemptId, question.id());
         String sealedKey = sealedKey(attemptId, question.id());
         if (upload.isEmpty()) {
             return metadata(sealedKey).isPresent() ? Optional.of(sealedKey) : Optional.empty();
         }
+        // ------------- [2]. The upload's type and size must fit -------------
         if (!RECORDING_CONTENT_TYPE.equals(upload.get().contentType())
                 || upload.get().contentLength() < PcmWav.MIN_FILE_BYTES
                 || upload.get().contentLength() > PcmWav.MAX_FILE_BYTES) {
             throw new BadRequestException("RECORDING_INVALID", "Upload WAV audio between %d bytes and %d MB"
                     .formatted(PcmWav.MIN_FILE_BYTES, PcmWav.MAX_FILE_BYTES / (1024 * 1024)));
         }
+        // ------------- [3]. Copy it to its sealed key and check the copied bytes are a valid recording -------------
         storage.copy(speakingBucket, uploadKey, sealedKey);
         byte[] sealed = storage.download(speakingBucket, sealedKey);
         try {
@@ -135,6 +141,7 @@ public class ExamRecordingService {
             remove(sealedKey);
             throw invalid;
         }
+        // ------------- [4]. Drop the upload, keep the sealed copy -------------
         remove(uploadKey);
         return Optional.of(sealedKey);
     }

@@ -39,10 +39,12 @@ public class RoadmapPlanWriter {
 
     @Transactional
     public void apply(UUID roadmapId, UUID token, List<ProposedStage> stages, String modelName, String promptVersion) {
+        // ------------- [1]. Only the job the roadmap is still waiting for may write -------------
         LearningRoadmap roadmap = roadmapRepo.findByIdForUpdate(roadmapId).orElse(null);
         if (roadmap == null || !roadmap.isWaitingFor(token)) {
             return;
         }
+        // ------------- [2]. Passed stages stay; the rest are marked replaced -------------
         List<RoadmapStage> existing = stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmapId).stream()
                 .filter(RoadmapStage::isInForce).toList();
         List<RoadmapStage> kept = existing.stream().filter(stage -> stage.getStatus() == RoadmapStageStatus.PASSED)
@@ -54,6 +56,7 @@ public class RoadmapPlanWriter {
         replaced.forEach(RoadmapStage::replace);
         stageRepo.saveAllAndFlush(replaced);
 
+        // ------------- [3]. The new stages after the kept ones, the first one current -------------
         List<RoadmapStage> created = new ArrayList<>();
         int orderNo = kept.size();
         for (ProposedStage proposed : stages) {
@@ -65,6 +68,7 @@ public class RoadmapPlanWriter {
             created.add(stage);
         }
         stageRepo.saveAllAndFlush(created);
+        // ------------- [4]. Their items and milestones -------------
         List<RoadmapItem> items = new ArrayList<>();
         List<RoadmapMilestone> milestones = new ArrayList<>();
         for (int i = 0; i < created.size(); i++) {
@@ -85,6 +89,7 @@ public class RoadmapPlanWriter {
         itemRepo.saveAll(items);
         milestoneRepo.saveAll(milestones);
 
+        // ------------- [5]. A first plan activates the roadmap; a later one is recorded as an adjustment -------------
         if (roadmap.getStatus() == RoadmapStatus.GENERATING) {
             roadmap.activate(token, modelName, promptVersion);
         } else {

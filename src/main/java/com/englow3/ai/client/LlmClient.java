@@ -62,8 +62,10 @@ public class LlmClient {
 
     public String generateStreaming(String systemPrompt, String userPrompt, List<Turn> turns, double temperature,
             int maxOutputTokens, Consumer<String> partial) {
+        // ------------- [1]. Build the request -------------
         Map<String, Object> body = requestBody(systemPrompt, userPrompt, temperature, maxOutputTokens, turns);
         try {
+            // ------------- [2]. Send it and read the stream as it arrives -------------
             return restClient.post().uri(STREAM_PATH).contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.TEXT_EVENT_STREAM).body(body).exchange((request, response) -> {
                         if (response.getStatusCode().isError()) {
@@ -75,6 +77,7 @@ public class LlmClient {
                         }
                     });
         } catch (RestClientException failure) {
+            // ------------- [3]. The connection itself failed -------------
             throw new LlmException("TUTOR_SERVICE_UNREACHABLE", "AI stream connection failed", true);
         }
     }

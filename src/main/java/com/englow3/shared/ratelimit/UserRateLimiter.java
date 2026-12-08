@@ -26,6 +26,7 @@ public class UserRateLimiter {
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
     public void check(UUID userId, String action, int max, Duration window) {
+        // ------------- [1]. Keep memory bounded: drop expired windows, or all of them if still full -------------
         Instant now = clock.instant();
         if (windows.size() >= MAX_TRACKED) {
             windows.entrySet().removeIf(entry -> !entry.getValue().start().plus(window).isAfter(now));
@@ -33,12 +34,15 @@ public class UserRateLimiter {
                 windows.clear();
             }
         }
+        // ------------- [2]. Count this request in the user's current window, opening a new one if it expired
+        // -------------
         Window result = windows.compute(userId + ":" + action, (key, current) -> {
             if (current == null || !current.start().plus(window).isAfter(now)) {
                 return new Window(now, 1);
             }
             return new Window(current.start(), current.used() + 1);
         });
+        // ------------- [3]. Over the limit -------------
         if (result.used() > max) {
             throw new TooManyRequestsException("RATE_LIMITED", "Too many requests. Please try again in a few minutes");
         }

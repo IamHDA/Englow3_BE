@@ -63,6 +63,7 @@ class PipelineImportRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments arguments) {
+        // ------------- [1]. Import as the administrator -------------
         int exitCode = 0;
         try {
             signInAs(UUID.fromString(adminAuthId));
@@ -77,11 +78,13 @@ class PipelineImportRunner implements ApplicationRunner {
             SecurityContextHolder.clearContext();
         }
 
+        // ------------- [2]. Exit with the result -------------
         int code = exitCode;
         System.exit(SpringApplication.exit(context, () -> code));
     }
 
     private void importFlashcards(Path root) {
+        // ------------- [1]. Read every batch, logging rejected rows, grouped by level -------------
         Map<String, List<AddFlashcardsCommand.NewCard>> byLevel = new TreeMap<>();
         int rejected = 0;
         for (Path batch : files(root.resolve("flashcards"), "flashcard_batch_")) {
@@ -94,6 +97,7 @@ class PipelineImportRunner implements ApplicationRunner {
                     .add(card));
         }
 
+        // ------------- [2]. Import one set per level -------------
         byLevel.forEach(this::importLevel);
         log.info("Flashcards: {} level(s) read, {} row(s) rejected", byLevel.size(), rejected);
     }

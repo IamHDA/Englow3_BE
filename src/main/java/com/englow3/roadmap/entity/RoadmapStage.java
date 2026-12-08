@@ -48,10 +48,12 @@ public class RoadmapStage extends BasePersistedEntity {
     public static RoadmapStage plan(UUID id, UUID roadmapId, int orderNo, String title, String summary,
             CefrLevel fromLevel, CefrLevel toLevel, String focusSkills, LocalDate plannedStart, LocalDate plannedEnd,
             boolean current) {
+        // ------------- [1]. A forward level range and valid dates -------------
         if (orderNo < 1 || fromLevel == null || toLevel == null || plannedStart == null || plannedEnd == null
                 || plannedEnd.isBefore(plannedStart) || toLevel.compareTo(fromLevel) < 0) {
             throw new BadRequestException("ROADMAP_STAGE_INVALID", "A stage needs a forward level range and dates");
         }
+        // ------------- [2]. Build the stage, current or locked -------------
         RoadmapStage stage = new RoadmapStage();
         stage.id = Objects.requireNonNull(id);
         stage.roadmapId = Objects.requireNonNull(roadmapId);

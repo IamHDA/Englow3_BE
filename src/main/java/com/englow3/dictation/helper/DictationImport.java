@@ -60,6 +60,7 @@ public final class DictationImport {
     }
 
     public static Report read(ObjectMapper objectMapper, String json) {
+        // ------------- [1]. A batch with a clips array, within the size limit -------------
         JsonNode clips = parse(objectMapper, json).path("clips");
         if (!clips.isArray()) {
             throw new BadRequestException("DICTATION_IMPORT_NOT_A_BATCH",
@@ -70,6 +71,7 @@ public final class DictationImport {
                     "A file may hold at most %d clips; this one has %d".formatted(MAX_CLIPS, clips.size()));
         }
 
+        // ------------- [2]. Each clip becomes a lesson or a rejection with its reason -------------
         List<Lesson> lessons = new ArrayList<>();
         List<Rejection> rejections = new ArrayList<>();
 
@@ -127,11 +129,13 @@ public final class DictationImport {
     }
 
     private static List<Segment> segments(JsonNode clip) {
+        // ------------- [1]. No segments array, no segments -------------
         JsonNode raw = clip.path("segments");
         if (!raw.isArray()) {
             return List.of();
         }
 
+        // ------------- [2]. Keep segments with text and a valid time window, or none -------------
         List<Segment> segments = new ArrayList<>();
         for (JsonNode segment : raw) {
             String text = text(segment, "text");

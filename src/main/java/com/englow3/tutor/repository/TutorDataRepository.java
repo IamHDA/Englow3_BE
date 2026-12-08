@@ -27,6 +27,7 @@ public class TutorDataRepository {
     }
 
     public List<JsonNode> export(UUID user, String kind, int page) {
+        // ------------- [1]. The query for this kind of record -------------
         String select = switch (kind) {
             case "CONVERSATIONS" ->
                     "select to_jsonb(c)::text as data from tutor_conversations c where c.user_id=:user order by c.id";
@@ -42,6 +43,7 @@ public class TutorDataRepository {
                     "select jsonb_build_object('id',r.id,'locale',r.locale,'status',r.status,'transcript',r.transcript,'createdAt',r.created_at)::text as data from tutor_recordings r where r.user_id=:user and r.status <> 'DELETED' order by r.id";
             default -> throw new BadRequestException("TUTOR_EXPORT_KIND", "Unknown export section");
         };
+        // ------------- [2]. Two rows a page, plus one to tell whether another page follows -------------
         return jdbc.sql(select + " limit 3 offset :offset").param("user", user).param("offset", page * 2L)
                 .query(String.class).list().stream().map(value -> {
                     try {

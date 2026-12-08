@@ -36,16 +36,20 @@ public class LevelCheckService {
 
     @Transactional
     public StartedLevelCheckResult start() {
+        // ------------- [1]. Certificate learners take the placement test instead -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Optional<LearnerGoalReader.Goal> goal = goalReader.read(userId);
         if (goal.map(LearnerGoalReader.Goal::certificateLearner).orElse(false)) {
             throw new BadRequestException("LEVEL_CHECK_NOT_FOR_CERTIFICATE",
                     "Certificate learners take the placement test instead");
         }
+        // ------------- [2]. A test waiting for marks is shown again -------------
         Optional<Sitting> latest = sittings.latestFull(userId, LevelCheckRecorder.LEVEL_CHECK_PAPER);
         if (latest.isPresent() && "AWAITING_GRADES".equals(latest.get().status())) {
             return new StartedLevelCheckResult(latest.get().attemptId(), latest.get().examId(), true);
         }
+        // ------------- [3]. Resume an open test, or pick a paper for the learner's purpose, then start it
+        // -------------
         UUID examId = latest.filter(open -> "IN_PROGRESS".equals(open.status())).map(Sitting::examId)
                 .or(() -> catalog.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
                         sittings.examIdsOfFullSittings(userId, LevelCheckRecorder.LEVEL_CHECK_PAPER)))

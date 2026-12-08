@@ -56,11 +56,14 @@ public class BlogRecommendationService {
 
     @Transactional(readOnly = true)
     public List<BlogRecommendationResult> recommend(int limit) {
+        // ------------- [1]. Page size and the reader -------------
         UUID me = userDirectory.requireCurrentUserId();
         int size = Math.max(1, Math.min(limit, MAX_LIMIT));
         Instant now = Instant.now(clock);
         RecommendationFilter filter = new RecommendationFilter(me);
 
+        // ------------- [2]. Posts matching the reader's goals first, then this week's popular ones, then the latest
+        // -------------
         List<Chosen> chosen = new ArrayList<>(byProfile(me, filter, now, size));
         if (chosen.size() < size) {
             fill(chosen, recommendationQuery.likedSince(filter, now.minus(POPULAR_WINDOW), size),
@@ -85,6 +88,7 @@ public class BlogRecommendationService {
     }
 
     private List<Chosen> byProfile(UUID me, RecommendationFilter filter, Instant now, int size) {
+        // ------------- [1]. The reader's declared goals; without any, nothing to match -------------
         Optional<Profile> profile = goalReader.read(me).map(goal -> BlogRecommendationScore
                 .profileOf(goal.currentLevel(), goal.targetCertificate(), goal.targetSkills()))
                 .filter(declared -> !declared.isEmpty());
@@ -92,6 +96,7 @@ public class BlogRecommendationService {
             return List.of();
         }
 
+        // ------------- [2]. Recent posts with their tags -------------
         List<RecommendationCandidate> candidates = recommendationQuery.candidates(filter, now.minus(PROFILE_WINDOW),
                 MAX_CANDIDATES);
         Map<UUID, List<BlogTagResult>> tags = listQuery
@@ -102,6 +107,7 @@ public class BlogRecommendationService {
                 candidate.createdAt(), candidate.likeCount(), tags.getOrDefault(candidate.postId(), List.of())))
                 .toList();
 
+        // ------------- [3]. Rank them against the goals -------------
         return BlogRecommendationScore.rank(profile.get(), weighed, size).stream()
                 .map((Pick pick) -> new Chosen(pick.postId(), BlogRecommendationKind.PROFILE, pick.matchedTags()))
                 .toList();

@@ -12,8 +12,11 @@ public final class ExamBlueprint {
     }
 
     public static void validate(CertificateType certificate, int duration, List<Part> parts) {
+        // ------------- [1]. Only IELTS and TOEIC papers have a fixed shape -------------
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
+        // ------------- [2]. Four Listening parts and three Reading parts, each in one section, with media and
+        // questions -------------
         var listening = parts.stream().filter(p -> "LISTENING".equals(p.skill())).toList();
         var reading = parts.stream().filter(p -> "READING".equals(p.skill())).toList();
         long productive = parts.stream().filter(p -> "WRITING".equals(p.skill()) || "SPEAKING".equals(p.skill()))
@@ -27,6 +30,8 @@ public final class ExamBlueprint {
                                 || p.questions() == 0)
                 || (certificate == CertificateType.TOEIC && parts.stream().anyMatch(p -> !p.choicesOnly())))
             invalid();
+        // ------------- [3]. Listening parts in order, with the marks (IELTS) or question counts (TOEIC) of the format
+        // -------------
         int[] expected = certificate == CertificateType.IELTS ? new int[] { 10, 10, 10, 10 }
                 : new int[] { 6, 25, 39, 30 };
         for (int i = 0; i < 4; i++) {
@@ -37,6 +42,7 @@ public final class ExamBlueprint {
             if (certificate == CertificateType.TOEIC && p.questions() != expected[i])
                 invalid();
         }
+        // ------------- [4]. Reading parts in order, with the format's marks or question counts -------------
         int total = certificate == CertificateType.IELTS ? 40 : 100;
         if (certificate == CertificateType.IELTS && reading.stream().map(Part::marks)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(BigDecimal.valueOf(total)) != 0)
@@ -48,8 +54,10 @@ public final class ExamBlueprint {
             if (certificate == CertificateType.TOEIC && p.questions() != new int[] { 30, 16, 54 }[i])
                 invalid();
         }
+        // ------------- [5]. IELTS Writing and Speaking sections, when present -------------
         if (certificate == CertificateType.IELTS)
             validateProductive(parts);
+        // ------------- [6]. Section times match the format and add up to the paper's duration -------------
         int l = listening.get(0).seconds(), r = reading.get(0).seconds();
         int timed = parts.stream().collect(Collectors.toMap(Part::sectionId, Part::seconds, (first, again) -> first))
                 .values().stream().mapToInt(Integer::intValue).sum();
@@ -59,11 +67,13 @@ public final class ExamBlueprint {
     }
 
     private static void validateProductive(List<Part> parts) {
+        // ------------- [1]. At most one Writing and one Speaking section -------------
         var writing = parts.stream().filter(p -> "WRITING".equals(p.skill())).toList();
         var speaking = parts.stream().filter(p -> "SPEAKING".equals(p.skill())).toList();
         if (writing.stream().map(Part::sectionId).distinct().count() > 1
                 || speaking.stream().map(Part::sectionId).distinct().count() > 1)
             invalid("An IELTS mock has at most one Writing and one Speaking section");
+        // ------------- [2]. Writing: 60 minutes, one TASK_1 and one TASK_2 -------------
         if (!writing.isEmpty()) {
             var tasks = taskTypes(writing);
             if (writing.get(0).seconds() != 3600)
@@ -71,6 +81,7 @@ public final class ExamBlueprint {
             if (Collections.frequency(tasks, "TASK_1") != 1 || Collections.frequency(tasks, "TASK_2") != 1)
                 invalid("An IELTS Writing section needs exactly one TASK_1 and one TASK_2 question");
         }
+        // ------------- [3]. Speaking: 11 to 14 minutes, all three parts -------------
         if (!speaking.isEmpty()) {
             var tasks = taskTypes(speaking);
             int seconds = speaking.get(0).seconds();

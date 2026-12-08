@@ -27,6 +27,7 @@ public final class GradingRubric {
 
     public static Scored validate(ObjectMapper mapper, GradingSkill skill, String json) {
         try {
+            // ------------- [1]. The report must be an object with four criteria -------------
             JsonNode root = mapper.readTree(json);
             if (root == null || !root.isObject()) {
                 throw invalid();
@@ -35,6 +36,7 @@ public final class GradingRubric {
             if (!criteria.isArray() || criteria.size() != 4) {
                 throw invalid();
             }
+            // ------------- [2]. Each criterion appears once, scored 0 to 9 in half bands -------------
             Set<String> seen = new HashSet<>();
             BigDecimal total = BigDecimal.ZERO;
             for (JsonNode criterion : criteria) {
@@ -50,6 +52,7 @@ public final class GradingRubric {
                 requireText(criterion, "feedback", 3000);
                 total = total.add(score);
             }
+            // ------------- [3]. Summary, strengths and improvements stay within their limits -------------
             requireText(root, "summary", 4000);
             for (String key : List.of("strengths", "improvements")) {
                 JsonNode list = root.path(key);
@@ -62,8 +65,10 @@ public final class GradingRubric {
                     }
                 }
             }
+            // ------------- [4]. Overall is the mean rounded to the nearest half band -------------
             BigDecimal overall = total.divide(BigDecimal.valueOf(4)).multiply(BigDecimal.valueOf(2))
                     .setScale(0, RoundingMode.HALF_UP).divide(BigDecimal.valueOf(2));
+            // ------------- [5]. Return the report in its normalized form -------------
             var normalized = mapper.createObjectNode();
             normalized.set("criteria", criteria);
             normalized.set("summary", root.get("summary"));

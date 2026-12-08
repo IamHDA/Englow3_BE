@@ -40,11 +40,13 @@ public class LearnerExamPaperQuery {
     }
 
     public Optional<LearnerExamPaperProjection> load(UUID examId, Set<UUID> partIds) {
+        // ------------- [1]. The exam itself -------------
         Exam exam = em.find(Exam.class, examId);
         if (exam == null) {
             return Optional.empty();
         }
 
+        // ------------- [2]. Sections and parts, narrowed to the practised parts when asked -------------
         List<ExamSection> sections = em
                 .createQuery("select s from ExamSection s where s.examId = :examId order by s.orderNo",
                         ExamSection.class)
@@ -57,6 +59,7 @@ public class LearnerExamPaperQuery {
             Set<UUID> keptSections = parts.stream().map(SectionPart::getExamSectionId).collect(Collectors.toSet());
             sections = sections.stream().filter(section -> keptSections.contains(section.getId())).toList();
         }
+        // ------------- [3]. The rest of the tree, one query per level; no answer key ever leaves here -------------
         List<QuestionSet> sets = childrenOf(idsOf(parts, SectionPart::getId),
                 "select qs from QuestionSet qs where qs.sectionPartId in :parentIds order by qs.orderNo",
                 QuestionSet.class);
@@ -69,6 +72,8 @@ public class LearnerExamPaperQuery {
         List<QuestionSetOption> setOptions = childrenOf(idsOf(sets, QuestionSet::getId),
                 "select o from QuestionSetOption o where o.questionSetId in :parentIds order by o.orderNo",
                 QuestionSetOption.class);
+        // ------------- [4]. Build upward: options into questions, questions into sets, sets into parts, parts into
+        // sections -------------
         Map<UUID, List<LearnerExamPaperProjection.SetOption>> setOptionsBySet = setOptions.stream()
                 .collect(groupingBy(QuestionSetOption::getQuestionSetId,
                         mapping(o -> new LearnerExamPaperProjection.SetOption(o.getId(), o.getLabel(), o.getContent(),
