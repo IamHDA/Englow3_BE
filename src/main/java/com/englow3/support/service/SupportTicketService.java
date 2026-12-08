@@ -113,8 +113,7 @@ public class SupportTicketService {
     @PreAuthorize(Roles.BACK_OFFICE)
     @Transactional
     public SupportTicketResult handle(UUID id, HandleSupportTicketCommand command) {
-        SupportTicket ticket = ticketRepo.findById(id)
-                .orElseThrow(() -> new NotFoundException("SUPPORT_TICKET_NOT_FOUND", "Ticket not found"));
+        SupportTicket ticket = ticketRepo.findById(id).orElseThrow(() -> new NotFoundException("Ticket not found"));
         ticket.handle(command.status(), command.response(), command.version(), userDirectory.requireCurrentUserId(),
                 Instant.now(clock));
         ticketRepo.flush();

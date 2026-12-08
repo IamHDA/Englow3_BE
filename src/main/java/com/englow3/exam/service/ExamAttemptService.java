@@ -262,6 +262,6 @@ public class ExamAttemptService {
     }
 
     private static NotFoundException examNotFound(UUID examId) {
-        return new NotFoundException("EXAM_NOT_FOUND", "No published exam with id %s".formatted(examId));
+        return new NotFoundException("No published exam with id %s".formatted(examId));
     }
 }

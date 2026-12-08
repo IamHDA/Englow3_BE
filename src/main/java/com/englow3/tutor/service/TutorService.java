@@ -112,7 +112,7 @@ public class TutorService {
         if (revision != answer.getRevision()) {
             var version = versionRepo.findByMessageIdOrderByRevision(messageId).stream()
                     .filter(v -> v.getRevision() == revision && "READY".equals(v.getStatus())).findFirst()
-                    .orElseThrow(() -> new NotFoundException("TUTOR_VERSION_NOT_FOUND", "Answer version not found"));
+                    .orElseThrow(() -> new NotFoundException("Answer version not found"));
             versionRepo.save(TutorReplyVersion.snapshot(answer));
             answer.selectAnswer(version.getContent(), version.getModel(), version.getInputTokens(),
                     version.getOutputTokens(), version.getSourcesJson(), version.getCorrection(), clock.instant());
@@ -233,8 +233,8 @@ public class TutorService {
     @Transactional(readOnly = true)
     public TutorConversationResult receipt(UUID clientMessageId) {
         UUID user = userDirectory.requireCurrentUserId();
-        TutorRequest request = requestRepo.findByUserIdAndClientMessageId(user, clientMessageId).orElseThrow(
-                () -> new NotFoundException("TUTOR_REQUEST_NOT_FOUND", "This request has not been accepted"));
+        TutorRequest request = requestRepo.findByUserIdAndClientMessageId(user, clientMessageId)
+                .orElseThrow(() -> new NotFoundException("This request has not been accepted"));
         return TutorConversationResult.pair(access.requireOwned(request.getConversationId(), user),
                 messageRepo.findById(request.getQuestionId()).orElseThrow(),
                 messageRepo.findById(request.getAnswerId()).orElseThrow());
@@ -262,7 +262,7 @@ public class TutorService {
         access.requireQuota(user);
         // ------------- [3]. Keep the old answer in history, reset it and queue it again -------------
         TutorMessage question = messageRepo.findByTutorConversationIdAndOrderNo(conversationId, answer.getOrderNo() - 1)
-                .orElseThrow(() -> new NotFoundException("TUTOR_QUESTION_NOT_FOUND", "The question is unavailable"));
+                .orElseThrow(() -> new NotFoundException("The question is unavailable"));
         TutorReplyVersion snapshot = TutorReplyVersion.snapshot(answer);
         answer.restart(regenerate);
         versionRepo.save(snapshot);

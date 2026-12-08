@@ -42,7 +42,7 @@ class CurrentUserLookupTest {
 
         assertThatThrownBy(() -> CurrentUserLookup.require(userRepo, currentUser))
                 .isInstanceOfSatisfying(NotFoundException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("USER_NOT_FOUND");
+                    assertThat(e.getCode()).isEqualTo("NOT_FOUND");
                     assertThat(e.getMessage()).isEqualTo("No user is linked to this sign-in");
                 });
     }

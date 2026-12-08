@@ -456,7 +456,7 @@ class ExamAttemptServiceTest {
         when(attemptRepo.findByIdForUpdate(someoneElsesAttempt.getId())).thenReturn(Optional.of(someoneElsesAttempt));
 
         assertThatThrownBy(() -> scoring.result(someoneElsesAttempt.getId())).isInstanceOf(NotFoundException.class)
-                .extracting(error -> ((NotFoundException) error).getCode()).isEqualTo("ATTEMPT_NOT_FOUND");
+                .extracting(error -> ((NotFoundException) error).getCode()).isEqualTo("NOT_FOUND");
     }
 
     @Test

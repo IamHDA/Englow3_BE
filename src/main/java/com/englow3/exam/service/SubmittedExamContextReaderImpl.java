@@ -45,21 +45,20 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         // ------------- [1]. The caller's own attempt, already scored, containing this question -------------
         UUID user = users.requireCurrentUserId();
         var attempt = attemptRepo.findById(attemptId).filter(a -> a.getUserId().equals(user))
-                .orElseThrow(() -> new NotFoundException("ATTEMPT_NOT_FOUND", "Exam attempt not found"));
+                .orElseThrow(() -> new NotFoundException("Exam attempt not found"));
         if (attempt.getStatus() != ExamAttemptStatus.SCORED)
             throw new ConflictException("TUTOR_CONTEXT_NOT_READY", "This exam has not been scored yet");
         var review = exams.result(attemptId).questions().stream().filter(q -> q.questionId().equals(questionId))
-                .findFirst().orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION",
-                        "Question not in this completed attempt"));
+                .findFirst().orElseThrow(() -> new NotFoundException("Question not in this completed attempt"));
         // ------------- [2]. The question with its set and part, which carry the passage -------------
         var question = questionRepo.findById(questionId)
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question unavailable"));
+                .orElseThrow(() -> new NotFoundException("Question unavailable"));
         var choices = optionRepo.findAllById(Stream
                 .concat(review.selectedOptionIds().stream(), review.correctOptionIds().stream()).distinct().toList());
         var set = questionSetRepo.findById(question.getQuestionSetId())
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question stimulus unavailable"));
+                .orElseThrow(() -> new NotFoundException("Question stimulus unavailable"));
         var part = sectionPartRepo.findById(set.getSectionPartId())
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question part unavailable"));
+                .orElseThrow(() -> new NotFoundException("Question part unavailable"));
         // ------------- [3]. What the learner chose and what was right, as text -------------
         String selected = choices.stream()
                 .filter(o -> o.getQuestionId().equals(questionId) && review.selectedOptionIds().contains(o.getId()))

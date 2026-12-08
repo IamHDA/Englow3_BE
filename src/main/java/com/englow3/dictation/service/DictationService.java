@@ -109,9 +109,8 @@ public class DictationService {
     public DictationSubmissionResult submit(SubmitDictationCommand command) {
         // ------------- [1]. A sentence of a published lesson -------------
         UUID userId = userDirectory.requireCurrentUserId();
-        DictationSentence sentence = sentenceRepo.findById(command.sentenceId())
-                .orElseThrow(() -> new NotFoundException("DICTATION_SENTENCE_NOT_FOUND",
-                        "No dictation sentence with id %s".formatted(command.sentenceId())));
+        DictationSentence sentence = sentenceRepo.findById(command.sentenceId()).orElseThrow(
+                () -> new NotFoundException("No dictation sentence with id %s".formatted(command.sentenceId())));
         requirePublished(sentence.getDictationLessonId());
 
         // ------------- [2]. Score the answer -------------
@@ -168,7 +167,7 @@ public class DictationService {
 
     private DictationLesson requirePublished(UUID lessonId) {
         return lessonRepo.findById(lessonId).filter(lesson -> lesson.getStatus() == DictationLessonStatus.PUBLISHED)
-                .orElseThrow(() -> new NotFoundException("DICTATION_LESSON_NOT_FOUND",
-                        "No published dictation lesson with id %s".formatted(lessonId)));
+                .orElseThrow(
+                        () -> new NotFoundException("No published dictation lesson with id %s".formatted(lessonId)));
     }
 }

@@ -257,6 +257,6 @@ class ExamReviewServiceTest {
         when(examRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.publish(new PublishExamCommand(missing))).isInstanceOf(NotFoundException.class)
-                .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("EXAM_NOT_FOUND");
+                .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
     }
 }

@@ -163,7 +163,7 @@ class GradingReviewServiceTest {
         when(query.find(gradingId, actor, false)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.detail(gradingId)).isInstanceOf(NotFoundException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_FOUND"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("NOT_FOUND"));
     }
 
     @Test
@@ -211,7 +211,7 @@ class GradingReviewServiceTest {
 
         assertThatThrownBy(() -> service.assign(gradingId, 1, null, reviewer, "note"))
                 .isInstanceOf(NotFoundException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_FOUND"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("NOT_FOUND"));
 
         verifyNoInteractions(gradingService);
     }

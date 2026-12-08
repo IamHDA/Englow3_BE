@@ -361,7 +361,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.SPEAKING))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("SECTION_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -371,7 +371,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.LISTENING))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("ATTEMPT_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
     }
 
@@ -2306,7 +2306,7 @@ class ExamAttemptSectionServiceTest {
         when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
 
         assertThatThrownBy(() -> service.inspect(attempt.getId())).isInstanceOf(NotFoundException.class)
-                .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("ATTEMPT_NOT_FOUND");
+                .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -2471,7 +2471,7 @@ class ExamAttemptSectionServiceTest {
         assertThatThrownBy(
                 () -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of()), SectionType.SPEAKING))
                         .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                        .isEqualTo("SECTION_NOT_FOUND");
+                        .isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -2482,7 +2482,7 @@ class ExamAttemptSectionServiceTest {
         assertThatThrownBy(
                 () -> service.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of()), SectionType.LISTENING))
                         .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                        .isEqualTo("ATTEMPT_NOT_FOUND");
+                        .isEqualTo("NOT_FOUND");
     }
 
     @Test

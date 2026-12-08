@@ -145,7 +145,7 @@ class OnboardingServiceTest {
             when(userRepo.findByAuthProviderId(any())).thenReturn(Optional.empty());
 
             assertThatThrownBy(service::currentState).isInstanceOf(NotFoundException.class)
-                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("USER_NOT_FOUND");
+                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
         }
 
         @Test
@@ -155,7 +155,7 @@ class OnboardingServiceTest {
             assertThatThrownBy(
                     () -> service.selectLearningPurposes(new SelectLearningPurposesCommand(purposeIds, null)))
                             .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                            .isEqualTo("LEARNING_PURPOSE_NOT_FOUND");
+                            .isEqualTo("NOT_FOUND");
             verify(user, never()).selectLearningPurposes(anySet(), any());
         }
 

@@ -159,12 +159,12 @@ public class ExamRecordingService {
     private AttemptSectionResult requireSection(UUID attemptId, GradingQuestion question) {
         return sectionResultRepo.findByExamAttemptId(attemptId).stream()
                 .filter(candidate -> candidate.getSectionType() == question.sectionType()).findFirst()
-                .orElseThrow(() -> new NotFoundException("SECTION_NOT_FOUND",
+                .orElseThrow(() -> new NotFoundException(
                         "This attempt has no %s section".formatted(question.sectionType())));
     }
 
     private static NotFoundException recordingNotFound(UUID questionId) {
-        return new NotFoundException("RECORDING_NOT_FOUND", "No recording for question %s".formatted(questionId));
+        return new NotFoundException("No recording for question %s".formatted(questionId));
     }
 
     private Optional<StoredObjectMetadata> metadata(String key) {

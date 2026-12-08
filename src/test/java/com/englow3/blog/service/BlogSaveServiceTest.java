@@ -117,7 +117,7 @@ class BlogSaveServiceTest {
         when(readRule.canRead(post, me)).thenReturn(false);
 
         assertThatThrownBy(() -> service.save(post.getId())).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         verify(saveRepo, never()).insertIfAbsent(any(), any(), any());
     }
@@ -128,7 +128,7 @@ class BlogSaveServiceTest {
         when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.save(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         verify(saveRepo, never()).insertIfAbsent(any(), any(), any());
     }
@@ -161,7 +161,7 @@ class BlogSaveServiceTest {
         when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.unsave(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         verify(saveRepo, never()).deleteSave(any(), any());
     }

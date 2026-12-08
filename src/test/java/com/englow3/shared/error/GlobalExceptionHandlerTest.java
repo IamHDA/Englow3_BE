@@ -24,12 +24,12 @@ class GlobalExceptionHandlerTest {
 
         @Test
         void mapsDomainExceptionToItsDeclaredStatusAndCode() {
-            DomainException ex = new NotFoundException("EXAM_NOT_FOUND", "Exam not found");
+            DomainException ex = new NotFoundException("Exam not found");
 
             ResponseEntity<ApiErrorResponse> response = handler.onDomainException(ex);
 
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-            assertThat(response.getBody().code()).isEqualTo("EXAM_NOT_FOUND");
+            assertThat(response.getBody().code()).isEqualTo("NOT_FOUND");
             assertThat(response.getBody().message()).isEqualTo("Exam not found");
         }
 

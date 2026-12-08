@@ -340,7 +340,7 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
 
         assertThatThrownBy(() -> friendshipService.wall(UUID.randomUUID()))
                 .isInstanceOfSatisfying(NotFoundException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("USER_NOT_FOUND");
+                    assertThat(e.getCode()).isEqualTo("NOT_FOUND");
                     assertThat(e.getMessage()).isEqualTo("No such user");
                 });
     }

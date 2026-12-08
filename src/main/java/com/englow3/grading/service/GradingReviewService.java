@@ -57,7 +57,7 @@ public class GradingReviewService {
 
     public ReviewGradingResult detail(UUID id) {
         Row row = query.find(id, users.requireCurrentUserId(), isAdmin())
-                .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found"));
+                .orElseThrow(() -> new NotFoundException("Grading not found"));
         if (!row.visible()) {
             throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not in your queue");
         }
@@ -91,7 +91,7 @@ public class GradingReviewService {
 
     private AnswerGrading requireRevision(UUID id, int revision) {
         AnswerGrading grading = answerGradingRepo.findById(id)
-                .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found"));
+                .orElseThrow(() -> new NotFoundException("Grading not found"));
         if (grading.getRevision() != revision) {
             throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
         }
@@ -100,7 +100,7 @@ public class GradingReviewService {
 
     private ReviewGradingResult afterWrite(UUID id) {
         return result(query.find(id, users.requireCurrentUserId(), true)
-                .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found")));
+                .orElseThrow(() -> new NotFoundException("Grading not found")));
     }
 
     private static AnswerGradingStatus status(String status) {

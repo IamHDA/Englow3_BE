@@ -107,8 +107,8 @@ public class FriendshipService {
         UUID me = userDirectory.requireCurrentUserId();
 
         friendshipRepo.lockPair(Friendship.pairKey(me, otherUserId));
-        Friendship friendship = friendshipRepo.findPair(me, otherUserId).orElseThrow(
-                () -> new NotFoundException("FRIENDSHIP_NOT_FOUND", "You are not friends with this learner"));
+        Friendship friendship = friendshipRepo.findPair(me, otherUserId)
+                .orElseThrow(() -> new NotFoundException("You are not friends with this learner"));
         friendship.ensureUnfriendableBy(me);
         friendshipRepo.delete(friendship);
     }
@@ -220,7 +220,7 @@ public class FriendshipService {
     }
 
     private static NotFoundException requestNotFound() {
-        return new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "No such friend request");
+        return new NotFoundException("No such friend request");
     }
 
     private void requireLearnerCaller(UUID me) {
@@ -235,7 +235,7 @@ public class FriendshipService {
             throw new ForbiddenException("FRIENDSHIP_LEARNERS_ONLY", "Only learners can use friends");
         }
         if (!learners.contains(other)) {
-            throw new NotFoundException("LEARNER_NOT_FOUND", "No such learner");
+            throw new NotFoundException("No such learner");
         }
     }
 

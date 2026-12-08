@@ -93,7 +93,7 @@ class BlogLikeServiceTest {
         when(readRule.canRead(post, me)).thenReturn(false);
 
         assertThatThrownBy(() -> service.like(post.getId())).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         verify(likeRepo, never()).insertIfAbsent(any(), any(), any());
     }
@@ -104,7 +104,7 @@ class BlogLikeServiceTest {
         when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.like(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
     }
 
     @Test
@@ -141,7 +141,7 @@ class BlogLikeServiceTest {
         when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.unlike(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         verify(likeRepo, never()).deleteLike(any(), any());
     }

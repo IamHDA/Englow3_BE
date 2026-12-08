@@ -28,7 +28,7 @@ class AttemptOwnershipTest {
 
     private static void assertAttemptNotFound(Throwable thrown, UUID attemptId) {
         assertThat(thrown).isInstanceOfSatisfying(NotFoundException.class, e -> {
-            assertThat(e.getCode()).isEqualTo("ATTEMPT_NOT_FOUND");
+            assertThat(e.getCode()).isEqualTo("NOT_FOUND");
             assertThat(e.getMessage()).isEqualTo("No exam attempt with id " + attemptId);
         });
     }
