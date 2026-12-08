@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.shared.persistence.SqlTime;
+import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 
@@ -38,6 +39,10 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
     private UUID learner;
     private UUID me;
     private UUID other;
+    private UUID examId;
+    private UUID sectionId;
+    private UUID setId;
+    private UUID questionId;
 
     @BeforeEach
     void setUp() {
@@ -45,12 +50,45 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
         learner = fixture.learner();
         me = fixture.staff("Me");
         other = fixture.staff("Other");
+        ExamFixture papers = new ExamFixture(jdbc);
+        examId = papers.publishedExam("Grading review " + learner, other);
+        sectionId = papers.section(examId, 1, "WRITING");
+        setId = papers.questionSet(papers.part(sectionId, 1, "Task 2"), 1);
+        questionId = papers.responseQuestion(setId, 1, "WRITTEN_RESPONSE", "TASK_2");
     }
 
-    /** Deleting the users takes their gradings and assignments with them, so a rerun starts clean. */
+    /**
+     * Deleting the answers takes their gradings and assignments with them; the paper and the users go after, so a rerun
+     * starts clean.
+     */
     @AfterEach
-    void removeUsers() {
+    void removeRows() {
+        jdbc.sql(
+                "delete from attempt_answers where exam_attempt_id in (select id from exam_attempts where exam_id = :e)")
+                .param("e", examId).update();
+        jdbc.sql("delete from exam_attempts where exam_id = :e").param("e", examId).update();
+        jdbc.sql("delete from questions where id = :q").param("q", questionId).update();
+        jdbc.sql("delete from question_sets where id = :s").param("s", setId).update();
+        jdbc.sql("delete from section_parts where exam_section_id = :s").param("s", sectionId).update();
+        jdbc.sql("delete from exam_sections where id = :s").param("s", sectionId).update();
+        jdbc.sql("delete from exams where id = :e").param("e", examId).update();
         jdbc.sql("delete from users where id in (:ids)").param("ids", java.util.List.of(learner, me, other)).update();
+    }
+
+    /** A grading's answer_id references attempt_answers, so each grading needs a real answer: one per attempt. */
+    private UUID answer(UUID learnerId) {
+        UUID attempt = UUID.randomUUID();
+        jdbc.sql("""
+                insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
+                                           max_raw_score, question_count, score_percentage, mode)
+                values (:id, :exam, :user, 'AWAITING_GRADES', now(), now() + interval '1 hour', 10, 1, 0, 'FULL')
+                """).param("id", attempt).param("exam", examId).param("user", learnerId).update();
+        UUID answer = UUID.randomUUID();
+        jdbc.sql("""
+                insert into attempt_answers (id, exam_attempt_id, question_id, text_answer, grading_status, answered_at)
+                values (:id, :attempt, :question, 'essay', 'AWAITING_GRADE', now())
+                """).param("id", answer).param("attempt", attempt).param("question", questionId).update();
+        return answer;
     }
 
     private UUID grading(UUID answer, int revision, String status, UUID submittedBy, UUID author, Instant createdAt) {
@@ -72,7 +110,7 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
     }
 
     private UUID waiting(UUID author, Instant createdAt) {
-        return grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", learner, author, createdAt);
+        return grading(answer(learner), 1, "NEEDS_REVIEW", learner, author, createdAt);
     }
 
     private void completedBy(UUID grading, UUID reviewer) {
@@ -97,7 +135,7 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void aCorrectedAnswerShowsOnlyItsLatestRevision() {
-        UUID answer = UUID.randomUUID();
+        UUID answer = answer(learner);
         completedBy(grading(answer, 1, "COMPLETED", learner, other, BASE), me);
         UUID latest = grading(answer, 2, "COMPLETED", learner, other, BASE.plusSeconds(60));
         completedBy(latest, me);
@@ -107,7 +145,7 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void aCorrectionOfAWaitingRowCannotLeaveTheOlderOneInTheQueue() {
-        UUID answer = UUID.randomUUID();
+        UUID answer = answer(learner);
         UUID older = grading(answer, 1, "COMPLETED", learner, me, BASE);
         UUID latest = grading(answer, 2, "NEEDS_REVIEW", learner, me, BASE.plusSeconds(60));
 
@@ -158,8 +196,8 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void staffNeverSeeTheirOwnAnswerEvenAsTheAuthorOrTheHolder() {
-        UUID own = grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", me, me, BASE);
-        UUID held = grading(UUID.randomUUID(), 1, "NEEDS_REVIEW", me, other, BASE);
+        UUID own = grading(answer(me), 1, "NEEDS_REVIEW", me, me, BASE);
+        UUID held = grading(answer(me), 1, "NEEDS_REVIEW", me, other, BASE);
         jdbc.sql("""
                 insert into answer_review_assignments (id, grading_id, reviewer_id, assigned_by, note, created_at)
                 values (:id, :grading, :reviewer, :reviewer, 'note', :at)
@@ -172,11 +210,11 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void staffSeeCompletedGradingsOnlyWhenTheyMarkedThem() {
-        UUID marked = grading(UUID.randomUUID(), 1, "COMPLETED", learner, other, BASE);
+        UUID marked = grading(answer(learner), 1, "COMPLETED", learner, other, BASE);
         completedBy(marked, me);
-        UUID byOther = grading(UUID.randomUUID(), 1, "COMPLETED", learner, me, BASE);
+        UUID byOther = grading(answer(learner), 1, "COMPLETED", learner, me, BASE);
         completedBy(byOther, other);
-        grading(UUID.randomUUID(), 1, "COMPLETED", learner, me, BASE);
+        grading(answer(learner), 1, "COMPLETED", learner, me, BASE);
 
         assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).containsExactly(marked);
     }
@@ -220,7 +258,7 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void aSingleGradingCarriesEveryFieldAndOlderRevisionsCanBeOpened() {
-        UUID answer = UUID.randomUUID();
+        UUID answer = answer(learner);
         UUID older = grading(answer, 1, "COMPLETED", learner, other, BASE);
         completedBy(older, me);
         grading(answer, 2, "COMPLETED", learner, other, BASE.plusSeconds(60));

@@ -689,7 +689,11 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 - **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
   chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
   `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
-  `current`. `grading` không phụ thuộc `exam`.
+  `current`. `grading` không phụ thuộc `exam` trong code.
+- **Khóa ngoại sang `exam` (V133):** `answer_gradings.answer_id` tham chiếu `attempt_answers(id)` với `ON DELETE CASCADE`.
+  Mọi lần chấm đều chấm một câu trả lời bài thi, và `ExamSectionHandInService` lưu `attempt_answers` trước khi gọi
+  `request` trong cùng transaction. Xóa tài khoản xóa `attempt_answers` trước `users`, nên khóa này phải cascade (kéo theo
+  `answer_review_assignments`). Nếu sau này `grading` chấm loại bài khác ngoài bài thi thì phải gỡ khóa này.
 - **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
   kỹ năng đó (`app.ai.enabled` và `app.grading.automatic-writing|speaking`, mặc định bật; biến môi trường cũ `ASSESSMENT_AUTOMATIC_*` vẫn được đọc nếu `GRADING_AUTOMATIC_*` chưa đặt) **và** người học còn
   hạn mức AI hằng ngày; tắt hoặc hết hạn mức thì dòng chấm vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING`
