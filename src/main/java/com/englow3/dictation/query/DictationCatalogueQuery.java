@@ -26,8 +26,7 @@ public class DictationCatalogueQuery {
             default -> "last_practised_at desc nulls last," + levelOrder;
         };
         sort += ",lower(regexp_replace(title,'[0-9]+','','g')),((regexp_match(title,'[0-9]+'))[1])::numeric nulls first,lower(title),id";
-        // ------------- [2]. One query: the learner's progress per lesson, the filtered page, its total and the lesson
-        // to resume -------------
+        // ------------- [2]. One query: progress per lesson, the page, its total and the lesson to resume -------------
         String sql = """
                 with best as (
                   select dictation_sentence_id, max(accuracy_percent) as accuracy

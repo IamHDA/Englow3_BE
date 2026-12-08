@@ -36,8 +36,7 @@ public final class BackOfficeRoleFilter extends OncePerRequestFilter {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth instanceof JwtAuthenticationToken token && token.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_STAFF".equals(a.getAuthority()))) {
-            // ------------- [2]. The role stored now must still be that role; else answer 403 so the user signs in
-            // again -------------
+            // ------------- [2]. The stored role must still match, else 403 so the user signs in again -------------
             String role = users.currentRole();
             boolean matches = ("ADMIN".equals(role) || "STAFF".equals(role))
                     && token.getAuthorities().stream().anyMatch(a -> ("ROLE_" + role).equals(a.getAuthority()));
