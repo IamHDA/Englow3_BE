@@ -136,6 +136,9 @@ public class BlogPost extends BasePersistedEntity {
         if (!isAuthor(actorId)) {
             throw new ForbiddenException("BLOG_POST_NOT_AUTHOR", "Only the author can delete a post");
         }
+        if (status != BlogPostStatus.PUBLISHED) {
+            throw new ConflictException("BLOG_POST_MODERATED", "A hidden or removed post cannot be deleted");
+        }
     }
 
     public void ensureOpenForInteraction() {
