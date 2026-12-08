@@ -16,12 +16,6 @@ import com.englow3.exam.service.ExamAttemptSectionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Keeps attempts over a submission window moving when nobody is there: a section whose clock ran out is handed in from
- * the last draft, an attempt past its deadline is settled, and one waiting on marks takes in what grading holds and
- * expires once the grading window is over. Each attempt in its own transaction, so one failure does not hold up the
- * rest.
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j

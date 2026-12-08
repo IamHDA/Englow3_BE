@@ -15,7 +15,6 @@ public interface FlashcardReviewLogRepository extends JpaRepository<FlashcardRev
 
     long countByUserIdAndReviewedAtGreaterThanEqual(UUID userId, Instant from);
 
-    /** When the learner last touched each of these sets. Batched so a page of sets costs one query, not one each. */
     @Query("""
             select l.flashcardSetId, max(l.reviewedAt) from FlashcardReviewLog l
             where l.userId = :userId and l.flashcardSetId in :setIds

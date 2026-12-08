@@ -12,10 +12,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * A grading handed to one reviewer. It stays active until it is ended, and a grading has at most one active assignment;
- * moving it ends the old row and adds a new one so the history of who held it is kept.
- */
 @Entity
 @Table(name = "answer_review_assignments")
 @Getter
@@ -32,7 +28,6 @@ public class AnswerReviewAssignment extends BasePersistedEntity {
     protected AnswerReviewAssignment() {
     }
 
-    /** Only a grading waiting for a person, or one the AI gave up on, can be handed to a reviewer. */
     public static AnswerReviewAssignment assign(AnswerGrading grading, UUID reviewerId, UUID assignedBy, String note,
             Instant now) {
         if (grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW

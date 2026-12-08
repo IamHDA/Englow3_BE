@@ -17,12 +17,6 @@ import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The posts that may be recommended to a viewer, before any of them is weighed: published, by someone else, neither
- * saved nor liked by the viewer - they have found it already. Reads only, bound values only, like
- * {@link BlogPostListQuery}. What a post is worth to a reader is decided by the caller; this only hands over the posts
- * that are eligible, and the order of the popular ones.
- */
 @Component
 @RequiredArgsConstructor
 public class BlogRecommendationQuery {
@@ -32,10 +26,6 @@ public class BlogRecommendationQuery {
     private record Eligible(String sql, Map<String, Object> params) {
     }
 
-    /**
-     * The newest eligible posts posted since {@code since}, at most {@code limit}, with their like counts. Capped,
-     * because the caller weighs every one of them: past the cap the oldest in the window are the ones that fall out.
-     */
     public List<RecommendationCandidate> candidates(RecommendationFilter filter, Instant since, int limit) {
         Eligible eligible = eligible(filter);
         Map<String, Object> params = new HashMap<>(eligible.params());
@@ -53,11 +43,6 @@ public class BlogRecommendationQuery {
                 .list();
     }
 
-    /**
-     * The eligible posts that were liked since {@code since}, most liked in that time first - a like counts by the day
-     * it was given, not the day the post was written - then the newer post, at most {@code limit}. A post nobody liked
-     * in the time is not in the answer.
-     */
     public List<UUID> likedSince(RecommendationFilter filter, Instant since, int limit) {
         Eligible eligible = eligible(filter);
         Map<String, Object> params = new HashMap<>(eligible.params());
@@ -74,10 +59,6 @@ public class BlogRecommendationQuery {
                 """).params(params).query((rs, rowNum) -> rs.getObject("id", UUID.class)).list();
     }
 
-    /**
-     * The newest eligible posts, at most {@code limit}, whenever they were written: what is left to show when nothing
-     * fits and nothing was liked this week.
-     */
     public List<UUID> latest(RecommendationFilter filter, int limit) {
         Eligible eligible = eligible(filter);
         Map<String, Object> params = new HashMap<>(eligible.params());
@@ -88,14 +69,12 @@ public class BlogRecommendationQuery {
                 .params(params).query((rs, rowNum) -> rs.getObject("id", UUID.class)).list();
     }
 
-    /** The conditions every recommended post meets; the values - even the status - are bound. */
     private static Eligible eligible(RecommendationFilter filter) {
         List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
 
         conditions.add("p.status = :published");
         params.put("published", BlogPostStatus.PUBLISHED.name());
-        // "is distinct from", so that a post whose author is erased (null) is not left out as "not equal to".
         conditions.add("p.author_id is distinct from :viewer");
         params.put("viewer", filter.viewerId());
         conditions

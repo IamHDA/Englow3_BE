@@ -12,12 +12,6 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Read model for the flashcard statistics screen. SQL rather than JPA, and its own class rather than a repository
- * method: every one of these is a grouped aggregate that returns a projection no entity matches. Expressing them
- * through the ORM would mean either loading every log row into memory to count it, or writing the same SQL inside an
- * {@code @Query} where it is harder to read.
- */
 @Component
 @RequiredArgsConstructor
 public class FlashcardStatsQuery {
@@ -25,13 +19,6 @@ public class FlashcardStatsQuery {
     private final JdbcClient jdbcClient;
     private final StudyCalendar calendar;
 
-    /** How many distinct cards the learner has answered at least once. */
-    /**
-     * The three headline figures for a period, in one pass over the log rather than three round trips.
-     * <p>
-     * Self-assessed recall is the share of answers the learner did not rate "Again", counted over answers rather than
-     * distinct cards. Zero when there were no answers at all.
-     */
     public PeriodSummary periodSummary(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select count(distinct flashcard_id) as cards_studied,
@@ -47,7 +34,6 @@ public class FlashcardStatsQuery {
                 .single();
     }
 
-    /** One row per day the learner answered anything, newest last so a chart can plot it straight. */
     public List<DailyActivity> activityByDay(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select cast(reviewed_at at time zone :zone as date) as day, count(*) as cards
@@ -60,11 +46,6 @@ public class FlashcardStatsQuery {
                 .list();
     }
 
-    /**
-     * The cards that keep catching this learner out, worst first. Ordered by lapses rather than by failures: a lapse is
-     * a card they had learned and then lost, which is what "difficult" means here. A card failed three times while
-     * still being learned is just new.
-     */
     public List<DifficultCard> difficultCards(UUID userId, int limit) {
         return jdbcClient.sql("""
                 select c.id, c.lemma, s.name as set_name, r.lapse_count, r.last_reviewed_at
@@ -80,7 +61,6 @@ public class FlashcardStatsQuery {
                 .list();
     }
 
-    /** One row per day and set - the history table reads as "on this day, in this set, you did this". */
     public List<SessionSummary> history(UUID userId, int limit) {
         return jdbcClient.sql("""
                 select cast(l.reviewed_at at time zone :zone as date) as day,
@@ -104,10 +84,6 @@ public class FlashcardStatsQuery {
                 .list();
     }
 
-    /**
-     * Every day the learner answered a card, newest first. The streak is counted from this in the service rather than
-     * in SQL: window functions over dates are where this kind of query stops being readable, and the list is small.
-     */
     public List<LocalDate> studyDays(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select distinct cast(reviewed_at at time zone :zone as date) as day

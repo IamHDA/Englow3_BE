@@ -14,12 +14,6 @@ import com.englow3.shared.storage.PresignedUrlResolver;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The images of a post with a short-lived link to read each, for everything that shows a post in full - the reader's
- * page and the moderator's. The bucket is private and the text names an image by id only, so a link is signed here
- * (signing asks no one, so it may happen inside a transaction) each time a post is shown and never stored.
- * Package-private: it belongs to the services of this module.
- */
 @Component
 @RequiredArgsConstructor
 class BlogImageLinks {
@@ -33,7 +27,6 @@ class BlogImageLinks {
     @Value("${app.storage.blog-image-url-ttl:PT3H}")
     private Duration imageUrlTtl;
 
-    /** The post's images in the order the text first shows them; one the text does not name comes last. */
     List<BlogImageResult> of(UUID postId, String body) {
         List<UUID> order = BlogMarkdown.imageReferences(body);
         return imageRepo.findByPostId(postId).stream()

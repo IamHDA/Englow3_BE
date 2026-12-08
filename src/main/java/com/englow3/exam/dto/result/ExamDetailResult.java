@@ -12,8 +12,6 @@ import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.ExamType;
-import com.englow3.exam.entity.Question;
-import com.englow3.exam.entity.QuestionSet;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionPart;
@@ -21,14 +19,6 @@ import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
 
-/**
- * The whole paper, answer keys and explanations included. This is the admin projection; the sitting's tree load owes
- * the same descent with those left out. The section, part, question-set and question levels below are nested rather
- * than four files of their own: each is the field type of the level above it and nothing else refers to them. Nesting
- * also lets the whole tree be read top to bottom here. They stay public - the sitting's response tree will map from
- * these. {@link QuestionOptionResult} is the exception, in its own file because {@link QuestionBankItemResult} needs
- * the same shape too.
- */
 public record ExamDetailResult(UUID id, String title, String description, ExamType examType,
         CertificateType certificateType, CertificateVariant certificateVariant, TargetLevel targetLevel,
         int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, ExamStatus status, UUID createdByUserId,
@@ -50,7 +40,6 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
         }
     }
 
-    /** Carries browser-ready media URLs resolved by the application service. */
     public record AdminPart(UUID id, int orderNo, String title, String instruction, String content, String audioUrl,
             String imageUrl, List<QuestionSetResult> questionSets) {
 
@@ -61,21 +50,14 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
         }
     }
 
-    /**
-     * Carries browser-ready media URLs resolved by the application service. {@code sourceQuestionSetId} is surfaced
-     * here so an admin who loads a paper, edits it, and saves it back through {@code PUT /authoring} does not silently
-     * drop the bank provenance the frontend never re-derives on its own.
-     */
     public record QuestionSetResult(UUID id, String title, String instruction, int orderNo, String content,
             String audioUrl, String imageUrl, UUID sourceQuestionSetId, List<QuestionResult> questions,
             List<SetOptionResult> setOptions) {
     }
 
-    /** An entry of the list a set's MATCHING questions choose from. */
     public record SetOptionResult(UUID id, String label, String content, int orderNo) {
     }
 
-    /** {@code sourceQuestionId} is surfaced for the same round-trip reason as {@code QuestionSetResult}'s. */
     public record QuestionResult(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
             UUID sourceQuestionId, List<QuestionOptionResult> options, List<AcceptedAnswerResult> acceptedAnswers,
@@ -83,7 +65,6 @@ public record ExamDetailResult(UUID id, String title, String description, ExamTy
             ResponseTaskType taskType) {
     }
 
-    /** A spelling a TEXT_ENTRY question accepts. Answer-key data, for the admin tree only. */
     public record AcceptedAnswerResult(UUID id, String text, boolean caseSensitive, int orderNo) {
     }
 }

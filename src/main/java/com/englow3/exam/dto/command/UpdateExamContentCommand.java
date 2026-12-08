@@ -11,7 +11,6 @@ import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
-/** No validation annotations - those already ran on {@link UpdateExamContentRequest} before this is built. */
 public record UpdateExamContentCommand(UUID examId, List<SectionCommand> sections) {
 
     public static UpdateExamContentCommand of(UUID examId, UpdateExamContentRequest request) {

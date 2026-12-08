@@ -14,7 +14,6 @@ import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.SectionType;
 
-/** The shape the section screen of web and mobile reads; see {@link SectionSittingResult}. */
 public record SectionSittingResponse(UUID attemptId, UUID examId, String title, ExamAttemptStatus status,
         boolean sectioned, ExamAttemptMode mode, @Schema(nullable = true) Integer timeLimitSeconds, Instant deadlineAt,
         Instant gradingDeadlineAt, long draftVersion, List<DraftAnswer> draftAnswers, List<SectionState> sections,

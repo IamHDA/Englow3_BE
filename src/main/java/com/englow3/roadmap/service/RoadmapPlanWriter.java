@@ -26,7 +26,6 @@ import tools.jackson.databind.node.ArrayNode;
 
 import lombok.RequiredArgsConstructor;
 
-/** Writes what the generator produced. Called by the AI worker under its claim; no external I/O. */
 @Service
 @RequiredArgsConstructor
 public class RoadmapPlanWriter {
@@ -38,12 +37,10 @@ public class RoadmapPlanWriter {
     private final RoadmapAdjustmentRepository adjustmentRepo;
     private final ObjectMapper mapper;
 
-    /** Applies a checked plan, unless the roadmap has since stopped waiting for this request. */
     @Transactional
     public void apply(UUID roadmapId, UUID token, List<ProposedStage> stages, String modelName, String promptVersion) {
         LearningRoadmap roadmap = roadmapRepo.findByIdForUpdate(roadmapId).orElse(null);
         if (roadmap == null || !roadmap.isWaitingFor(token)) {
-            // Replaced, abandoned or deleted meanwhile: the plan is for a request nobody is waiting on.
             return;
         }
         List<RoadmapStage> existing = stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmapId).stream()
@@ -55,7 +52,6 @@ public class RoadmapPlanWriter {
 
         String before = summary(replaced);
         replaced.forEach(RoadmapStage::replace);
-        // Updates before inserts: the new stages take the same positions, and only stages in force must be unique.
         stageRepo.saveAllAndFlush(replaced);
 
         List<RoadmapStage> created = new ArrayList<>();
@@ -98,7 +94,6 @@ public class RoadmapPlanWriter {
         }
     }
 
-    /** The generator gave up: a first plan fails the roadmap; a failed adjustment leaves the plan as it was. */
     @Transactional
     public void giveUp(UUID roadmapId, String errorCode) {
         roadmapRepo.findByIdForUpdate(roadmapId)

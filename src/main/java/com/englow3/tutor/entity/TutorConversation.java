@@ -12,13 +12,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** One thread of questions and answers, belonging to one learner. */
 @Entity
 @Table(name = "tutor_conversations")
 @Getter
 public class TutorConversation {
 
-    /** Matches the column. A longer opening question is cut rather than refused - it is a label, not the message. */
     private static final int MAX_TITLE_LENGTH = 200;
 
     @Id
@@ -53,7 +51,6 @@ public class TutorConversation {
         useLearningContext = enabled;
     }
 
-    /** Kept so the list can sort by activity without reading a single message. */
     @Column(name = "last_message_at", nullable = false)
     private Instant lastMessageAt;
 
@@ -70,12 +67,6 @@ public class TutorConversation {
     protected TutorConversation() {
     }
 
-    /**
-     * Opens a thread, titled from the first thing the learner said.
-     * <p>
-     * The title is derived rather than asked for. Nobody names a conversation before having it, and "Conversation 4" is
-     * a list nobody can read.
-     */
     public static TutorConversation start(UUID userId, String firstMessage, String topic, Instant now) {
         requireMessage(firstMessage);
 
@@ -89,13 +80,6 @@ public class TutorConversation {
         return conversation;
     }
 
-    /**
-     * Counts a turn that has been added.
-     * <p>
-     * Both the learner's message and the tutor's reply count. The number is what the list shows as the size of the
-     * conversation, and a learner who sees "3 messages" over a thread of six would be reading a different conversation
-     * from the one they had.
-     */
     public void recordTurn(Instant now) {
         requireOpen();
         this.messageCount++;
@@ -124,7 +108,6 @@ public class TutorConversation {
         archivedAt = null;
     }
 
-    /** An archived thread is a transcript, not somewhere to keep talking. */
     private void requireOpen() {
         if (isArchived()) {
             throw new ConflictException("TUTOR_CONVERSATION_ARCHIVED",
@@ -138,10 +121,6 @@ public class TutorConversation {
         }
     }
 
-    /**
-     * The first line of the opening message, cut to fit. Cut on a word boundary where there is one nearby, because a
-     * title ending mid-word reads as a bug rather than as an abbreviation.
-     */
     private static String titleFrom(String firstMessage) {
         String firstLine = firstMessage.strip().lines().findFirst().orElse("").strip();
         if (firstLine.length() <= MAX_TITLE_LENGTH) {

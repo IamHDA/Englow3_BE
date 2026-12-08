@@ -7,7 +7,6 @@ import com.englow3.blog.dto.result.BlogReportResult;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** {@code detail} is null when the reader gave no note. {@code targetType} is POST or COMMENT. */
 public record BlogReportResponse(UUID id, String targetType, UUID targetId, String reason,
         @Schema(nullable = true) String detail, String status, Instant createdAt) {
 

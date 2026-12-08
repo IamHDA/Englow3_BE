@@ -18,11 +18,6 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
 
-/**
- * The bank is not a store of its own - it is every question ever authored, searchable, and "choosing" one is a copy
- * (Phase 5): the frontend re-sends this row's fields in the {@code PUT /authoring} content tree, with
- * {@code sourceQuestionId} set. There is no copy endpoint here for that reason.
- */
 @RestController
 @RequestMapping("/api/admin/question-bank")
 @PreAuthorize("hasRole('ADMIN')")
@@ -34,7 +29,6 @@ class QuestionBankController {
         this.questionBankService = questionBankService;
     }
 
-    /** {@code orderNo} is the sort default, not {@code createdAt} - {@code Question} maps no timestamp. */
     @GetMapping
     ResponseEntity<PageResponse<QuestionBankItemResponse>> search(@Valid SearchQuestionBankRequest request,
             @PageableDefault(size = 20, sort = "orderNo", direction = Sort.Direction.ASC) Pageable pageable) {

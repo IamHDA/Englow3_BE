@@ -23,7 +23,6 @@ import com.englow3.shared.page.PageResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 
-/** Flat comments: listed and written under a post, edited and deleted by their own id. */
 @RestController
 @RequestMapping("/api/blog")
 public class BlogCommentController {
@@ -34,7 +33,6 @@ public class BlogCommentController {
         this.commentService = commentService;
     }
 
-    /** Oldest first. The caller's own hidden or removed comments are in the list, with their {@code status}. */
     @GetMapping("/posts/{id}/comments")
     public ResponseEntity<PageResponse<BlogCommentResponse>> list(@PathVariable UUID id,
             @PageableDefault(size = 20) Pageable pageable) {

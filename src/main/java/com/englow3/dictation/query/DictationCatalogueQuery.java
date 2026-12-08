@@ -10,7 +10,6 @@ import com.englow3.dictation.dto.result.*;
 import com.englow3.dictation.helper.DictationScorer;
 import lombok.RequiredArgsConstructor;
 
-/** Published metadata and owner progress only; no transcript or audio object is hydrated for a list. */
 @Component
 @RequiredArgsConstructor
 public class DictationCatalogueQuery {
@@ -25,7 +24,6 @@ public class DictationCatalogueQuery {
             case "progress" -> "coalesce(completed_count::numeric/nullif(sentence_count,0),0) desc," + levelOrder;
             default -> "last_practised_at desc nulls last," + levelOrder;
         };
-        // Explicit allowlisted ORDER BY; all learner input below is bound.
         sort += ",lower(regexp_replace(title,'[0-9]+','','g')),((regexp_match(title,'[0-9]+'))[1])::numeric nulls first,lower(title),id";
         String sql = """
                 with best as (

@@ -5,7 +5,6 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import com.englow3.shared.error.BadRequestException;
 
-/** Tutor voice questions are bounded PCM: 16 kHz, mono, 16-bit, at most one minute. */
 public final class TutorWav {
     public static final int MAX_BYTES = 2_100_000;
 

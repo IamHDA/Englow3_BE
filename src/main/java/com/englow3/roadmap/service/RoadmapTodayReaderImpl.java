@@ -35,7 +35,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
 
-    /** A day's list, not the stage's backlog. */
     static final int MAX_ITEMS = 6;
 
     private final LearningRoadmapRepository roadmapRepo;
@@ -68,7 +67,6 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
         LocalDate today = calendar.today();
-        // Weeks count from the stage's planned start; before it, the first week's work is what is due.
         int week = today.isBefore(stage.getPlannedStart()) ? 1
                 : (int) (ChronoUnit.DAYS.between(stage.getPlannedStart(), today) / 7) + 1;
         List<RoadmapItem> unfinished = items.stream()
@@ -77,7 +75,6 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         List<TodayItem> due = unfinished.stream().filter(item -> item.getPlannedWeek() <= week)
                 .sorted(Comparator.comparing((RoadmapItem item) -> !item.isRequired())
                         .thenComparingInt(RoadmapItem::getPlannedWeek).thenComparingInt(RoadmapItem::getOrderNo))
-                // A part whose paper is gone cannot be opened, so it is not offered.
                 .filter(item -> item.getContentKind() != RoadmapContentKind.EXAM_PART
                         || examIds.containsKey(item.getContentId()))
                 .limit(MAX_ITEMS)

@@ -14,18 +14,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One section of an attempt: where it is - its status and its own clock - and, once marked, what it came to: its points
- * and, where the certificate publishes a conversion for a whole section, the band.
- * <p>
- * A section is NOT_STARTED until opened, then IN_PROGRESS until it is submitted (SUBMITTED, locked) or its clock runs
- * out (EXPIRED); SKIPPED is a section the paper allows leaving out. It changes state only through {@link ExamAttempt},
- * which holds the rules that involve the attempt. {@link #of} is the scoring path of a single-sitting attempt, which
- * writes a section already SUBMITTED.
- * <p>
- * A section <b>awaits marks</b> while it is SUBMITTED and has no raw score. One scored when it is handed in (Listening,
- * Reading) never does; one graded by criteria (Writing, Speaking) does until its marks arrive.
- */
 @Entity
 @Table(name = "attempt_section_results")
 @Getter
@@ -44,10 +32,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
     @Column(name = "max_raw_score", nullable = false)
     private BigDecimal maxRawScore;
 
-    /**
-     * The section's band: from the certificate's conversion for Listening and Reading, from the marks of its answers
-     * for Writing and Speaking. Null where neither applies (including every practice).
-     */
     @Column(name = "converted_score")
     private BigDecimal convertedScore;
 
@@ -64,7 +48,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
     @Column(name = "started_at")
     private Instant startedAt;
 
-    /** The section's own clock, never later than the attempt's deadline; null until the section is opened. */
     @Column(name = "expires_at")
     private Instant expiresAt;
 
@@ -91,7 +74,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
         return result;
     }
 
-    /** A section of an attempt with a submission window, there from the start and waiting to be opened. */
     public static AttemptSectionResult notStarted(UUID attemptId, SectionType sectionType, BigDecimal maxRawScore,
             int questionCount) {
         AttemptSectionResult result = new AttemptSectionResult();
@@ -114,10 +96,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.expiresAt = expiresAt;
     }
 
-    /**
-     * Not tied to the clock: when time runs out the last accepted draft is what gets submitted, which is the service's
-     * call, as it is for a single sitting today.
-     */
     void submit(Instant now) {
         if (status != AttemptSectionStatus.IN_PROGRESS) {
             throw new ConflictException("SECTION_NOT_OPEN",
@@ -127,7 +105,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.submittedAt = now;
     }
 
-    /** The section is open and its clock has not run out; changes nothing. */
     void requireOpen(Instant now) {
         if (status != AttemptSectionStatus.IN_PROGRESS) {
             throw new ConflictException("SECTION_NOT_OPEN", "This section is %s, not open".formatted(status));
@@ -143,19 +120,16 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.convertedScore = convertedScore;
     }
 
-    /** Open, with its clock run out: the learner can no longer hand it in, and it is still to be closed. */
     public boolean isOverdue(Instant now) {
         return status == AttemptSectionStatus.IN_PROGRESS && !now.isBefore(expiresAt);
     }
 
-    /** Closes an open section whose clock has run out; any other call changes nothing, so a sweep can repeat it. */
     void expire(Instant now) {
         if (isOverdue(now)) {
             status = AttemptSectionStatus.EXPIRED;
         }
     }
 
-    /** Closes a section the learner will not finish: one never opened, or one open but not handed in. */
     void closeUnfinished() {
         if (status == AttemptSectionStatus.NOT_STARTED || status == AttemptSectionStatus.IN_PROGRESS) {
             status = AttemptSectionStatus.EXPIRED;
@@ -170,7 +144,6 @@ public class AttemptSectionResult extends BasePersistedEntity {
         this.status = AttemptSectionStatus.SKIPPED;
     }
 
-    /** Nothing more is needed from the learner: the section was handed in, or the paper let it be left out. */
     public boolean isComplete() {
         return status == AttemptSectionStatus.SUBMITTED || status == AttemptSectionStatus.SKIPPED;
     }

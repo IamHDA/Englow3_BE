@@ -23,10 +23,6 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-/**
- * The review queue. Staff reach it as well as administrators; what each may see and do is decided in the service, and
- * correcting a completed grading is the administrator's alone.
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/gradings")
@@ -65,7 +61,6 @@ public class GradingReviewController {
                 request.report(), request.transcript(), request.note())));
     }
 
-    /** The class-level rule admits staff; the service answers them {@code GRADE_CORRECTION_FORBIDDEN}. */
     @PostMapping("/{id}/correct")
     public ResponseEntity<ReviewGradingResponse> correct(@PathVariable UUID id,
             @Valid @RequestBody ReviewGradingRequest request) {

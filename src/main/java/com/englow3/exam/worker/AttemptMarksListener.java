@@ -10,13 +10,6 @@ import com.englow3.grading.api.AnswerGraded;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Takes the marks of a Writing or Speaking answer into its attempt once grading has committed them, so a section and an
- * attempt are scored without the learner opening them.
- * <p>
- * The announcement is not durable, and the grading itself is saved and must not be reported as failed because the
- * attempt could not keep up: a failure is logged and left to {@link ExamAttemptSectionService#reconcileMarks}.
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j

@@ -26,18 +26,6 @@ import com.englow3.roadmap.helper.RoadmapPlan.ProposedStage;
 import com.englow3.shared.error.BadRequestException;
 import tools.jackson.databind.JsonNode;
 
-/**
- * Reads the AI's proposal and refuses it unless every claim it makes can be checked and holds. The model chooses; it
- * does not get to invent content, skip a level, run past the deadline or ask for more time than the learner has:
- * <ol>
- * <li>every item is one of the candidates sent;</li>
- * <li>the stages climb without gaps from the starting level and end at the goal;</li>
- * <li>the dates run from today to the target date without overlapping;</li>
- * <li>each stage has exactly one milestone, a mock paper that was offered or the level the stage reaches;</li>
- * <li>no week asks for more than the learner's daily minutes times seven.</li>
- * </ol>
- * A refusal is an {@code ROADMAP_PLAN_INVALID} with the rule broken, which the handler treats as worth another try.
- */
 public final class RoadmapPlanValidator {
 
     static final int MAX_STAGES = 12;
@@ -154,7 +142,6 @@ public final class RoadmapPlanValidator {
             throw invalid("stage %d has no milestone".formatted(position));
         }
         if (context.goalType() == RoadmapGoalType.LEVEL) {
-            // The level check measures the band the stage set out to reach; anything else would be a different stage.
             return new ProposedMilestone(null, null, to);
         }
         UUID examId = uuid(node.path("examId"), "stage %d milestone examId".formatted(position));

@@ -64,7 +64,6 @@ public class SupportTicketService {
         String imageKey = command.imageId() == null ? null : "tickets/" + id + "/screenshot";
         SupportTicket ticket = SupportTicket.open(id, me, command.title(), command.description(), imageKey,
                 Instant.now(clock));
-        // The signed PUT can overwrite only the incoming object, never this accepted screenshot.
         if (imageKey != null) {
             try {
                 storage.copy(bucket, incoming(me, command.imageId()), imageKey);
@@ -81,7 +80,6 @@ public class SupportTicketService {
             }
         }
         try {
-            // Storage I/O stays outside the database transaction.
             transactions.executeWithoutResult(tx -> ticketRepo.saveAndFlush(ticket));
         } catch (RuntimeException failure) {
             if (imageKey != null)

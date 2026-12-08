@@ -1,6 +1,5 @@
 package com.englow3.tutor.helper;
 
-/** Bounded untrusted extracts, never a verified learner profile or a source citation. */
 public final class TutorMemoryText {
     private TutorMemoryText() {
     }

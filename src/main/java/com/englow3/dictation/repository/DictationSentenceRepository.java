@@ -16,15 +16,10 @@ public interface DictationSentenceRepository extends JpaRepository<DictationSent
 
     List<DictationSentence> findByDictationLessonIdOrderByOrderNo(UUID dictationLessonId);
 
-    /** Every sentence of a page of lessons in one query, for a list that needs them all. */
     List<DictationSentence> findByDictationLessonIdInOrderByOrderNo(Collection<UUID> dictationLessonIds);
 
     long countByDictationLessonId(UUID dictationLessonId);
 
-    /**
-     * Counts for a page of parents in one query. One count per row would make a page of twenty into twenty-one round
-     * trips to fill a single column.
-     */
     @Query("""
             select c.dictationLessonId, count(c) from DictationSentence c
             where c.dictationLessonId in :lessonIds

@@ -6,10 +6,6 @@ import java.nio.charset.StandardCharsets;
 
 import com.englow3.shared.error.BadRequestException;
 
-/**
- * The browser recorder's format: 16 kHz mono 16-bit PCM in a WAV file of at least one second. Used by every module that
- * takes a Speaking recording, so there is one definition of a usable file.
- */
 public final class PcmWav {
 
     public static final long MIN_FILE_BYTES = 32_044;
@@ -19,14 +15,6 @@ public final class PcmWav {
     private PcmWav() {
     }
 
-    /**
-     * Checks the whole file: RIFF/WAVE with a RIFF size that matches the length, exactly one {@code fmt } chunk of PCM,
-     * mono, 16000 Hz, 16-bit, and exactly one {@code data} chunk of whole samples that lasts from one second to
-     * {@code maximumSeconds} plus one second of slack.
-     *
-     * @throws BadRequestException
-     *             RECORDING_INVALID for any rule broken
-     */
     public static void validate(byte[] audio, int maximumSeconds) {
         if (audio == null || audio.length < MIN_FILE_BYTES || audio.length > MAX_FILE_BYTES
                 || !tag(audio, 0).equals("RIFF") || !tag(audio, 8).equals("WAVE")) {

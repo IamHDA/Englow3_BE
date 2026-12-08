@@ -10,7 +10,6 @@ import com.englow3.flashcard.dto.command.PersonalCardCommand;
 import com.englow3.flashcard.dto.command.PersonalCardDuplicatePolicy;
 import com.englow3.flashcard.entity.Flashcard;
 
-/** Exact pair matching for personal card imports; content itself is never rewritten by normalization. */
 public final class PersonalCardImport {
 
     private PersonalCardImport() {
@@ -58,7 +57,6 @@ public final class PersonalCardImport {
         return lineEnds.substring(start, end);
     }
 
-    /** ECMAScript String.trim whitespace, including NBSP and BOM, to keep browser previews in agreement. */
     private static boolean isEcmaWhitespace(int codePoint) {
         return codePoint == 0x0009 || codePoint == 0x000A || codePoint == 0x000B || codePoint == 0x000C
                 || codePoint == 0x000D || codePoint == 0xFEFF || codePoint == 0x2028 || codePoint == 0x2029

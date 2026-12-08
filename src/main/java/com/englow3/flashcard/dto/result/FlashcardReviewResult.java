@@ -6,7 +6,6 @@ import java.util.UUID;
 import com.englow3.flashcard.entity.FlashcardReview;
 import com.englow3.flashcard.entity.FlashcardReviewStatus;
 
-/** What answering a card changed: where it now sits, when it comes back, and the progress reward it earned. */
 public record FlashcardReviewResult(UUID flashcardId, FlashcardReviewStatus status, int repetitions, int intervalDays,
         Instant dueAt, int lapseCount, int xpAwarded) {
 

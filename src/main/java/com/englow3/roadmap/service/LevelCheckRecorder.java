@@ -12,11 +12,6 @@ import com.englow3.user.api.PlacementRecorder;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Takes a learner's level check into account once its sitting is scored: the level goes on the learner's profile and,
- * when the current stage has a level-check milestone the sitting began after, onto the milestone. Safe to repeat for
- * the same sitting. Joins the caller's transaction.
- */
 @Service
 @RequiredArgsConstructor
 public class LevelCheckRecorder {
@@ -29,7 +24,6 @@ public class LevelCheckRecorder {
     private final RoadmapProgression progression;
     private final Clock clock;
 
-    /** A sitting that is not a scored full sitting of a LEVEL_CHECK paper, or is not the learner's, is ignored. */
     public void record(UUID userId, UUID examAttemptId) {
         sittings.read(examAttemptId, userId)
                 .filter(sitting -> LEVEL_CHECK_PAPER.equals(sitting.examType()) && sitting.scored() && sitting.full())
@@ -41,8 +35,6 @@ public class LevelCheckRecorder {
                     if (level == null) {
                         return;
                     }
-                    // The learner's level is what they were last measured at, whichever test measured it. The profile
-                    // and the milestone each take a sitting once, so a repeat changes nothing.
                     placementRecorder.recordLevelCheck(userId, sitting.attemptId(), level.name(), sitting.startedAt());
                     progression.recordLevelCheck(userId, sitting.attemptId(), sitting.startedAt(), level);
                 });

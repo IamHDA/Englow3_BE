@@ -18,31 +18,12 @@ import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Published content a roadmap may schedule. A declared, read-only cross-module read of {@code flashcard_sets},
- * {@code dictation_lessons}, {@code exams}, {@code exam_sections}, {@code section_parts}, {@code question_sets} and
- * {@code questions} (recorded in {@code docs/module-map.md}), in the manner of the progress module's daily path: one
- * catalogue across three modules is one query here rather than three contracts that would each answer a single caller.
- * Nothing here writes.
- * <p>
- * Levels compare as text because the bands sort that way ('A1' &lt; 'A2' &lt; 'B1' ...).
- */
 @Component
 @RequiredArgsConstructor
 public class ContentCatalogQuery {
 
     private final JdbcClient jdbc;
 
-    /**
-     * Up to {@code perKind} pieces of each kind between {@code from} and {@code to}, best-fitting level first. Content
-     * with no level is offered after levelled content as general practice.
-     * <p>
-     * Writing and Speaking come from the parts of published IELTS {@code MOCK} papers holding a written or spoken
-     * response question, and only when {@code certificate} is IELTS: a roadmap has a certificate only for a learner
-     * with the certificate purpose, so this is the rule the daily path uses for them (D-EXAM-1 step 5c/5d). Nobody else
-     * is offered Writing or Speaking. Parts are offered whatever the stage's levels: a paper has one band and its
-     * Writing/Speaking practice suits every IELTS learner, newest paper first.
-     */
     public List<Candidate> candidates(CefrLevel from, CefrLevel to, String certificate, int perKind) {
         return jdbc.sql("""
                 (select 'FLASHCARD_SET' as kind, s.id, s.name as title, s.target_level as level, 'VOCABULARY' as skill,
@@ -86,11 +67,6 @@ public class ContentCatalogQuery {
                 .list();
     }
 
-    /**
-     * Published mock papers of a certificate, newest first. For IELTS only papers with all four sections - a milestone
-     * is passed on the overall band, which a Listening + Reading paper alone cannot give (docs/decisions.md, D-IELTS-6
-     * and D-EXAM-1).
-     */
     public List<MockPaper> mockPapers(String certificate) {
         if ("TOEIC".equals(certificate)) {
             long skills = jdbc.sql("""
@@ -114,7 +90,6 @@ public class ContentCatalogQuery {
                 rs.getString("title"), rs.getString("certificate_variant"))).list();
     }
 
-    /** The paper each part belongs to, for the parts that still exist. */
     public Map<UUID, UUID> examIdsOfParts(Collection<UUID> partIds) {
         if (partIds.isEmpty()) {
             return Map.of();
@@ -131,19 +106,7 @@ public class ContentCatalogQuery {
         return examIds;
     }
 
-    /**
-     * A published level-check paper for a learner whose first purpose is {@code purpose} (null when none is marked):
-     * <ol>
-     * <li>one written for that purpose, else a general one (no purpose), that the learner has not sat;</li>
-     * <li>when the learner has sat them all, the newest of those again;</li>
-     * <li>when there is neither, a paper written for another purpose, by the same rules - every level-check paper
-     * spreads its questions over the levels the same way, so any of them measures the level.</li>
-     * </ol>
-     */
     public Optional<UUID> levelCheckPaper(String purpose, Collection<UUID> alreadyUsed) {
-        // One kind of paper per learner: those written for their purpose if any is published, otherwise the general
-        // papers, otherwise whatever there is. A learner never moves on to another kind once theirs are all sat - they
-        // sit the freshest of their own again.
         List<UUID> ownPurpose = new ArrayList<>();
         List<UUID> general = new ArrayList<>();
         List<UUID> others = new ArrayList<>();

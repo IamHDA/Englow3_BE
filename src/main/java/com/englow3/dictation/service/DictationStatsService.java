@@ -24,7 +24,6 @@ import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.shared.time.StudyCalendar;
 import com.englow3.user.api.UserDirectory;
 
-/** The dictation statistics screen. Read-only, built from dictation_attempts. */
 @Service
 public class DictationStatsService {
 
@@ -32,15 +31,10 @@ public class DictationStatsService {
     private static final int MISSED_WORD_LIMIT = 12;
     private static final int HISTORY_LIMIT = 20;
 
-    /**
-     * How many recent answers the missed-word count looks at. Bounded because it re-derives a per-word breakdown that
-     * is not stored - unbounded, one learner with a long history would walk their whole transcript on every page load.
-     */
     private static final int MISSED_WORD_SAMPLE = 200;
 
     private static final int STREAK_LOOKBACK_DAYS = 365;
 
-    /** How many lines the review queue hands out in one sitting. More is a backlog, not a session. */
     private static final int MISTAKE_QUEUE_LIMIT = 10;
 
     private final DictationStatsQuery statsQuery;
@@ -66,7 +60,6 @@ public class DictationStatsService {
         this.mediaUrlTtl = mediaUrlTtl;
     }
 
-    /** Not transactional: the nine reads are independent and run side by side, see {@link ParallelReads}. */
     public DictationStatsResult statsFor(int periodDays) {
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
@@ -94,10 +87,6 @@ public class DictationStatsService {
                 history.get());
     }
 
-    /**
-     * Lines to practise again, worst first, across every lesson. Uses the same threshold as everything else that
-     * decides what "cleared" means, so a sentence cannot be finished on one screen and outstanding on another.
-     */
     @Transactional(readOnly = true)
     public MistakeQueueResult mistakeQueue() {
         UUID userId = userDirectory.requireCurrentUserId();

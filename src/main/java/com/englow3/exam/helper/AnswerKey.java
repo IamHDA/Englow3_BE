@@ -9,20 +9,6 @@ import java.util.UUID;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.shared.text.AnswerMatcher;
 
-/**
- * How one answer to one question is graded. Pure: it is handed the question's key and the learner's answer and decides
- * the points, so every shape is tested without a database (docs/decisions.md, D-IELTS-3 and D-IELTS-4).
- *
- * @param type
- *            the question's shape
- * @param maxRawScore
- *            what the question is worth
- * @param correctOptionIds
- *            the options marked correct - on a MATCHING question, the entries of the set's shared list that answer it;
- *            empty on a TEXT_ENTRY question
- * @param acceptedAnswers
- *            the spellings a TEXT_ENTRY question accepts; empty on a choice question
- */
 public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> correctOptionIds,
         List<Accepted> acceptedAnswers) {
 
@@ -31,23 +17,19 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
         acceptedAnswers = List.copyOf(acceptedAnswers);
     }
 
-    /** One accepted answer. Case and notation are forgiven unless the author made it case-sensitive. */
     public record Accepted(String text, boolean caseSensitive) {
     }
 
-    /** The points an answer earned, and whether it earned all of them. */
     public record Grade(boolean correct, BigDecimal awarded) {
         static Grade none() {
             return new Grade(false, BigDecimal.ZERO);
         }
     }
 
-    /** How many options a learner may choose: N on a "choose N letters" question, one on a single choice. */
     public int choiceLimit() {
         return type == QuestionType.MULTIPLE_CHOICE ? correctOptionIds.size() : 1;
     }
 
-    /** How many question numbers this question takes on the paper - a "choose TWO" question is numbered 21-22. */
     public int numberSpan() {
         return type == QuestionType.MULTIPLE_CHOICE ? Math.max(1, correctOptionIds.size()) : 1;
     }
@@ -65,10 +47,6 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
         };
     }
 
-    /**
-     * Each correct option chosen earns an equal share. Choosing more than N earns nothing: otherwise ticking every box
-     * would collect the whole question.
-     */
     private Grade gradeChoices(Set<UUID> selected) {
         if (correctOptionIds.isEmpty() || selected.size() > correctOptionIds.size()) {
             return Grade.none();
@@ -82,11 +60,6 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
         return new Grade(hits == correctOptionIds.size(), awarded);
     }
 
-    /**
-     * A case-sensitive accepted answer is compared exactly, forgiving only whitespace. Any other is compared by
-     * {@link AnswerMatcher}, so another notation of the same thing ("15 May" for "15th May", "thirteen" for "13", "6:30
-     * p.m." for "6.30 pm") is right and a different thing is still wrong.
-     */
     private boolean accepts(String textAnswer) {
         String given = normalize(textAnswer);
         if (given.isEmpty()) {
@@ -97,7 +70,6 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
                         : AnswerMatcher.matches(accepted.text(), given));
     }
 
-    /** Leading, trailing and repeated whitespace never makes an answer wrong. */
     static String normalize(String text) {
         return text == null ? "" : text.strip().replaceAll("\\s+", " ");
     }

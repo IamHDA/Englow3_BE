@@ -16,13 +16,11 @@ import com.englow3.friendship.entity.FriendshipStatus;
 
 public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
 
-    /** Declared read-only user-role join: historical rows are inactive while either account is not a learner. */
     String ACTIVE_LEARNERS = """
             exists (select u.id from User u where u.id = f.requesterId and u.role = com.englow3.user.entity.Role.LEARNER)
             and exists (select u.id from User u where u.id = f.addresseeId and u.role = com.englow3.user.entity.Role.LEARNER)
             """;
 
-    /** Held to the end of the transaction. Every write for one pair takes it first. */
     @Query(value = "select cast(pg_advisory_xact_lock(hashtextextended(:key,0)) as text)", nativeQuery = true)
     String lockPair(@Param("key") String key);
 
@@ -32,9 +30,6 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
             """)
     Optional<Friendship> findPair(@Param("a") UUID a, @Param("b") UUID b);
 
-    /**
-     * The two people behind a request id, read without loading the entity, so the lock can be taken before the load.
-     */
     interface PairIds {
         UUID getRequesterId();
 
@@ -50,12 +45,10 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
             """)
     Page<Friendship> findFriendships(@Param("me") UUID me, Pageable page);
 
-    /** Requests waiting for {@code addresseeId} to answer. */
     @Query("select f from Friendship f where " + ACTIVE_LEARNERS + " and f.addresseeId = :id and f.status = :status")
     Page<Friendship> findByAddresseeIdAndStatus(@Param("id") UUID addresseeId, @Param("status") FriendshipStatus status,
             Pageable page);
 
-    /** Requests {@code requesterId} has sent and nobody has answered yet. */
     @Query("select f from Friendship f where " + ACTIVE_LEARNERS + " and f.requesterId = :id and f.status = :status")
     Page<Friendship> findByRequesterIdAndStatus(@Param("id") UUID requesterId, @Param("status") FriendshipStatus status,
             Pageable page);
@@ -64,7 +57,6 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
             + " and f.addresseeId = :id and f.status = :status")
     long countByAddresseeIdAndStatus(@Param("id") UUID addresseeId, @Param("status") FriendshipStatus status);
 
-    /** Whatever connects {@code me} to each of {@code others}: one row at most per person. */
     @Query("""
             select f from Friendship f
             where (f.requesterId = :me and f.addresseeId in :others)
@@ -77,7 +69,6 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
     boolean existsByStatusAndRequesterIdAndAddresseeId(@Param("status") FriendshipStatus status,
             @Param("requester") UUID requesterId, @Param("addressee") UUID addresseeId);
 
-    /** The other side of every active accepted friendship of {@code user}. */
     @Query("select case when f.requesterId = :user then f.addresseeId else f.requesterId end from Friendship f where "
             + ACTIVE_LEARNERS + " and " + """
                     f.status = com.englow3.friendship.entity.FriendshipStatus.ACCEPTED
@@ -85,7 +76,6 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
                     """)
     List<UUID> findFriendIdsOf(@Param("user") UUID userId);
 
-    /** Accepted friendships on either side; a pending request is not a friend yet. */
     @Query("select count(f) from Friendship f where " + ACTIVE_LEARNERS + " and " + """
             f.status = com.englow3.friendship.entity.FriendshipStatus.ACCEPTED
               and (f.requesterId = :user or f.addresseeId = :user)

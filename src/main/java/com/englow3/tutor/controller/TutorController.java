@@ -21,7 +21,6 @@ import com.englow3.tutor.service.TutorService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-/** The tutor conversation. Every route is scoped to the caller; there is no reading somebody else's thread. */
 @RestController
 @RequestMapping("/api/tutor")
 @RequiredArgsConstructor
@@ -124,7 +123,6 @@ public class TutorController {
         return ResponseEntity.ok(tutorService.rename(id, command.title()));
     }
 
-    /** One endpoint whether or not a thread exists: sending a message is one thing the learner does. */
     @PostMapping("/messages")
     public ResponseEntity<TutorConversationResult> send(@Valid @RequestBody SendTutorMessageCommand command) {
         return ResponseEntity.ok(tutorService.send(command));

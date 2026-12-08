@@ -9,10 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One friend a SELECTED_FRIENDS set is shown to. A plain row: it grants access only while the reader is still the
- * owner's friend, and that check spans the friendship module, so it lives in the service, not here.
- */
 @Entity
 @Table(name = "flashcard_set_shares")
 @Getter

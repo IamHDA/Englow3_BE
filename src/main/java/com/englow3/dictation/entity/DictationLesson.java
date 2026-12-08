@@ -53,17 +53,12 @@ public class DictationLesson {
     @Column(name = "published_at")
     private Instant publishedAt;
 
-    /** Filled by the column default, never by this application - hence not insertable. */
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
     @Embedded
     private ReviewTrail review = new ReviewTrail();
 
-    /**
-     * Never null. Hibernate loads an embeddable whose columns are all null as {@code null}, which overrides the
-     * initializer above - so every draft read back before its first review had no trail, and submitting it failed.
-     */
     public ReviewTrail getReview() {
         if (review == null) {
             review = new ReviewTrail();
@@ -97,7 +92,6 @@ public class DictationLesson {
         this.publishedAt = now;
     }
 
-    /** Hands the lesson to an administrator, held to the same rule so the reviewer is not sent an empty one. */
     public void submitForReview(long sentenceCount, Instant now) {
         if (status != DictationLessonStatus.DRAFT && status != DictationLessonStatus.REJECTED) {
             throw new ConflictException("DICTATION_LESSON_NOT_SUBMITTABLE",
@@ -135,12 +129,6 @@ public class DictationLesson {
         }
     }
 
-    /**
-     * Whether more sentences may be added. A draft or rejected lesson is still being written. A published one may still
-     * grow - a new item is simply unseen by every learner - but only by an administrator: the reviewer is the one who
-     * would otherwise have to sign off, so staff adding to a live lesson would put unreviewed content in front of
-     * learners. One under review is frozen, so that what is approved is what was reviewed; an archived one is done.
-     */
     public void requireAppendable(boolean callerIsAdministrator) {
         switch (status) {
             case DRAFT, REJECTED -> {
@@ -177,11 +165,6 @@ public class DictationLesson {
         authoringUpdatedAt = Instant.now();
     }
 
-    /**
-     * Undoes an archive. Back to where it was: a lesson that had been published returns to the library as it was -
-     * published content is never edited, so it needs no second review - and one that never was goes back to draft.
-     * Archiving used to be one-way; a mistaken click could only be undone in the database.
-     */
     public void restore() {
         if (status != DictationLessonStatus.ARCHIVED) {
             throw new ConflictException("DICTATION_LESSON_NOT_ARCHIVED", "Only an archived lesson can be restored");
@@ -196,7 +179,6 @@ public class DictationLesson {
         this.status = DictationLessonStatus.ARCHIVED;
     }
 
-    /** IELTS or TOEIC preparation, or null for general practice suited to every learner. */
     public void prepareFor(String certificateType) {
         this.certificateType = certificateType;
     }

@@ -32,27 +32,12 @@ import com.englow3.user.api.UserDirectory;
 
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
-/**
- * The recording of a spoken answer. The learner uploads it straight to object storage while the section is open and
- * seals it from the screen; the section hand-in seals whatever is still unsealed. There is one recording per question,
- * so the upload id the client sees is the question's id.
- * <p>
- * Recordings live in the speaking bucket, the one {@code grading} reads, under two keys per attempt and question: the
- * upload, which is the only key a ticket signs, and the sealed answer, which only sealing writes. Both keys follow from
- * the attempt and question, so nothing is stored and a second ticket reuses the upload key: a learner can leave at most
- * one 10 MB object per question in the bucket, however many tickets they ask for. That is why tickets are not rate
- * limited.
- * <p>
- * Sealing re-uploads over the sealed key, so an invalid second recording discards the earlier sealed one; the learner
- * records again.
- */
 @Service
 public class ExamRecordingService {
 
     private static final Logger log = LoggerFactory.getLogger(ExamRecordingService.class);
 
     static final String RECORDING_CONTENT_TYPE = "audio/wav";
-    /** Playback links are for listening now; the result screen asks again when it reloads. */
     private static final Duration PLAYBACK_URL_TTL = Duration.ofMinutes(10);
 
     private final ExamAttemptRepository attemptRepo;
@@ -78,14 +63,6 @@ public class ExamRecordingService {
         this.uploadUrlTtl = uploadUrlTtl;
     }
 
-    /**
-     * Where to PUT the recording of a SPOKEN_RESPONSE question of the caller's own attempt, while the question's
-     * section is open and on its clock. There is one upload object per attempt and question, so a second ticket
-     * replaces the earlier upload instead of adding to it.
-     *
-     * @throws com.englow3.shared.error.BadRequestException
-     *             RECORDING_INVALID when the length is outside what a recording may be
-     */
     @Transactional(readOnly = true)
     public RecordingTicketResult issueTicket(UUID attemptId, UUID questionId, long contentLength) {
         ExamAttempt attempt = requireOwnedAttempt(attemptId);
@@ -103,7 +80,6 @@ public class ExamRecordingService {
         AttemptSectionResult section = requireSection(attemptId, question);
         Instant now = clock.instant();
         attempt.requireSectionOpen(section, now);
-        // The URL stops working with the section's clock, so nothing can be uploaded once time is up.
         Duration remaining = Duration.between(now, section.getExpiresAt());
         Duration lifetime = remaining.compareTo(uploadUrlTtl) < 0 ? remaining : uploadUrlTtl;
 
@@ -113,17 +89,6 @@ public class ExamRecordingService {
                 maximumSeconds(question), now.plus(lifetime));
     }
 
-    /**
-     * Checks what was uploaded for a question of the caller's own attempt and freezes it under the sealed key, so the
-     * screen knows the recording is safe before the section is handed in. Sealing again once sealed changes nothing.
-     * Does storage I/O, so it runs outside any transaction.
-     *
-     * @throws com.englow3.shared.error.NotFoundException
-     *             RECORDING_NOT_FOUND when the id is no spoken question of the attempt, or when there is neither an
-     *             upload nor a sealed recording
-     * @throws com.englow3.shared.error.BadRequestException
-     *             RECORDING_INVALID when the upload is not a usable WAV file
-     */
     public void seal(UUID attemptId, UUID questionId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptId);
         GradingQuestion question = gradingQuery.load(attempt).stream()
@@ -133,38 +98,20 @@ public class ExamRecordingService {
         AttemptSectionResult section = requireSection(attemptId, question);
         Optional<StoredObjectMetadata> upload = metadata(uploadKey(attemptId, questionId));
         if (upload.isPresent()) {
-            // Only an open section takes a new recording; once sealed, asking again is harmless at any time.
             attempt.requireSectionOpen(section, clock.instant());
         }
         seal(attemptId, question, upload).orElseThrow(() -> recordingNotFound(questionId));
     }
 
-    /**
-     * Freezes the question's recording for hand-in and returns the key it now lives under in the speaking bucket. The
-     * upload is checked (it exists, a PCM WAV file within the question's time limit) and copied to a key no ticket
-     * signs, so a later upload cannot change what was handed in. Calling it again once the upload has been removed
-     * returns the same key.
-     * <p>
-     * It does no authorization and no state check: the hand-in has already established that the caller owns the attempt
-     * and that the section is still open, and must not call it for a section already handed in. It does slow storage
-     * calls, so it runs outside any transaction.
-     *
-     * @throws com.englow3.shared.error.ConflictException
-     *             RECORDING_MISSING when there is neither an upload nor a sealed recording
-     * @throws com.englow3.shared.error.BadRequestException
-     *             RECORDING_INVALID when the upload is not a usable WAV file
-     */
     public String sealRecording(UUID attemptId, GradingQuestion question) {
         return seal(attemptId, question, metadata(uploadKey(attemptId, question.id()))).orElseThrow(
                 () -> new ConflictException("RECORDING_MISSING", "Record and upload your answer before handing it in"));
     }
 
-    /** A short-lived link to listen to a sealed recording, which the learner's own result screen plays. */
     public String playbackUrl(String sealedKey) {
         return storage.presignGet(speakingBucket, sealedKey, PLAYBACK_URL_TTL).toString();
     }
 
-    /** The sealed key, or empty when there is neither an upload nor a sealed recording. */
     private Optional<String> seal(UUID attemptId, GradingQuestion question, Optional<StoredObjectMetadata> upload) {
         String uploadKey = uploadKey(attemptId, question.id());
         String sealedKey = sealedKey(attemptId, question.id());
@@ -178,7 +125,6 @@ public class ExamRecordingService {
                     .formatted(PcmWav.MIN_FILE_BYTES, PcmWav.MAX_FILE_BYTES / (1024 * 1024)));
         }
         storage.copy(speakingBucket, uploadKey, sealedKey);
-        // The copy is what is checked, never the writable upload.
         byte[] sealed = storage.download(speakingBucket, sealedKey);
         try {
             if (sealed.length != upload.get().contentLength()) {
@@ -225,7 +171,6 @@ public class ExamRecordingService {
         }
     }
 
-    /** Best effort: a copy left behind is a second copy of the learner's voice, but the next seal repeats the copy. */
     private void remove(String key) {
         try {
             storage.delete(speakingBucket, key);

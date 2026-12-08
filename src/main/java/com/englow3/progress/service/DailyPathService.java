@@ -28,22 +28,12 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Assembles the daily path from what the learner has actually done. Read-only: this screen writes nothing, awards
- * nothing, and stores no plan. Asking for it twice gives the same answer because it is a view over the activity tables,
- * which is also why it cannot be "out of date".
- */
 @Service
 @RequiredArgsConstructor
 public class DailyPathService {
 
-    /**
-     * How many of each kind of outstanding work reach the roadmap. Capped low on purpose - a list of everything the
-     * learner has not finished is a backlog, and a backlog is not a plan for one day.
-     */
     private static final int TASKS_PER_KIND = 3;
 
-    /** As far back as a streak can reach. Bounded so one learner's long history is not walked on every page load. */
     private static final int STREAK_LOOKBACK_DAYS = 365;
 
     private final DailyPathQuery pathQuery;
@@ -54,10 +44,6 @@ public class DailyPathService {
     private final Clock clock;
     private final StudyCalendar calendar;
 
-    /**
-     * Not transactional: the reads below are independent and run side by side through {@link ParallelReads}, each on
-     * its own connection. In sequence they were most of two seconds of round trips.
-     */
     public DailyPathResult dailyPath() {
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
@@ -66,8 +52,6 @@ public class DailyPathService {
 
         var studyDaysRead = reads
                 .fork(() -> pathQuery.studyDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
-        // Points are lifetime, so the window starts at the epoch rather than at the streak lookback: a learner who
-        // took three months off has not un-earned the work they did before it.
         var countersRead = reads.fork(() -> pathQuery.counters(userId, startOfToday, now));
         var setsToday = reads.fork(() -> pathQuery.setsStudiedSince(userId, startOfToday));
         var lessonsToday = reads.fork(() -> pathQuery.lessonsPractisedSince(userId, startOfToday));
@@ -93,11 +77,6 @@ public class DailyPathService {
                 plan.map(RoadmapTodayReader.TodayPlan::stageTitle).orElse(null));
     }
 
-    /**
-     * With an active roadmap, the outstanding work is: cards due (spaced repetition keeps its deadline), then the
-     * current stage's content in the roadmap's order, then the stage's milestone once its required content is done.
-     * Without one, the general rules pick the work.
-     */
     private static List<DailyPlan.Node> nodes(Today today, List<DailyPathQuery.DueSet> dueSets,
             List<DailyPathQuery.PendingLesson> unfinishedLessons, List<DailyPathQuery.ProductiveTask> productiveTasks,
             RoadmapTodayReader.TodayPlan roadmap) {
@@ -137,9 +116,6 @@ public class DailyPathService {
         return DailyPlan.build(finished, candidates);
     }
 
-    /**
-     * Work finished today, one node per set or lesson, however many sessions it took.
-     */
     static List<DailyPlan.Finished> finishedToday(Today today) {
         List<DailyPlan.Finished> finished = new ArrayList<>();
         today.sets().forEach(set -> finished.add(new DailyPlan.Finished(DailyTaskKind.FLASHCARD_REVIEW, set.setId(),
@@ -149,7 +125,6 @@ public class DailyPathService {
         return finished;
     }
 
-    /** What the learner finished today, as read for the daily path. */
     record Today(List<DailyPathQuery.StudiedSet> sets, List<DailyPathQuery.PractisedLesson> lessons) {
     }
 
@@ -157,11 +132,6 @@ public class DailyPathService {
         return "WRITING".equals(skill) ? DailyTaskKind.WRITING : DailyTaskKind.SPEAKING;
     }
 
-    /**
-     * A roadmap item as a daily-path candidate. An exam part is a Writing/Speaking node of its paper, keyed as the
-     * suggestions of {@code productiveTasks} are (paper in {@code targetId}, part in {@code partId}), so the two never
-     * list the same part twice. A kind this does not know yields no node.
-     */
     static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
         Integer percent = item.percentDone() == 0 ? null : item.percentDone();
         DailyTaskKind kind = switch (item.kind()) {
@@ -180,7 +150,6 @@ public class DailyPathService {
 
     private static List<DailyQuests.Quest> quests(DailyPathQuery.QuestCounts counts, List<LocalDate> studyDays,
             LocalDate today) {
-        // Counted from the list already fetched for the streak rather than with another query.
         LocalDate weekStart = today.minusDays(DailyQuests.WEEK_DAYS - 1L);
         long studyDaysThisWeek = studyDays.stream().filter(day -> !day.isBefore(weekStart)).count();
 

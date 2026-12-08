@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import com.englow3.dictation.entity.DictationLesson;
 
-/** A lesson as the library lists it. Progress and the last practice are per learner. */
 public record DictationLessonSummaryResult(UUID id, String slug, String title, String topic, String targetLevel,
         long sentenceCount, long completedSentenceCount, int totalDurationSeconds, Instant lastPractisedAt,
         Instant publishedAt) {

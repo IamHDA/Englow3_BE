@@ -31,7 +31,6 @@ import com.englow3.shared.page.PageResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 
-/** A learner's friends and friend requests. Whether the caller is a learner is the service's to say. */
 @RestController
 @RequestMapping("/api/friends")
 public class FriendshipController {
@@ -57,27 +56,16 @@ public class FriendshipController {
                 .from(friendshipService.searchLearners(q, clamp(pageable)).map(LearnerSearchResponse::from)));
     }
 
-    /**
-     * How the caller stands with one person, for an "Add friend" button on a page about them. Always answers with a
-     * state, never an error for the relationship. {@code SELF} and {@code NOT_APPLICABLE} (a staff author, say) show no
-     * button.
-     */
     @GetMapping("/relationships/{userId}")
     public ResponseEntity<RelationshipResponse> relationship(@PathVariable UUID userId) {
         return ResponseEntity.ok(RelationshipResponse.from(friendshipService.relationshipWith(userId)));
     }
 
-    /** The number of friends a learner has: public on a wall, unlike the list. */
     @GetMapping("/users/{userId}/count")
     public ResponseEntity<CountResponse> friendCount(@PathVariable UUID userId) {
         return ResponseEntity.ok(new CountResponse(friendshipService.friendCountOf(userId)));
     }
 
-    /**
-     * The top of an account's wall in one call: the relationship, the friend count and the public profile. Where the
-     * three separate endpoints above answer {@code NOT_APPLICABLE} or a count for an unknown id, this one answers
-     * {@code USER_NOT_FOUND}, as the profile does.
-     */
     @GetMapping("/users/{userId}/wall")
     public ResponseEntity<UserWallResponse> wall(@PathVariable UUID userId) {
         return ResponseEntity.ok(UserWallResponse.from(friendshipService.wall(userId)));
@@ -115,7 +103,6 @@ public class FriendshipController {
         return ResponseEntity.ok(FriendRequestOutcomeResponse.from(friendshipService.accept(requestId).request()));
     }
 
-    /** Declines a request sent to the caller, or cancels one the caller sent. */
     @DeleteMapping("/requests/{requestId}")
     public ResponseEntity<Void> withdraw(@PathVariable UUID requestId) {
         friendshipService.withdraw(requestId);
@@ -128,7 +115,6 @@ public class FriendshipController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Page number and size only: the order of a friends list is not the client's to choose. */
     private static Pageable clamp(Pageable pageable) {
         return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE));
     }

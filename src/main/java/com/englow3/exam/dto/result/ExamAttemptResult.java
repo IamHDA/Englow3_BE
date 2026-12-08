@@ -31,16 +31,6 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
                 sections, convertedScore, null);
     }
 
-    /**
-     * One section: where it is and, once marked, its points and, where the certificate converts a whole section, its
-     * band. A single sitting lists its sections only once scored; an attempt with a submission window lists them from
-     * the start.
-     *
-     * @param band
-     *            null where no conversion applies: a practice, a TOEIC section, a section not out of the table's total
-     * @param startedAt
-     *            null until the section is opened, and always for a single sitting, which has no section clocks
-     */
     public record SectionScore(SectionType sectionType, BigDecimal rawScore, BigDecimal maxRawScore, BigDecimal band,
             Integer correctAnswerCount, int questionCount, AttemptSectionStatus status, Instant startedAt,
             Instant expiresAt, Instant submittedAt) {
@@ -52,11 +42,9 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
         }
     }
 
-    /** A part a practice covered, named so a history row can say what was practised. */
     public record AttemptPart(UUID id, SectionType sectionType, int sectionOrderNo, int orderNo, String title) {
     }
 
-    /** The same attempt with its parts named. Parts the lookup does not know are dropped rather than shown blank. */
     public ExamAttemptResult withParts(Map<UUID, OutlinePart> known) {
         List<AttemptPart> named = parts.stream().map(part -> known.get(part.id())).filter(Objects::nonNull)
                 .sorted(Comparator.comparingInt(OutlinePart::sectionOrderNo).thenComparingInt(OutlinePart::orderNo))
@@ -72,10 +60,6 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
         return attempt.getPartIds().stream().map(id -> new AttemptPart(id, null, 0, 0, null)).toList();
     }
 
-    /**
-     * An attempt as a history row: everything except the review, which carries the answer key and is not something a
-     * list of past sittings should hand out.
-     */
     public static ExamAttemptResult summary(ExamAttempt attempt, String examTitle) {
         return new ExamAttemptResult(attempt.getId(), attempt.getExamId(), attempt.getStatus(), attempt.getStartedAt(),
                 attempt.getExpiresAt(), attempt.getSubmittedAt(), attempt.getScoredAt(), attempt.getRawScore(),
@@ -89,7 +73,6 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
         return from(attempt, resumed, List.of(), List.of());
     }
 
-    /** An attempt with a submission window, with every one of its sections and where each is. */
     public static ExamAttemptResult sectioned(ExamAttempt attempt, boolean resumed,
             List<AttemptSectionResult> sections) {
         return from(attempt, resumed, List.of(), sections.stream().map(SectionScore::of)
@@ -110,14 +93,6 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
                 unnamed(attempt), sections, attempt.getConvertedScore(), attempt.getDeadlineAt());
     }
 
-    /**
-     * @param textAnswer
-     *            what was typed on a TEXT_ENTRY question; null on a choice question or when it was left blank
-     * @param acceptedAnswers
-     *            the spellings a TEXT_ENTRY question accepts; empty on a choice question
-     * @param numberFrom
-     *            the question's number on the paper; {@code numberTo} differs only on a "choose N" question
-     */
     public record QuestionReviewResult(UUID questionId, List<UUID> selectedOptionIds, List<UUID> correctOptionIds,
             boolean correct, BigDecimal awardedRawScore, String explanation, List<OptionReviewResult> options,
             String textAnswer, List<String> acceptedAnswers, int numberFrom, int numberTo) {

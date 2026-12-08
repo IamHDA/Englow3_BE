@@ -46,15 +46,9 @@ public class ExamAttempt {
     @Column(name = "started_at", nullable = false, updatable = false)
     private Instant startedAt;
 
-    /** The one clock of a single sitting; for an attempt with a submission window it is the deadline. */
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
-    /**
-     * When every section must be handed in, for a paper with a submission window or a practice of Writing or Speaking
-     * parts (where it is the practice's own expiry); null for a single sitting, which runs on {@link #expiresAt} alone.
-     * Each section also has a clock of its own, capped by this.
-     */
     @Column(name = "deadline_at", updatable = false)
     private Instant deadlineAt;
 
@@ -73,7 +67,6 @@ public class ExamAttempt {
     @Column(name = "converted_score")
     private BigDecimal convertedScore;
 
-    /** The last time the browser said it was still on this sitting; null reads as the start. */
     @Column(name = "last_seen_at")
     private Instant lastSeenAt;
 
@@ -90,26 +83,16 @@ public class ExamAttempt {
     @Column(nullable = false, updatable = false)
     private ExamAttemptMode mode;
 
-    /** The clock this attempt runs on; null only for an untimed practice. */
     @Column(name = "time_limit_seconds", updatable = false)
     private Integer timeLimitSeconds;
 
-    /** The parts a practice covers. Empty for a full attempt, which covers the whole paper. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "exam_attempt_parts", joinColumns = @JoinColumn(name = "exam_attempt_id"))
     @Column(name = "section_part_id", nullable = false)
     private Set<UUID> partIds = new HashSet<>();
 
-    /**
-     * How long an untimed practice stays open. It still needs a deadline: an abandoned practice is then finalized by
-     * the deadline worker like any other attempt, instead of blocking the next start on that paper forever.
-     */
     public static final Duration UNTIMED_PRACTICE_WINDOW = Duration.ofHours(24);
 
-    /**
-     * How long grading may take once the submission deadline has passed. Marks that never come - an answer the grader
-     * gave up on, a review nobody picked up - would otherwise hold the attempt in AWAITING_GRADES for good.
-     */
     public static final Duration GRADING_WINDOW = Duration.ofDays(7);
 
     protected ExamAttempt() {
@@ -119,11 +102,6 @@ public class ExamAttempt {
         return start(exam, userId, questionCount, exam.getMaxRawScore(), now);
     }
 
-    /**
-     * A full attempt scored out of {@code maxRawScore}, which is what the paper's questions actually carry. The paper's
-     * declared maximum is not always that - a band scale of 9 over 80 one-point questions, or 990 over questions that
-     * add up to 200 - and a percentage taken against the declared figure reads 888% or 20% for a perfect paper.
-     */
     public static ExamAttempt start(Exam exam, UUID userId, int questionCount, BigDecimal maxRawScore, Instant now) {
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
@@ -144,10 +122,6 @@ public class ExamAttempt {
         return attempt;
     }
 
-    /**
-     * A practice over some of the paper's parts. Its totals are those of the chosen parts, not the paper's - a practice
-     * of one part scored out of the whole paper's maximum would read as a failure however well it went.
-     */
     public static ExamAttempt startPractice(Exam exam, UUID userId, Collection<UUID> partIds, int questionCount,
             BigDecimal maxRawScore, Integer timeLimitSeconds, Instant now) {
         if (partIds.isEmpty()) {
@@ -169,12 +143,6 @@ public class ExamAttempt {
         return attempt;
     }
 
-    /**
-     * A practice whose parts include Writing or Speaking. Those are marked by grading, so it is handed in section by
-     * section and settled like an attempt over a submission window; its deadline is its own expiry, which also caps
-     * every section's clock. It has sections only for the skills its parts belong to, and never a band: see
-     * {@link #settle}.
-     */
     public static ExamAttempt startSectionedPractice(Exam exam, UUID userId, Collection<UUID> partIds,
             int questionCount, BigDecimal maxRawScore, Integer timeLimitSeconds, Instant now) {
         ExamAttempt attempt = startPractice(exam, userId, partIds, questionCount, maxRawScore, timeLimitSeconds, now);
@@ -182,7 +150,6 @@ public class ExamAttempt {
         return attempt;
     }
 
-    /** The browser is still on this sitting. */
     public void touch(Instant now) {
         if (status == ExamAttemptStatus.IN_PROGRESS && (lastSeenAt == null || now.isAfter(lastSeenAt))) {
             lastSeenAt = now;
@@ -193,11 +160,6 @@ public class ExamAttempt {
         return lastSeenAt != null ? lastSeenAt : startedAt;
     }
 
-    /**
-     * A full sitting nobody has been at for {@code grace}. A practice is never abandoned in this sense: it can be left
-     * and resumed, that being the difference between practising and sitting the test. Nor is an attempt with a
-     * submission window: leaving between sections is what it is for.
-     */
     public boolean isAbandoned(Instant now, Duration grace) {
         return mode == ExamAttemptMode.FULL && deadlineAt == null && status == ExamAttemptStatus.IN_PROGRESS
                 && !now.isBefore(lastSeen().plus(grace));
@@ -207,12 +169,10 @@ public class ExamAttempt {
         return mode == ExamAttemptMode.PRACTICE;
     }
 
-    /** Handed in section by section, each on its own clock, rather than as one sitting. */
     public boolean isSectioned() {
         return deadlineAt != null;
     }
 
-    /** Whether a start asking for this mode, these parts and this clock would get this very attempt back. */
     public boolean matches(ExamAttemptMode requestedMode, Set<UUID> requestedParts, Integer requestedLimitSeconds) {
         if (mode != requestedMode) {
             return false;
@@ -237,8 +197,6 @@ public class ExamAttempt {
 
     private void total(BigDecimal rawScore, int correctAnswerCount) {
         this.rawScore = rawScore;
-        // Never above a hundred: a paper whose declared maximum is below what its questions award would otherwise
-        // show a score beyond full marks.
         this.scorePercentage = maxRawScore.signum() == 0 ? BigDecimal.ZERO
                 : rawScore.multiply(BigDecimal.valueOf(100)).divide(maxRawScore, 2, java.math.RoundingMode.HALF_UP)
                         .min(BigDecimal.valueOf(100));
@@ -260,14 +218,6 @@ public class ExamAttempt {
         }
     }
 
-    /**
-     * Opens a section, in any order, once. The section's own clock runs {@code limitSeconds} from now but never past
-     * the attempt's deadline.
-     * <p>
-     * A practice has no section clocks: it runs on the clock the learner chose when starting it, or on none, and every
-     * section it covers stays open until the practice itself ends. A learner who chose "no limit" is never shown a
-     * countdown; one who chose an hour has that hour for all the parts, not the paper's minutes for each.
-     */
     public void openSection(AttemptSectionResult section, int limitSeconds, Instant now) {
         requireInProgress();
         if (deadlineAt != null && !now.isBefore(deadlineAt)) {
@@ -277,29 +227,17 @@ public class ExamAttempt {
         section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
     }
 
-    /** Hands a section in and locks it. */
     public void submitSection(AttemptSectionResult section, Instant now) {
         requireInProgress();
         section.submit(now);
     }
 
-    /**
-     * Hands in a section marked on the spot, as Listening and Reading are, with the points it earned and its band, if
-     * it has one.
-     */
     public void submitSection(AttemptSectionResult section, BigDecimal rawScore, int correctAnswerCount,
             BigDecimal band, Instant now) {
         submitSection(section, now);
         section.mark(rawScore, correctAnswerCount, band);
     }
 
-    /**
-     * Takes in the marks of a handed-in Writing or Speaking section: the points its answers earned and its band, if it
-     * has one. Called again after an administrator's correction, it replaces them.
-     *
-     * @param answers
-     *            every answer of the section, all marked
-     */
     public void markSection(AttemptSectionResult section, Collection<AttemptAnswer> answers, BigDecimal band) {
         if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
             throw new ConflictException("SECTION_MARKS_PENDING", "A section is scored once every answer has its marks");
@@ -310,17 +248,11 @@ public class ExamAttempt {
         section.mark(rawScore, correctAnswerCount, band);
     }
 
-    /** Whether the learner can still give answers in this section: the attempt is open, and so is the section. */
     public void requireSectionOpen(AttemptSectionResult section, Instant now) {
         requireInProgress();
         section.requireOpen(now);
     }
 
-    /**
-     * Whether the learner may still change the answers saved for this section. The same as {@link #requireSectionOpen},
-     * except that a section whose clock has run out reads SECTION_EXPIRED: its draft is what the sweep hands in, so
-     * nothing may be added to it any more.
-     */
     public void requireSectionEditable(AttemptSectionResult section, Instant now) {
         requireInProgress();
         if (section.isOverdue(now)) {
@@ -334,14 +266,6 @@ public class ExamAttempt {
         section.expire(now);
     }
 
-    /**
-     * Leaves a section out. The only one a paper allows is Speaking on a LEVEL_CHECK: the roadmap then combines the
-     * written sections alone, whereas IELTS needs all four skills (D-IELTS-6). The rule is here rather than a flag on
-     * {@code exam_sections} because an administrator could then switch it on for an IELTS paper.
-     *
-     * @param examType
-     *            the type of the paper this attempt sits, which the attempt does not hold
-     */
     public void skipSection(AttemptSectionResult section, ExamType examType) {
         requireInProgress();
         if (examType != ExamType.LEVEL_CHECK || section.getSectionType() != SectionType.SPEAKING) {
@@ -351,15 +275,6 @@ public class ExamAttempt {
         section.skip();
     }
 
-    /**
-     * Ends a practice handed in section by section because the learner started another one on the same paper. A
-     * practice is history only, so it is closed rather than handed in: a section not yet handed in is closed with what
-     * it has, no draft is sent for marking, and the attempt ends EXPIRED as if its own clock had run out. What was
-     * already handed in keeps its marks.
-     * <p>
-     * A full attempt with a submission window is the test itself and cannot be set aside: it is finished section by
-     * section or ends at its deadline (D-IELTS-10).
-     */
     public void setAside(Collection<AttemptSectionResult> sections) {
         if (!isPractice()) {
             throw new ConflictException("ATTEMPT_NOT_REPLACEABLE",
@@ -372,28 +287,10 @@ public class ExamAttempt {
         status = ExamAttemptStatus.EXPIRED;
     }
 
-    /**
-     * Whether every section is submitted or skipped. The attempt's sections are the paper's, so all of them are
-     * required except a skipped one. No sections at all is not complete: that would score an attempt nobody sat.
-     */
     public boolean allRequiredSectionsIn(Collection<AttemptSectionResult> sections) {
         return !sections.isEmpty() && sections.stream().allMatch(AttemptSectionResult::isComplete);
     }
 
-    /**
-     * Moves an attempt with a submission window on from what its sections show; any number of calls with the same
-     * sections change nothing more. A single-sitting attempt is left alone: {@link #score} and {@link #expire} still
-     * decide it.
-     * <ul>
-     * <li>every required section in and none awaiting marks: SCORED, the points being those of the sections and the
-     * converted score the IELTS overall band where the sections have one (never for a practice);</li>
-     * <li>every required section in, some awaiting marks: AWAITING_GRADES, or EXPIRED once {@link #GRADING_WINDOW}
-     * after the deadline has passed - what is marked stays, so the provisional result is kept;</li>
-     * <li>a required section missing once the deadline has passed: EXPIRED, closing any section still open;</li>
-     * <li>already SCORED: the totals and the overall band follow the sections again, as after an administrator's
-     * correction of a mark; the scored time stays.</li>
-     * </ul>
-     */
     public void settle(Collection<AttemptSectionResult> sections, Instant now) {
         if (deadlineAt == null) {
             return;
@@ -436,10 +333,6 @@ public class ExamAttempt {
                 .mapToInt(Integer::intValue).sum();
     }
 
-    /**
-     * The IELTS overall band: the mean of the four skills' bands, once each has one. Only an IELTS paper's sections get
-     * bands, so any other paper has none, and a practice covers chosen parts rather than whole skills.
-     */
     private BigDecimal overallBand(Collection<AttemptSectionResult> sections) {
         if (isPractice() || sections.size() < SectionType.values().length
                 || sections.stream().anyMatch(section -> section.getConvertedScore() == null)) {
@@ -448,11 +341,6 @@ public class ExamAttempt {
         return IeltsBand.mean(sections.stream().map(AttemptSectionResult::getConvertedScore).toList());
     }
 
-    /**
-     * The provisional IELTS band of an attempt over the four skills: the lower of Listening and Reading, known as soon
-     * as both are handed in, before the marked skills are. Null until then, and for a practice or a paper whose
-     * sections carry no bands.
-     */
     public BigDecimal provisionalBand(Collection<AttemptSectionResult> sections) {
         if (isPractice() || sections.size() < SectionType.values().length) {
             return null;

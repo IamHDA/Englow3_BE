@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** {@code detail} is an optional note of up to 500 characters; a blank one is the same as none. */
 public record ReportContentRequest(@NotNull BlogReportReason reason,
         @Schema(nullable = true) @Size(max = 500) String detail) {
 

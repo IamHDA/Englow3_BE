@@ -12,10 +12,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/**
- * Creating or editing a learner's own set. {@code friendIds} is who a SELECTED_FRIENDS set is shown to and must be
- * empty for any other visibility. {@code cards} is accepted on create only; {@code version} is required on edit.
- */
 public record SavePersonalSetRequest(@NotBlank @Size(max = 200) String name, @Size(max = 2000) String description,
         @NotBlank @Size(max = 60) String topic,
         @Pattern(regexp = "^(A1|A2|B1|B2|C1|C2)$", message = "Target level must be a CEFR band") String targetLevel,

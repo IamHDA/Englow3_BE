@@ -20,7 +20,6 @@ import com.englow3.exam.entity.ExamAttemptStatus;
 import jakarta.persistence.LockModeType;
 
 public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> {
-    /** A single sitting past its clock. An attempt with a deadline is settled from its sections, never from this. */
     List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
             ExamAttemptStatus status, Instant now);
 
@@ -30,10 +29,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     Optional<ExamAttempt> findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(UUID userId, UUID examId,
             ExamAttemptMode mode, ExamAttemptStatus status);
 
-    /**
-     * The learner's best score on each of these papers, and how many times they have sat it. Batched so a page of exams
-     * costs one query rather than two per row. Full attempts only: a practice of one part is not a score on the paper.
-     */
     @Query("""
             select a.examId, max(a.scorePercentage), count(a)
               from ExamAttempt a
@@ -44,7 +39,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<Object[]> findBestScoreByExam(@Param("userId") UUID userId, @Param("examIds") Collection<UUID> examIds);
 
-    /** Whether a paper is currently open for this learner - what the catalogue card calls "in progress". */
     @Query("""
             select a.examId from ExamAttempt a
              where a.userId = :userId and a.examId in :examIds
@@ -52,7 +46,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<UUID> findExamIdsWithLiveAttempt(@Param("userId") UUID userId, @Param("examIds") Collection<UUID> examIds);
 
-    /** Full sittings nobody has been at since {@code cutoff}, the longest-abandoned first. */
     @Query("""
             select a from ExamAttempt a
              where a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
@@ -63,10 +56,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<ExamAttempt> findAbandoned(@Param("cutoff") java.time.Instant cutoff, Pageable pageable);
 
-    /**
-     * Open attempts over a submission window with something due: past the deadline, or with a section open past its own
-     * clock. The oldest deadline first.
-     */
     @Query("""
             select a.id from ExamAttempt a
              where a.status = com.englow3.exam.entity.ExamAttemptStatus.IN_PROGRESS
@@ -80,7 +69,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<UUID> findIdsDueForSweep(@Param("now") Instant now, Pageable pageable);
 
-    /** Attempts over a submission window waiting on marks, the oldest deadline first. */
     @Query("""
             select a.id from ExamAttempt a
              where a.status = com.englow3.exam.entity.ExamAttemptStatus.AWAITING_GRADES
@@ -88,7 +76,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             """)
     List<UUID> findIdsAwaitingGrades(Pageable pageable);
 
-    /** The learner's newest full attempt of a paper of this type, in any state. */
     @Query("""
             select a from ExamAttempt a join Exam e on e.id = a.examId
              where a.userId = :userId and a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
@@ -107,7 +94,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     List<UUID> findFullExamIdsOfType(@Param("userId") UUID userId,
             @Param("examType") com.englow3.exam.entity.ExamType examType);
 
-    /** Attempt id and owner of full attempts of this paper type scored since {@code since}, oldest first. */
     @Query("""
             select a.id, a.userId from ExamAttempt a join Exam e on e.id = a.examId
              where a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
@@ -118,7 +104,6 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     List<Object[]> findScoredFullSince(@Param("examType") com.englow3.exam.entity.ExamType examType,
             @Param("since") Instant since, Pageable pageable);
 
-    /** The learner's own attempt history, newest first. */
     Page<ExamAttempt> findByUserIdOrderByStartedAtDesc(UUID userId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -17,10 +17,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-/**
- * Every call names its bucket. There is no default: buckets are one per domain, so a client-level default would only be
- * whichever domain happened to be written first, silently collecting files from the rest.
- */
 @Component
 @RequiredArgsConstructor
 public class ObjectStorageClient {
@@ -44,16 +40,6 @@ public class ObjectStorageClient {
         return s3Presigner.presignGetObject(presignRequest).url();
     }
 
-    /**
-     * A presigned upload bound to one exact size.
-     * <p>
-     * {@code contentLength} goes into the signature, so the URL will not accept a body of any other length. Without it
-     * a presigned PUT is an open door: whoever holds the link can push a file of any size straight into the bucket, and
-     * no limit anywhere else in the application applies - the request never touches this server.
-     * <p>
-     * The caller must therefore know the size before asking, which every caller does: the bytes exist before the URL is
-     * requested.
-     */
     public URL presignPut(String bucket, String key, String contentType, long contentLength, Duration ttl) {
         PutObjectRequest putRequest = PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType)
                 .contentLength(contentLength).build();
@@ -72,7 +58,6 @@ public class ObjectStorageClient {
         return s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build()).asByteArray();
     }
 
-    /** A bounded header read; large authoring media must never be buffered in the application heap. */
     public byte[] header(String bucket, String key, int length) {
         if (length < 1 || length > 1024)
             throw new IllegalArgumentException("Invalid header length");

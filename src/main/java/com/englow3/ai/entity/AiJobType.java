@@ -1,18 +1,10 @@
 package com.englow3.ai.entity;
 
-/**
- * What kind of work a job carries. The queue is shared infrastructure and dispatches on this: a handler registers for
- * one value and never sees the others, which is what lets a second kind of work be added without touching the first.
- */
 public enum AiJobType {
-    /** Answer a learner's question in a tutor conversation. Target is the pending assistant message. */
     TUTOR_REPLY,
 
-    /** Transcribe a private, bounded Tutor recording. No pronunciation score is produced. */
     TUTOR_TRANSCRIPTION,
 
-    /** Propose a learning roadmap, or its remaining stages after an adjustment. Target is the learning roadmap. */
     ROADMAP_GENERATION,
-    /** Mark a learner's Writing or Speaking answer against the four-criterion rubric. Target is an answer grading. */
     ANSWER_GRADING
 }

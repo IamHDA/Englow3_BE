@@ -25,10 +25,6 @@ import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
 
-/**
- * Moderation of blog posts and comments, for Staff and Admin only: the class carries the role check, and the security
- * configuration closes everything under {@code /api/admin} to anyone else as a second gate.
- */
 @RestController
 @RequestMapping("/api/admin/blog")
 @PreAuthorize("hasAnyRole('ADMIN','STAFF')")
@@ -40,13 +36,6 @@ public class AdminBlogModerationController {
         this.moderationService = moderationService;
     }
 
-    /**
-     * Content with open reports, one entry for each however many reports it has: oldest first, or with
-     * {@code sort=MOST_REPORTED} the most reported first. {@code type} limits it to posts or to comments.
-     * <p>
-     * Paging is {@code page} and {@code size} read here rather than as a {@code Pageable}: Spring Data would also read
-     * {@code sort} as a property to order by, and here {@code sort} names one of two orders.
-     */
     @GetMapping("/queue")
     public ResponseEntity<PageResponse<ModerationQueueItemResponse>> queue(
             @RequestParam(required = false) BlogTargetType type,
@@ -57,13 +46,11 @@ public class AdminBlogModerationController {
                 .queue(new ModerationQueueFilter(type, sort), paging).map(ModerationQueueItemResponse::from)));
     }
 
-    /** {@code type} is {@code post} or {@code comment}. */
     @GetMapping("/targets/{type}/{id}")
     public ResponseEntity<ModerationTargetResponse> target(@PathVariable String type, @PathVariable UUID id) {
         return ResponseEntity.ok(ModerationTargetResponse.from(moderationService.target(targetType(type), id)));
     }
 
-    /** {@code type} is {@code post} or {@code comment}. Answers with the content as it is afterwards. */
     @PostMapping("/targets/{type}/{id}/actions")
     public ResponseEntity<ModerationTargetResponse> act(@PathVariable String type, @PathVariable UUID id,
             @Valid @RequestBody ModerationActionRequest request) {
@@ -71,7 +58,6 @@ public class AdminBlogModerationController {
                 .ok(ModerationTargetResponse.from(moderationService.act(targetType(type), id, request.toCommand())));
     }
 
-    /** The path says it in lower case, the way a URL does; anything but the two words is refused. */
     private static BlogTargetType targetType(String segment) {
         return switch (segment) {
             case "post" -> BlogTargetType.POST;

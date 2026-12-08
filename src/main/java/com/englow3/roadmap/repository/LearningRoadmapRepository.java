@@ -16,7 +16,6 @@ import jakarta.persistence.LockModeType;
 
 public interface LearningRoadmapRepository extends JpaRepository<LearningRoadmap, UUID> {
 
-    /** The plan in play, if any: at most one, by a partial unique index. */
     @Query("""
             select r from LearningRoadmap r
              where r.userId = :userId
@@ -25,13 +24,11 @@ public interface LearningRoadmapRepository extends JpaRepository<LearningRoadmap
             """)
     Optional<LearningRoadmap> findOpen(@Param("userId") UUID userId);
 
-    /** The newest plan whatever its state, so a failed or finished one can still be shown. */
     Optional<LearningRoadmap> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
 
     Optional<LearningRoadmap> findFirstByUserIdAndStatusInOrderByCreatedAtDesc(UUID userId,
             List<RoadmapStatus> statuses);
 
-    /** Active roadmaps, oldest first, for the periodic sweep. */
     @Query("""
             select r.id from LearningRoadmap r
              where r.status = com.englow3.roadmap.entity.RoadmapStatus.ACTIVE

@@ -9,11 +9,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/**
- * Bulk insert, because the catalogue arrives from the data pipeline in batches of hundreds and one card per request
- * would be hundreds of transactions for one logical act. Field names follow {@code data_pipeline/schemas/flashcard.py}
- * so a generated file maps across without renaming.
- */
 public record AddFlashcardsRequest(@NotEmpty @Size(max = 500) List<@NotNull @Valid CardRequest> cards) {
 
     public record CardRequest(@NotBlank @Size(max = 120) String lemma, @NotBlank @Size(max = 20) String partOfSpeech,

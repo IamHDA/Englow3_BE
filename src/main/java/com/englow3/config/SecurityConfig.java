@@ -29,18 +29,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-// Only where there is a web server to protect. The filter chain and CORS are both about HTTP requests, and a one-shot
-// tool such as the pipeline importer runs without a server at all - where this would fail for want of an HttpSecurity
-// rather than being skipped. The running API is always a servlet application, so nothing about it changes.
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    /**
-     * The entry point and the denied handler must be declared inside oauth2ResourceServer: declared in
-     * exceptionHandling they are overwritten by the resource server's own BearerTokenAuthenticationEntryPoint.
-     */
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper objectMapper,
             com.englow3.user.api.UserDirectory userDirectory) throws Exception {
@@ -53,8 +46,6 @@ public class SecurityConfig {
                                 "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll().requestMatchers("/actuator/startup", "/actuator/metrics", "/actuator/metrics/**")
                         .hasRole("ADMIN")
-                        // A second gate behind each admin controller's @PreAuthorize: a controller added under
-                        // /api/admin without one is closed to learners rather than open to every signed-in user.
                         .requestMatchers("/api/admin/**").hasAnyRole("STAFF", "ADMIN").anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter()))
                         .authenticationEntryPoint((request, response, ex) -> writeError(objectMapper, response,
@@ -64,18 +55,12 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * What makes {@code @PreAuthorize("hasRole('ADMIN')")} work: without a converter the JWT yields no authority and
-     * every role check refuses. The role is read from {@code app_metadata}, so no endpoint pays a database lookup to
-     * find out who may call it.
-     */
     private static JwtAuthenticationConverter roleConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(new SupabaseRoleConverter());
         return converter;
     }
 
-    /** Errors raised in the filter chain never reach GlobalExceptionHandler, so the shape is written by hand here. */
     private static void writeError(ObjectMapper objectMapper, HttpServletResponse response, HttpStatus status,
             String code, String message) throws IOException {
         response.setStatus(status.value());

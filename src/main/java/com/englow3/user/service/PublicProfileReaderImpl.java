@@ -20,14 +20,9 @@ import com.englow3.user.entity.User;
 import com.englow3.user.helper.AvatarPreset;
 import com.englow3.user.repository.UserRepository;
 
-/**
- * Hand-written constructor: Lombok's {@code @RequiredArgsConstructor} does not copy {@code @Value} onto the parameters
- * (the repository has no {@code lombok.config} for it), so the two base URLs would not be injected.
- */
 @Service
 public class PublicProfileReaderImpl implements PublicProfileReader {
 
-    /** Marks the escaped characters in a LIKE pattern; the same character the flashcard catalogue search uses. */
     private static final char LIKE_ESCAPE = '!';
 
     private final UserRepository userRepo;
@@ -53,7 +48,6 @@ public class PublicProfileReaderImpl implements PublicProfileReader {
         return userRepo.findAllById(ids).stream().collect(Collectors.toMap(User::getId, this::toProfile));
     }
 
-    /** The account's wall exactly as {@code GET /api/user/{userId}/public-profile} gives it: the same service. */
     @Override
     @Transactional(readOnly = true)
     public WallProfile requireWallProfile(UUID id) {

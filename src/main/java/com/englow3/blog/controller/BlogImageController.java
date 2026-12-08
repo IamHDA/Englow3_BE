@@ -14,7 +14,6 @@ import com.englow3.blog.service.BlogImageService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 
-/** Image uploads for posts that are not saved yet. */
 @RestController
 @RequestMapping("/api/blog/images")
 public class BlogImageController {
@@ -25,10 +24,6 @@ public class BlogImageController {
         this.imageService = imageService;
     }
 
-    /**
-     * A URL to PUT one image to. Put the returned {@code reference} in the post's Markdown where the image goes, once
-     * the PUT has finished, and save the post.
-     */
     @ApiResponse(responseCode = "201", description = "An upload URL was issued")
     @PostMapping
     public ResponseEntity<BlogImageUploadResponse> startUpload(@Valid @RequestBody StartImageUploadRequest request) {

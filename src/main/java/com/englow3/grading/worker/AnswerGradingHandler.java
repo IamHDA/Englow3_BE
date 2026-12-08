@@ -74,7 +74,6 @@ public class AnswerGradingHandler implements AiJobHandler {
                     speechEvidence.set(field, acoustic.path(field));
                 }
                 speechEvidence.set("recording", acoustic.path("raw"));
-                // Do not send provider raw responses or an unbounded phoneme list to an LLM.
                 if (speechEvidence.path("recording").has("NBest")) {
                     speechEvidence.remove("recording");
                 }

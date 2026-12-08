@@ -8,19 +8,10 @@ import com.englow3.blog.dto.result.ModerationTargetResult;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * A reported post or comment as a moderator sees it, in any status, with every report about it. {@code targetStatus} is
- * the content's own status, or DELETED when the author has deleted it: then {@code content} and {@code author} are null
- * and the reports remain.
- */
 public record ModerationTargetResponse(String targetType, UUID targetId, String targetStatus,
         @Schema(nullable = true) Content content, @Schema(nullable = true) BlogAuthorResponse author,
         List<Report> reports) {
 
-    /**
-     * For a comment, {@code title} and {@code postId} are those of the post it is on, and {@code images} and
-     * {@code tags} are empty. For a post {@code postId} is null.
-     */
     public record Content(@Schema(nullable = true) String title, String body, List<BlogImageResponse> images,
             List<BlogTagResponse> tags, @Schema(nullable = true) UUID postId, Instant createdAt) {
     }

@@ -38,10 +38,6 @@ public class QuestionBankService {
     private final QuestionMatchingAnswerRepository matchingAnswerRepo;
     private final QuestionSetOptionRepository setOptionRepo;
 
-    /**
-     * One query per answer table for the whole page, never per question. A matching question's answer is stored as the
-     * id of its set's list entry; it is handed out as the entry's label, which is what a copy is saved with.
-     */
     @Transactional(readOnly = true)
     public Page<QuestionBankItemResult> searchQuestionBank(SearchQuestionBankCommand command, Pageable pageable) {
         Page<Question> page = questionRepo.search(command.skillType(), command.difficultyLevel(), command.keyword(),

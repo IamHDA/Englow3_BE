@@ -23,7 +23,6 @@ public record UserInformationResponse(UUID id, String email, String fullName, St
                 publicUrl(publicBaseUrl, result.bannerObjectKey()), result.onboardingStep(), result.role());
     }
 
-    /** The stored key is the whole path, so the URL is one concatenation - nothing is rebuilt from parts. */
     private static String publicUrl(String publicBaseUrl, String objectKey) {
         return objectKey == null ? null : publicBaseUrl + "/" + objectKey;
     }

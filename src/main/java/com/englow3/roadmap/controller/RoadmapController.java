@@ -18,7 +18,6 @@ import com.englow3.roadmap.service.RoadmapService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-/** The signed-in learner's own roadmap. No user parameter anywhere: the only roadmap anyone reaches is theirs. */
 @RestController
 @RequestMapping("/api/roadmap")
 @RequiredArgsConstructor
@@ -26,7 +25,6 @@ public class RoadmapController {
 
     private final RoadmapService roadmapService;
 
-    /** 204 when the learner has never had a roadmap. */
     @GetMapping
     public ResponseEntity<RoadmapResponse> current() {
         return roadmapService.current().map(RoadmapResponse::from).map(ResponseEntity::ok)

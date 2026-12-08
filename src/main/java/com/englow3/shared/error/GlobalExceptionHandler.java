@@ -32,7 +32,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /** The only place that decides which HTTP status a broken business rule deserves. */
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ApiErrorResponse> onDomainException(DomainException ex) {
         HttpStatus status = switch (ex) {
@@ -45,7 +44,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).body(error(ex.getCode(), ex.getMessage()));
     }
 
-    /** A @PreAuthorize refusal. Without this handler the catch-all swallows it and answers 500. */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiErrorResponse> onAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -65,20 +63,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(error("CONCURRENT_UPDATE", "The resource was modified concurrently, please retry"));
     }
 
-    /**
-     * A sort parameter naming a property no entity has. Spring Data raises it while resolving the Pageable, so without
-     * this handler a mistyped ?sort= answers 500 on every paged endpoint.
-     */
     @ExceptionHandler(PropertyReferenceException.class)
     public ResponseEntity<ApiErrorResponse> onUnknownSortProperty(PropertyReferenceException ex) {
         return ResponseEntity.badRequest()
                 .body(error("INVALID_SORT_PROPERTY", "Cannot sort by '%s'".formatted(ex.getPropertyName())));
     }
 
-    /**
-     * The object store failed - an upload or a delete that never reached the bucket. Not the caller's fault and not a
-     * bug here either, and a 503 tells the client that trying again later is the right move.
-     */
     @ExceptionHandler(SdkException.class)
     public ResponseEntity<ApiErrorResponse> onStorageFailure(SdkException ex) {
         log.error("Object storage failure", ex);
@@ -86,15 +76,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(error("STORAGE_UNAVAILABLE", "File storage is unavailable, please try again later"));
     }
 
-    /**
-     * The same mistyped {@code ?sort=} on an endpoint whose query is written by hand: Spring Data does not check the
-     * property there, Hibernate does when it builds the query, and Spring wraps its complaint. Anything else wrapped
-     * the same way is still a server fault.
-     */
     @ExceptionHandler(InvalidDataAccessApiUsageException.class)
     public ResponseEntity<ApiErrorResponse> onInvalidDataAccess(InvalidDataAccessApiUsageException ex) {
-        // JPA wraps Hibernate's complaint in an IllegalArgumentException before Spring wraps that, so look down the
-        // chain.
         for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
             if (cause instanceof UnknownPathException || cause instanceof PathElementException) {
                 return ResponseEntity.badRequest().body(error("INVALID_SORT_PROPERTY", "Cannot sort by that property"));
@@ -110,7 +93,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(error("INTERNAL_ERROR", "Unexpected error"));
     }
 
-    /** One entry per field so the frontend can highlight the offending input. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -124,7 +106,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, payload, headers, HttpStatus.BAD_REQUEST, request);
     }
 
-    /** Where the body of every standard Spring MVC exception becomes an ApiErrorResponse - Spring keeps the status. */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
             HttpStatusCode statusCode, WebRequest request) {
@@ -137,19 +118,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return super.handleExceptionInternal(ex, payload, headers, statusCode, request);
     }
 
-    /** BAD_REQUEST, METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE... - stable enough for the frontend to switch on. */
     private String codeFor(HttpStatusCode statusCode) {
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         return status == null ? "REQUEST_FAILED" : status.name();
     }
 
-    /** The standard reason phrase - never ex.getMessage(), which leaks class and package names to the client. */
     private String reasonFor(HttpStatusCode statusCode) {
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         return status == null ? "The request could not be processed" : status.getReasonPhrase();
     }
 
-    /** Every error response carries the traceId of the current request. */
     private ApiErrorResponse error(String code, String message) {
         return ApiErrorResponse.of(code, message, TraceIdFilter.current());
     }

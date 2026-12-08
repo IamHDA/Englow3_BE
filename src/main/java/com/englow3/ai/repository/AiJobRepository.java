@@ -70,10 +70,6 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
 
     long countByQueueScopeAndStatus(String queueScope, AiJobStatus status);
 
-    /**
-     * Every job this queue scope has created since the instant, whoever asked: the spend the platform-wide ceiling
-     * limits.
-     */
     long countByQueueScopeAndCreatedAtGreaterThanEqual(String queueScope, Instant from);
 
     long countByQueueScopeAndStatusAndCompletedAtGreaterThanEqual(String queueScope, AiJobStatus status, Instant since);
@@ -110,20 +106,8 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
 
     Optional<AiJob> findByIdempotencyKey(String idempotencyKey);
 
-    /** What the module that asked for the work reads to find out how it went. Newest first. */
     List<AiJob> findByTargetTypeAndTargetIdOrderByCreatedAtDesc(String targetType, UUID targetId);
 
-    /**
-     * The next jobs to run, locked so no other instance takes them.
-     * <p>
-     * {@code for update skip locked} is the whole point and is why this is native SQL: two workers polling the same
-     * table would otherwise both read the same rows and both call the provider, and JPQL cannot express the skip. With
-     * it, the second worker steps over the locked rows and picks up different ones, which is also how the queue scales
-     * to more than one instance.
-     * <p>
-     * Must run inside a transaction - the lock is released at commit, by which time the rows are RUNNING and no longer
-     * match the filter.
-     */
     @Query(value = """
             select * from ai_jobs
              where status = 'PENDING'
@@ -134,10 +118,6 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
             """, nativeQuery = true)
     List<AiJob> lockNextPending(@Param("now") Instant now, @Param("limit") int limit);
 
-    /**
-     * Jobs claimed before {@code threshold} and never finished - a worker that died mid-flight. Left alone they would
-     * sit RUNNING forever, so something has to notice.
-     */
     @Query("""
             select j from AiJob j
              where j.status = AiJobStatus.RUNNING
@@ -145,11 +125,6 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
             """)
     List<AiJob> findStalled(@Param("threshold") Instant threshold);
 
-    /**
-     * Jobs a learner has caused since {@code from}, across every feature. Retries are not counted - a retry is the same
-     * job again, not a new request - and neither is a second submit of the same work, which idempotency collapses into
-     * the first job. Marking an exam's Writing and Speaking answers is counted like any other call.
-     */
     @Query("""
             select count(j) from AiJob j
              where j.requestedByUserId = :userId and j.createdAt >= :from
@@ -157,11 +132,6 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
             """)
     long countRequestedSince(@Param("userId") UUID userId, @Param("from") Instant from);
 
-    /**
-     * Roadmap generations a learner has caused since {@code from}. Counted apart from the learner's allowance: the
-     * system asks for a roadmap on the learner's behalf (after onboarding, after a milestone), and a learner who used
-     * the day's tutor questions must still get their plan adjusted.
-     */
     @Query("""
             select count(j) from AiJob j
              where j.requestedByUserId = :userId and j.createdAt >= :from

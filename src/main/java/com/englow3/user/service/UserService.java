@@ -48,7 +48,6 @@ public class UserService {
         this.transactions = transactions;
     }
 
-    /** A swapped picture: the profile as saved, and the key it replaced, to delete once the change is committed. */
     private record Swapped(UserInformationResult result, String replaced) {
     }
 
@@ -69,13 +68,6 @@ public class UserService {
         return UserInformationResult.of(user);
     }
 
-    /**
-     * Wears one of the preset pictures; refused with AVATAR_PRESET_UNKNOWN for an id that names none.
-     * <p>
-     * The key is swapped in a short transaction on the locked row, so two changes at once each replace the key the
-     * other left and no file still in use is deleted. The old file is deleted from storage after the commit, which no
-     * transaction covers.
-     */
     public UserInformationResult choosePresetAvatar(String presetId) {
         String key = AvatarPreset.storedKey(presetId);
         Swapped swapped = transactions.execute(status -> {
@@ -84,14 +76,12 @@ public class UserService {
             user.changeAvatar(key);
             return new Swapped(UserInformationResult.of(userRepo.save(user)), replaced);
         });
-        // A picture uploaded before presets existed is a file in the bucket; a preset is not.
         if (!AvatarPreset.isPreset(swapped.replaced())) {
             deleteQuietly(swapped.replaced());
         }
         return swapped.result();
     }
 
-    /** The upload happens before the row is locked, so the lock is never held while the file travels. */
     public UserInformationResult changeBanner(MultipartFile image) {
         String objectKey = upload(image, requireCurrentUser().getId(), "banner");
         Swapped swapped = transactions.execute(status -> {
@@ -104,11 +94,6 @@ public class UserService {
         return swapped.result();
     }
 
-    /**
-     * The picture that was just replaced. Every change used to leave the old file in the bucket for good. Only once the
-     * new key is saved, and best effort: a delete that fails leaves one stray file, which is no reason to fail a change
-     * that has already happened.
-     */
     private void deleteQuietly(String objectKey) {
         if (objectKey == null) {
             return;
@@ -124,7 +109,6 @@ public class UserService {
         if (image == null || image.isEmpty()) {
             throw new BadRequestException("IMAGE_REQUIRED", "No image was uploaded");
         }
-        // The request limit is sized for exam audio; a profile picture has no business being twelve megabytes.
         if (image.getSize() > MAX_IMAGE_BYTES) {
             throw new BadRequestException("IMAGE_TOO_LARGE", "Profile images can be at most 5 MB");
         }
@@ -136,7 +120,6 @@ public class UserService {
 
         String objectKey = "users/%s/%s/%s.%s".formatted(userId, kind, UUID.randomUUID(), extension);
         try {
-            // The bucket is public: what is stored here is served to anyone, under the type it was stored with.
             var content = new BufferedInputStream(image.getInputStream());
             content.mark(ImageFileHeader.LENGTH);
             byte[] header = content.readNBytes(ImageFileHeader.LENGTH);
@@ -155,7 +138,6 @@ public class UserService {
         return CurrentUserLookup.require(userRepo, currentUser);
     }
 
-    /** The signed-in user for a write, its row locked to the end of the transaction. */
     private User lockCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
         return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",

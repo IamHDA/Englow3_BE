@@ -11,7 +11,6 @@ import com.englow3.tutor.repository.TutorMessageRepository;
 import com.englow3.tutor.service.TutorReplyWriter;
 import lombok.RequiredArgsConstructor;
 
-/** Repairs a terminal job whose notification transaction was interrupted. */
 @Component
 @ConditionalOnProperty(name = { "app.ai.enabled", "app.ai.worker.enabled" }, havingValue = "true")
 @RequiredArgsConstructor

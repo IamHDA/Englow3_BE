@@ -13,7 +13,6 @@ import com.englow3.blog.entity.BlogPostSaveId;
 
 public interface BlogPostSaveRepository extends JpaRepository<BlogPostSave, BlogPostSaveId> {
 
-    /** Saving twice - two tabs, a retried request - is one row: the second insert finds the key taken. */
     @Modifying
     @Query(value = """
             insert into blog_post_saves (post_id, user_id, created_at) values (:post, :user, :now)

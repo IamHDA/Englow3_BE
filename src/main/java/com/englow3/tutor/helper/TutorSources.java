@@ -6,7 +6,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Parses only the application's own persisted source snapshots, never executable markup. */
 public final class TutorSources {
     private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 

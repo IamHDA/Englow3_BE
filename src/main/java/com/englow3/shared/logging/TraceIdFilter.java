@@ -17,10 +17,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-/**
- * Tags every request with an id and puts it in the MDC, so every log line of the same request carries the same mark.
- * Runs before Spring Security, so a 401 gets a traceId too.
- */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceIdFilter extends OncePerRequestFilter {
@@ -47,7 +43,6 @@ public class TraceIdFilter extends OncePerRequestFilter {
         }
     }
 
-    /** The traceId of the current request - null when called outside a request. */
     public static String current() {
         return MDC.get(TRACE_ID);
     }

@@ -29,7 +29,6 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
-/** Exam metadata and authoring catalogue. */
 @Service
 public class AdminExamService {
 

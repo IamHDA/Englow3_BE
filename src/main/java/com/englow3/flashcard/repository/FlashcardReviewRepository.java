@@ -22,7 +22,6 @@ public interface FlashcardReviewRepository extends JpaRepository<FlashcardReview
 
     List<FlashcardReview> findByUserIdAndFlashcardIdIn(UUID userId, Collection<UUID> flashcardIds);
 
-    /** What the learner owes in one set right now, oldest debt first. */
     @Query("""
             select r from FlashcardReview r
             where r.userId = :userId and r.dueAt <= :now
@@ -46,10 +45,6 @@ public interface FlashcardReviewRepository extends JpaRepository<FlashcardReview
             """)
     long countMasteredInSet(@Param("userId") UUID userId, @Param("setId") UUID setId);
 
-    /**
-     * Due and mastered for a page of sets in one query, as {@code [setId, due, mastered]} rows. One pair of counts per
-     * set made a page of twenty sets into forty round trips.
-     */
     @Query("""
             select c.flashcardSetId,
                    sum(case when r.dueAt <= :now then 1 else 0 end),
@@ -61,7 +56,6 @@ public interface FlashcardReviewRepository extends JpaRepository<FlashcardReview
     List<Object[]> countDueAndMasteredBySetRaw(@Param("userId") UUID userId, @Param("setIds") Collection<UUID> setIds,
             @Param("now") Instant now);
 
-    /** Sets the learner has no reviews in are absent; read them as zero. */
     default Map<UUID, long[]> countDueAndMasteredBySet(UUID userId, Collection<UUID> setIds, Instant now) {
         if (setIds.isEmpty()) {
             return Map.of();
@@ -70,11 +64,6 @@ public interface FlashcardReviewRepository extends JpaRepository<FlashcardReview
                 row -> new long[] { ((Number) row[1]).longValue(), ((Number) row[2]).longValue() }));
     }
 
-    /**
-     * The learner's due cards in one set, in the set's order, with their reviews, as
-     * {@code [Flashcard, FlashcardReview]} rows - only as many as a session takes, rather than every card in the set to
-     * pick twenty from.
-     */
     @Query("""
             select c, r from Flashcard c, FlashcardReview r
             where r.flashcardId = c.id and c.flashcardSetId = :setId and r.userId = :userId and r.dueAt <= :now

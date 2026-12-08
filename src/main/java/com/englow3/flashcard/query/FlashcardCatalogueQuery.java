@@ -30,17 +30,8 @@ public class FlashcardCatalogueQuery {
         this.jdbc = jdbc;
     }
 
-    /**
-     * Never a user id. Stands in for an empty friend list, because {@code in ()} is not valid SQL and an empty list
-     * must still mean "nobody".
-     */
     private static final UUID NOBODY = new UUID(0L, 0L);
 
-    /**
-     * Which sets {@code :userId} may open - the SQL form of {@code FlashcardSet.isVisibleTo}, for lists, where loading
-     * every set to ask it would be absurd. Keep the two in step. {@code :friends} comes from the friendship module's
-     * reader; this module never reads its tables.
-     */
     private static final String VISIBLE = """
             (s.status = 'PUBLISHED' and (
                s.kind = 'CATALOGUE'
@@ -116,11 +107,6 @@ public class FlashcardCatalogueQuery {
         return new PageImpl<>(items, page, total);
     }
 
-    /**
-     * Topics are the catalogue's vocabulary, so a learner's own set does not add one. The due count covers every set
-     * the learner can still open, their own and shared ones included - a card due in a set they have lost access to is
-     * not something they can act on.
-     */
     public FlashcardCatalogueInfoResult information(UUID userId, Collection<UUID> friendIds, Instant now) {
         List<String> topics = jdbc.sql(
                 "select distinct topic from flashcard_sets where status = 'PUBLISHED' and kind = 'CATALOGUE' order by topic")

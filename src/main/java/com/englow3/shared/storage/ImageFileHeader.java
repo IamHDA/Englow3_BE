@@ -2,14 +2,8 @@ package com.englow3.shared.storage;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * Small format check before an image upload is forwarded to storage. The declared type is only the client's word, and
- * the bucket serves a file under whatever type it was stored with - so without this any bytes at all could be published
- * under an image's name.
- */
 public final class ImageFileHeader {
 
-    /** Enough of the file to tell every accepted format apart. */
     public static final int LENGTH = 12;
 
     private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };

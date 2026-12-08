@@ -11,13 +11,6 @@ import com.englow3.roadmap.service.RoadmapResultSync;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Hears that a sitting was scored, once the score has committed, and records level checks and moves roadmaps on
- * straight away - whether or not the learner ever opens the roadmap page.
- * <p>
- * A failure here is logged and left to the periodic sweep: the score itself is already saved and must not be reported
- * to the learner as failed because the roadmap could not keep up.
- */
 @Component
 @RequiredArgsConstructor
 public class RoadmapResultListener {
@@ -29,7 +22,6 @@ public class RoadmapResultListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSittingScored(ExamSittingScored event) {
         if (!event.full()) {
-            // A practice of chosen parts is neither a level check nor a milestone.
             return;
         }
         try {

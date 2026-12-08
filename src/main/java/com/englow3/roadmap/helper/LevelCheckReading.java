@@ -8,17 +8,6 @@ import java.util.function.BiFunction;
 import com.englow3.exam.api.ScoredExamAttemptReader.SectionScore;
 import com.englow3.roadmap.entity.CefrLevel;
 
-/**
- * What a sitting of the LEVEL_CHECK paper shows so far: each section's band, the band of the written parts alone while
- * the spoken part has no marks, and the combined band once the sitting is scored. READING holds vocabulary and grammar.
- *
- * @param speakingSkipped
- *            the learner left the Speaking section out
- * @param provisionalLevel
- *            the written parts alone, until there is a final level; null when a written part has no marks
- * @param resultLevel
- *            null until the sitting is scored
- */
 public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLevel, CefrLevel speakingLevel,
         boolean speakingSkipped, CefrLevel provisionalLevel, CefrLevel resultLevel) {
 
@@ -27,10 +16,6 @@ public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLe
     static final String SPEAKING = "SPEAKING";
     static final String SKIPPED = "SKIPPED";
 
-    /**
-     * @param bandOf
-     *            a section type and its percentage of points as a band
-     */
     public static LevelCheckReading of(List<SectionScore> sections, boolean scored,
             BiFunction<String, BigDecimal, CefrLevel> bandOf) {
         CefrLevel vocabulary = levelOf(sections, VOCABULARY, bandOf);
@@ -38,7 +23,6 @@ public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLe
         CefrLevel speaking = levelOf(sections, SPEAKING, bandOf);
         boolean skipped = sections.stream()
                 .anyMatch(section -> SPEAKING.equals(section.sectionType()) && SKIPPED.equals(section.status()));
-        // A paper without a Speaking section is judged on the written parts, like a skipped one.
         boolean speakingCounts = sections.stream()
                 .anyMatch(section -> SPEAKING.equals(section.sectionType()) && !SKIPPED.equals(section.status()));
         CefrLevel written = vocabulary != null && listening != null ? LevelCombiner.combine(vocabulary, listening, null)
@@ -54,7 +38,6 @@ public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLe
         return new LevelCheckReading(vocabulary, listening, speaking, skipped, result == null ? written : null, result);
     }
 
-    /** A section's share of its points as a band; null while the section has no marks. */
     private static CefrLevel levelOf(List<SectionScore> sections, String sectionType,
             BiFunction<String, BigDecimal, CefrLevel> bandOf) {
         return sections.stream().filter(section -> sectionType.equals(section.sectionType()))

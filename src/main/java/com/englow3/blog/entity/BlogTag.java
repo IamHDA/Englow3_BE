@@ -11,11 +11,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import lombok.Getter;
 
-/**
- * One tag of a post: a kind and one of that kind's values. Immutable, and only {@link #of} makes one, so a tag whose
- * value does not belong to its kind - a level named WRITING - cannot exist. Values are compared exactly, so lower case
- * is as unknown as any other word.
- */
 @Embeddable
 @Getter
 public class BlogTag {

@@ -17,11 +17,6 @@ import com.englow3.blog.dto.response.SaveStateResponse;
 import com.englow3.blog.service.BlogSaveService;
 import com.englow3.shared.page.PageResponse;
 
-/**
- * The caller's saved posts: save, unsave and the list. Needs a signed-in account, like every route of the blog. The
- * methods are named apart from the {@code save} and {@code list} of other controllers: springdoc names an operation
- * after its method, and a clash renames the older operation in every client generated from the spec.
- */
 @RestController
 @RequestMapping("/api/blog")
 public class BlogSaveController {
@@ -42,7 +37,6 @@ public class BlogSaveController {
         return ResponseEntity.ok(SaveStateResponse.from(saveService.unsave(id)));
     }
 
-    /** The posts the caller saved and may still read, the latest save first. */
     @GetMapping("/saved-posts")
     public ResponseEntity<PageResponse<BlogPostSummaryResponse>> listSavedPosts(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {

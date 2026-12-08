@@ -1,16 +1,12 @@
 package com.englow3.progress.entity;
 
-/** What kind of work a daily-path node asks for. Each value maps to a real practice screen. */
 public enum DailyTaskKind {
 
-    /** Cards the spaced-repetition schedule says are due. */
     FLASHCARD_REVIEW,
 
-    /** A dictation lesson with sentences not yet cleared. */
     DICTATION,
 
     WRITING, SPEAKING,
 
-    /** The test closing the current roadmap stage; the target is the milestone. */
     MILESTONE
 }

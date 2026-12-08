@@ -25,7 +25,7 @@ public class TutorStreamController {
                 try {
                     handle.close();
                 } catch (Exception ignored) {
-                    /* already disconnected */ }
+                }
         };
         emitter.onCompletion(close);
         emitter.onTimeout(() -> {

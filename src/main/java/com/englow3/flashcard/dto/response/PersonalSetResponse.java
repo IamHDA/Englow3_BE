@@ -7,7 +7,6 @@ import com.englow3.flashcard.dto.result.PersonalSetResult;
 import com.englow3.flashcard.entity.FlashcardSetVisibility;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** A learner's own set in the editor. {@code version} goes back with the next save. */
 public record PersonalSetResponse(UUID id, String name, String description, String topic,
         @Schema(nullable = true) String targetLevel, FlashcardSetVisibility visibility, long version,
         List<PersonResponse> sharedWith, List<PersonalCardResponse> cards) {

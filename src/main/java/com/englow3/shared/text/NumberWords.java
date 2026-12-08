@@ -4,26 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Reads an English number written in words: "two hundred and fifty" is 250, "twenty-five" (once split at the hyphen) is
- * 25, "a hundred" is 100, "twenty-first" is the ordinal 21. Pure language mechanics with no notion of what the number
- * is for, so the dictation scorer and the typed-answer comparison read numbers the same way.
- * <p>
- * Only a run that forms one number is read: "five thirty" is the 5 alone (the caller decides whether the 30 after it
- * makes a time), and a run ends after its first ordinal word, so "first second" is 1st then 2nd.
- */
 public final class NumberWords {
 
-    /**
-     * One number read from a run of words.
-     *
-     * @param value
-     *            the number
-     * @param ordinal
-     *            whether the run ended in an ordinal word ("first", "twenty-first", "hundredth")
-     * @param end
-     *            the index just after the last word of the run
-     */
     public record Run(long value, boolean ordinal, int end) {
     }
 
@@ -50,10 +32,6 @@ public final class NumberWords {
     private NumberWords() {
     }
 
-    /**
-     * The number whose words start at {@code start}, or empty when the word there does not start one. The words are
-     * expected lower-case and without punctuation; anything else (a numeral, a word) simply ends the run.
-     */
     public static Optional<Run> read(List<String> words, int start) {
         if (words.get(start).equals("zero")) {
             return Optional.of(new Run(0, false, start + 1));

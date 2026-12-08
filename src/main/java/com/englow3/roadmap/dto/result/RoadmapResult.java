@@ -16,37 +16,21 @@ import com.englow3.roadmap.entity.RoadmapSchedule;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
 
-/**
- * A learner's roadmap as the roadmap page shows it: the goal, the stages in force with their content and milestone, and
- * why the plan last changed.
- *
- * @param adjusting
- *            an adjustment is being worked out; the stages shown are still in force meanwhile
- */
 public record RoadmapResult(UUID id, RoadmapStatus status, RoadmapGoalType goalType, String targetCertificate,
         BigDecimal targetScore, CefrLevel targetLevel, LocalDate targetDate, CefrLevel startLevel,
         BigDecimal startScore, Integer dailyMinutes, boolean adjusting, AdjustmentReason pendingReason,
         String failureCode, RoadmapSchedule schedule, Instant createdAt, Instant completedAt, List<Stage> stages,
         List<Adjustment> adjustments) {
 
-    /**
-     * @param percentDone
-     *            mean progress across the stage's required items
-     */
     public record Stage(UUID id, int orderNo, String title, String summary, CefrLevel fromLevel, CefrLevel toLevel,
             List<String> focusSkills, LocalDate plannedStart, LocalDate plannedEnd, RoadmapStageStatus status,
             int percentDone, List<Item> items, Milestone milestone) {
     }
 
-    /** {@code examId} is the paper of an {@code EXAM_PART} item ({@code contentId} is its part), else null. */
     public record Item(UUID id, RoadmapContentKind kind, UUID contentId, UUID examId, String title, String skill,
             boolean required, int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
     }
 
-    /**
-     * @param ready
-     *            every required item of the stage is done, so the milestone is the next thing to do
-     */
     public record Milestone(UUID id, MilestoneKind kind, UUID examId, BigDecimal requiredScore, CefrLevel requiredLevel,
             MilestoneStatus status, BigDecimal resultScore, CefrLevel resultLevel, int attemptCount, Instant achievedAt,
             boolean ready) {

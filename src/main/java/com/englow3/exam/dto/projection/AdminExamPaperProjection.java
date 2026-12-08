@@ -11,7 +11,6 @@ import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
-/** Query-side admin paper tree. Raw media keys are resolved before it becomes an application Result. */
 public record AdminExamPaperProjection(Exam exam, List<Section> sections) {
 
     public record Section(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,

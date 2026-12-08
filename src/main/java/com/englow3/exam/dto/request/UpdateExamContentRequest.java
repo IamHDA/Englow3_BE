@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-import com.englow3.exam.dto.result.ExamDetailResult;
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
@@ -18,18 +17,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
-/**
- * The whole content tree of a paper, replacing everything below {@code exams} in one call - see
- * {@code AdminExamService.replaceContent}. Nested rather than five files, the same choice {@link ExamDetailResult}
- * already made: each level is only ever the field type of the level above it.
- * <p>
- * This is also the wizard's autosave, so every list here is {@code @NotNull} but never {@code @NotEmpty} - a section
- * with no part yet, or a question with no option yet, is a normal mid-draft shape, not an error. Only fields the
- * database itself requires not-null carry a per-field constraint ({@code title} on a part, {@code content} on a
- * question or option): a node the caller chooses to send must still be a row the schema can hold. Whether the tree is
- * <em>complete</em> - every question graded, every set of options resolved - is answered once, at
- * {@code Exam.publish(...)}, not here.
- */
 public record UpdateExamContentRequest(@NotNull List<@NotNull @Valid SectionRequest> sections) {
 
     public record SectionRequest(@NotNull SectionType sectionType, @PositiveOrZero int orderNo,
@@ -52,7 +39,6 @@ public record UpdateExamContentRequest(@NotNull List<@NotNull @Valid SectionRequ
         }
     }
 
-    /** One entry of a set's shared list: a heading "iv", a person "B", a map label "F". */
     public record SetOptionRequest(@NotBlank @Size(max = 10) String label, String content,
             @PositiveOrZero int orderNo) {
     }

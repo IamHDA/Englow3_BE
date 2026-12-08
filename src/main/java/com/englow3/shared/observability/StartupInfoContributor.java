@@ -7,7 +7,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
 
-/** Content-free, stable startup timing. Detailed bean/pool diagnostics remain ADMIN-only. */
 @Component
 public class StartupInfoContributor implements InfoContributor, ApplicationListener<ApplicationReadyEvent> {
     private volatile Timing timing;

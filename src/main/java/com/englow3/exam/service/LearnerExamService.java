@@ -31,7 +31,6 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/** Published exam catalogue and placement lookup. */
 @Service
 @RequiredArgsConstructor
 public class LearnerExamService {
@@ -46,7 +45,6 @@ public class LearnerExamService {
             CertificateVariant certificateVariant, TargetLevel targetLevel, String title, ExamCatalogueSort sortBy,
             Pageable pageable) {
         UUID userId = userDirectory.requireCurrentUserId();
-        // The order is the catalogue's own choice, not a free column name from the query string.
         ExamCatalogueSort sort = sortBy == null ? ExamCatalogueSort.NEWEST : sortBy;
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         Page<Exam> page = sort.isPerLearner()

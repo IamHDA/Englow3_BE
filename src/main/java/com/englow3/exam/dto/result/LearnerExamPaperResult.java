@@ -10,9 +10,7 @@ import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamSection;
 import com.englow3.exam.entity.ExamType;
-import com.englow3.exam.entity.Question;
 import com.englow3.exam.entity.QuestionOption;
-import com.englow3.exam.entity.QuestionSet;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionPart;
@@ -20,7 +18,6 @@ import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 import com.englow3.exam.entity.TargetLevel;
 
-/** A paper safe to deliver before submission: it deliberately has no answer key or explanation fields. */
 public record LearnerExamPaperResult(UUID id, String title, String description, ExamType examType,
         CertificateType certificateType, CertificateVariant certificateVariant, TargetLevel targetLevel,
         int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, List<LearnerSection> sections) {
@@ -50,10 +47,6 @@ public record LearnerExamPaperResult(UUID id, String title, String description, 
         }
     }
 
-    /**
-     * @param setOptions
-     *            the list the set's MATCHING questions choose from; empty when it has none
-     */
     public record QuestionSetResult(UUID id, String title, String instruction, int orderNo, String content,
             String audioUrl, String imageUrl, List<QuestionResult> questions, List<SetOptionResult> setOptions) {
     }
@@ -61,16 +54,6 @@ public record LearnerExamPaperResult(UUID id, String title, String description, 
     public record SetOptionResult(UUID id, String label, String content, int orderNo) {
     }
 
-    /**
-     * @param numberFrom
-     *            the number the learner sees, computed over the whole paper; {@code numberTo} differs only on a "choose
-     *            N" question, which takes N numbers
-     * @param choiceLimit
-     *            how many options may be chosen; 0 on a TEXT_ENTRY question
-     * @param taskType
-     *            the task of a WRITTEN_RESPONSE or SPOKEN_RESPONSE question (only the label, never the rubric or the
-     *            sample answer); null on any other question
-     */
     public record QuestionResult(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore,
             List<QuestionOptionResult> options, int numberFrom, int numberTo, int choiceLimit,

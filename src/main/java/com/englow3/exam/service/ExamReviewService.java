@@ -23,7 +23,6 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/** Exam review and publication lifecycle. */
 @Service
 @RequiredArgsConstructor
 public class ExamReviewService {
@@ -68,10 +67,6 @@ public class ExamReviewService {
         return ExamResult.of(exam);
     }
 
-    /**
-     * A Writing or Speaking section runs on a clock its author set; the system never fills one in. Checked before the
-     * blueprint so a section with no clock is told so, not told its clock is the wrong length.
-     */
     private void requireProductiveSectionClocks(Exam exam) {
         List<SectionType> untimed = examRepo.findProductiveSectionTypesWithoutClock(exam.getId());
         if (!untimed.isEmpty()) {
@@ -80,12 +75,6 @@ public class ExamReviewService {
         }
     }
 
-    /**
-     * The paper's own totals can agree with each other while the questions underneath do not: a learner's percentage is
-     * points earned over the points the paper declares, so questions that carry less (or more) than their section
-     * declares make every result wrong. Checked from the questions up, at the same moments as the other publication
-     * rules.
-     */
     private void requireQuestionsToMatchSections(Exam exam) {
         List<Integer> off = examRepo.findSectionOrderNosOffTheirScale(exam.getId());
         if (!off.isEmpty()) {

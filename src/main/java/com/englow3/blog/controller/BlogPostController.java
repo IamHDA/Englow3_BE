@@ -33,10 +33,6 @@ import com.englow3.shared.page.PageResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 
-/**
- * Posts, their likes and the tag catalogue. Every route needs a signed-in account (the default of the security
- * configuration); nothing here is public.
- */
 @RestController
 @RequestMapping("/api/blog")
 public class BlogPostController {
@@ -49,14 +45,6 @@ public class BlogPostController {
         this.likeService = likeService;
     }
 
-    /**
-     * Published posts, newest first unless {@code sort=MOST_LIKED}. {@code q} searches titles (two characters at
-     * least), the tag filters combine, and {@code authorId} lists one person's posts - which, when it is the caller's
-     * own, also holds the hidden and removed ones with their {@code status}.
-     * <p>
-     * Paging is {@code page} and {@code size} read here rather than as a {@code Pageable}: Spring Data would also read
-     * {@code sort} as a property to order by, and here {@code sort} names one of two orders.
-     */
     @GetMapping("/posts")
     public ResponseEntity<PageResponse<BlogPostSummaryResponse>> list(@RequestParam(required = false) String q,
             @RequestParam(required = false) BlogSkill skill, @RequestParam(required = false) BlogLevel level,
@@ -81,7 +69,6 @@ public class BlogPostController {
         return ResponseEntity.ok(BlogPostDetailResponse.from(postService.get(id)));
     }
 
-    /** Send back the {@code version} the post had when it was opened; a post that changed since is a 409. */
     @PutMapping("/posts/{id}")
     public ResponseEntity<BlogPostDetailResponse> update(@PathVariable UUID id,
             @Valid @RequestBody UpdatePostRequest request) {

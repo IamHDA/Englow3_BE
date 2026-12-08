@@ -7,7 +7,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** Durable acknowledgement of an action; retrying a delivery must not buy a second answer. */
 @Entity
 @Table(name = "tutor_requests")
 @Getter

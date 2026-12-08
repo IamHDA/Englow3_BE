@@ -27,13 +27,6 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The review queue for staff and administrators, addressed by grading id. Reads are limited to what the caller may see;
- * writes go through {@link AnswerGradingService}, which holds the rules.
- * <p>
- * Not transactional itself: each read is one statement, and the recording links are signed after it, outside any
- * transaction. Each write is one {@link AnswerGradingService} transaction followed by a read of the result.
- */
 @Service
 @RequiredArgsConstructor
 public class GradingReviewService {
@@ -50,21 +43,10 @@ public class GradingReviewService {
     @Value("${app.storage.speaking-bucket:speaking}")
     private String speakingBucket;
 
-    /** The staff and administrators a grading can be assigned to. */
     public List<UserDirectory.StaffMember> reviewers() {
         return users.backOfficeUsers();
     }
 
-    /**
-     * The latest gradings in a status, oldest first.
-     *
-     * @param status
-     *            a grading status; null means {@code NEEDS_REVIEW}
-     * @param page
-     *            zero-based; below zero reads as 0
-     * @param size
-     *            kept within 1 and 100
-     */
     public Page<ReviewGradingResult> list(String status, int page, int size) {
         AnswerGradingStatus wanted = status(status);
         UUID actor = users.requireCurrentUserId();
@@ -72,7 +54,6 @@ public class GradingReviewService {
                 .map(this::result);
     }
 
-    /** One grading, any revision. Refused to a non-administrator it is not in the queue of. */
     public ReviewGradingResult detail(UUID id) {
         Row row = query.find(id, users.requireCurrentUserId(), isAdmin())
                 .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found"));
@@ -96,7 +77,6 @@ public class GradingReviewService {
         return afterWrite(id);
     }
 
-    /** Administrators only. Returns the new revision. */
     public ReviewGradingResult correct(UUID id, int revision, String report, String note) {
         if (!isAdmin()) {
             throw new ForbiddenException("GRADE_CORRECTION_FORBIDDEN",
@@ -108,10 +88,6 @@ public class GradingReviewService {
         return afterWrite(correction);
     }
 
-    /**
-     * The grading the caller addressed, at the revision they were looking at. {@link AnswerGradingService} then checks
-     * that revision against the answer's latest, so an older row is refused there as well.
-     */
     private AnswerGrading requireRevision(UUID id, int revision) {
         AnswerGrading grading = answerGradingRepo.findById(id)
                 .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found"));
@@ -121,7 +97,6 @@ public class GradingReviewService {
         return grading;
     }
 
-    /** The caller has just acted on it and the write checked their right to, so nothing is hidden from them. */
     private ReviewGradingResult afterWrite(UUID id) {
         return result(query.find(id, users.requireCurrentUserId(), true)
                 .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "Grading not found")));

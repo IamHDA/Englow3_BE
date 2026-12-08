@@ -84,7 +84,6 @@ public class AnswerGradingService implements AnswerGrader {
         return !automatic(GradingSkill.valueOf(skill)) || queue.remainingDailyAllowance(userId) >= answers;
     }
 
-    /** Under the learner's budget lock, so two hand-ins or another AI feature cannot both take the last call. */
     private boolean allowanceLeft(UUID userId) {
         queue.lockBudget(userId);
         return queue.hasDailyAllowance(userId);
@@ -102,10 +101,6 @@ public class AnswerGradingService implements AnswerGrader {
                 .values().stream().map(this::grading).toList();
     }
 
-    /**
-     * The AI's result for a grading. Safe to repeat, and ignored when the grading is no longer waiting for the AI.
-     * Publishes {@code AnswerGraded} when it is recorded.
-     */
     @Transactional
     public void recordResult(UUID gradingId, String report, String transcript) {
         answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
@@ -116,21 +111,11 @@ public class AnswerGradingService implements AnswerGrader {
         });
     }
 
-    /**
-     * The AI gave up on a grading, so it goes to a person. Safe to repeat, and ignored when the grading is no longer
-     * waiting for the AI.
-     */
     @Transactional
     public void fail(UUID gradingId) {
         answerGradingRepo.lockById(gradingId).ifPresent(AnswerGrading::fail);
     }
 
-    /**
-     * An administrator's correction of the latest, completed grading of an answer. Who may do this is for the caller to
-     * decide. Publishes {@code AnswerGraded}.
-     *
-     * @return the id of the new grading, the answer's latest revision
-     */
     @Transactional
     public UUID correct(CorrectGradingCommand command) {
         AnswerGrading latest = lockLatest(command.answerId());
@@ -157,21 +142,11 @@ public class AnswerGradingService implements AnswerGrader {
         return payload.toString();
     }
 
-    /**
-     * Hands the latest grading of an answer to a person when the AI has not answered it or gave up on it. Who may ask
-     * is for the caller to decide.
-     */
     @Transactional
     public void sendToReview(UUID answerId) {
         lockLatest(answerId).sendToReview();
     }
 
-    /**
-     * Hands a grading waiting for a person to a staff member or administrator: an administrator to anyone, staff only
-     * to themselves and only a grading they may see in the queue. Refused when the grading moved on (revision or
-     * status), or when it is not held by who the caller expected. An earlier assignment ends and stays as history;
-     * assigning it to who already holds it changes nothing.
-     */
     @Transactional
     public void assignReviewer(AssignReviewerCommand command) {
         boolean admin = currentUser.hasRole("ADMIN");
@@ -210,28 +185,17 @@ public class AnswerGradingService implements AnswerGrader {
                 command.note(), now);
         held.ifPresent(previous -> {
             previous.end(now);
-            // The old row must stop being active before the new one is inserted, or the unique index refuses it.
             answerReviewAssignmentRepo.saveAndFlush(previous);
         });
         answerReviewAssignmentRepo.save(assignment);
     }
 
-    /**
-     * Whether staff (not an administrator) see this grading in the review queue: never their own answer; otherwise the
-     * grading they hold or marked, or a waiting grading nobody holds whose prompt they wrote.
-     * {@code GradingReviewQuery} states the same rule in SQL; change them together.
-     */
     private static boolean inQueueOf(UUID actor, AnswerGrading grading, boolean assigned, UUID holder) {
         return !actor.equals(grading.getSubmittedBy()) && (actor.equals(holder) || actor.equals(grading.getReviewerId())
                 || (grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW && !assigned
                         && actor.equals(grading.getPromptAuthorId())));
     }
 
-    /**
-     * A person's marking of a grading waiting for one. The assigned reviewer may mark it; when nobody is assigned, the
-     * prompt's author may; an administrator may mark any. Nobody marks their own answer. Ends the assignment and
-     * publishes {@code AnswerGraded}.
-     */
     @Transactional
     public void markByReviewer(MarkGradingCommand command) {
         boolean admin = currentUser.hasRole("ADMIN");

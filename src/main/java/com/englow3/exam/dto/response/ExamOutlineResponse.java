@@ -9,7 +9,6 @@ import java.util.UUID;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.query.ExamOutlineQuery.OutlinePart;
 
-/** A paper's skills and parts with their question counts - what a practice is picked from. No question content. */
 public record ExamOutlineResponse(UUID examId, List<SectionResponse> sections) {
 
     public record SectionResponse(UUID id, SectionType sectionType, int orderNo, List<PartResponse> parts) {

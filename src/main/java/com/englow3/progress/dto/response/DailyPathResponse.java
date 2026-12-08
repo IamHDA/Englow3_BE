@@ -25,31 +25,11 @@ public record DailyPathResponse(int streakDays, long totalXp, int level, long xp
                 result.roadmapStageTitle());
     }
 
-    /**
-     * One stop on the roadmap.
-     *
-     * @param targetId
-     *            the set, lesson, exam or milestone to open - the client builds the link from this and the kind
-     * @param partId
-     *            Writing and Speaking only: the part of the exam {@code targetId} to practise; null for every other
-     *            kind
-     * @param unitsRemaining
-     *            cards due or sentences left
-     * @param unitsDoneToday
-     *            how much of this one the learner has already done today
-     * @param completionPercent
-     *            how far through it they are overall, or null if they have never opened it
-     * @param xpReward
-     *            what finishing it pays out, computed from the same weights the counter uses
-     */
     public record DailyTaskResponse(DailyTaskKind kind, DailyTaskStatus status, UUID targetId,
             @Schema(nullable = true) UUID partId, String title, int order, long unitsRemaining, long unitsDoneToday,
             @Schema(nullable = true) Integer completionPercent, long xpReward) {
     }
 
-    /**
-     * {@code completed} is sent rather than left to the client so both sides agree on the edge where they are equal.
-     */
     public record DailyQuestResponse(DailyQuestKind kind, long progress, long target, boolean completed) {
     }
 }

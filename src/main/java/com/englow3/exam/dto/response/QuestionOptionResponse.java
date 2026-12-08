@@ -5,7 +5,6 @@ import java.util.UUID;
 import com.englow3.exam.dto.result.QuestionOptionResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** The question bank's answer-key option. */
 public record QuestionOptionResponse(UUID id, String content, int orderNo, boolean correct,
         @Schema(nullable = true) String explanation) {
 

@@ -13,7 +13,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** Optional body of a start. Without one, the paper is opened as a full attempt - what every client did before. */
 public record StartExamAttemptRequest(@Schema(nullable = true) ExamAttemptMode mode,
         @Schema(nullable = true) @Size(max = 50) Set<@NotNull UUID> partIds,
         @Schema(nullable = true) @Min(1) @Max(300) Integer timeLimitMinutes,

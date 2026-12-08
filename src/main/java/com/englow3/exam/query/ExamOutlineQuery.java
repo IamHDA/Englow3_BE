@@ -15,11 +15,6 @@ import com.englow3.exam.entity.SectionType;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * A paper's parts with how many questions and points each holds - what a learner picks a practice from, and what a
- * practice is totalled over. One query with the counts done in the database, rather than loading every question to
- * count it.
- */
 @Repository
 @RequiredArgsConstructor
 public class ExamOutlineQuery {
@@ -30,7 +25,6 @@ public class ExamOutlineQuery {
             String title, long questionCount, BigDecimal maxRawScore) {
     }
 
-    /** Every part of the paper, in paper order, including parts that hold no questions yet. */
     public List<OutlinePart> load(UUID examId) {
         return jdbc.sql("""
                 select p.id, s.id as section_id, s.section_type, s.order_no as section_order_no, p.order_no,
@@ -50,7 +44,6 @@ public class ExamOutlineQuery {
                 .list();
     }
 
-    /** Titles and skills of these parts, whichever papers they belong to - for labelling practices in history. */
     public Map<UUID, OutlinePart> describe(Collection<UUID> partIds) {
         if (partIds.isEmpty()) {
             return Map.of();

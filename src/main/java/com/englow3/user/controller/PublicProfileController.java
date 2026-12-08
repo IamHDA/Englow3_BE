@@ -11,10 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.englow3.user.dto.response.PublicProfileResponse;
 import com.englow3.user.service.PublicProfileService;
 
-/**
- * The public side of any account, for its wall. The more specific {@code /me/...} routes of the other user controllers
- * keep precedence over {@code /{userId}/...}.
- */
 @RestController
 @RequestMapping("/api/user")
 public class PublicProfileController {

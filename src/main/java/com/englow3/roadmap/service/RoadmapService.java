@@ -47,7 +47,6 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/** The signed-in learner's own roadmap. */
 @Service
 @RequiredArgsConstructor
 public class RoadmapService {
@@ -67,7 +66,6 @@ public class RoadmapService {
     private final StudyCalendar calendar;
     private final Clock clock;
 
-    /** The plan in play, else the newest one (failed or finished), else nothing. */
     @Transactional
     public Optional<RoadmapResult> current() {
         UUID userId = userDirectory.requireCurrentUserId();
@@ -76,15 +74,9 @@ public class RoadmapService {
         if (found.isEmpty()) {
             return Optional.empty();
         }
-        // Results normally arrive by event or the periodic sweep; catching up here as well means a learner never
-        // sees a page older than what the database already knows.
         return Optional.of(assemble(progression.catchUp(found.get())));
     }
 
-    /**
-     * A plan for the learner's current goal. With a plan already in play for the same kind of goal, this is the same
-     * plan - adjusted if the score, level or date changed; for a different goal, the old plan is superseded.
-     */
     @Transactional
     public RoadmapResult create() {
         UUID userId = userDirectory.requireCurrentUserId();
@@ -115,7 +107,6 @@ public class RoadmapService {
                 return assemble(roadmap);
             }
             roadmap.supersede(clock.instant());
-            // Written now: the partial unique index allows one open roadmap, and the new one is inserted next.
             roadmapRepo.saveAndFlush(roadmap);
         }
 
@@ -140,7 +131,6 @@ public class RoadmapService {
         roadmap.abandon(clock.instant());
     }
 
-    /** A sitting of the current stage's mock paper, taken as that milestone's result. */
     @Transactional
     public RoadmapResult recordMockSitting(UUID milestoneId, UUID examAttemptId) {
         UUID userId = userDirectory.requireCurrentUserId();

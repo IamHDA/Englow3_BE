@@ -8,7 +8,6 @@ import com.englow3.exam.entity.AttemptSectionResult;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.shared.error.BadRequestException;
 
-/** The application's TOEIC L/R scale comes only from an explicitly supplied, complete reference table. */
 public final class ToeicScoring {
     private ToeicScoring() {
     }

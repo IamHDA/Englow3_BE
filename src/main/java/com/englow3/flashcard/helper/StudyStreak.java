@@ -3,7 +3,6 @@ package com.englow3.flashcard.helper;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Flashcard-only streak semantics; deliberately local so this module does not depend on progress internals. */
 public final class StudyStreak {
 
     private StudyStreak() {

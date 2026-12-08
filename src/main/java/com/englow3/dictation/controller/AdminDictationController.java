@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.englow3.dictation.dto.command.AddDictationSentencesCommand;
 import com.englow3.dictation.dto.command.CreateDictationLessonCommand;
 import com.englow3.dictation.dto.command.SaveAuthoringCommand;
 import com.englow3.dictation.dto.request.RejectContentRequest;
@@ -46,11 +45,6 @@ class AdminDictationController {
 
     private final AdminDictationService adminDictationService;
 
-    /**
-     * The authoring list. Separate from the learner catalogue because that one shows published lessons only - an
-     * administrator with no way to see a draft has no way to review one. A null status means every status, so the same
-     * endpoint serves the full list and the review queue.
-     */
     @GetMapping("/lessons")
     ResponseEntity<PageResponse<ContentReviewResponse>> search(
             @RequestParam(required = false) DictationLessonStatus status, @RequestParam(required = false) String title,
@@ -60,13 +54,11 @@ class AdminDictationController {
                         .map(ContentReviewResponse::from)));
     }
 
-    /** Says what a generated shadowing batch would do, and writes nothing. */
     @PostMapping(path = "/import/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<DictationImportResult> validateImport(@RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(adminDictationService.validateImport(readUpload(file)));
     }
 
-    /** One draft lesson per clip. A clip already imported is skipped, so re-running a batch is safe. */
     @PostMapping(path = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<DictationImportResult> importLessons(@RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(adminDictationService.importLessons(readUpload(file)));
@@ -83,7 +75,6 @@ class AdminDictationController {
         }
     }
 
-    /** Staff hand a lesson over for review. Available from a draft or from one that came back. */
     @PostMapping("/lessons/{id}/submit-for-review")
     ResponseEntity<ContentReviewResponse> submitForReview(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.submitForReview(id)));

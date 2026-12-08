@@ -64,17 +64,12 @@ public class FlashcardSet {
     @Column(nullable = false)
     private FlashcardSetVisibility visibility = FlashcardSetVisibility.PUBLIC;
 
-    /** Filled by the column default, never by this application - hence not insertable. */
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
     @Embedded
     private ReviewTrail review = new ReviewTrail();
 
-    /**
-     * Never null. Hibernate loads an embeddable whose columns are all null as {@code null}, which overrides the
-     * initializer above - so every draft read back before its first review had no trail, and submitting it failed.
-     */
     public ReviewTrail getReview() {
         if (review == null) {
             review = new ReviewTrail();
@@ -99,11 +94,6 @@ public class FlashcardSet {
         return set;
     }
 
-    /**
-     * A learner's own set. It is live from the start - there is no review to wait for, and an empty set is simply one
-     * the learner has not filled yet - so it is created published. Its slug is derived from its id: a learner never
-     * sees or chooses one, and the column is unique across the whole catalogue.
-     */
     public static FlashcardSet personal(String name, String description, String topic, String targetLevel,
             FlashcardSetVisibility visibility, int selectedFriendCount, UUID ownerId, Instant now) {
         requireAudienceMatches(visibility, selectedFriendCount);
@@ -123,10 +113,6 @@ public class FlashcardSet {
         return set;
     }
 
-    /**
-     * Edits a personal set's details and who may see it. The version the owner loaded is compared, so saving from a
-     * second tab cannot silently undo the first one's change of audience.
-     */
     public void revisePersonal(String name, String description, String topic, String targetLevel,
             FlashcardSetVisibility visibility, int selectedFriendCount, long expectedVersion, Instant now) {
         requirePersonal();
@@ -139,15 +125,9 @@ public class FlashcardSet {
         this.topic = topic;
         this.targetLevel = targetLevel;
         this.visibility = visibility;
-        // Always dirties the row, so the version moves even when only the friend list changed - that list lives in
-        // another table, and a second save racing this one must still be caught.
         this.authoringUpdatedAt = now;
     }
 
-    /**
-     * A friend list belongs to SELECTED_FRIENDS and to nothing else: one with nobody on it would be a private set under
-     * another name, and a list on a public or private set would be a choice that does nothing.
-     */
     private static void requireAudienceMatches(FlashcardSetVisibility visibility, int selectedFriendCount) {
         if (visibility == null) {
             throw new BadRequestException("FLASHCARD_SET_VISIBILITY_REQUIRED", "Choose who can see this set");
@@ -166,18 +146,10 @@ public class FlashcardSet {
         return kind == FlashcardSetKind.PERSONAL;
     }
 
-    /** Only a personal set has an owner in this sense; the author of a catalogue set does not own it. */
     public boolean isOwnedBy(UUID userId) {
         return isPersonal() && createdByUserId.equals(userId);
     }
 
-    /**
-     * Whether {@code viewerId} may open this set. The flag is a fact the service looked up - it spans other tables -
-     * and the decision made from it is this set's.
-     *
-     * @param selectedFriend
-     *            the viewer is on this set's friend list and is still the owner's friend
-     */
     public boolean isVisibleTo(UUID viewerId, boolean selectedFriend) {
         if (!isPersonal()) {
             return status == FlashcardSetStatus.PUBLISHED;
@@ -198,19 +170,12 @@ public class FlashcardSet {
         }
     }
 
-    /**
-     * The review lifecycle is the catalogue's. A personal set never enters it, or a learner could publish around it.
-     */
     private void requireCatalogue() {
         if (isPersonal()) {
             throw new ConflictException("FLASHCARD_SET_PERSONAL", "A learner's own set has no review lifecycle");
         }
     }
 
-    /**
-     * Publishing an empty set would put a set in the catalogue that opens onto nothing, so the count is checked here
-     * rather than left to whoever happens to look.
-     */
     public void publish(long cardCount, Instant now) {
         requireCatalogue();
         if (status != FlashcardSetStatus.DRAFT) {
@@ -222,10 +187,6 @@ public class FlashcardSet {
         this.publishedAt = now;
     }
 
-    /**
-     * Hands the set to an administrator. Checked against the publication rule as well, and deliberately at this end: a
-     * reviewer opening an empty set learns nothing they can act on, while the author is the one who can fill it.
-     */
     public void submitForReview(long cardCount, Instant now) {
         requireCatalogue();
         if (status != FlashcardSetStatus.DRAFT && status != FlashcardSetStatus.REJECTED) {
@@ -237,7 +198,6 @@ public class FlashcardSet {
         getReview().markSubmitted(now);
     }
 
-    /** Approval publishes in the same step: an approved-but-unpublished set would be a state nobody asked for. */
     public void approve(UUID reviewerId, long cardCount, Instant now) {
         requireCatalogue();
         requirePendingReview("approved");
@@ -267,12 +227,6 @@ public class FlashcardSet {
         }
     }
 
-    /**
-     * Whether more cards may be added. A draft or rejected set is still being written. A published one may still grow -
-     * a new item is simply unseen by every learner - but only by an administrator: the reviewer is the one who would
-     * otherwise have to sign off, so staff adding to a live set would put unreviewed content in front of learners. One
-     * under review is frozen, so that what is approved is what was reviewed; an archived one is done.
-     */
     public void requireAppendable(boolean callerIsAdministrator) {
         requireCatalogue();
         switch (status) {
@@ -310,11 +264,6 @@ public class FlashcardSet {
         authoringUpdatedAt = Instant.now();
     }
 
-    /**
-     * Undoes an archive. Back to where it was: a set that had been published returns to the library as it was -
-     * published content is never edited, so it needs no second review - and one that never was goes back to draft.
-     * Archiving used to be one-way; a mistaken click could only be undone in the database.
-     */
     public void restore() {
         requireCatalogue();
         if (status != FlashcardSetStatus.ARCHIVED) {

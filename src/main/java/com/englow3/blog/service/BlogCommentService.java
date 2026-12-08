@@ -31,17 +31,10 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Flat comments on a post, under the same read rule as the post itself.
- * <p>
- * Comments under the post's own read rule: if the caller cannot read the post, they cannot list, write or edit comments
- * on it. The rules about a comment itself live in {@link BlogComment}.
- */
 @Service
 @RequiredArgsConstructor
 public class BlogCommentService {
 
-    /** A person writes well under this a minute; a script or a stuck retry loop does not. */
     static final int MAX_COMMENTS_PER_WINDOW = 10;
     static final Duration COMMENT_WINDOW = Duration.ofMinutes(1);
 
@@ -55,10 +48,6 @@ public class BlogCommentService {
     private final UserRateLimiter rateLimiter;
     private final Clock clock;
 
-    /**
-     * Oldest first. Everyone's visible comments, plus the caller's own in any status - the only way an author finds one
-     * that was hidden or removed - each with its status.
-     */
     @Transactional(readOnly = true)
     public Page<BlogCommentResult> list(UUID postId, Pageable page) {
         UUID me = userDirectory.requireCurrentUserId();
@@ -68,7 +57,6 @@ public class BlogCommentService {
                 Math.max(1, Math.min(page.getPageSize(), MAX_PAGE_SIZE)), Sort.by("createdAt", "id"));
         Page<BlogComment> comments = commentRepo.findVisible(postId, me, oldestFirst);
 
-        // One call for the whole page. A null author is a person who erased their account: no profile to look up.
         Set<UUID> authorIds = comments.stream().map(BlogComment::getAuthorId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, PublicProfile> profiles = authorIds.isEmpty() ? Map.of() : publicProfileReader.profiles(authorIds);
@@ -91,13 +79,7 @@ public class BlogCommentService {
     @Transactional
     public BlogCommentResult update(UUID commentId, SaveCommentCommand command) {
         UUID me = userDirectory.requireCurrentUserId();
-        // The first and only read of the comment, and it locks the row the way a moderator's action does.
-        // Hibernate writes every column of a comment it updates, so an edit that had read the comment as
-        // visible would write 'VISIBLE' back over a hide committed in between. Serialised, an edit after a
-        // hide reads HIDDEN and is refused, and a hide after an edit hides the text as edited.
         BlogComment comment = commentRepo.findByIdForUpdate(commentId).orElseThrow(() -> commentNotFound(commentId));
-        // The post's read rule applies to editing too: nobody keeps editing under a post that was hidden and that they
-        // can no longer see. The answer is the comment's, not the post's: the comment is what was asked for.
         BlogPost post = postRepo.findById(comment.getPostId()).filter(found -> readRule.canRead(found, me))
                 .orElseThrow(() -> commentNotFound(commentId));
         post.ensureOpenForInteraction();
@@ -106,12 +88,6 @@ public class BlogCommentService {
         return result(comment, publicProfileReader.profiles(Set.of(me)), me);
     }
 
-    /**
-     * The author's, in every status, and also once the post has been hidden.
-     * <p>
-     * Locked like an edit: a delete that raced a moderator's action waits for it and then removes the row, whatever the
-     * action was, and never fails on a row that changed under it. A moderator who comes after finds nothing to act on.
-     */
     @Transactional
     public void delete(UUID commentId) {
         UUID me = userDirectory.requireCurrentUserId();

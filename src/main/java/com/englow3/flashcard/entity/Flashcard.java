@@ -10,11 +10,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One card. Field names follow {@code data_pipeline/schemas/flashcard.py} so the generated catalogue loads without a
- * translation step, except for audio: the pipeline emits a URL, this stores an object key and lets the storage client
- * sign it, the same way exam media works.
- */
 @Entity
 @Table(name = "flashcards")
 @Getter
@@ -71,10 +66,6 @@ public class Flashcard {
     protected Flashcard() {
     }
 
-    /**
-     * Position is assigned by the caller rather than derived here: a batch is inserted in one go, and having each card
-     * ask the table where it belongs would be one query per card for a number the caller already knows.
-     */
     public static Flashcard of(UUID flashcardSetId, int orderNo, String lemma, String partOfSpeech, String senseLabel,
             String ipaUs, String ipaUk, String audioUsObjectKey, String audioUkObjectKey, String definitionEn,
             String definitionVi, String exampleSentence, String exampleTranslationVi, String mnemonicTipVi,
@@ -99,10 +90,6 @@ public class Flashcard {
         return card;
     }
 
-    /**
-     * A card a learner wrote for their own set: a term and its Vietnamese meaning, the rest optional. No sense label,
-     * level or audio - those are catalogue fields filled by the data pipeline, not something a learner is asked for.
-     */
     public static Flashcard personal(UUID flashcardSetId, int orderNo, PersonalCardCommand content) {
         Flashcard card = new Flashcard();
         card.id = UUID.randomUUID();
@@ -112,10 +99,6 @@ public class Flashcard {
         return card;
     }
 
-    /**
-     * Rewrites a personal card in place. In place rather than delete-and-recreate, because review rows hang off the
-     * card id: replacing the card would wipe everyone's progress on it for the sake of a typo.
-     */
     public void revise(PersonalCardCommand content) {
         apply(content);
     }

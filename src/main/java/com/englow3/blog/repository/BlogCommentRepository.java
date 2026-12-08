@@ -17,11 +17,6 @@ import jakarta.persistence.LockModeType;
 
 public interface BlogCommentRepository extends JpaRepository<BlogComment, UUID> {
 
-    /**
-     * The comments the viewer may see: everyone's visible ones, and the viewer's own in any status, which is how an
-     * author finds a comment that was hidden or removed. Nobody else sees those. A comment whose author is erased
-     * (null) is still shown while it is visible. The caller sorts by {@code createdAt, id}.
-     */
     @Query("""
             select c from BlogComment c
             where c.postId = :post
@@ -29,18 +24,11 @@ public interface BlogCommentRepository extends JpaRepository<BlogComment, UUID> 
             """)
     Page<BlogComment> findVisible(@Param("post") UUID postId, @Param("me") UUID me, Pageable page);
 
-    /** The number shown on a post: visible comments only, whoever is asking. */
     long countByPostIdAndStatus(UUID postId, BlogCommentStatus status);
 
-    /**
-     * The comment with its row locked until the transaction ends, read fresh: see {@code BlogPostRepository}. The way
-     * to read a comment that is about to be changed or deleted, by a moderator or by its author: a comment has no
-     * version, so this lock is all that stops an edit from writing an old status back over a hide.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from BlogComment c where c.id = :id")
     Optional<BlogComment> findByIdForUpdate(@Param("id") UUID id);
 
-    /** Whether the comment exists and this person wrote it: nothing is loaded, so nothing is held. */
     boolean existsByIdAndAuthorId(UUID id, UUID authorId);
 }

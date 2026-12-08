@@ -22,11 +22,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Asks the model for a plan and checks it before anything is written. Everything the check needs travels in the job's
- * payload, so {@link #run} touches no database: a plan that breaks a rule is a failed attempt and is asked for again,
- * the way the queue retries any transient failure, until the attempts run out and the roadmap is marked failed.
- */
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.ai.enabled", havingValue = "true")
@@ -75,7 +70,6 @@ public class RoadmapGenerationHandler implements AiJobHandler {
                             .retryAfter(e.getRetryAfter())
                     : Outcome.permanentFailure(e.getCode(), "The planning provider rejected the request");
         } catch (DomainException e) {
-            // A plan that breaks a rule: the model may well get it right on another go.
             return Outcome.transientFailure(e.getCode(), e.getMessage());
         } catch (JacksonException | IllegalArgumentException e) {
             return Outcome.transientFailure("ROADMAP_PLAN_INVALID", "The proposed roadmap is not valid JSON");

@@ -4,7 +4,6 @@ import java.io.InputStream;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The adapter preserves permanent provider failures even when its HTTP status is 502/503. */
 final class AiServiceFailure {
     private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 

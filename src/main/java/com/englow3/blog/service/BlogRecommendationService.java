@@ -34,26 +34,14 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Posts worth the caller's time, with the reason for each. The same answer for the same data: nothing is rotated or
- * drawn at random.
- * <p>
- * Reads what the caller declared, asks for the posts that may be recommended and lets {@link BlogRecommendationScore}
- * weigh them. When fewer fit than were asked for, the rest of the list is filled with what readers liked this week, and
- * then with the newest posts, so the list is only short when there is nothing left to show. How a post is weighed is
- * the helper's; what is here is the order of the questions and when to move on to the next.
- */
 @Service
 @RequiredArgsConstructor
 public class BlogRecommendationService {
 
     static final int MAX_LIMIT = 10;
 
-    /** Older posts are not recommended by fit: what was written last quarter is what is still worth reading. */
     static final Duration PROFILE_WINDOW = Duration.ofDays(90);
-    /** Likes given in this long count towards "liked this week". */
     static final Duration POPULAR_WINDOW = Duration.ofDays(7);
-    /** Every candidate is weighed in memory; this bounds it. The oldest in the window are the ones left out. */
     static final int MAX_CANDIDATES = 500;
 
     private final UserDirectory userDirectory;
@@ -66,12 +54,6 @@ public class BlogRecommendationService {
     private record Chosen(UUID postId, BlogRecommendationKind kind, List<BlogTagResult> matchedTags) {
     }
 
-    /**
-     * The best {@code limit} posts for the caller, at most 10. Posts that fit what the caller declared about their
-     * learning come first, best fit first; when none fits enough - or the caller has declared nothing, as a Staff or
-     * Admin account has not - it is the posts most liked in the past week; when there are none of those, nothing. Never
-     * the caller's own posts, ones they saved, ones they cannot read.
-     */
     @Transactional(readOnly = true)
     public List<BlogRecommendationResult> recommend(int limit) {
         UUID me = userDirectory.requireCurrentUserId();
@@ -90,10 +72,6 @@ public class BlogRecommendationService {
         return results(me, chosen);
     }
 
-    /**
-     * Adds the posts not chosen yet, in their order, until there are {@code size}. Asking each source for {@code size}
-     * is enough: at most {@code chosen.size()} of its answer can be chosen already, which leaves at least the gap.
-     */
     private static void fill(List<Chosen> chosen, List<UUID> postIds, BlogRecommendationKind kind, int size) {
         Set<UUID> taken = chosen.stream().map(Chosen::postId).collect(Collectors.toSet());
         for (UUID postId : postIds) {
@@ -129,7 +107,6 @@ public class BlogRecommendationService {
                 .toList();
     }
 
-    /** The summaries of the chosen posts, in the order they were chosen; one that has vanished since is skipped. */
     private List<BlogRecommendationResult> results(UUID me, List<Chosen> chosen) {
         if (chosen.isEmpty()) {
             return List.of();

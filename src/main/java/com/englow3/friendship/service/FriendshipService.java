@@ -44,19 +44,10 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Everything the signed-in learner does with friends and friend requests. Page order is fixed by the service; only the
- * page number and size of the {@link Pageable} are used.
- * <p>
- * Orchestrates requests, friendships and the friend search. Learner-only writes first lock the participants' roles,
- * then take the pair's advisory lock and read afterwards. A promotion cannot race the role check, and crossed requests
- * cannot both create a row. Single-row rules live in {@link Friendship}.
- */
 @Service
 @RequiredArgsConstructor
 public class FriendshipService {
 
-    /** Below this a search would list almost everyone, which is what the minimum is there to prevent. */
     private static final int MIN_SEARCH_TERM_LENGTH = 2;
 
     private final UserDirectory userDirectory;
@@ -64,10 +55,6 @@ public class FriendshipService {
     private final FriendshipRepository friendshipRepo;
     private final Clock clock;
 
-    /**
-     * Asks {@code addresseeId} to be a friend. Asking someone who has already asked the caller accepts that request
-     * instead, and asking again while the caller's own request is waiting hands the same request back.
-     */
     @Transactional
     public FriendRequestOutcome sendRequest(SendFriendRequestCommand command) {
         UUID me = userDirectory.requireCurrentUserId();
@@ -87,7 +74,6 @@ public class FriendshipService {
             throw new ConflictException("ALREADY_FRIENDS", "You are already friends");
         }
         if (!friendship.isRequestedBy(me)) {
-            // The other learner asked first: both want it, so this is the answer to their request.
             friendship.accept(me, now);
         }
         return new FriendRequestOutcome(requestResult(friendship, other), false);
@@ -103,7 +89,6 @@ public class FriendshipService {
         return new FriendRequestOutcome(requestResult(friendship, friendship.otherParty(me)), false);
     }
 
-    /** Declines the request when the caller is the one invited, cancels it when the caller sent it. */
     @Transactional
     public void withdraw(UUID requestId) {
         UUID me = userDirectory.requireCurrentUserId();
@@ -168,7 +153,6 @@ public class FriendshipService {
         UUID me = userDirectory.requireCurrentUserId();
         requireLearnerCaller(me);
 
-        // The caller is left out of their own search, which also means the "not in" it builds is never empty.
         Page<PublicProfile> found = publicProfileReader.searchLearners(trimmed, Set.of(me),
                 ordered(page, "displayName"));
         if (found.isEmpty()) {
@@ -186,18 +170,12 @@ public class FriendshipService {
         });
     }
 
-    /**
-     * How the caller stands with {@code otherUserId}. Never fails for a relationship reason: the caller themselves is
-     * {@code SELF}, and staff or an unknown id is {@code NOT_APPLICABLE}.
-     */
     @Transactional(readOnly = true)
     public RelationshipResult relationshipWith(UUID otherUserId) {
         UUID me = userDirectory.requireCurrentUserId();
         if (otherUserId.equals(me)) {
             return new RelationshipResult(otherUserId, RelationshipStatus.SELF, null);
         }
-        // A wall can be opened by anyone and for anyone, so this answers with a state rather than an error: staff, and
-        // an id that names no account, simply have no friend actions.
         if (!publicProfileReader.isLearner(me) || !publicProfileReader.isLearner(otherUserId)) {
             return new RelationshipResult(otherUserId, RelationshipStatus.NOT_APPLICABLE, null);
         }
@@ -207,22 +185,11 @@ public class FriendshipService {
         return new RelationshipResult(otherUserId, relationship, requestId);
     }
 
-    /**
-     * How many friends a learner has, for their wall. The number is public; the list is not. Staff and unknown ids
-     * count zero.
-     */
     @Transactional(readOnly = true)
     public long friendCountOf(UUID userId) {
-        // Only the number is public, so anyone signed in may ask it.
         return friendshipRepo.countFriendsOf(userId);
     }
 
-    /**
-     * The top of an account's wall in one read: the profile, how the caller stands with it, and its friend count. An id
-     * that names no account is a USER_NOT_FOUND, as for the profile alone. The relationship and the count are the
-     * answers of {@link #relationshipWith} and {@link #friendCountOf}; the count is left out where the relationship is
-     * {@code NOT_APPLICABLE}, since such an account has no friends to count.
-     */
     @Transactional(readOnly = true)
     public UserWallResult wall(UUID userId) {
         WallProfile profile = publicProfileReader.requireWallProfile(userId);
@@ -233,11 +200,6 @@ public class FriendshipService {
                 profile.displayName(), profile.avatarUrl(), profile.bannerUrl(), profile.staff(), profile.joinedAt()));
     }
 
-    /**
-     * The request behind {@code requestId}, read after the pair's lock is held. The pair is found first without loading
-     * the entity, so the lock is taken before the first load and the load sees the latest committed state. Someone
-     * else's request is reported as missing, so a request id says nothing about other people's.
-     */
     private Friendship lockAndLoad(UUID requestId, UUID me, boolean accepting) {
         PairIds pair = friendshipRepo.findPairIds(requestId).orElseThrow(FriendshipService::requestNotFound);
         if (!me.equals(pair.getRequesterId()) && !me.equals(pair.getAddresseeId())) {
@@ -270,7 +232,6 @@ public class FriendshipService {
         }
     }
 
-    /** Only the page number and size come from the caller; the order is the service's, so it is always stable. */
     private static Pageable ordered(Pageable page, String sortProperty) {
         return StablePage.of(
                 PageRequest.of(page.getPageNumber(), page.getPageSize(), Sort.by(Sort.Direction.DESC, sortProperty)));
@@ -285,7 +246,6 @@ public class FriendshipService {
         });
     }
 
-    /** One call for the whole page, never one per row. */
     private Map<UUID, PublicProfile> profilesOfOthers(List<Friendship> rows, UUID me) {
         Set<UUID> others = rows.stream().map(friendship -> friendship.otherParty(me)).collect(Collectors.toSet());
         return publicProfileReader.profiles(others);

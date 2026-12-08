@@ -39,10 +39,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Authoring. The per-learner counts a summary carries are zero here - an administrator looking at the catalogue is not
- * studying it, and reporting their own due count on someone else's set would be meaningless.
- */
 @Service
 @RequiredArgsConstructor
 public class AdminFlashcardService {
@@ -69,12 +65,6 @@ public class AdminFlashcardService {
         return summaryOf(set);
     }
 
-    /**
-     * Appends cards. Allowed on a published set as well as a draft, for an administrator: a new card is NEW for every
-     * learner and disturbs nothing already scheduled. Editing or removing one would not be safe in the same way, which
-     * is why neither is offered here. Who may add, and when, is the set's rule - see
-     * {@link FlashcardSet#requireAppendable}.
-     */
     @Transactional
     public FlashcardSetSummaryResult addCards(AddFlashcardsCommand command) {
         FlashcardSet set = requireSet(command.flashcardSetId());
@@ -94,29 +84,11 @@ public class AdminFlashcardService {
         return summaryOf(set);
     }
 
-    /**
-     * Reads a generated file and says what it would do. Writes nothing.
-     * <p>
-     * Offered separately from the import because the scope asks for the check to be shown before anything is saved, and
-     * because a three-thousand-card file is exactly the kind of thing nobody wants to discover is wrong after it has
-     * landed in a set.
-     */
     @Transactional(readOnly = true)
     public FlashcardImportResult validateImport(String json) {
         return FlashcardImportResult.of(FlashcardImport.read(objectMapper, json), false);
     }
 
-    /**
-     * Reads the file and stores what can be stored.
-     * <p>
-     * Into a draft set only. Generated content is not reviewed content, and the review workflow exists precisely so
-     * that a person signs off before learners see it - an import that could write into a published set would be a way
-     * around that.
-     * <p>
-     * Rows that cannot be read are skipped rather than failing the whole file. A batch of three thousand with four bad
-     * rows is worth importing; the four come back in the report with their positions so they can be fixed and sent
-     * again.
-     */
     @Transactional
     public FlashcardImportResult importCards(UUID setId, String json) {
         FlashcardSet set = requireSet(setId);
@@ -133,11 +105,6 @@ public class AdminFlashcardService {
         return FlashcardImportResult.of(report, true);
     }
 
-    /**
-     * Every set, whatever its status - the catalogue shows published ones only, and an administrator with no way to see
-     * a draft has no way to review one. A null status means all of them, so one query serves both the full list and the
-     * review queue. Card counts come from one grouped query rather than one per row.
-     */
     @Transactional(readOnly = true)
     public Page<ContentReviewResult> searchForAuthoring(FlashcardSetStatus status, String title, Pageable pageable) {
         UUID scope = userDirectory.authoringScope();
@@ -163,10 +130,6 @@ public class AdminFlashcardService {
         return reviewStateOf(set);
     }
 
-    /**
-     * The reviewer's id is resolved here rather than taken from the request: a caller that could name its own reviewer
-     * could credit the approval to someone else.
-     */
     @Transactional
     public ContentReviewResult approve(UUID setId) {
         FlashcardSet set = requireSet(setId);
@@ -197,10 +160,6 @@ public class AdminFlashcardService {
         return reviewStateOf(set);
     }
 
-    /**
-     * The catalogue summary carries three per-learner numbers that mean nothing to an author and would be zero here
-     * anyway. The review state is what an authoring action changed, so it is what an authoring action returns.
-     */
     private ContentReviewResult reviewStateOf(FlashcardSet set) {
         return ContentReviewResult.of(set, cardRepo.countByFlashcardSetId(set.getId()));
     }
@@ -253,7 +212,6 @@ public class AdminFlashcardService {
         return authoringDetail(id);
     }
 
-    /** A learner's own set is not staff content: authoring answers "not found" for it rather than touch it. */
     private FlashcardSet requireSet(UUID setId) {
         FlashcardSet set = setRepo.findById(setId).filter(found -> !found.isPersonal()).orElseThrow(
                 () -> new NotFoundException("FLASHCARD_SET_NOT_FOUND", "No flashcard set with id %s".formatted(setId)));

@@ -13,9 +13,6 @@ import com.englow3.blog.entity.BlogPostLikeId;
 
 public interface BlogPostLikeRepository extends JpaRepository<BlogPostLike, BlogPostLikeId> {
 
-    /**
-     * Liking twice - two tabs, a retried request - is one row: the second insert finds the key taken and does nothing.
-     */
     @Modifying
     @Query(value = """
             insert into blog_post_likes (post_id, user_id, created_at) values (:post, :user, :now)

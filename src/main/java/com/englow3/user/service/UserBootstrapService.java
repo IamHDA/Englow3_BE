@@ -27,7 +27,6 @@ public class UserBootstrapService {
         var information = UserInformationResult.of(user);
         if (user.getRole() != Role.LEARNER)
             return new UserBootstrapResult(information, null);
-        // A read must not create a profile row for an account that has not started onboarding.
         var profile = learnerProfileRepo.findByUserId(user.getId())
                 .orElseGet(() -> LearnerProfile.forUser(user.getId()));
         return new UserBootstrapResult(information, OnboardingStateResult.of(user, profile, user.aimsAtCertificate()));

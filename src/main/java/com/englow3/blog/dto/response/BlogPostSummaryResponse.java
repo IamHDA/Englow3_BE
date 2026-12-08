@@ -8,10 +8,6 @@ import com.englow3.blog.dto.result.BlogPostSummaryResult;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * {@code author} is null when the author has erased their account. {@code status} is always PUBLISHED, except when an
- * author lists their own posts: then hidden and removed ones are in the list, marked.
- */
 public record BlogPostSummaryResponse(UUID id, String title, String excerpt,
         @Schema(nullable = true) BlogAuthorResponse author, String status, List<BlogTagResponse> tags, long likeCount,
         long commentCount, boolean likedByMe, boolean savedByMe, Instant createdAt,

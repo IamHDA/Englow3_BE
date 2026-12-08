@@ -10,7 +10,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.QuestionMatchingAnswer;
 
-/** The first content rows to delete: they point at both a question and a set's list entry. */
 public interface QuestionMatchingAnswerRepository
         extends JpaRepository<QuestionMatchingAnswer, QuestionMatchingAnswer.Key> {
 

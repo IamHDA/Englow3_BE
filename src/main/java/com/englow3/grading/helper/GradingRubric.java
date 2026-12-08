@@ -12,18 +12,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** What a grading report must look like, and the practice estimate computed from it. */
 public final class GradingRubric {
     private GradingRubric() {
     }
 
-    /**
-     * @param report
-     *            the report as stored: the checked criteria, summary, strengths and improvements, plus the overall the
-     *            server computed and the label saying it is an estimate
-     * @param overall
-     *            mean of the four criteria on the 0-9 scale, in half bands
-     */
     public record Scored(String report, BigDecimal overall) {
     }
 
@@ -33,7 +25,6 @@ public final class GradingRubric {
                 : List.of("FLUENCY_COHERENCE", "LEXICAL_RESOURCE", "GRAMMATICAL_RANGE", "PRONUNCIATION");
     }
 
-    /** The overall is always computed here: a score a model or reviewer reports for it is ignored. */
     public static Scored validate(ObjectMapper mapper, GradingSkill skill, String json) {
         try {
             JsonNode root = mapper.readTree(json);

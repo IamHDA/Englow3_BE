@@ -16,11 +16,6 @@ import com.englow3.blog.entity.BlogTargetType;
 
 public interface BlogReportRepository extends JpaRepository<BlogReport, UUID> {
 
-    /**
-     * Reporting the same thing twice - two tabs, a retried request - is one open report: the second insert finds the
-     * partial unique index taken and does nothing. {@code type} and {@code reason} are the enum names. Returns 1 for a
-     * new report and 0 when this reader already has an open one for this target.
-     */
     @Modifying
     @Query(value = """
             insert into blog_reports (id, reporter_id, target_type, target_id, reason, detail, status, created_at)
@@ -31,22 +26,14 @@ public interface BlogReportRepository extends JpaRepository<BlogReport, UUID> {
             @Param("target") UUID targetId, @Param("reason") String reason, @Param("detail") String detail,
             @Param("now") Instant now);
 
-    /** The reader's open report for this target, if any. Closed ones may exist beside it. */
     Optional<BlogReport> findByReporterIdAndTargetTypeAndTargetIdAndStatus(UUID reporterId, BlogTargetType type,
             UUID targetId, BlogReportStatus status);
 
-    /** Newest first; two reports in the same instant are ordered by id, so the order never changes between calls. */
     List<BlogReport> findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(BlogTargetType type, UUID targetId);
 
     Optional<BlogReport> findFirstByTargetTypeAndTargetIdAndStatusOrderByCreatedAtDescIdDesc(BlogTargetType type,
             UUID targetId, BlogReportStatus status);
 
-    /**
-     * Closes every open report of one target in one statement, so that two moderators acting at once cannot each close
-     * half. Flushes first, so what the transaction has already changed is written before the statement runs, and clears
-     * afterwards, so that no report loaded earlier stays in the persistence context showing OPEN: whatever the caller
-     * needs next is read again.
-     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update BlogReport r

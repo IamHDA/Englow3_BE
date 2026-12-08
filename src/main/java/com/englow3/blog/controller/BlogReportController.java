@@ -18,10 +18,6 @@ import com.englow3.blog.service.BlogReportService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 
-/**
- * A signed-in account reports a post or a comment it is reading. Like every route under {@code /api/blog} it needs a
- * signed-in account; what happens to a report is decided at {@code /api/admin/blog}.
- */
 @RestController
 @RequestMapping("/api/blog")
 public class BlogReportController {

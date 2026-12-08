@@ -13,22 +13,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One numbered question. See {@link ExamSection} for why there is no association to its parent, no setter, and a
- * {@code create(...)} factory instead. The unread {@code metadata jsonb} column is gone (V121), as on
- * {@link SectionPart}. {@code questionCategory} stays a plain String: {@code varchar(40)}, nullable, and no vocabulary
- * has been decided for it - an enum would be inventing one. {@code sourceQuestionId} is set only when this row is a
- * copy made from the question bank (Phase 5); it names the original, never a new table.
- * <p>
- * A {@link QuestionType#isProductive() productive} question is graded by criteria, so it carries the rubric notes and
- * sample answer and a choice question never does; only a written response has a minimum word count. The factory refuses
- * the other combinations, and the table's CHECK constraints back it up. That such a question has no options, accepted
- * answers or matching answers spans other tables and is checked where the tree is saved.
- * <p>
- * A productive question also names its {@link ResponseTaskType task type} - Task 1 or 2 for a written response, Part 1,
- * 2 or 3 for a spoken one - and a choice question has none. The column is nullable for productive rows because drafts
- * saved before it existed have no value; the factory requires it on every new save.
- */
 @Entity
 @Table(name = "questions")
 @Getter
@@ -61,24 +45,20 @@ public class Question extends BasePersistedEntity {
     @Column(name = "max_raw_score", nullable = false)
     private BigDecimal maxRawScore;
 
-    /** Shown on the admin detail and in the printed paper; the sitting's own tree load leaves it out. */
     private String explanation;
 
     @Column(name = "source_question_id")
     private UUID sourceQuestionId;
 
-    /** Productive types only: what the grader is told about this prompt. */
     @Column(name = "rubric_notes")
     private String rubricNotes;
 
     @Column(name = "sample_answer")
     private String sampleAnswer;
 
-    /** WRITTEN_RESPONSE only; null means no minimum. */
     @Column(name = "minimum_words")
     private Integer minimumWords;
 
-    /** Productive types only: Task 1 or 2 for a written response, Part 1, 2 or 3 for a spoken one. */
     @Enumerated(EnumType.STRING)
     @Column(name = "task_type")
     private ResponseTaskType taskType;

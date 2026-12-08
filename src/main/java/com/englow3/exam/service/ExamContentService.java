@@ -52,7 +52,6 @@ import com.englow3.shared.storage.ImageFileHeader;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.shared.storage.PresignedUrlResolver;
 
-/** Exam content tree and media authoring. */
 @Service
 public class ExamContentService {
 
@@ -103,8 +102,6 @@ public class ExamContentService {
 
     public ExamMediaResult uploadMedia(UUID examId, MultipartFile file) {
         userDirectory.requireAuthorAccess(requireExam(examId).getCreatedByUserId());
-        // The paper first: media can only ever be attached to an editable one, so a file for a missing or published
-        // paper would be an orphan in the bucket that nothing points at and nothing cleans up.
         requireExam(examId).requireEditable();
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("MEDIA_REQUIRED", "No media file was uploaded");
@@ -126,7 +123,6 @@ public class ExamContentService {
         String subfolder = audio ? "audios" : "images";
         String objectKey = "%s/%s/%s.%s".formatted(examId, subfolder, UUID.randomUUID(), extension);
         try {
-            // The declared type is the browser's word; the dictation and flashcard uploads already check the bytes.
             var content = new BufferedInputStream(input);
             content.mark(ImageFileHeader.LENGTH);
             byte[] header = content.readNBytes(ImageFileHeader.LENGTH);
@@ -269,7 +265,6 @@ public class ExamContentService {
                     }
                     for (UpdateExamContentCommand.QuestionCommand question : questionSet.questions()) {
                         requireQuestionTypeFitsSection(section.sectionType(), question.questionType());
-                        // Run the same pure entity invariants during dry-run, before any draft/media is created.
                         Question.create(UUID.randomUUID(), question.questionType(), question.content(),
                                 question.difficultyLevel(), question.skillType(), question.questionCategory(),
                                 question.orderNo(), question.maxRawScore(), question.explanation(),
@@ -306,7 +301,6 @@ public class ExamContentService {
         }
     }
 
-    /** Writing holds only written responses, Speaking only spoken ones, and Listening and Reading neither. */
     private static void requireQuestionTypeFitsSection(SectionType sectionType, QuestionType questionType) {
         boolean fits = switch (sectionType) {
             case WRITING -> questionType == QuestionType.WRITTEN_RESPONSE;
@@ -319,12 +313,6 @@ public class ExamContentService {
         }
     }
 
-    /**
-     * A question is answered either by choosing or by typing, never both: options on a TEXT_ENTRY question would be
-     * shown to nobody, and accepted spellings on a choice question would grade nothing. Refused on save rather than
-     * kept, so the stored paper never disagrees with what the editor shows. A written or spoken response is graded
-     * against a rubric and has no answer key at all.
-     */
     private static void requireAnswerShape(UpdateExamContentCommand.QuestionCommand question) {
         if (question.questionType().isProductive() && (!question.options().isEmpty()
                 || !question.acceptedAnswers().isEmpty() || !question.matchingLabels().isEmpty())) {

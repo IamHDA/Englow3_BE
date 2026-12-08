@@ -46,10 +46,6 @@ import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.PublicProfileReader;
 import com.englow3.user.api.UserDirectory;
 
-/**
- * Reading the catalogue and answering cards. Scheduling itself is {@link FlashcardSrs}; this class decides which cards
- * to show, writes the outcome, and appends the log row the statistics are later built from.
- */
 @Service
 public class FlashcardService {
 
@@ -89,15 +85,11 @@ public class FlashcardService {
         this.publicProfileReader = publicProfileReader;
     }
 
-    /** One shelf of sets the caller may open: the catalogue, their own, or what other learners let them see. */
     @Transactional(readOnly = true)
     public Page<FlashcardSetSummaryResult> searchSets(FlashcardSetScope scope, String topic, String title, String sort,
             Pageable pageable) {
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
-        // Friends only decide what other learners' sets are visible; the catalogue and one's own shelf do not need
-        // them,
-        // so the list is not fetched for those.
         Set<UUID> friends = scope == FlashcardSetScope.COMMUNITY ? friendshipReader.friendIdsOf(userId) : Set.of();
 
         return withOwners(catalogueQuery.search(userId, friends, now, scope, topic, title, sort, pageable));
@@ -131,19 +123,12 @@ public class FlashcardService {
         return catalogueQuery.information(userId, friendshipReader.friendIdsOf(userId), clock.instant());
     }
 
-    /**
-     * The study queue: what is due now, then unseen cards to fill the session. Due cards come first because a card the
-     * learner is about to forget is worth more than a new one - that is the entire premise of spaced repetition, and
-     * showing new cards first would quietly undo it.
-     */
     @Transactional(readOnly = true)
     public List<FlashcardResult> studyQueue(UUID setId, int limit) {
         UUID userId = userDirectory.requireCurrentUserId();
         requireVisibleSet(setId, userId);
         Instant now = clock.instant();
 
-        // Due cards first, then ones never seen, each asked of the database with the session's limit rather than
-        // by loading the whole set: a set of four hundred cards was a quarter of a megabyte read to keep twenty.
         List<FlashcardResult> due = reviewRepo.findDueCardsInSet(userId, setId, now, Limit.of(limit)).stream()
                 .map(row -> resultOf((Flashcard) row[0], (FlashcardReview) row[1])).toList();
         if (due.size() >= limit) {
@@ -155,20 +140,12 @@ public class FlashcardService {
         return Stream.concat(due.stream(), unseen.stream()).toList();
     }
 
-    /**
-     * Records one answer. The review row is created on first sight rather than seeded for the whole catalogue when a
-     * learner opens a set - a learner who browses ten sets and studies one should not leave rows behind in the other
-     * nine.
-     */
     @Transactional
     public FlashcardReviewResult rate(RateFlashcardCommand command) {
         UUID userId = userDirectory.requireCurrentUserId();
         Flashcard card = cardRepo.findById(command.flashcardId())
                 .orElseThrow(() -> new NotFoundException("FLASHCARD_NOT_FOUND",
                         "No flashcard with id %s".formatted(command.flashcardId())));
-        // The set has to be one this learner may open, not just the card to exist. Without this a guessed id puts a
-        // card from someone else's draft or private set into this learner's review schedule, and the same refusal for
-        // "not yours" and "not there" is what stops an id being a way to find out which ones exist.
         requireVisibleSet(card.getFlashcardSetId(), userId);
         Instant now = clock.instant();
 
@@ -179,7 +156,6 @@ public class FlashcardService {
             review.applySchedule(command.rating(), FlashcardSrs.schedule(review, command.rating(), now), now);
         }
 
-        // Logged either way: practising a card ahead of time is still time spent studying it.
         reviewLogRepo.save(FlashcardReviewLog.of(userId, card.getId(), card.getFlashcardSetId(), command.rating(),
                 Math.max(0, command.timeSpentSeconds()), now));
 
@@ -193,7 +169,6 @@ public class FlashcardService {
         return set.isPersonal() ? withOwners(List.of(summary)).getFirst() : summary;
     }
 
-    /** Owner names for a whole page in one call to the user module, never one call per set. */
     private Page<FlashcardSetSummaryResult> withOwners(Page<FlashcardSetSummaryResult> page) {
         List<FlashcardSetSummaryResult> named = withOwners(page.getContent());
         return new PageImpl<>(named, page.getPageable(), page.getTotalElements());
@@ -230,10 +205,6 @@ public class FlashcardService {
                 .collect(Collectors.toMap(FlashcardReview::getFlashcardId, Function.identity()));
     }
 
-    /**
-     * The set, if {@code userId} may open it. Whether is the set's decision; the fact it needs about people is looked
-     * up here, and only for someone else's personal set - the catalogue and one's own sets do not need it.
-     */
     private FlashcardSet requireVisibleSet(UUID setId, UUID userId) {
         return setRepo.findById(setId).filter(set -> {
             if (!set.isPersonal() || set.isOwnedBy(userId)) {

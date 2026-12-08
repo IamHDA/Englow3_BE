@@ -40,7 +40,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
-/** Authoring dictation lessons. Per-learner figures are zero here - an author is not practising their own lesson. */
 @Service
 @RequiredArgsConstructor
 public class AdminDictationService {
@@ -68,11 +67,6 @@ public class AdminDictationService {
         return summaryOf(lesson);
     }
 
-    /**
-     * Appends sentences. Allowed on a published lesson for an administrator: a new line is simply unpractised, and
-     * nothing already recorded is scored against the lesson as a whole. Who may add, and when, is the lesson's rule -
-     * see {@link DictationLesson#requireAppendable}.
-     */
     @Transactional
     public DictationLessonSummaryResult addSentences(AddDictationSentencesCommand command) {
         DictationLesson lesson = requireLesson(command.lessonId());
@@ -82,7 +76,6 @@ public class AdminDictationService {
 
         List<DictationSentence> sentences = new ArrayList<>();
         for (NewSentence source : command.sentences()) {
-            // Word count comes from the scorer so the hint agrees with the marking.
             sentences.add(DictationSentence.of(lesson.getId(), nextOrderNo++, source.text(), source.translationVi(),
                     source.audioObjectKey(), source.audioDurationSeconds(), DictationScorer.words(source.text()).size(),
                     source.hintFirstLetters(), source.hintRevealWord(), source.hintPartialTranscript()));
@@ -92,21 +85,11 @@ public class AdminDictationService {
         return summaryOf(lesson);
     }
 
-    /** Reads a generated shadowing batch and says what it would do. Writes nothing. */
     @Transactional(readOnly = true)
     public DictationImportResult validateImport(String json) {
         return DictationImportResult.of(DictationImport.read(objectMapper, json), false);
     }
 
-    /**
-     * Turns a shadowing batch into draft lessons.
-     * <p>
-     * One lesson per clip, one sentence per segment, every sentence pointing at the clip's own recording and differing
-     * only by where it starts. Draft, like every import: generated content is not reviewed content.
-     * <p>
-     * A clip whose slug is already taken is skipped rather than failing the batch - re-running an import should be
-     * safe, and the alternative is an author deleting thirty lessons to retry one.
-     */
     @Transactional
     public DictationImportResult importLessons(String json) {
         DictationImport.Report report = DictationImport.read(objectMapper, json);
@@ -142,10 +125,6 @@ public class AdminDictationService {
         sentenceRepo.saveAll(sentences);
     }
 
-    /**
-     * Every lesson, whatever its status - the catalogue shows published ones only, and an administrator with no way to
-     * see a draft has no way to review one. Sentence counts arrive in one grouped query, not one per row.
-     */
     @Transactional(readOnly = true)
     public Page<ContentReviewResult> searchForAuthoring(DictationLessonStatus status, String title, Pageable pageable) {
         UUID scope = userDirectory.authoringScope();
@@ -172,7 +151,6 @@ public class AdminDictationService {
         return reviewStateOf(lesson);
     }
 
-    /** The reviewer's id comes from the token, not the request - nobody credits an approval to someone else. */
     @Transactional
     public ContentReviewResult approve(UUID lessonId) {
         DictationLesson lesson = requireLesson(lessonId);
@@ -204,10 +182,6 @@ public class AdminDictationService {
         return reviewStateOf(lesson);
     }
 
-    /**
-     * The review state is what an authoring action changed, so it is what an authoring action returns - and unlike the
-     * catalogue summary, it does not load every sentence to build a figure the author did not ask for.
-     */
     private ContentReviewResult reviewStateOf(DictationLesson lesson) {
         return ContentReviewResult.of(lesson, sentenceRepo.countByDictationLessonId(lesson.getId()));
     }

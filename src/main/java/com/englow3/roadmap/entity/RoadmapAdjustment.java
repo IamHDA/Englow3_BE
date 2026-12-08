@@ -16,7 +16,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** Why the plan changed and what it looked like either side, so the learner can see the reason. Plain history. */
 @Entity
 @Table(name = "roadmap_adjustments")
 @Getter

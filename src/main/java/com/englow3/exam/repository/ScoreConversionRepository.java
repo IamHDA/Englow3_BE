@@ -24,6 +24,5 @@ public interface ScoreConversionRepository extends JpaRepository<ScoreConversion
             @org.springframework.data.repository.query.Param("source") String source,
             @org.springframework.data.repository.query.Param("actor") java.util.UUID actor);
 
-    /** Every row of one certificate's tables, all variants and dates: a few dozen rows, filtered in memory. */
     List<ScoreConversion> findByCertificateType(CertificateType certificateType);
 }

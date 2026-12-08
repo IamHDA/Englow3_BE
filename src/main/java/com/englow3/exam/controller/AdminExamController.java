@@ -41,14 +41,6 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
 
-/**
- * Authoring and review.
- * <p>
- * The class gate admits staff as well as administrators, because writing papers is the staff role's whole job. The
- * three decisions that put a paper in front of learners - publish, approve, reject - carry their own {@code ADMIN}
- * gate. A method-level rule replaces the class-level one, so each of those is an explicit narrowing and not an accident
- * of ordering.
- */
 @RestController
 @RequestMapping("/api/admin/exams")
 @PreAuthorize("hasAnyRole('ADMIN','STAFF')")
@@ -75,7 +67,6 @@ class AdminExamController {
                 .map(ExamListItemResponse::from)));
     }
 
-    /** Staff hand a paper over for review. Available from a draft or from one that came back. */
     @PostMapping("/{id}/submit-for-review")
     ResponseEntity<ExamResponse> submitForReview(@PathVariable UUID id) {
         adminExamService.requireAuthoringAccess(id);
@@ -83,7 +74,6 @@ class AdminExamController {
                 .ok(ExamResponse.from(examReviewService.submitForReview(new SubmitExamForReviewCommand(id))));
     }
 
-    /** Approving publishes in the same step - they are one decision, so there is no approved-but-unpublished state. */
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN')")
     ResponseEntity<ExamResponse> approve(@PathVariable UUID id) {
@@ -97,16 +87,11 @@ class AdminExamController {
                 .ok(ExamResponse.from(examReviewService.reject(new RejectExamCommand(id, request.note()))));
     }
 
-    /**
-     * Storage only - no row changes. The returned key is only real once it lands in a node of {@code PUT /authoring}'s
-     * payload, which is why this never touches {@code AdminExamPaperQuery} or the exam at all.
-     */
     @PostMapping(path = "/{id}/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<ExamMediaResponse> uploadMedia(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(ExamMediaResponse.from(examContentService.uploadMedia(id, file)));
     }
 
-    /** Publishing a draft outright, skipping review. An administrator holds the approval power either way. */
     @PostMapping("/{id}/publish")
     @PreAuthorize("hasRole('ADMIN')")
     ResponseEntity<ExamResponse> publish(@PathVariable UUID id) {

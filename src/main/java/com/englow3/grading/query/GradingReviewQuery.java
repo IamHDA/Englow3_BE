@@ -17,15 +17,6 @@ import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The review queue's reads, over {@code grading}'s own tables only: the gradings that are the latest revision of their
- * answer, each with its active assignee, in one statement per page.
- * <p>
- * Who may see what is decided here, in SQL, so that a page and a single grading agree. An administrator sees all.
- * Anyone else sees never their own answer, and otherwise the gradings they hold, the ones they marked, and the waiting
- * gradings nobody holds whose prompt they wrote. {@code AnswerGradingService.inQueueOf} states the same rule for
- * writes; change them together.
- */
 @Component
 @RequiredArgsConstructor
 public class GradingReviewQuery {
@@ -49,19 +40,12 @@ public class GradingReviewQuery {
 
     private final JdbcClient jdbc;
 
-    /**
-     * What the queue returns, with the storage key rather than a link.
-     *
-     * @param visible
-     *            whether the actor may see it; always true in a page
-     */
     public record Row(UUID id, UUID answerId, UUID submittedBy, String skill, int revision, String status,
             String promptSnapshot, String answerText, String audioObjectKey, String report, String transcript,
             BigDecimal overall, UUID assignedTo, UUID reviewerId, String note, Instant createdAt, Instant gradedAt,
             boolean visible) {
     }
 
-    /** The latest revision of each answer in a status, oldest first, as far as {@code actor} may see. */
     public Page<Row> page(UUID actor, boolean seeAll, AnswerGradingStatus status, int page, int size) {
         String where = " where g.status = :status and " + LATEST + " and " + VISIBLE;
         long total = jdbc.sql("select count(*) " + FROM + where).param("status", status.name()).param("actor", actor)
@@ -74,7 +58,6 @@ public class GradingReviewQuery {
         return new PageImpl<>(rows, PageRequest.of(page, size), total);
     }
 
-    /** Any grading by id, even an older revision; empty only when there is none. */
     public Optional<Row> find(UUID id, UUID actor, boolean seeAll) {
         return jdbc
                 .sql("select " + COLUMNS + " coalesce(" + VISIBLE + ", false) as visible " + FROM + " where g.id = :id")

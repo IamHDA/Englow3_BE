@@ -1,6 +1,5 @@
 package com.englow3.exam.service;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -76,11 +75,6 @@ public class ScoredExamAttemptReaderImpl implements ScoredExamAttemptReader {
                 attempt.getStartedAt(), attempt.getStatus().name());
     }
 
-    /**
-     * Points per section over the questions the sitting covered: the parts a practice chose, or the whole paper. A
-     * question left unanswered has no answer row and so adds to the maximum and not to the score. A section still
-     * waiting for marks, not handed in, or skipped has no points at all (null), which is not the same as zero.
-     */
     private List<SectionScore> sections(UUID attemptId, UUID examId) {
         return jdbcClient.sql("""
                 select es.section_type, coalesce(max(r.status), 'SUBMITTED') as status,

@@ -13,18 +13,6 @@ import com.englow3.roadmap.entity.RoadmapContentKind;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * How far a learner has got with scheduled content, 0-100, worked out from their activity on every read. A declared,
- * read-only cross-module read of the activity tables (recorded in {@code docs/module-map.md}); the roadmap stores no
- * progress of its own, so it can never disagree with what the learner did.
- * <ul>
- * <li>Flashcard set: share of its cards reviewed at least once.</li>
- * <li>Dictation lesson: share of its sentences attempted.</li>
- * <li>Exam part (Writing/Speaking): 100 once a {@code PRACTICE} attempt of the learner covers the part and that
- * attempt's section for the part's skill is {@code SUBMITTED} (the daily path's rule for a practised part), else
- * 0.</li>
- * </ul>
- */
 @Component
 @RequiredArgsConstructor
 public class ItemProgressQuery {

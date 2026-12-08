@@ -29,7 +29,6 @@ import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Section;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
-/** Loads a learner-safe paper projection separately so answer keys cannot reach a sitting response. */
 @Repository
 @RequiredArgsConstructor
 public class LearnerExamPaperQuery {
@@ -40,10 +39,6 @@ public class LearnerExamPaperQuery {
         return load(examId, null);
     }
 
-    /**
-     * The paper restricted to these parts, for a practice. Sections left with no chosen part are dropped, so the
-     * sitting never shows a skill heading with nothing under it. A null set means the whole paper.
-     */
     public Optional<LearnerExamPaperProjection> load(UUID examId, Set<UUID> partIds) {
         Exam exam = em.find(Exam.class, examId);
         if (exam == null) {

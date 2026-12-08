@@ -15,13 +15,6 @@ import com.englow3.user.entity.OnboardingStep;
 import com.englow3.user.entity.TargetSkill;
 import com.englow3.user.entity.User;
 
-/**
- * @param primaryPurposeId
- *            the purpose that comes first; null before any is chosen
- * @param placementAttemptId
- *            the placement attempt the current level was measured by; null when the learner chose the level themselves
- *            or has not taken the test
- */
 public record OnboardingStateResult(OnboardingStep step, Set<Integer> learningPurposeIds, Integer primaryPurposeId,
         boolean certificateLearner, CertificateType targetCertificateType, CertificateLevel currentLevel,
         BigDecimal targetScore, LocalDate targetDate, Set<TargetSkill> targetSkills, CertificateLevel targetLevel,

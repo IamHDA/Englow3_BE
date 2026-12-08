@@ -32,19 +32,12 @@ import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * What a person may ask of their own data: a copy of it, and its removal.
- * <p>
- * Separate from {@link UserService}, which edits a profile. These two reach every module's tables, so they are kept
- * apart from the code that most changes.
- */
 @Service
 @RequiredArgsConstructor
 public class AccountService {
 
     private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
-    /** A cap on any one kind of record, so one very active learner cannot make an export that exhausts memory. */
     private static final int MAX_ROWS_PER_KIND = 20_000;
 
     private final UserRepository userRepo;
@@ -67,11 +60,9 @@ public class AccountService {
     @Value("${app.storage.support-bucket:englow3-support}")
     private String supportBucket;
 
-    /** Everything held about the signed-in learner, one JSON array per kind of record. */
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String, JsonNode> exportData() {
         UUID userId = requireUser().getId();
-        // Reads a dozen tables; a person needs one copy, not one a second.
         rateLimiter.check(userId, "account-export", 3, Duration.ofMinutes(10));
         Map<String, JsonNode> out = new LinkedHashMap<>();
         out.put("supportTickets", rows("support_tickets", "reporter_id = :u", userId));
@@ -98,8 +89,6 @@ public class AccountService {
         out.put("examSelections", rows("attempt_answer_options",
                 "attempt_answer_id in (select a.id from attempt_answers a join exam_attempts e on e.id=a.exam_attempt_id where e.user_id=:u)",
                 userId));
-        // Every marking of the learner's Writing and Speaking answers, with who was asked to mark each. Not the
-        // reviewers' own accounts: only their ids travel.
         out.put("answerGradings", rows("answer_gradings", "submitted_by = :u", userId));
         out.put("answerReviewAssignments", rows("answer_review_assignments",
                 "grading_id in (select id from answer_gradings where submitted_by = :u)", userId));
@@ -117,7 +106,6 @@ public class AccountService {
         out.put("tutorMessages", rows("tutor_messages",
                 "tutor_conversation_id in (select id from tutor_conversations where user_id = :u)", userId));
         out.put("friendships", rows("friendships", "requester_id = :u or addressee_id = :u", userId));
-        // Export the caller's contributions, never another member's comments or reports.
         out.put("blogPosts", rows("blog_posts", "author_id = :u", userId));
         out.put("blogComments", rows("blog_comments", "author_id = :u", userId));
         out.put("blogImages", rows("blog_post_images", "uploader_id = :u", userId));
@@ -133,10 +121,6 @@ public class AccountService {
         return out;
     }
 
-    /**
-     * Table and condition are literals written in this class, never request data, so assembling the statement from them
-     * is not an injection point; only the user id travels as a bound parameter.
-     */
     private JsonNode rows(String table, String condition, UUID userId) {
         String text = jdbc
                 .sql("select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb)::text from (select * from " + table
@@ -149,19 +133,10 @@ public class AccountService {
         }
     }
 
-    /**
-     * Removes the signed-in learner and everything they produced, then their sign-in.
-     *
-     * @param confirmEmail
-     *            the account's own email, typed by the learner. Not authentication - the token already did that - but a
-     *            deliberate step, so a stray click or a script cannot erase an account.
-     */
     @Transactional
     public void erase(String confirmEmail) {
         User user = requireUser();
         if (user.getRole() != Role.LEARNER) {
-            // Staff own published content through foreign keys; deleting them would either fail or take lessons and
-            // exams with it. Removing a back-office account is an administrator's decision, not a self-service one.
             throw new ConflictException("ACCOUNT_ERASURE_NOT_SELF_SERVICE",
                     "Staff and administrator accounts are removed by an administrator");
         }
@@ -170,18 +145,13 @@ public class AccountService {
                     "Type the email address of this account to confirm");
         }
         UUID id = user.getId();
-        // Five wrong confirmations an hour is a slip; more is a script guessing.
         rateLimiter.check(id, "account-erase", 5, Duration.ofHours(1));
-        // A job still running reads and writes the rows below; deleting under it would fail the job half-way and could
-        // leave a result nobody owns. Waiting a few minutes is cheaper than that.
         if (jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :u and status in ('PENDING','RUNNING')")
                 .param("u", id).query(Long.class).single() > 0) {
             throw new ConflictException("ACCOUNT_AI_WORK_PENDING",
                     "An AI job for this account is still running. Try again in a few minutes");
         }
 
-        // Read before deleting, or the keys are gone with the rows that hold them. A spoken exam answer keeps the key
-        // of its sealed recording; answer_gradings keeps the same key, and that table goes with the user by cascade.
         List<String> speakingKeys = jdbc
                 .sql("""
                         select distinct a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
@@ -192,14 +162,10 @@ public class AccountService {
         List<String> tutorKeys = jdbc.sql("select object_key from tutor_recordings where user_id = :u").param("u", id)
                 .query(String.class).list();
 
-        // The upload rows cascade with users; capture their keys before that loses the only reference.
         List<String> supportKeys = jdbc
                 .sql("select image_key from support_tickets where reporter_id = :u and image_key is not null")
                 .param("u", id).query(String.class).list();
 
-        // Foreign keys without a cascade, children before parents. Everything else hangs off users with ON DELETE
-        // CASCADE and goes with the last statement: answer_gradings (by submitted_by) and, through it,
-        // answer_review_assignments.
         delete("""
                 delete from attempt_answer_options where attempt_answer_id in
                   (select a.id from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id where e.user_id = :u)
@@ -213,20 +179,15 @@ public class AccountService {
                 id);
         delete("delete from exam_attempts where user_id = :u", id);
         delete("delete from ai_jobs where requested_by_user_id = :u", id);
-        // A learner's own flashcard sets; cards, shares and others' progress on them go by cascade. Catalogue sets are
-        // staff content, and staff accounts cannot be erased here.
         delete("delete from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL'", id);
         delete("delete from user_learning_purposes where user_id = :u", id);
         delete("delete from user_target_skills where user_id = :u", id);
         delete("delete from learner_profiles where user_id = :u", id);
         delete("delete from users where id = :u", id);
 
-        // The sign-in itself. The application's database role owns this table on Supabase; GoTrue's own tables
-        // (identities, sessions, refresh tokens) cascade from it, so every device is signed out at once.
         jdbc.sql("delete from auth.users where id = :a").param("a", user.getAuthProviderId()).update();
         directory.forget(user.getAuthProviderId());
 
-        // A preset picture is a file of the web app, not of the bucket.
         String avatar = AvatarPreset.isPreset(user.getAvatarObjectKey()) ? null : user.getAvatarObjectKey();
         String banner = user.getBannerObjectKey();
         afterCommit(() -> {
@@ -249,11 +210,6 @@ public class AccountService {
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "No user is linked to this sign-in"));
     }
 
-    /**
-     * Files go after the database commit. Before it, a failed commit would leave rows pointing at files that were
-     * already deleted; after it, the worst case is an orphan file, which a lifecycle rule can sweep and no learner ever
-     * sees.
-     */
     private void afterCommit(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             action.run();

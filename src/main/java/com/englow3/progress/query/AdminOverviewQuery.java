@@ -10,25 +10,12 @@ import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The figures on the administrator's overview: what is waiting on review, how much is live, and whether anyone is using
- * it.
- * <p>
- * A declared cross-module read (see {@code docs/module-map.md}): it counts {@code exams}, the Writing and Speaking
- * questions inside exam papers, {@code exam_attempts} and {@code users} alongside this module's own tables. Read-only,
- * and in two round trips rather than one per figure - the page asks for about twenty numbers.
- */
 @Component
 @RequiredArgsConstructor
 public class AdminOverviewQuery {
 
     private final JdbcClient jdbcClient;
 
-    /**
-     * One row per kind of content, in the order the overview lists them. WRITING_ASSESSMENT and SPEAKING_ASSESSMENT
-     * count the Writing (written-response) and Speaking (spoken-response) questions held by exam papers, by the status
-     * of the paper they sit in; the keys are kept so clients need no change.
-     */
     public List<ContentCounts> contentCounts() {
         return jdbcClient.sql("""
                 with prompts as (
@@ -65,10 +52,6 @@ public class AdminOverviewQuery {
                 rs.getLong("pending"), rs.getLong("published"))).list();
     }
 
-    /**
-     * Learners, and what they did since {@code from}. "Active" is anyone who reviewed a card, typed a sentence, or
-     * finished an exam or a Writing/Speaking section - counted once however many of those they did.
-     */
     public Activity activitySince(Instant from) {
         return jdbcClient.sql("""
                 select

@@ -2,7 +2,6 @@ package com.englow3.shared.storage;
 
 import java.nio.charset.StandardCharsets;
 
-/** Small format check before forwarding an authoring upload to storage. */
 public final class AudioFileHeader {
     private AudioFileHeader() {
     }

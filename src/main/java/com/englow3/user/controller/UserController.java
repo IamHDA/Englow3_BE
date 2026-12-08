@@ -50,14 +50,12 @@ class UserController {
         return ResponseEntity.ok(response(userService.updateBasicInfo(command)));
     }
 
-    /** The pictures a profile can wear, in the order the picker shows them. */
     @GetMapping("/avatar-presets")
     ResponseEntity<List<AvatarPresetResponse>> avatarPresets() {
         return ResponseEntity.ok(AvatarPreset.IDS.stream()
                 .map(id -> new AvatarPresetResponse(id, AvatarPreset.url(presetBaseUrl, id))).toList());
     }
 
-    /** A profile picture is chosen from the presets; there is no upload. */
     @PutMapping("/me/profile/avatar")
     ResponseEntity<UserInformationResponse> chooseAvatar(@Valid @RequestBody ChooseAvatarRequest request) {
         return ResponseEntity.ok(response(userService.choosePresetAvatar(request.preset())));

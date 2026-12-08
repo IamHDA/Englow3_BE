@@ -9,10 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One entry of the list a whole question set shares - a heading "iv", a person "B", a map label "F". Learner-safe on
- * its own: which question it answers lives in {@link QuestionMatchingAnswer}, never here.
- */
 @Entity
 @Table(name = "question_set_options")
 @Getter

@@ -13,15 +13,6 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Read model for the daily path: what the learner has done, and what they still owe.
- * <p>
- * This is a declared cross-module reporting read. {@link #studyDays} and {@link #activityTotals} reach into
- * {@code exam_attempts}, which the exam module owns, because a streak that ignores exams would tell a learner who spent
- * two hours on a mock paper that they had not studied. Both are read-only and both are recorded in
- * {@code docs/module-map.md}; nothing here writes outside {@code learning}. {@link #productiveTasks} likewise reads the
- * exam paper tree and the learner's profile and purposes.
- */
 @Component
 @RequiredArgsConstructor
 public class DailyPathQuery {
@@ -29,10 +20,6 @@ public class DailyPathQuery {
     private final JdbcClient jdbcClient;
     private final StudyCalendar calendar;
 
-    /**
-     * Every day the learner did anything at all, newest first, across every kind of practice. Counted here rather than
-     * per feature so that one screen cannot disagree with another about whether Tuesday counted.
-     */
     public List<LocalDate> studyDays(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select distinct day from (
@@ -59,7 +46,6 @@ public class DailyPathQuery {
                 .query(LocalDate.class).list();
     }
 
-    /** Lifetime XP and today's quests in one scan per activity table and one round trip. */
     public ProgressCounters counters(UUID userId, Instant startOfToday, Instant now) {
         return jdbcClient.sql("""
                 select f.total as flashcard_reviews,d.total as dictation_sentences,
@@ -91,10 +77,6 @@ public class DailyPathQuery {
     public record ProgressCounters(ActivityTotals totals, QuestCounts quests) {
     }
 
-    /**
-     * Units of work done since {@code from}, which is what the experience counter is computed from. One round trip with
-     * a subquery per kind rather than a call per kind: the page needs them all and they share nothing to join on.
-     */
     public ActivityTotals activityTotals(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select
@@ -116,10 +98,6 @@ public class DailyPathQuery {
                 .single();
     }
 
-    /**
-     * The three counts today's quests are measured against, in one round trip rather than three. Each query is a
-     * network round trip to the database, and on the daily path those add up to most of the time the page takes.
-     */
     public QuestCounts questCounts(UUID userId, Instant startOfToday, Instant now) {
         return jdbcClient.sql("""
                 select
@@ -135,10 +113,6 @@ public class DailyPathQuery {
                 .single();
     }
 
-    /**
-     * Sets with cards the schedule has made due, most owed first. {@code completion_percent} is how much of the set the
-     * learner has mastered, so a node can say how far in they are without a second query per row.
-     */
     public List<DueSet> dueSets(UUID userId, Instant now, int limit) {
         return jdbcClient.sql("""
                 select s.id, s.name,
@@ -160,7 +134,6 @@ public class DailyPathQuery {
                 .list();
     }
 
-    /** Sets the learner rated cards in since {@code from}, with how well those answers went. */
     public List<StudiedSet> setsStudiedSince(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select s.id, s.name, count(*) as card_count,
@@ -178,10 +151,6 @@ public class DailyPathQuery {
                 .list();
     }
 
-    /**
-     * Published lessons with sentences the learner has not cleared. The threshold is passed in so this agrees with the
-     * service that decides what "cleared" means rather than keeping a second copy of the number.
-     */
     public List<PendingLesson> unfinishedLessons(UUID userId, BigDecimal threshold, int limit) {
         return jdbcClient.sql("""
                 select lesson.id, lesson.title, lesson.total - lesson.cleared as remaining,
@@ -211,7 +180,6 @@ public class DailyPathQuery {
                 .list();
     }
 
-    /** Lessons the learner transcribed in since {@code from}, with how accurate those attempts were. */
     public List<PractisedLesson> lessonsPractisedSince(UUID userId, Instant from) {
         return jdbcClient.sql("""
                 select l.id, l.title, count(*) as sentence_count,
@@ -227,12 +195,6 @@ public class DailyPathQuery {
                 .list();
     }
 
-    /**
-     * Writing and Speaking parts of published IELTS mock papers for a learner whose goal is IELTS (certificate purpose
-     * and an IELTS target, as {@code LearnerGoalReader} reads it); nobody else gets any. A part is practised once a
-     * practice attempt of the learner covers it and that attempt's section for the part's skill is handed in. Shows the
-     * parts not yet practised and those practised since {@code from}, practised today first, then newest paper.
-     */
     public List<ProductiveTask> productiveTasks(UUID userId, Instant from, int limit) {
         return jdbcClient.sql("""
                 select e.id as exam_id, p.id as part_id, e.title || ' - ' || p.title as title, s.section_type,
@@ -267,15 +229,10 @@ public class DailyPathQuery {
                 .list();
     }
 
-    /** One part of a published IELTS paper to practise: open the exam {@code examId}, practise {@code partId}. */
     public record ProductiveTask(UUID examId, UUID partId, String title, String skill, boolean submittedToday,
             boolean unsubmitted) {
     }
 
-    /**
-     * {@code productiveAttempts} is Writing/Speaking work handed in: a SUBMITTED Writing/Speaking section of a PRACTICE
-     * attempt (D-EXAM-1).
-     */
     public record ActivityTotals(long flashcardReviews, long dictationSentences, long examAttempts,
             long productiveAttempts) {
     }

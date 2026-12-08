@@ -11,7 +11,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.QuestionAcceptedAnswer;
 
-/** Accepted spellings of TEXT_ENTRY questions. Deleted with the options, before the questions they belong to. */
 public interface QuestionAcceptedAnswerRepository extends JpaRepository<QuestionAcceptedAnswer, UUID> {
 
     @Modifying

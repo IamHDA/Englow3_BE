@@ -38,10 +38,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
 
-/**
- * The authoring side. It exists now, ahead of a screen to drive it, because module-map.md requires runtime content to
- * arrive through an owned backend use case - the data pipeline does not write application tables itself.
- */
 @RestController
 @RequestMapping("/api/admin/flashcards")
 @PreAuthorize("hasAnyRole('ADMIN','STAFF')")
@@ -50,11 +46,6 @@ class AdminFlashcardController {
 
     private final AdminFlashcardService adminFlashcardService;
 
-    /**
-     * The authoring list. Separate from the learner catalogue because that one shows published sets only - an
-     * administrator with no way to see a draft has no way to review one. A null status means every status, so the same
-     * endpoint serves the full list and the review queue.
-     */
     @GetMapping("/sets")
     ResponseEntity<PageResponse<ContentReviewResponse>> search(
             @RequestParam(required = false) FlashcardSetStatus status, @RequestParam(required = false) String title,
@@ -64,27 +55,16 @@ class AdminFlashcardController {
                         .map(ContentReviewResponse::from)));
     }
 
-    /**
-     * Says what a generated file would do, and writes nothing.
-     * <p>
-     * Takes the file as an upload rather than a JSON body: a batch is a file on someone's disk, and asking them to
-     * paste three thousand cards into a request body would be asking them to do the upload by hand.
-     */
     @PostMapping(path = "/import/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<FlashcardImportResult> validateImport(@RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(adminFlashcardService.validateImport(read(file)));
     }
 
-    /** Imports into a draft set. Generated content is not reviewed content; the workflow still applies. */
     @PostMapping(path = "/sets/{id}/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<FlashcardImportResult> importCards(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(adminFlashcardService.importCards(id, read(file)));
     }
 
-    /**
-     * The upload as text. An unreadable upload is refused here rather than reaching the parser, which would report it
-     * as a malformed file when the truth is that nothing arrived.
-     */
     private static String read(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("FLASHCARD_IMPORT_EMPTY", "No file was uploaded");
@@ -96,7 +76,6 @@ class AdminFlashcardController {
         }
     }
 
-    /** Staff hand a set over for review. Available from a draft or from one that came back. */
     @PostMapping("/sets/{id}/submit-for-review")
     ResponseEntity<ContentReviewResponse> submitForReview(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.submitForReview(id)));

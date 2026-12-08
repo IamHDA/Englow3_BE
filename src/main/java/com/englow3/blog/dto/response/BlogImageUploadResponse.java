@@ -4,10 +4,6 @@ import java.util.UUID;
 
 import com.englow3.blog.dto.result.BlogImageUploadTicket;
 
-/**
- * PUT the file to {@code uploadUrl} with the same content type, then write {@code reference} into the post's Markdown
- * where the image goes, and save the post.
- */
 public record BlogImageUploadResponse(UUID imageId, String uploadUrl, String contentType, long expiresInSeconds,
         String reference) {
 

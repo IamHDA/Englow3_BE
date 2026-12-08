@@ -17,7 +17,6 @@ import com.englow3.roadmap.entity.RoadmapSchedule;
 import com.englow3.roadmap.entity.RoadmapStageStatus;
 import com.englow3.roadmap.entity.RoadmapStatus;
 
-/** The learner's roadmap: goal, stages in force with their content and milestone, and the latest changes. */
 public record RoadmapResponse(UUID id, RoadmapStatus status, RoadmapGoalType goalType, String targetCertificate,
         BigDecimal targetScore, CefrLevel targetLevel, LocalDate targetDate, CefrLevel startLevel,
         BigDecimal startScore, Integer dailyMinutes, boolean adjusting, AdjustmentReason pendingReason,
@@ -52,21 +51,11 @@ public record RoadmapResponse(UUID id, RoadmapStatus status, RoadmapGoalType goa
         }
     }
 
-    /**
-     * @param contentId
-     *            the set, lesson or exam part to open - the client links it by kind
-     * @param examId
-     *            for an {@code EXAM_PART} item, the paper whose part {@code contentId} is; null for every other kind
-     */
     public record ItemResponse(UUID id, RoadmapContentKind kind, UUID contentId,
             @io.swagger.v3.oas.annotations.media.Schema(nullable = true) UUID examId, String title, String skill,
             boolean required, int targetPercent, int plannedWeek, int estimatedMinutes, int percentDone, boolean done) {
     }
 
-    /**
-     * @param ready
-     *            every required item of the stage is done
-     */
     public record MilestoneResponse(UUID id, MilestoneKind kind,
             @io.swagger.v3.oas.annotations.media.Schema(nullable = true) UUID examId, BigDecimal requiredScore,
             CefrLevel requiredLevel, MilestoneStatus status, BigDecimal resultScore, CefrLevel resultLevel,

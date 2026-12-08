@@ -14,10 +14,6 @@ import com.englow3.roadmap.entity.CefrLevel;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * A level-check section's share of points as a CEFR band, by the certificate-less rows of the exam module's
- * {@code score_conversions} in force on the scoring date: a declared read-only read (docs/module-map.md, V115).
- */
 @Component
 @RequiredArgsConstructor
 public class LevelBandQuery {
@@ -38,7 +34,6 @@ public class LevelBandQuery {
                 .flatMap(CefrLevel::parse);
     }
 
-    /** {@link #band} for sections scored at {@code at}; below every floor, or with no table in force, is A1. */
     public BiFunction<String, BigDecimal, CefrLevel> asOf(Instant at) {
         return (sectionType, percent) -> band(sectionType, percent, at).orElse(CefrLevel.A1);
     }

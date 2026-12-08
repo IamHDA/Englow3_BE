@@ -11,7 +11,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.QuestionSetOption;
 
-/** The lists question sets share. Deleted after the matching answers that point at them, before their sets. */
 public interface QuestionSetOptionRepository extends JpaRepository<QuestionSetOption, UUID> {
 
     @Modifying

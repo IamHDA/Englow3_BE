@@ -28,7 +28,6 @@ import com.englow3.exam.helper.AnswerKey;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
-/** Server-only grading material. No controller serializes these records directly. */
 @Repository
 @RequiredArgsConstructor
 public class ExamGradingQuery {
@@ -41,22 +40,12 @@ public class ExamGradingQuery {
         }
     }
 
-    /** One accepted spelling of a TEXT_ENTRY question. */
     public record GradingAcceptedAnswer(String text, boolean caseSensitive) {
         static GradingAcceptedAnswer of(QuestionAcceptedAnswer answer) {
             return new GradingAcceptedAnswer(answer.getAnswerText(), answer.isCaseSensitive());
         }
     }
 
-    /**
-     * One question's key. On a MATCHING question {@code options} is the list its question set shares, each entry marked
-     * correct when it answers this question - so choosing, validating and reviewing work the same as for a choice
-     * question, and only storing the choice needs to know it came from the set.
-     * <p>
-     * {@code content}, {@code rubricNotes}, {@code minimumWords} and {@code taskType} are what the grader is told about
-     * a written or spoken prompt; the last three are null on any other question, and {@code minimumWords} on a spoken
-     * one.
-     */
     public record GradingQuestion(UUID id, QuestionType questionType, BigDecimal maxRawScore, String explanation,
             List<GradingOption> options, UUID sectionId, SectionType sectionType,
             List<GradingAcceptedAnswer> acceptedAnswers, String content, String rubricNotes, Integer minimumWords,
@@ -78,16 +67,10 @@ public class ExamGradingQuery {
                 """, Object[].class).setParameter("examId", examId).getResultList());
     }
 
-    /**
-     * What an attempt is graded on: the whole paper, or only the parts a practice covers. Every path that works on an
-     * attempt's questions - scoring, section hand-in, recording tickets, the sweep, marks - asks here, so a practice
-     * never sees a question of a part it did not choose.
-     */
     public List<GradingQuestion> load(ExamAttempt attempt) {
         return attempt.isPractice() ? load(attempt.getExamId(), attempt.getPartIds()) : load(attempt.getExamId());
     }
 
-    /** Only the questions in these parts of the paper - what a practice is graded on. */
     public List<GradingQuestion> load(UUID examId, Collection<UUID> partIds) {
         return grade(em.createQuery("""
                 select q, s.id, s.sectionType from Question q, QuestionSet qs, SectionPart p, ExamSection s

@@ -11,10 +11,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One answer, appended and never updated. {@link FlashcardReview} says where a card stands now; only these rows can say
- * what the learner actually did last week, which is what history, streaks and the progress dashboard are built from.
- */
 @Entity
 @Table(name = "flashcard_review_logs")
 @Getter

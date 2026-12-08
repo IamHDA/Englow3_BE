@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 
-/** Read model for the dictation statistics screen. Same reasoning as {@link FlashcardStatsQuery}. */
 @Component
 @RequiredArgsConstructor
 public class DictationStatsQuery {
@@ -21,10 +20,6 @@ public class DictationStatsQuery {
     private final JdbcClient jdbcClient;
     private final StudyCalendar calendar;
 
-    /**
-     * Lessons where every sentence has been cleared. The threshold is applied here as well as in the service that shows
-     * progress, so the two agree on what "completed" means.
-     */
     public long lessonsCompleted(UUID userId, BigDecimal threshold) {
         Long count = jdbcClient.sql("""
                 select count(*) from (
@@ -53,10 +48,6 @@ public class DictationStatsQuery {
         return average == null ? 0 : average;
     }
 
-    /**
-     * Estimated clip seconds, counted per submission rather than per distinct sentence. This is not measured listening
-     * time: replay, pause and playback speed are not recorded by the server.
-     */
     public long listeningSeconds(UUID userId, Instant from) {
         Long seconds = jdbcClient.sql("""
                 select coalesce(sum(s.audio_duration_seconds), 0)
@@ -89,7 +80,6 @@ public class DictationStatsQuery {
                 .list();
     }
 
-    /** Lines the learner scores worst on, over lines they have tried more than once. */
     public List<DifficultSentence> difficultSentences(UUID userId, int limit) {
         return jdbcClient.sql("""
                 select s.id, s.dictation_lesson_id, s.text, l.topic,
@@ -132,12 +122,6 @@ public class DictationStatsQuery {
                 .list();
     }
 
-    /**
-     * Recent answers paired with what they should have been, for the missed-word count. The words are compared in Java
-     * rather than in SQL because the comparison rules - case, punctuation, position - already live in
-     * {@code DictationScorer}, and a second implementation in SQL is how the two start disagreeing about what a word
-     * is.
-     */
     public List<AttemptText> recentAttemptTexts(UUID userId, Instant from, int limit) {
         return jdbcClient.sql("""
                 select s.text as expected, a.response as actual, s.id as sentence_id
@@ -162,16 +146,6 @@ public class DictationStatsQuery {
                 .query(LocalDate.class).list();
     }
 
-    /**
-     * The lines this learner keeps getting wrong, with everything needed to practise them again: the clip, how long it
-     * runs, and the last thing they typed.
-     * <p>
-     * Ordered by best accuracy rather than by average. A line whose best attempt is still 60% is one they have never
-     * got right; averaging in early failures would push a sentence they have since mastered back to the top.
-     * <p>
-     * The correct text is here because this screen shows the answer after the learner commits one, exactly as a normal
-     * attempt does - it is the review screen for lines already answered, not a way to read the key in advance.
-     */
     public List<MistakeSentence> mistakeQueue(UUID userId, BigDecimal threshold, int limit) {
         return jdbcClient.sql("""
                 select s.id, s.audio_object_key, s.audio_duration_seconds, s.audio_start_ms, s.audio_end_ms,

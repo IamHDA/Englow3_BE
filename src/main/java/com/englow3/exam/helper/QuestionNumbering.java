@@ -6,18 +6,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * The number a learner sees on each question, worked out once on the server rather than counted by each screen
- * (docs/decisions.md, D-IELTS-5). Numbers follow paper order; a question taking N numbers ("choose TWO") is numbered N
- * in a row. IELTS starts every section again at 1; TOEIC counts on through the whole paper. Always computed over the
- * whole paper, so a practice of one part keeps the numbers that part has in the full test.
- */
 public final class QuestionNumbering {
 
     private QuestionNumbering() {
     }
 
-    /** A question in paper order, with the section it belongs to and how many numbers it takes. */
     public record Slot(UUID questionId, UUID sectionId, int span) {
     }
 

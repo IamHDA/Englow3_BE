@@ -17,21 +17,13 @@ import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 import com.englow3.shared.error.BadRequestException;
 
-/**
- * Checks a learner's submitted answers against the questions they were given and grades them with each question's
- * {@link AnswerKey}. Shared by the submit of a whole single sitting and the submit of one section, so both agree on
- * what an answer is worth. A written or spoken answer is checked here but never graded here: it is marked by
- * {@code grading}.
- */
 public final class SubmissionGrader {
 
-    /** What a gap-fill or short answer may hold; an essay is far longer. */
     private static final int MAX_TEXT_ENTRY_LENGTH = 200;
 
     private SubmissionGrader() {
     }
 
-    /** The graded answers ready to store, with the points they add up to. */
     public record Graded(List<AttemptAnswer> answers, List<AttemptAnswerOption> options, BigDecimal rawScore,
             int correctCount) {
     }
@@ -86,7 +78,6 @@ public final class SubmissionGrader {
         }
     }
 
-    /** Answers already passed {@link #validate} against the same questions. */
     public static Graded grade(UUID attemptId, List<SubmittedAnswer> submittedAnswers,
             Map<UUID, GradingQuestion> questionById, Instant now) {
         BigDecimal rawScore = BigDecimal.ZERO;

@@ -5,18 +5,8 @@ import java.util.UUID;
 
 import com.englow3.shared.error.BadRequestException;
 
-/**
- * What a blog image may be and where it lives in object storage.
- * <p>
- * The key convention belongs to this module, not to {@code shared/storage}: the storage client moves bytes and has no
- * opinion about what a key means. Pure, so both halves can be checked without a bucket.
- */
 public final class BlogImages {
 
-    /**
-     * Checked before a URL is issued and bound into the signature after: a presigned PUT never passes through this
-     * application, so these are the only moments a size can be refused.
-     */
     public static final long MAX_BYTES = 5L * 1024 * 1024;
 
     public static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/webp");
@@ -35,10 +25,6 @@ public final class BlogImages {
         }
     }
 
-    /**
-     * One object per upload, under its uploader's folder. The image id makes the key unique without a counter, and the
-     * folder is the uploader's rather than the post's because the post does not exist yet when the key is issued.
-     */
     public static String objectKey(UUID uploaderId, UUID imageId, String contentType) {
         return "posts/%s/%s.%s".formatted(uploaderId, imageId, extensionFor(contentType));
     }

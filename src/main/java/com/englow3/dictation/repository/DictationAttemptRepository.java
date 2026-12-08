@@ -14,10 +14,6 @@ import com.englow3.dictation.entity.DictationAttempt;
 
 public interface DictationAttemptRepository extends JpaRepository<DictationAttempt, UUID> {
 
-    /**
-     * The learner's best score on each sentence of one lesson. Best rather than latest: progress through a lesson
-     * should not go backwards because they replayed a line and typed it carelessly.
-     */
     @Query("""
             select a.dictationSentenceId, max(a.accuracyPercent) from DictationAttempt a
             where a.userId = :userId and a.dictationSentenceId in :sentenceIds
@@ -36,7 +32,6 @@ public interface DictationAttemptRepository extends JpaRepository<DictationAttem
 
     List<DictationAttempt> findTop20ByUserIdOrderByAttemptedAtDesc(UUID userId);
 
-    /** Insert one keyed submission; a concurrent retry of the same key leaves the first row intact. */
     @Modifying
     @Query(value = """
             insert into dictation_attempts (id, user_id, dictation_lesson_id, dictation_sentence_id,

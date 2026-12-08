@@ -11,7 +11,6 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** A learner's import batch; each card uses the same validation and fields as a manual card. */
 public record ImportPersonalCardsRequest(@NotEmpty @Size(max = 500) List<@NotNull @Valid PersonalCardRequest> cards,
         @Schema(defaultValue = "KEEP", requiredMode = Schema.RequiredMode.NOT_REQUIRED) PersonalCardDuplicatePolicy duplicatePolicy) {
 

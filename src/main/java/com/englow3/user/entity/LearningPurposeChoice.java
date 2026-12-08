@@ -7,12 +7,6 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
-/**
- * One purpose a learner chose, as a row of {@code user_learning_purposes}, and whether it is the one that comes first.
- * Built by {@link User#selectLearningPurposes} only, which keeps exactly one choice of a learner first.
- * <p>
- * Equal by every column: Hibernate tells the rows of the set apart by their values.
- */
 @Embeddable
 public class LearningPurposeChoice {
 

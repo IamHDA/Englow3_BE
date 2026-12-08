@@ -12,10 +12,6 @@ import com.englow3.roadmap.service.LevelCheckService;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The learner's level check. It is an attempt of the LEVEL_CHECK exam paper: this opens it, and the sections are sat,
- * Speaking skipped, through the exam endpoints.
- */
 @RestController
 @RequestMapping("/api/roadmap/level-checks")
 @RequiredArgsConstructor
@@ -28,7 +24,6 @@ public class LevelCheckController {
         return ResponseEntity.ok(StartedLevelCheckResponse.from(levelCheckService.start()));
     }
 
-    /** 204 when the learner has never started one. */
     @GetMapping("/latest")
     public ResponseEntity<LevelCheckResponse> latest() {
         return levelCheckService.latest().map(LevelCheckResponse::from).map(ResponseEntity::ok)

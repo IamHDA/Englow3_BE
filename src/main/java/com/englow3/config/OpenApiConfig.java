@@ -29,10 +29,6 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 
-/**
- * The spec is generated from the controllers themselves - this declares only what reflection cannot see: the bearer
- * scheme every endpoint expects, and the error shape every endpoint may answer with.
- */
 @Configuration
 @OpenAPIDefinition(info = @Info(title = "Englow3 API", version = "v1"), security = @SecurityRequirement(name = "bearerAuth"))
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
@@ -41,15 +37,10 @@ class OpenApiConfig {
     private static final String ANY_JSON = com.fasterxml.jackson.databind.JsonNode.class.getName();
 
     static {
-        // Jackson 3's JsonNode is documented under Jackson 2's name, which swagger-core already treats as a value
-        // rather than a bean; otherwise its getters (isArray, isEmpty, ...) would be listed as if they were the
-        // payload.
-        // Jackson 2 is on the classpath through swagger-core itself.
         SpringDocUtils.getConfig().replaceWithClass(tools.jackson.databind.JsonNode.class,
                 com.fasterxml.jackson.databind.JsonNode.class);
     }
 
-    /** A JsonNode holds whatever JSON was stored, so its schema says nothing - not even "object". */
     @Bean
     OpenApiCustomizer anyJsonSchema() {
         return openApi -> {
@@ -61,7 +52,6 @@ class OpenApiConfig {
         };
     }
 
-    /** 401 and 500 are the two answers every endpoint can give, so they are documented once here, not per method. */
     @Bean
     OpenApiCustomizer commonErrorResponses() {
         return openApi -> {
@@ -75,11 +65,6 @@ class OpenApiConfig {
         };
     }
 
-    /**
-     * {@code @Schema(nullable = true)} on a field whose type is another record marks that record's component nullable,
-     * which OpenAPI 3.0 reads as "this type is never an object". What is nullable is the field: each reference to such
-     * a component becomes {@code allOf: [$ref], nullable: true}, and the component describes the object again.
-     */
     @Bean
     @SuppressWarnings({ "rawtypes", "unchecked" })
     OpenApiCustomizer nullableReferences() {
@@ -108,7 +93,6 @@ class OpenApiConfig {
         };
     }
 
-    /** Jackson writes every component of a response record, including components whose value is null. */
     @Bean
     OpenApiCustomizer requiredResponseProperties() {
         return openApi -> {

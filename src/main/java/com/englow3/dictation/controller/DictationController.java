@@ -33,7 +33,6 @@ import com.englow3.shared.page.StablePage;
 @RequestMapping("/api/dictation")
 class DictationController {
 
-    /** Windows the statistics screen offers. A request outside them is clamped rather than refused. */
     private static final int MIN_PERIOD_DAYS = 1;
     private static final int MAX_PERIOD_DAYS = 365;
     private static final int DEFAULT_PERIOD_DAYS = 7;
@@ -80,7 +79,6 @@ class DictationController {
         return ResponseEntity.ok(DictationStatsResponse.from(dictationStatsService.statsFor(clamped)));
     }
 
-    /** The only endpoint that returns a transcript, and only in exchange for an answer. */
     @PostMapping("/sentences/{id}/attempts")
     ResponseEntity<DictationSubmissionResponse> submit(@PathVariable UUID id,
             @Valid @RequestBody SubmitDictationRequest request) {
@@ -91,10 +89,6 @@ class DictationController {
     record DictationLessonDetailResponse(DictationLessonResponse lesson, List<DictationSentenceResponse> sentences) {
     }
 
-    /**
-     * Lines this learner keeps getting wrong, with the audio to practise them again. Across every lesson: "what do I
-     * keep getting wrong" is a question about the learner, not about a lesson.
-     */
     @GetMapping("/mistakes")
     public ResponseEntity<List<MistakeSentenceResponse>> mistakes() {
         return ResponseEntity.ok(

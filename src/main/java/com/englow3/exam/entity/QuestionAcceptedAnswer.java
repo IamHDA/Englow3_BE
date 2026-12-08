@@ -9,12 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One spelling a {@code TEXT_ENTRY} question accepts. Every variant the author wants to count - British and American
- * spelling, a number in digits and in words, an answer with and without an optional word - is a row of its own: the
- * grader only folds case and whitespace, so what counts is decided by the data, not guessed by code. Answer-key data:
- * the admin tree returns it, the sitting never does.
- */
 @Entity
 @Table(name = "question_accepted_answers")
 @Getter

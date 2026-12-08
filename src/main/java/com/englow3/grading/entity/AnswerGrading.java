@@ -19,25 +19,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One marking of one answer. Once it has a result it is never changed: a correction is a new row with the next
- * revision, so what the learner was shown before stays on record.
- * <p>
- * States, carried over from the assessment attempt minus DRAFT (the answer is complete before grading starts):
- * <ul>
- * <li>{@code QUEUED} - the AI has been asked and has not answered.</li>
- * <li>{@code NEEDS_REVIEW} - a person must mark it.</li>
- * <li>{@code COMPLETED} - it has a report. Final.</li>
- * <li>{@code FAILED} - no longer entered: when the AI gives up the grading goes straight to a person. Only a row stored
- * before that can be here, and it waits for someone to send it to a person.</li>
- * </ul>
- * Transitions: {@code QUEUED -> COMPLETED} ({@link #completeByAi}), {@code QUEUED -> NEEDS_REVIEW} ({@link #fail}, or
- * {@link #sendToReview} when someone decides), {@code FAILED -> NEEDS_REVIEW} ({@link #sendToReview}),
- * {@code NEEDS_REVIEW -> COMPLETED} ({@link #completeByReviewer}). {@link #correct} leaves this row as it is and
- * returns the {@code COMPLETED} row of the next revision.
- * <p>
- * The report's shape and the mean of its four criteria are checked by {@code GradingRubric} before they get here.
- */
 @Entity
 @Table(name = "answer_gradings")
 @Getter
@@ -72,10 +53,6 @@ public class AnswerGrading extends BasePersistedEntity {
     protected AnswerGrading() {
     }
 
-    /**
-     * The first marking of an answer, waiting for the AI. Writing carries text, speaking carries a recording. The
-     * prompt's author, when known, is who marks it if nobody is assigned.
-     */
     public static AnswerGrading request(UUID answerId, UUID submittedBy, UUID promptAuthorId, GradingSkill skill,
             String promptSnapshot, String answerText, String audioObjectKey, Instant now) {
         if (skill == GradingSkill.WRITING && (answerText == null || answerText.isBlank())) {
@@ -102,12 +79,6 @@ public class AnswerGrading extends BasePersistedEntity {
         return grading;
     }
 
-    /**
-     * The AI's result. Delivery may repeat and a result may arrive after the marking moved on, so anything but a
-     * waiting {@code QUEUED} row is ignored.
-     *
-     * @return whether the result was recorded
-     */
     public boolean completeByAi(String report, BigDecimal overall, String transcript, Instant now) {
         if (status != AnswerGradingStatus.QUEUED) {
             return false;
@@ -116,9 +87,6 @@ public class AnswerGrading extends BasePersistedEntity {
         return true;
     }
 
-    /**
-     * The AI gave up, so a person marks it. Anything but a waiting {@code QUEUED} row is ignored: delivery may repeat.
-     */
     public void fail() {
         if (status == AnswerGradingStatus.QUEUED) {
             sendToReview();
@@ -144,7 +112,6 @@ public class AnswerGrading extends BasePersistedEntity {
         this.note = note.strip();
     }
 
-    /** An administrator's correction of a completed marking: a new row, the next revision of the answer's marking. */
     public AnswerGrading correct(UUID administratorId, String report, BigDecimal overall, String note, Instant now) {
         if (status != AnswerGradingStatus.COMPLETED) {
             throw new ConflictException("GRADING_NOT_CORRECTABLE", "Only a completed grading can be corrected");

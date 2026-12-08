@@ -13,7 +13,6 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A sleeping adapter is deferred without spending the provider retry budget. */
 @Component
 @ConditionalOnProperty(name = "app.ai.enabled", havingValue = "true")
 public class AiServiceReadiness {
@@ -38,13 +37,11 @@ public class AiServiceReadiness {
         this.nanoTime = nanoTime;
     }
 
-    /** One bounded wake-up, outside readiness and without inference or a keep-alive loop. */
     @EventListener(ApplicationReadyEvent.class)
     public void warmUp() {
         Thread.ofVirtual().name("ai-readiness-warmup").start(this::isLive);
     }
 
-    /** Share a short-lived liveness observation between the two worker lanes. */
     public synchronized boolean isLive() {
         if (checked && nanoTime.getAsLong() - expiresAt < 0)
             return live;

@@ -13,12 +13,10 @@ import com.englow3.progress.query.AdminOverviewQuery;
 
 import lombok.RequiredArgsConstructor;
 
-/** The administrator's landing page: what needs a decision, and whether the product is being used. */
 @Service
 @RequiredArgsConstructor
 public class AdminOverviewService {
 
-    /** A week: long enough to smooth a quiet day, short enough to notice a quiet week. */
     static final int PERIOD_DAYS = 7;
 
     private final AdminOverviewQuery overviewQuery;

@@ -10,34 +10,8 @@ import java.util.regex.Pattern;
 
 import com.englow3.shared.text.NumberWords;
 
-/**
- * What a transcription is compared on: the words of a sentence with the ways of writing the same spoken thing folded
- * together. Speech carries no spelling for a number, so "nine o'clock", "9", "9:00" and "9 AM" are all a correct
- * transcription of the same sound, and so are "thirty dollars" and "$30", "half past three" and "3:30", "first" and
- * "1st". Marking the numeral wrong would be marking the learner's choice of notation, not their listening.
- * <p>
- * Each token remembers which words of the sentence it came from ({@code from}..{@code to}, inclusive indexes into
- * {@link DictationScorer#words}), so a screen can show the learner's own "3:30" against the sentence's "half past
- * three" rather than the canonical form. The web client implements the same rules in
- * {@code features/dictation/utils/diff.ts}; the two must change together, or the score on screen stops being the score
- * the server stores.
- * <p>
- * What is folded, deliberately and no further:
- * <ul>
- * <li>number words to digits - "two hundred and fifty" is 250, "twenty-five" is 25, "a hundred" is 100;</li>
- * <li>ordinals - "first" and "1st", "twenty-first" and "21st";</li>
- * <li>times - "3:30" and "half past three", "quarter past/to"; "o'clock", "am" and "pm" after a number are not words of
- * their own, so "nine", "9 o'clock", "9:00" and "9am" all read as 9;</li>
- * <li>money and percent - "$30" is "30 dollars" ("$1" is "1 dollar"), "£", "€" likewise; "5%" and "per cent" are
- * "percent";</li>
- * <li>hyphenated words - "first-time" is "first time".</li>
- * </ul>
- * Years ("1999" against "nineteen ninety-nine") and decimals spoken as "point" are not folded: each needs a reading of
- * the whole phrase, and no sentence in the catalogue has one yet.
- */
 public final class DictationTokenizer {
 
-    /** One comparable unit, and the words of the sentence it stands for. */
     public record Token(String key, int from, int to) {
     }
 
@@ -62,12 +36,10 @@ public final class DictationTokenizer {
         return phrases(numbers(pieces));
     }
 
-    /** The keys alone, which is all a score needs. */
     public static List<String> keys(String text) {
         return tokens(text).stream().map(Token::key).toList();
     }
 
-    /** A token on its way through the passes; {@code value} is set for a whole cardinal number only. */
     private record Piece(String key, Long value, int from, int to) {
 
         static Piece word(String key, int index) {
@@ -79,7 +51,6 @@ public final class DictationTokenizer {
         }
     }
 
-    /** Splits each word of the sentence into raw pieces, reading the numerals written in it. */
     private static List<Piece> pieces(String text) {
         List<Piece> pieces = new ArrayList<>();
         if (text == null) {
@@ -139,7 +110,6 @@ public final class DictationTokenizer {
         return fraction == null ? Piece.number(value, index, index) : Piece.word(value + fraction, index);
     }
 
-    /** Folds runs of number words into one number: "two hundred and fifty" is 250, "five thirty" stays 5 and 30. */
     private static List<Piece> numbers(List<Piece> pieces) {
         List<String> keys = pieces.stream().map(Piece::key).toList();
         List<Piece> out = new ArrayList<>();
@@ -161,7 +131,6 @@ public final class DictationTokenizer {
         return out;
     }
 
-    /** Time phrases, and the words that only say a number is a time or a percentage. */
     private static List<Token> phrases(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         int i = 0;

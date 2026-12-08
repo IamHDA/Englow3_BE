@@ -10,24 +10,11 @@ import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.ScoreConversion;
 import com.englow3.exam.entity.SectionType;
 
-/**
- * A section's band from its raw score, using the certificate's conversion rows. A band only exists for a section the
- * table was written for - one full section, out of the number of points the table covers, scored in whole points.
- * Anything else (a practice of one part, a TOEIC section at 4.95 a question) has no band rather than a made-up one.
- */
 public final class BandConversion {
 
     private BandConversion() {
     }
 
-    /**
-     * @param rows
-     *            every conversion row of the paper's certificate
-     * @param variant
-     *            the paper's variant; a row with no variant holds for all of them, a row naming one wins over it
-     * @param scoredOn
-     *            the rows in force on this day are used
-     */
     public static Optional<BigDecimal> convert(List<ScoreConversion> rows, CertificateVariant variant,
             SectionType sectionType, BigDecimal rawScore, BigDecimal maxRawScore, LocalDate scoredOn) {
         if (rawScore == null || maxRawScore == null) {

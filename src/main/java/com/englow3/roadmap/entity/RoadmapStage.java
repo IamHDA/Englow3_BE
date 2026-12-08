@@ -19,7 +19,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** One step of a roadmap, from one band to the next, closed by its milestone. */
 @Entity
 @Table(name = "roadmap_stages")
 @Getter
@@ -68,7 +67,6 @@ public class RoadmapStage extends BasePersistedEntity {
         return stage;
     }
 
-    /** Weeks the stage spans, counting a part week as a week. */
     public int weeks() {
         return (int) ((ChronoUnit.DAYS.between(plannedStart, plannedEnd) + 7) / 7);
     }
@@ -77,7 +75,6 @@ public class RoadmapStage extends BasePersistedEntity {
         return status != RoadmapStageStatus.REPLACED;
     }
 
-    /** The previous stage was passed; this one is now the one being worked on. */
     public void open() {
         if (status != RoadmapStageStatus.LOCKED) {
             throw new ConflictException("ROADMAP_STAGE_NOT_LOCKED", "Only a locked stage can be opened");
@@ -85,7 +82,6 @@ public class RoadmapStage extends BasePersistedEntity {
         status = RoadmapStageStatus.CURRENT;
     }
 
-    /** Passed, which only its own milestone being passed can mean. */
     public void pass(RoadmapMilestone milestone) {
         if (status != RoadmapStageStatus.CURRENT) {
             throw new ConflictException("ROADMAP_STAGE_NOT_CURRENT", "Only the current stage can be passed");
@@ -97,7 +93,6 @@ public class RoadmapStage extends BasePersistedEntity {
         status = RoadmapStageStatus.PASSED;
     }
 
-    /** Taken out by an adjustment. What the learner has already passed stays as it was. */
     public void replace() {
         if (status == RoadmapStageStatus.PASSED) {
             throw new ConflictException("ROADMAP_STAGE_PASSED", "A passed stage is never replaced");

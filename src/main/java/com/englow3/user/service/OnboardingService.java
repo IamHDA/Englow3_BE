@@ -94,8 +94,6 @@ public class OnboardingService {
         if (command.level() == null) {
             throw levelAssessmentUnavailable(isCertificateLearner(user));
         }
-        // In order, like the goal step below: without a purpose the flow cannot know whether a certificate step
-        // belonged in between, and the learner would be moved past it.
         if (user.getLearningPurposes().isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED",
                     "The level step opens only once a learning purpose is chosen");
@@ -134,8 +132,6 @@ public class OnboardingService {
                 : profile.getTargetCertificateType() == command.certificateType() ? profile.getCurrentScore() : null;
         requireScoreOnScale(command.certificateType(), currentScore, "CURRENT_SCORE_OUT_OF_RANGE");
         requireScoreOnScale(command.certificateType(), command.targetScore(), "TARGET_SCORE_OUT_OF_RANGE");
-        // A target at or below the score already held is no goal, and every plan built on the gap would read it as one
-        // already reached.
         if (currentScore != null && command.targetScore() != null
                 && command.targetScore().compareTo(currentScore) <= 0) {
             throw new BadRequestException("TARGET_SCORE_NOT_ABOVE_CURRENT",
@@ -183,7 +179,6 @@ public class OnboardingService {
         if (certificateLearner && score == null) {
             throw new ConflictException("ONBOARDING_TARGET_SCORE_REQUIRED", "Choose a target score to plan towards");
         }
-        // C2 learners can keep practising without a higher CEFR goal or a generated roadmap.
         if (!certificateLearner && currentLevel != null && currentLevel != CertificateLevel.C2 && targetLevel == null) {
             throw new ConflictException("ONBOARDING_TARGET_LEVEL_REQUIRED", "Choose a target level to plan towards");
         }
@@ -193,17 +188,12 @@ public class OnboardingService {
         return CurrentUserLookup.require(userRepo, currentUser);
     }
 
-    /**
-     * The signed-in user for a write, its row locked to the end of the transaction. The user row is locked before the
-     * profile row, in the same order as {@code PlacementRecorder}, so the two never wait on each other in a circle.
-     */
     private User lockCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
         return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
                 "No user is linked to auth provider id %s".formatted(authProviderId)));
     }
 
-    /** The profile row is not created at signup - the first onboarding write creates it. */
     private LearnerProfile profileOf(User user) {
         return learnerProfileRepo.lockByUserId(user.getId())
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(user.getId())));

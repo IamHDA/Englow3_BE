@@ -11,7 +11,6 @@ import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.entity.SkillType;
 
-/** Query-side learner-safe paper tree. It deliberately has no answer-key or explanation fields. */
 public record LearnerExamPaperProjection(Exam exam, List<Section> sections) {
 
     public record Section(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,
@@ -26,7 +25,6 @@ public record LearnerExamPaperProjection(Exam exam, List<Section> sections) {
             String audioObjectKey, String imageObjectKey, List<Question> questions, List<SetOption> setOptions) {
     }
 
-    /** An entry of the list a set's MATCHING questions choose from. Which question it answers is never here. */
     public record SetOption(UUID id, String label, String content, int orderNo) {
     }
 

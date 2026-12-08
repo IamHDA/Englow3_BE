@@ -29,7 +29,6 @@ import com.englow3.exam.dto.projection.AdminExamPaperProjection.Section;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
-/** Loads the admin paper as a query-scoped projection that still contains raw media object keys. */
 @Repository
 @RequiredArgsConstructor
 public class AdminExamPaperQuery {

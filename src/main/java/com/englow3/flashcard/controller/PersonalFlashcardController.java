@@ -25,10 +25,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-/**
- * A learner's own sets, for their owner to write and share. Listing them is {@code GET /api/flashcards/sets?scope=MINE}
- * and studying them is the ordinary study flow; this controller is only the editor.
- */
 @RestController
 @RequestMapping("/api/flashcards/my-sets")
 @RequiredArgsConstructor

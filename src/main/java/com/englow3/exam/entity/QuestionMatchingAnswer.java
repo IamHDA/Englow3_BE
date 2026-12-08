@@ -10,7 +10,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** The key of a MATCHING question: which entry of its set's list is the answer. Answer-key data, admin only. */
 @Entity
 @Table(name = "question_matching_answers")
 @Getter

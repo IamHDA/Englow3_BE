@@ -19,7 +19,6 @@ public class AttemptAnswerOption extends BasePersistedEntity {
     @Column(name = "question_option_id", updatable = false)
     private UUID questionOptionId;
 
-    /** Set instead of {@code questionOptionId} on a MATCHING question; the database checks exactly one is. */
     @Column(name = "question_set_option_id", updatable = false)
     private UUID questionSetOptionId;
 
@@ -42,7 +41,6 @@ public class AttemptAnswerOption extends BasePersistedEntity {
         return option;
     }
 
-    /** Whichever of the two was chosen. */
     public UUID chosenId() {
         return questionOptionId != null ? questionOptionId : questionSetOptionId;
     }

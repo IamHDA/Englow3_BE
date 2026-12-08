@@ -37,17 +37,11 @@ import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Asks the AI for a plan: gathers the goal, the starting point and the content that may be scheduled, and puts a
- * {@code ROADMAP_GENERATION} job on the queue. Joins the caller's transaction; nothing is sent until it commits.
- */
 @Service
 @RequiredArgsConstructor
 public class RoadmapPlanner {
 
-    /** How many pieces of each kind the AI chooses from. Enough for a varied plan; small enough for one prompt. */
     static final int CANDIDATES_PER_KIND = 25;
-    /** Learners who did not say how long they study get a modest half hour a day. */
     static final int DEFAULT_DAILY_MINUTES = 30;
 
     private final RoadmapStageRepository stageRepo;
@@ -58,7 +52,6 @@ public class RoadmapPlanner {
     private final StudyCalendar calendar;
     private final ObjectMapper mapper;
 
-    /** The first plan of a roadmap that is {@code GENERATING}. Refuses when there is nothing to plan with. */
     public void requestFirstPlan(LearningRoadmap roadmap) {
         if (roadmap.getStatus() != RoadmapStatus.GENERATING || roadmap.getPendingJobToken() == null) {
             throw new ConflictException("ROADMAP_NOT_GENERATING", "This roadmap is not waiting for a first plan");
@@ -69,7 +62,6 @@ public class RoadmapPlanner {
         enqueue(roadmap, roadmap.getPendingJobToken(), payload);
     }
 
-    /** Replans the stages not yet passed, or refuses with the reason it cannot. */
     public void requestAdjustment(LearningRoadmap roadmap, AdjustmentReason reason) {
         UUID token = UUID.randomUUID();
         String payload = payload(roadmap, token, reason).orElseThrow(() -> new ConflictException("ROADMAP_NO_CONTENT",
@@ -78,12 +70,6 @@ public class RoadmapPlanner {
         enqueue(roadmap, token, payload);
     }
 
-    /**
-     * As {@link #requestAdjustment}, for adjustments the system decides on: when one is already in flight, today's
-     * allowance is spent or there is nothing to plan with, nothing happens and the caller carries on.
-     *
-     * @return whether an adjustment was requested
-     */
     public boolean tryRequestAdjustment(LearningRoadmap roadmap, AdjustmentReason reason) {
         if (roadmap.getStatus() != RoadmapStatus.ACTIVE || roadmap.isAdjusting()
                 || !queue.hasRoadmapAllowance(roadmap.getUserId())) {
@@ -104,7 +90,6 @@ public class RoadmapPlanner {
                 RoadmapPrompt.VERSION, roadmap.getUserId());
     }
 
-    /** Empty when there is nothing to plan with: no content at these levels, or no mock paper for a certificate. */
     private Optional<String> payload(LearningRoadmap roadmap, UUID token, AdjustmentReason reason) {
         boolean certificate = roadmap.getGoalType() == RoadmapGoalType.CERTIFICATE;
         List<RoadmapStage> passed = reason == null ? List.of()

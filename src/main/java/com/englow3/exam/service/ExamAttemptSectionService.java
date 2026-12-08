@@ -71,25 +71,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The sections of an attempt over a paper with a submission window: opened, handed in or skipped one at a time. Every
- * call by the learner answers with the whole sitting as {@link SectionSittingResult}.
- * <p>
- * Every write takes the attempt's row lock ({@code findByIdForUpdate}), so two requests on one attempt cannot both see
- * the sections as they were.
- * <p>
- * Opening a Writing or Speaking section is refused with GRADING_DAILY_LIMIT_REACHED when the learner's remaining daily
- * AI allowance is smaller than the productive questions the attempt covers in it, since marking them spends it. The
- * check is a local read; the hand-in itself is never refused for the allowance - an answer finds it spent and goes to a
- * teacher.
- * <p>
- * A section of Writing or Speaking questions is handed in with its answers stored awaiting marks and one request to
- * {@code grading} for each. Recordings are sealed first, outside the hand-in's transaction, because sealing is object
- * storage I/O; that is why {@link #submitSection} runs its transaction through a {@link TransactionTemplate}.
- * <p>
- * {@link #sweep} hands in a section whose clock ran out through the same code, from the last saved draft; it is the one
- * place that does not refuse a hand-in after the clock, which the learner's {@link #submitSection} still does.
- */
 @Service
 public class ExamAttemptSectionService {
 
@@ -140,27 +121,12 @@ public class ExamAttemptSectionService {
         this.clock = clock;
     }
 
-    /**
-     * Where the caller's own attempt stands. Strictly a read: no lock, no hand-in of a section whose clock ran out, no
-     * settling, no request to grading - the sweep does those. An attempt that is not sectioned answers with what it
-     * has.
-     */
     @Transactional(readOnly = true)
     public SectionSittingResult inspect(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
         return sitting(attempt, sectionResultRepo.findByExamAttemptId(attemptId));
     }
 
-    /**
-     * Saves the answers of one open section on its clock, replacing that section's earlier draft and leaving every
-     * other section's untouched. The draft is what the sweep hands in when the clock runs out.
-     *
-     * @param command
-     *            the draft revision the caller last saw, and the answers of this section only
-     *
-     * @throws com.englow3.shared.error.ConflictException
-     *             SECTION_NOT_OPEN, SECTION_EXPIRED, or EXAM_DRAFT_CHANGED when the revision is not the stored one
-     */
     @Transactional
     public SectionSittingResult saveDraft(SaveExamDraftCommand command, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
@@ -168,7 +134,6 @@ public class ExamAttemptSectionService {
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
         Instant now = clock.instant();
         attempt.requireSectionEditable(requireSection(sections, sectionType), now);
-        // For a practice the query holds only the chosen parts, so a question of another part is refused here.
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType)
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
@@ -187,14 +152,6 @@ public class ExamAttemptSectionService {
         return sitting(attempt, sections);
     }
 
-    /**
-     * Starts the section's own clock; a section opens once. A Writing or Speaking section is not opened when the
-     * learner's remaining daily AI allowance is smaller than the productive questions the attempt covers in it (marking
-     * them spends it); nothing changes then.
-     *
-     * @throws com.englow3.shared.error.ConflictException
-     *             GRADING_DAILY_LIMIT_REACHED when the allowance cannot cover the section's answers
-     */
     @Transactional
     public SectionSittingResult openSection(UUID attemptId, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
@@ -208,12 +165,6 @@ public class ExamAttemptSectionService {
         return sitting(attempt, sections);
     }
 
-    /**
-     * Refuses to open a Writing or Speaking section whose answers the learner's daily AI allowance could not mark: the
-     * AI marks each productive answer and the call is counted. Only a read, before anything changes; the hand-in is
-     * never refused for the allowance, an answer that finds it spent goes to a teacher. A section already open or
-     * closed, or an attempt no longer open, falls through to the refusal {@code openSection} gives for it.
-     */
     private void requireMarkingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
         SectionType sectionType = section.getSectionType();
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS
@@ -230,38 +181,20 @@ public class ExamAttemptSectionService {
         }
     }
 
-    /**
-     * Hands in the section's answers and marks them, which scores the attempt when every required section is in. A
-     * Writing or Speaking section is sent to grading instead and awaits its marks, which leaves the attempt awaiting
-     * grades once every section is in. A Speaking answer is a question listed in the answers: its recording is sealed
-     * first (a no-op when the learner already sealed it). The hand-in is never refused for the daily AI allowance: an
-     * answer that finds it spent goes to the teacher queue. Handing in a section already submitted or skipped is a
-     * retry: it returns the current sitting and changes nothing.
-     *
-     * @param command
-     *            the answers of this section only
-     */
     public SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(command.attemptId()), command.attemptId());
-        // A retry of a hand-in that went through: answer with the sitting, before anything is validated or sealed.
         List<AttemptSectionResult> current = sectionResultRepo.findByExamAttemptId(attempt.getId());
         if (requireSection(current, sectionType).isComplete()) {
             return sitting(attempt, current);
         }
         List<GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType).toList();
-        // Refuse a malformed answer before any recording is sealed; the transaction checks again.
         SubmissionGrader.validate(command.answers(),
                 questions.stream().collect(Collectors.toMap(GradingQuestion::id, Function.identity())));
         Map<UUID, String> sealedKeys = sealRecordings(attempt, sectionType, questions, command.answers());
         return transactions.execute(status -> handIn(command, sectionType, questions, sealedKeys));
     }
 
-    /**
-     * The recording of every spoken question the learner listed, sealed under the key it is stored with. Sealing is
-     * slow storage I/O, so it runs before the hand-in's transaction; a section that is no longer open is refused here
-     * rather than sealed, and the transaction checks it again under the attempt's lock.
-     */
     private Map<UUID, String> sealRecordings(ExamAttempt attempt, SectionType sectionType,
             List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
         List<GradingQuestion> spoken = listedSpoken(questions, answers);
@@ -275,7 +208,6 @@ public class ExamAttemptSectionService {
                 question -> recordingService.sealRecording(attempt.getId(), question)));
     }
 
-    /** The spoken questions the answers list: a recording is only looked for where the learner said they gave one. */
     private static List<GradingQuestion> listedSpoken(List<GradingQuestion> questions, List<SubmittedAnswer> answers) {
         Set<UUID> listed = answers.stream().map(SubmittedAnswer::questionId).collect(Collectors.toSet());
         return questions.stream().filter(
@@ -290,7 +222,6 @@ public class ExamAttemptSectionService {
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
         AttemptSectionResult section = requireSection(sections, sectionType);
         if (section.isComplete()) {
-            // Another request handed it in between the early read and the lock: nothing more to do.
             return sitting(attempt, sections);
         }
         Instant now = clock.instant();
@@ -303,11 +234,6 @@ public class ExamAttemptSectionService {
         return sitting(attempt, sections);
     }
 
-    /**
-     * Hands in one section under the attempt's lock and stores what it earned, dated {@code handedInAt}. It does not
-     * look at the section's clock: the learner's hand-in refuses a late one before calling this, the sweep hands in
-     * exactly the ones that are late.
-     */
     private void handInSection(ExamAttempt attempt, AttemptSectionResult section,
             List<GradingQuestion> sectionQuestions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
             Instant handedInAt) {
@@ -326,11 +252,6 @@ public class ExamAttemptSectionService {
         }
     }
 
-    /**
-     * The band of a Listening or Reading section handed in, which only an IELTS paper has: the conversion a single
-     * sitting's section gets. No other windowed paper gets one, and a practice never does: the tables are written for
-     * the whole section.
-     */
     private BigDecimal listeningOrReadingBand(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
             BigDecimal rawScore, Instant now) {
         if (attempt.isPractice() || exam.getCertificateType() != CertificateType.IELTS) {
@@ -341,11 +262,6 @@ public class ExamAttemptSectionService {
                 section.getMaxRawScore(), LocalDate.ofInstant(now, ZoneOffset.UTC)).orElse(null);
     }
 
-    /**
-     * Stores every question of a Writing or Speaking section and asks {@code grading} to mark the answered ones. A
-     * question without text or a recording is unanswered: worth nothing and not sent. The section awaits marks while
-     * any answer does, and is scored at once when none was given.
-     */
     private void handInResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
             List<GradingQuestion> questions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
             Instant now) {
@@ -377,11 +293,6 @@ public class ExamAttemptSectionService {
         requests.forEach(answerGrader::request);
     }
 
-    /**
-     * Scores a handed-in Writing or Speaking section from its answers, once all of them are marked, and gives it its
-     * band if the paper is an IELTS one and the attempt a full one: a practice has the points of its answers and no
-     * band.
-     */
     private void markResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
             List<AttemptAnswer> answers, Map<UUID, GradingQuestion> questions) {
         if (answers.stream().anyMatch(AttemptAnswer::isAwaitingMarks)) {
@@ -393,7 +304,6 @@ public class ExamAttemptSectionService {
         attempt.markSection(section, answers, band);
     }
 
-    /** What the grader is told about the prompt. The sample answer is not sent: the grading prompt does not use it. */
     private String promptSnapshot(GradingQuestion question) {
         var snapshot = mapper.createObjectNode();
         snapshot.put("prompt", question.content());
@@ -405,7 +315,6 @@ public class ExamAttemptSectionService {
         return snapshot.toString();
     }
 
-    /** Leaves out a section the paper allows leaving out. */
     @Transactional
     public SectionSittingResult skipSection(UUID attemptId, SectionType sectionType) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
@@ -416,53 +325,27 @@ public class ExamAttemptSectionService {
         return sitting(attempt, sections);
     }
 
-    /**
-     * Takes in the marks {@code grading} has for an answer after announcing them: records them on the answer, scores
-     * its section once every answer of it is marked, and settles the attempt. A correction after the attempt is scored
-     * recomputes the section and the overall band. Hearing the same result again, or one that is not in yet, changes
-     * nothing; an answer that is no attempt's is ignored. Runs in a transaction of its own, for a listener that runs
-     * after the announcing one has committed.
-     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markAnswer(UUID answerId) {
         answerRepo.findExamAttemptIdById(answerId)
                 .ifPresent(attemptId -> takeInMarks(attemptId, answer -> answer.getId().equals(answerId)));
     }
 
-    /**
-     * Takes in the marks {@code grading} has for the attempt's answers that still await them, for when an announcement
-     * was lost: those are not durable. Safe to repeat.
-     */
     @Transactional
     public void reconcileMarks(UUID attemptId) {
         takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
     }
 
-    /**
-     * What the server hands in for a section past its clock: its questions, the draft's answers, the recordings sealed.
-     */
     private record OverdueSection(List<GradingQuestion> questions, List<SubmittedAnswer> answers,
             Map<UUID, String> sealedKeys) {
     }
 
-    /**
-     * Brings an attempt over a submission window up to date with the clock, with no learner acting. A section open past
-     * its own clock is handed in from the last saved draft, with its recordings sealed first, as the learner's hand-in
-     * would, and dated at the moment the clock ran out. The marks {@code grading} already holds are then taken in and
-     * the attempt is settled, which expires it once the deadline or the grading window has passed. A listed recording
-     * that cannot be sealed leaves its question unanswered. Like the learner's hand-in, never refused for the daily AI
-     * allowance. Safe to repeat: an attempt with nothing due is unchanged.
-     */
     public void sweep(UUID attemptId) {
         Instant now = clock.instant();
         Map<SectionType, OverdueSection> overdue = prepareOverdueSections(attemptId, now);
         transactions.executeWithoutResult(status -> catchUp(attemptId, overdue, now));
     }
 
-    /**
-     * Reads the draft and seals the recordings for every section of an open attempt that is past its clock. Storage
-     * I/O, so it runs before the transaction, like the learner's hand-in.
-     */
     private Map<SectionType, OverdueSection> prepareOverdueSections(UUID attemptId, Instant now) {
         Optional<ExamAttempt> open = attemptRepo.findById(attemptId)
                 .filter(attempt -> attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS);
@@ -489,11 +372,6 @@ public class ExamAttemptSectionService {
         return prepared;
     }
 
-    /**
-     * The learner's hand-in is refused when a recording cannot be sealed; the server's cannot refuse, so that question
-     * is left unanswered. Only a rule broken by the recording itself counts: a storage failure propagates and the sweep
-     * tries again.
-     */
     private Map<UUID, String> sealWhatCan(UUID attemptId, List<GradingQuestion> questions,
             List<SubmittedAnswer> answers) {
         Map<UUID, String> sealed = new HashMap<>();
@@ -508,11 +386,6 @@ public class ExamAttemptSectionService {
         return sealed;
     }
 
-    /**
-     * Under the attempt's lock: hands in each prepared section still open past its clock, takes in the marks grading
-     * holds, and settles. The same {@code now} as the preparation, so a section that was not past its clock then is not
-     * closed here without its draft.
-     */
     private void catchUp(UUID attemptId, Map<SectionType, OverdueSection> overdue, Instant now) {
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
         if (locked.isEmpty()) {
@@ -545,11 +418,6 @@ public class ExamAttemptSectionService {
         }
     }
 
-    /**
-     * Records the completed gradings of the chosen answers, then scores every Writing and Speaking section whose
-     * answers are all marked and settles the attempt. Everything is read after the attempt's lock is taken, so two
-     * results for one attempt are taken in turn.
-     */
     private void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
         if (locked.isEmpty()) {
@@ -582,23 +450,10 @@ public class ExamAttemptSectionService {
         settleAndAnnounce(attempt, sections, clock.instant());
     }
 
-    /**
-     * The one way this service settles an attempt, so that every path - hand-in, skip, marks taken in, sweep -
-     * announces a result the same way. Scoring is announced as a single sitting's is, in this transaction:
-     * {@link ExamSittingScored} for the listeners, and for a placement paper the level for the learner's profile. A
-     * practice is announced as not full and never sets a level. Only the move to SCORED is announced: an
-     * administrator's correction of a scored attempt and an EXPIRED attempt are not, and settling again after the move
-     * changes nothing. The IELTS band of a full four-skill attempt goes to the profile too, see
-     * {@link #recordIeltsBand}.
-     */
     private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now) {
         settleAndAnnounce(attempt, sections, now, attempt.provisionalBand(sections));
     }
 
-    /**
-     * @param provisionalBefore
-     *            the provisional band before the hand-in that led here, null if it had none
-     */
     private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now,
             BigDecimal provisionalBefore) {
         boolean wasScored = attempt.getStatus() == ExamAttemptStatus.SCORED;
@@ -616,12 +471,6 @@ public class ExamAttemptSectionService {
         }
     }
 
-    /**
-     * An IELTS learner's placement: a full attempt over the four skills records the provisional band (lower of
-     * Listening and Reading) once both are handed in, the overall band when SCORED, and the overall band again when a
-     * correction changes it. Only an IELTS paper's sections have bands, so any other paper records nothing; a practice
-     * never does. The profile ignores an older attempt and a provisional band after a final one.
-     */
     private void recordIeltsBand(ExamAttempt attempt, List<AttemptSectionResult> sections, BigDecimal provisionalBefore,
             BigDecimal overallBefore) {
         if (attempt.isPractice() || !attempt.isSectioned()) {
@@ -642,10 +491,6 @@ public class ExamAttemptSectionService {
         }
     }
 
-    /**
-     * The whole sitting as the learner's screen reads it. Reads only: the draft, the answers handed in so far, and for
-     * those that grading marked, its report. Presigning a recording's link is local work, not a storage call.
-     */
     private SectionSittingResult sitting(ExamAttempt attempt, List<AttemptSectionResult> sections) {
         Exam exam = requireExam(attempt);
         Map<SectionType, ExamSection> paperSections = new EnumMap<>(SectionType.class);
@@ -667,7 +512,6 @@ public class ExamAttemptSectionService {
                 .toList();
 
         List<AttemptAnswer> handedIn = answerRepo.findByExamAttemptId(attempt.getId());
-        // Only a written or spoken answer can have a grading; asking for the choice answers too would be wasted rows.
         List<UUID> graded = handedIn.stream().filter(answer -> answer.getTextAnswer() != null
                 || answer.getAudioObjectKey() != null || answer.isAwaitingMarks()).map(AttemptAnswer::getId).toList();
         Map<UUID, AnswerGrader.Grading> gradings = graded.isEmpty() ? Map.of()

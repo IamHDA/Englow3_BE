@@ -15,15 +15,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * A friend request, and the friendship it becomes. One row per pair of learners whichever side asked: a request is
- * {@code PENDING} until the person invited accepts it. Declining, cancelling and unfriending delete the row, so there
- * is nothing here for a withdrawn request to be.
- * <p>
- * The rules guarded here are the ones about a single row: nobody befriends themselves, only the addressee accepts, only
- * a pending request can be accepted or withdrawn, only an accepted friendship can be ended. What spans rows - a request
- * that crosses another - is the service's.
- */
 @Entity
 @Table(name = "friendships")
 @Getter
@@ -61,7 +52,6 @@ public class Friendship extends BasePersistedEntity {
         return friendship;
     }
 
-    /** Only the person invited accepts: the one who asked cannot approve their own request. */
     public void accept(UUID actorId, Instant now) {
         requirePending();
         if (!actorId.equals(addresseeId)) {
@@ -71,7 +61,6 @@ public class Friendship extends BasePersistedEntity {
         acceptedAt = now;
     }
 
-    /** Declining (the addressee) and cancelling (the requester) are the same act: the row goes. */
     public void ensureWithdrawableBy(UUID actorId) {
         requirePending();
         requireInvolved(actorId);
@@ -88,7 +77,6 @@ public class Friendship extends BasePersistedEntity {
         return requesterId.equals(userId) || addresseeId.equals(userId);
     }
 
-    /** The other person of the pair. Asking about someone outside it is a programming error, not a business case. */
     public UUID otherParty(UUID userId) {
         if (requesterId.equals(userId)) {
             return addresseeId;
@@ -103,7 +91,6 @@ public class Friendship extends BasePersistedEntity {
         return requesterId.equals(userId);
     }
 
-    /** Key for the pair's advisory lock: the same string whichever id comes first. */
     public static String pairKey(UUID a, UUID b) {
         String first = a.toString();
         String second = b.toString();

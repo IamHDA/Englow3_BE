@@ -10,10 +10,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * A piece of published content scheduled in a stage. Plain data: whether it is done is worked out from the learner's
- * activity each time, never stored here.
- */
 @Entity
 @Table(name = "roadmap_items")
 @Getter

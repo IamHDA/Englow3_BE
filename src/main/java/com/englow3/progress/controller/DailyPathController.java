@@ -10,10 +10,6 @@ import com.englow3.progress.service.DailyPathService;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The learner's own plan for today. No path variable and no user parameter: the only path anyone can read is their own,
- * taken from the token.
- */
 @RestController
 @RequestMapping("/api/daily-path")
 @RequiredArgsConstructor

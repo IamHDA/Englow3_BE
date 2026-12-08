@@ -24,22 +24,6 @@ import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 
-/**
- * A knowledge-sharing post. It is visible as soon as it is posted; only its author edits or deletes it; once it is
- * hidden or removed it can be neither edited nor interacted with, though its author can still read it and delete it. A
- * moderator hides it (reversible), restores a hidden one, or removes it (permanent): {@link #hide}, {@link #restore}
- * and {@link #remove} are the only ways out of PUBLISHED and the only way back, and none of them is the author's.
- * <p>
- * {@code moderationNote} is the reason the moderator gave for the latest hide or removal, shown to the author while the
- * post is down; restoring clears it.
- * <p>
- * {@code authorId} is null once the author's account is erased: the post stays, as by a deleted user, and nobody is its
- * author any more. {@code version} makes an author's edit fail rather than silently undo a moderator's decision made
- * while the editor was open.
- * <p>
- * The limits are also check constraints, because a row must not be able to break them by any route. Here they give the
- * caller an error with a code instead of a constraint name.
- */
 @Entity
 @Table(name = "blog_posts")
 @Getter
@@ -85,7 +69,6 @@ public class BlogPost extends BasePersistedEntity {
     protected BlogPost() {
     }
 
-    /** The title is kept stripped of the spaces around it; the body exactly as written. */
     public static BlogPost publish(UUID authorId, String title, String body, Set<BlogTag> tags, Instant now) {
         BlogPost post = new BlogPost();
         post.id = UUID.randomUUID();
@@ -99,7 +82,6 @@ public class BlogPost extends BasePersistedEntity {
         return post;
     }
 
-    /** Replaces the title, body and every tag. Nothing changes unless all of them are acceptable. */
     public void edit(UUID actorId, String title, String body, Set<BlogTag> tags, Instant now) {
         if (!isAuthor(actorId)) {
             throw new ForbiddenException("BLOG_POST_NOT_AUTHOR", "Only the author can edit a post");
@@ -119,7 +101,6 @@ public class BlogPost extends BasePersistedEntity {
         this.updatedAt = now;
     }
 
-    /** Moderation: takes a published post out of sight, telling its author why. It can be restored. */
     public void hide(String reason, Instant now) {
         if (status != BlogPostStatus.PUBLISHED) {
             throw invalidTransition("Only a published post can be hidden");
@@ -127,7 +108,6 @@ public class BlogPost extends BasePersistedEntity {
         moderate(BlogPostStatus.HIDDEN, ModerationReason.valid(reason), now);
     }
 
-    /** Moderation: puts a hidden post back. A removed post stays removed. Nothing is left to explain, so no note. */
     public void restore(Instant now) {
         if (status != BlogPostStatus.HIDDEN) {
             throw invalidTransition("Only a hidden post can be restored");
@@ -135,7 +115,6 @@ public class BlogPost extends BasePersistedEntity {
         moderate(BlogPostStatus.PUBLISHED, null, now);
     }
 
-    /** Moderation: takes a published or hidden post down for good, telling its author why. */
     public void remove(String reason, Instant now) {
         if (status == BlogPostStatus.REMOVED) {
             throw invalidTransition("The post is already removed");
@@ -143,7 +122,6 @@ public class BlogPost extends BasePersistedEntity {
         moderate(BlogPostStatus.REMOVED, ModerationReason.valid(reason), now);
     }
 
-    /** Not {@code editedAt}: that is when the author last changed the text, which a moderator did not. */
     private void moderate(BlogPostStatus newStatus, String note, Instant now) {
         this.status = newStatus;
         this.moderationNote = note;
@@ -154,14 +132,12 @@ public class BlogPost extends BasePersistedEntity {
         return new ConflictException("BLOG_MODERATION_INVALID_TRANSITION", message);
     }
 
-    /** Deleting is the author's, in every status: a hidden post can still be taken down by the person who wrote it. */
     public void ensureDeletableBy(UUID actorId) {
         if (!isAuthor(actorId)) {
             throw new ForbiddenException("BLOG_POST_NOT_AUTHOR", "Only the author can delete a post");
         }
     }
 
-    /** Commenting, liking and saving: only while the post is published. */
     public void ensureOpenForInteraction() {
         if (!isOpenForInteraction()) {
             throw new ConflictException("BLOG_POST_NOT_OPEN",
@@ -169,7 +145,6 @@ public class BlogPost extends BasePersistedEntity {
         }
     }
 
-    /** Reporting: only a published post. A hidden or removed one has been taken out of sight already. */
     public void ensureReportable() {
         if (status != BlogPostStatus.PUBLISHED) {
             throw new ConflictException("BLOG_POST_NOT_OPEN", "A hidden or removed post cannot be reported");
@@ -180,7 +155,6 @@ public class BlogPost extends BasePersistedEntity {
         return status == BlogPostStatus.PUBLISHED;
     }
 
-    /** What {@link #edit} would accept from this person: their own post, while it is published. */
     public boolean isEditableBy(UUID userId) {
         return isAuthor(userId) && status == BlogPostStatus.PUBLISHED;
     }
@@ -189,12 +163,10 @@ public class BlogPost extends BasePersistedEntity {
         return authorId != null && authorId.equals(userId);
     }
 
-    /** Everyone reads a published post; only its author reads it once it is hidden or removed. */
     public boolean isReadableBy(UUID viewerId) {
         return status == BlogPostStatus.PUBLISHED || isAuthor(viewerId);
     }
 
-    /** A view: the set cannot be changed from outside, so every change to a post's tags goes through {@link #edit}. */
     public Set<BlogTag> getTags() {
         return Collections.unmodifiableSet(tags);
     }

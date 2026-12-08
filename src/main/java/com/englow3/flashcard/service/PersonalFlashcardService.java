@@ -35,15 +35,6 @@ import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * A learner's own sets, as their owner manages them. Studying one goes through {@link FlashcardService} like any other
- * set; this contract is only the editor. Every method answers "not found" for a set the caller does not own, whether or
- * not they can see it, so an id never tells anyone more than they could already study.
- * <p>
- * The editor for a learner's own sets. Who may see a set is the set's rule ({@link FlashcardSet#isVisibleTo}); this
- * class supplies the facts that span other modules - whether the chosen people are friends - and keeps the friend list
- * in step with the set.
- */
 @Service
 @RequiredArgsConstructor
 public class PersonalFlashcardService {
@@ -56,7 +47,6 @@ public class PersonalFlashcardService {
     private final PublicProfileReader publicProfileReader;
     private final Clock clock;
 
-    /** Cards on create go in one batch: a new set has nobody's progress on it yet, so nothing can be disturbed. */
     @Transactional
     public PersonalSetResult createSet(SavePersonalSetCommand command) {
         UUID ownerId = userDirectory.requireCurrentUserId();
@@ -99,26 +89,16 @@ public class PersonalFlashcardService {
                 command.visibility(), friendIds.size(), command.version(), now);
         requireFriends(ownerId, friendIds);
         replaceShares(setId, friendIds, now);
-        // Flushed here so a save racing this one fails this request (409 CONCURRENT_UPDATE), and so the version in the
-        // response is the one the database now holds.
         flashcardSetRepo.flush();
 
         return resultOf(set);
     }
 
-    /**
-     * Removes the set and, by the database's cascade, its cards, share rows and every learner's progress on them. A set
-     * shared with others is still the owner's to withdraw.
-     */
     @Transactional
     public void deleteSet(UUID setId) {
         flashcardSetRepo.delete(requireOwnSet(setId, userDirectory.requireCurrentUserId()));
     }
 
-    /**
-     * Card edits leave the set row alone. Touching it would move the set's version, and the editor that just saved a
-     * card would then have its next save of the set's details refused as stale.
-     */
     @Transactional
     public PersonalCardResult addCard(UUID setId, PersonalCardCommand command) {
         FlashcardSet set = requireOwnSetForUpdate(setId, userDirectory.requireCurrentUserId());
@@ -127,10 +107,6 @@ public class PersonalFlashcardService {
         return PersonalCardResult.of(card);
     }
 
-    /**
-     * Appends all accepted cards in one transaction. The set-row lock is shared with add-one so both paths allocate
-     * unique consecutive order numbers without changing the metadata version that current editors hold.
-     */
     @Transactional
     public PersonalCardImportResult importCards(UUID setId, ImportPersonalCardsCommand command) {
         UUID ownerId = userDirectory.requireCurrentUserId();
@@ -164,10 +140,6 @@ public class PersonalFlashcardService {
         flashcardRepo.delete(requireCardIn(set, cardId));
     }
 
-    /**
-     * Everyone chosen must be a friend now. Checked against one list rather than per person, so a set shared with
-     * thirty friends is one query, not thirty.
-     */
     private void requireFriends(UUID ownerId, Set<UUID> chosen) {
         if (chosen.isEmpty()) {
             return;

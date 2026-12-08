@@ -27,7 +27,6 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 
-/** Durable, owner-scoped chat. Provider I/O is performed only after this transaction commits. */
 @Service
 @RequiredArgsConstructor
 public class TutorService {
@@ -143,7 +142,6 @@ public class TutorService {
             throw new IllegalStateException("Cannot serialize conversation memory");
         }
         requestRepo.save(TutorRequest.accepted(user, clientId, fingerprint, conversation, question, answer));
-        // Populate database-generated timestamps before constructing the non-null API response.
         messageRepo.flush();
         return pair(conversation, question, answer);
     }
@@ -576,7 +574,6 @@ public class TutorService {
             return "GENERAL";
         return switch (value) {
             case "GENERAL", "CORRECTION", "CONVERSATION", "PRACTICE" -> value;
-            // Old clients stored topic names rather than a learning mode.
             case "grammar", "vocabulary", "pronunciation" -> "GENERAL";
             default -> throw new BadRequestException("TUTOR_MODE_INVALID", "Choose a supported learning mode");
         };

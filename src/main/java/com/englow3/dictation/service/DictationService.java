@@ -34,10 +34,6 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
-/**
- * Practising dictation. The rule this class exists to enforce is that the transcript never leaves the server before the
- * learner has typed theirs - a screen that could read the answer is a screen that could show it.
- */
 @Service
 public class DictationService {
 
@@ -70,9 +66,6 @@ public class DictationService {
         Page<DictationLesson> page = lessonRepo.searchByStatus(DictationLessonStatus.PUBLISHED, topic, title, pageable);
 
         List<UUID> lessonIds = page.getContent().stream().map(DictationLesson::getId).toList();
-        // Three queries for the whole page, not two per lesson: every sentence at once, then the learner's best on
-        // every sentence at once. Per lesson it was a round trip to the database each, which on a page of twenty is
-        // seconds.
         List<DictationSentence> allSentences = lessonIds.isEmpty() ? List.of()
                 : sentenceRepo.findByDictationLessonIdInOrderByOrderNo(lessonIds);
         Map<UUID, List<DictationSentence>> sentencesByLesson = allSentences.stream()
@@ -89,10 +82,6 @@ public class DictationService {
         });
     }
 
-    /**
-     * The practice payload: audio, transcript and hints. The transcript goes down with the lesson so each answer is
-     * marked in the browser at once; {@link #submit} still scores again from the stored transcript and records that.
-     */
     @Transactional(readOnly = true)
     public DictationLessonDetailResult lessonDetail(UUID lessonId) {
         UUID userId = userDirectory.requireCurrentUserId();
@@ -111,10 +100,6 @@ public class DictationService {
                         sentence.getAudioEndMs(), best.get(sentence.getId()))).toList());
     }
 
-    /**
-     * Marks one line and records the attempt. The transcript comes back in the response - this is the first point at
-     * which the learner is entitled to it, because they have already committed an answer.
-     */
     @Transactional
     public DictationSubmissionResult submit(SubmitDictationCommand command) {
         UUID userId = userDirectory.requireCurrentUserId();

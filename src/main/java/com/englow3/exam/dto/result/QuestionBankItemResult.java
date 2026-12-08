@@ -13,16 +13,6 @@ import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SkillType;
 
-/**
- * One row of a question-bank search with everything that answers it: the admin needs the correct answer and its
- * rationale to copy this question into a new paper's content tree. A choice question answers with its options, a
- * TEXT_ENTRY question with its accepted spellings, and a MATCHING question with labels from its set's shared list - so
- * that list travels with it, or a copy would point at labels the new set does not have. Reuses
- * {@link QuestionOptionResult} rather than a second option shape - the two carry the same fields for the same reason.
- *
- * @param setOptions
- *            the shared list of the question's set; empty unless the question is MATCHING
- */
 public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType questionType, String content,
         DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, BigDecimal maxRawScore,
         String explanation, List<QuestionOptionResult> options, List<AcceptedAnswer> acceptedAnswers,
@@ -35,10 +25,6 @@ public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType q
     public record SetOption(String label, String content, int orderNo) {
     }
 
-    /**
-     * @param matchingLabels
-     *            labels of the set entries that answer it, already resolved from their ids
-     */
     public static QuestionBankItemResult of(Question question, List<QuestionOption> options,
             List<QuestionAcceptedAnswer> acceptedAnswers, List<String> matchingLabels,
             List<QuestionSetOption> setOptions) {

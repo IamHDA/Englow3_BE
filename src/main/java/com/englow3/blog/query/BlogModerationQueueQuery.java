@@ -22,28 +22,14 @@ import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Read model for the moderation queue: the content that has open reports, one row for each piece of content however
- * many readers reported it, with how many, why, and when. SQL rather than JPA because it groups, and because the page
- * must not cost a query per row: the start of each post and comment is read afterwards, one query for the posts and one
- * for the comments of the whole page.
- * <p>
- * The statement is put together from fixed fragments and every value - the status, the type, the paging - is bound as a
- * parameter; the order is chosen from the two orders there are and never typed. Reads only.
- */
 @Component
 @RequiredArgsConstructor
 public class BlogModerationQueueQuery {
 
-    /** How much of the text a preview carries: enough for an excerpt of 200 characters from text full of Markdown. */
     static final int BODY_HEAD_LENGTH = 400;
 
     private final JdbcClient jdbcClient;
 
-    /**
-     * The page of content with open reports, oldest first or most reported first. Ties resolve by the content's id so a
-     * page never repeats or skips a row.
-     */
     public List<QueueRow> queue(BlogTargetType type, BlogQueueSort sort, int limit, int offset) {
         String order = switch (sort) {
             case OLDEST -> "min(r.created_at), r.target_id";
@@ -71,7 +57,6 @@ public class BlogModerationQueueQuery {
                 .list();
     }
 
-    /** How many pieces of content have open reports, paging aside, for the page's total. */
     public long count(BlogTargetType type) {
         Map<String, Object> params = new HashMap<>();
         params.put("open", BlogReportStatus.OPEN.name());
@@ -81,10 +66,6 @@ public class BlogModerationQueueQuery {
                 .params(params).query(Long.class).single();
     }
 
-    /**
-     * The start of each of these posts and comments, one query for the posts and one for the comments, and none for a
-     * kind with no ids. Content that is no longer there - its author deleted it - is simply not in the answer.
-     */
     public List<TargetPreviewRow> previews(Collection<UUID> postIds, Collection<UUID> commentIds) {
         List<TargetPreviewRow> rows = new ArrayList<>();
         if (!postIds.isEmpty()) {
@@ -115,7 +96,6 @@ public class BlogModerationQueueQuery {
         return rows;
     }
 
-    /** The condition for one kind of content when a kind is asked for, with its value bound; nothing otherwise. */
     private static String typeCondition(BlogTargetType type, Map<String, Object> params) {
         if (type == null) {
             return "";

@@ -14,11 +14,6 @@ import com.englow3.roadmap.service.RoadmapResultSync;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The safety net under {@link RoadmapResultListener}: every few minutes, looks again at recently scored level-check
- * sittings and active roadmaps. Picks up a score whose announcement was lost, and replans a roadmap that fell a week
- * behind even if the learner has stopped visiting. Each item runs on its own, so one bad row does not stop the rest.
- */
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.roadmap.sweep.enabled", havingValue = "true", matchIfMissing = true)
@@ -27,7 +22,6 @@ public class RoadmapResultSweeper {
     private static final Logger log = LoggerFactory.getLogger(RoadmapResultSweeper.class);
 
     static final int BATCH = 200;
-    /** Bounds one pass; anything past it waits for the next. */
     static final int MAX_PAGES = 50;
 
     private final RoadmapResultSync sync;

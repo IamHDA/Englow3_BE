@@ -22,10 +22,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * Rows are created by the Supabase trigger on auth.users, never by this application - so there is no factory here, only
- * reads and updates.
- */
 @Entity
 @Table(name = "users")
 @org.hibernate.annotations.DynamicUpdate
@@ -34,11 +30,9 @@ public class User {
     @Id
     private UUID id;
 
-    /** When the user finished the guided tour of their current role; null until then, and again after a role change. */
     @Column(name = "tour_completed_at")
     private Instant tourCompletedAt;
 
-    /** Read-only: the database stamps it when the Supabase trigger creates the row. It is the wall's "joined" date. */
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -92,12 +86,10 @@ public class User {
         if (role != expected)
             throw new ConflictException("USER_ROLE_CHANGED", "The role changed; reload before editing");
         if (role != replacement)
-            // Each role has its own tour, so the new role's tour is still to be seen.
             tourCompletedAt = null;
         role = java.util.Objects.requireNonNull(replacement);
     }
 
-    /** The guided tour of the user's current role has been seen; seeing it again changes nothing. */
     public void completeTour(Instant now) {
         if (tourCompletedAt == null)
             tourCompletedAt = now;
@@ -131,10 +123,6 @@ public class User {
         this.birthDate = birthDate;
     }
 
-    /**
-     * Replaces the learner's purposes. With more than one, the learner names the one that comes first; with one, it is
-     * that one.
-     */
     public void selectLearningPurposes(Set<LearningPurpose> purposes, LearningPurpose primary) {
         if (purposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
@@ -150,8 +138,6 @@ public class User {
         }
         Set<LearningPurposeChoice> choices = new HashSet<>();
         purposes.forEach(purpose -> choices.add(new LearningPurposeChoice(purpose, purpose == first)));
-        // A new set rather than clear-and-add: Hibernate then deletes the learner's rows and writes the new ones in
-        // one go, so the unique index on the first purpose never sees two rows marked first.
         purposeChoices = choices;
     }
 
@@ -161,30 +147,21 @@ public class User {
         return purposes;
     }
 
-    /** The purpose that comes first; empty before any is chosen. */
     public Optional<LearningPurpose> primaryLearningPurpose() {
         return purposeChoices.stream().filter(LearningPurposeChoice::primary).map(LearningPurposeChoice::purpose)
                 .findFirst();
     }
 
-    /** Whether the learner is on the certificate branch of onboarding. */
     public boolean aimsAtCertificate() {
         return getLearningPurposes().contains(LearningPurpose.CERTIFICATE);
     }
 
-    /** An empty set means "I don't know yet" - a legitimate answer. */
     public void selectTargetSkills(Set<TargetSkill> skills) {
         targetSkills.clear();
         targetSkills.addAll(skills);
     }
 
-    /**
-     * The step is a resume pointer, not a state machine - the flow branches, so the service decides what comes next.
-     */
     public void moveTo(OnboardingStep step) {
-        // A finished onboarding stays finished. The steps can be answered again - to change a goal, say - but that is
-        // an edit, not a trip back through the flow: moving a completed learner back to LEARNING_GOAL reopened the
-        // onboarding popup on every page.
         if (onboardingStep == OnboardingStep.COMPLETED) {
             return;
         }

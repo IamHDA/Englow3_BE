@@ -59,32 +59,14 @@ import com.englow3.user.api.UserDirectory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Posts: write, edit, delete, read one, list. A post that cannot be read by the caller - missing or hidden from them -
- * is the same {@code BLOG_POST_NOT_FOUND} for every one of these, so the moderation state is never revealed. Saving an
- * edit is rate limited.
- * <p>
- * Posts: writing, editing, deleting, reading and listing.
- * <p>
- * Saving a post that has images is several steps because one of them asks object storage, which must never happen
- * inside a transaction: read the post and its images to decide (a short transaction), ask the bucket whether the new
- * images were really uploaded (none), then write (a short transaction). Every path that removes images - an edit that
- * drops one, deleting the post - collects the object keys inside the transaction and deletes the objects after it
- * commits, because the rows go with the post by cascade and the objects never do. The rules about a post live in
- * {@link BlogPost}; what is here is the order things happen in.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class BlogPostService {
 
-    /** A person writes a post every few minutes at most; a script or a stuck retry loop does not. */
     static final int MAX_POSTS_PER_WINDOW = 5;
     static final Duration POST_WINDOW = Duration.ofMinutes(10);
 
-    /**
-     * Twenty saves in ten minutes is more than anyone edits by hand; more is a script, or an editor stuck in a loop.
-     */
     static final int MAX_UPDATES_PER_WINDOW = 20;
     static final Duration UPDATE_WINDOW = Duration.ofMinutes(10);
 
@@ -120,7 +102,6 @@ public class BlogPostService {
         requireUploaded(unattached);
 
         UUID postId = transactions.execute(tx -> {
-            // Flushed now: attaching an image names the post's id, and the post must be in the table first.
             BlogPost post = postRepo
                     .saveAndFlush(BlogPost.publish(me, command.title(), command.body(), tags, Instant.now(clock)));
             attach(post.getId(), unattached, me);
@@ -129,7 +110,6 @@ public class BlogPostService {
         return transactions.execute(tx -> read(postId, me));
     }
 
-    /** Needs the version the editor opened; a post that has changed since is refused as stale. */
     public BlogPostDetailResult update(UUID postId, SavePostCommand command) {
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "blog-post-update", MAX_UPDATES_PER_WINDOW, UPDATE_WINDOW);
@@ -143,8 +123,6 @@ public class BlogPostService {
         requireUploaded(unattached);
 
         List<String> removedKeys = transactions.execute(tx -> {
-            // Loaded again inside the write: anything that changed the post since the read above is seen here, and the
-            // version the database holds is what Hibernate's own check is made against when this commits.
             BlogPost post = postRepo.findWithTagsById(postId).orElseThrow(() -> postNotFound(postId));
             requireCurrentVersion(post, command.expectedVersion());
             post.edit(me, command.title(), command.body(), tags, Instant.now(clock));
@@ -160,26 +138,13 @@ public class BlogPostService {
         return transactions.execute(tx -> read(postId, me));
     }
 
-    /**
-     * The author's, in every status. A post the caller cannot read - missing or hidden from them - is
-     * {@code BLOG_POST_NOT_FOUND}, and only another person's post they can read is refused as
-     * {@code BLOG_POST_NOT_AUTHOR}. Removes the post, its images' rows and, after the commit, their objects.
-     */
     public void delete(UUID postId) {
         UUID me = userDirectory.requireCurrentUserId();
 
         List<String> keys = transactions.execute(tx -> {
-            // The first and only read of the post, and it locks the row like a moderator's action does: the delete
-            // then waits for an action in progress and removes the post as it is. Left to the version check alone, a
-            // delete that had read the post before a hide was committed would fail on it as CONCURRENT_UPDATE, for the
-            // author to repeat.
-            // The read rule decides what a caller who may not read the post is told: a post that does not exist for
-            // them is not a 403 that would say it does. Another person's post they can read is the entity's to refuse;
-            // their own goes in any status.
             BlogPost post = postRepo.findByIdForUpdate(postId).filter(found -> readRule.canRead(found, me))
                     .orElseThrow(() -> postNotFound(postId));
             post.ensureDeletableBy(me);
-            // Read before the post goes: its images' rows go with it, by cascade, and the keys with them.
             List<String> imageKeys = imageRepo.findKeysByPostId(postId);
             postRepo.delete(post);
             return imageKeys;
@@ -192,10 +157,6 @@ public class BlogPostService {
         return read(postId, userDirectory.requireCurrentUserId());
     }
 
-    /**
-     * Published posts the caller may see. An author who lists their own posts ({@code authorId} is theirs) gets every
-     * post of theirs, hidden and removed included, each with its status; nobody else's list holds them.
-     */
     @Transactional(readOnly = true)
     public Page<BlogPostSummaryResult> list(ListPostsCommand command, Pageable page) {
         UUID me = userDirectory.requireCurrentUserId();
@@ -203,7 +164,6 @@ public class BlogPostService {
 
         int size = Math.max(1, Math.min(page.getPageSize(), MAX_PAGE_SIZE));
         Pageable pageable = PageRequest.of(page.getPageNumber(), size);
-        // An offset past what an int can hold is past any table: the empty page it gets is the right answer.
         int offset = (int) Math.min(pageable.getOffset(), Integer.MAX_VALUE);
         BlogPostSort sort = command.sort() == null ? BlogPostSort.NEWEST : command.sort();
         PostListFilter filter = new PostListFilter(me, titleTerm, command.skill(), command.level(),
@@ -213,21 +173,16 @@ public class BlogPostService {
         return PageableExecutionUtils.getPage(content, pageable, () -> listQuery.count(filter));
     }
 
-    /** The values a tag may take, for a filter. */
     public BlogTagCatalogue tagCatalogue() {
         return new BlogTagCatalogue(names(BlogSkill.values()), names(BlogLevel.values()),
                 names(BlogCertificate.values()));
     }
 
-    // --- reading ---------------------------------------------------------------------------------------------------
-
-    /** The post if {@link BlogReadRule} lets the caller read it; otherwise it is not there for them. */
     private BlogPost readablePost(UUID postId, UUID me) {
         return postRepo.findWithTagsById(postId).filter(found -> readRule.canRead(found, me))
                 .orElseThrow(() -> postNotFound(postId));
     }
 
-    /** One post in full, loaded inside the caller's transaction: the response needs nothing that is lazy. */
     private BlogPostDetailResult read(UUID postId, UUID me) {
         BlogPost post = readablePost(postId, me);
         Map<UUID, PublicProfile> profiles = post.getAuthorId() == null ? Map.of()
@@ -242,10 +197,6 @@ public class BlogPostService {
                 post.getCreatedAt(), post.getEditedAt(), moderationNote(post, me));
     }
 
-    /**
-     * Why a moderator hid or removed the post, for its author and only while it is not published - the one case in
-     * which this use case returns a post that is not. Null when there is none, e.g. a status set by hand.
-     */
     private static String moderationNote(BlogPost post, UUID me) {
         if (post.getStatus() == BlogPostStatus.PUBLISHED || !post.isAuthor(me)) {
             return null;
@@ -269,14 +220,11 @@ public class BlogPostService {
         return Arrays.stream(values).map(Enum::name).toList();
     }
 
-    // --- saving ----------------------------------------------------------------------------------------------------
-
     private static Set<BlogTag> tagsOf(SavePostCommand command) {
         return command.tags().stream().map(tag -> BlogTag.of(tag.kind(), tag.value()))
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    /** The ids of the images the text names, at most {@value #MAX_IMAGES_PER_POST}. */
     private static List<UUID> referencedImages(String body) {
         List<UUID> references = BlogMarkdown.imageReferences(body);
         if (references.size() > MAX_IMAGES_PER_POST) {
@@ -286,11 +234,6 @@ public class BlogPostService {
         return references;
     }
 
-    /**
-     * Every image the text names must exist, be the caller's, and be either unattached or already this post's. Returns
-     * the unattached ones: those are what the bucket still has to be asked about and what the write takes. Runs inside
-     * a read transaction.
-     */
     private List<BlogPostImage> checkImages(List<UUID> referenced, UUID me, UUID thisPostId) {
         if (referenced.isEmpty()) {
             return List.of();
@@ -305,11 +248,6 @@ public class BlogPostService {
         return images.stream().filter(image -> image.getPostId() == null).toList();
     }
 
-    /**
-     * Checked outside any transaction: this asks the store. Only "no such object" means the author has not uploaded;
-     * anything else is the store failing, and telling them their image is missing would send them to upload it again
-     * for nothing.
-     */
     private void requireUploaded(List<BlogPostImage> unattached) {
         for (BlogPostImage image : unattached) {
             StoredObjectMetadata stored;
@@ -322,16 +260,10 @@ public class BlogPostService {
                 throw new ConflictException("BLOG_IMAGE_NOT_UPLOADED",
                         "An image of this post has not been uploaded yet");
             }
-            // The signature binds the size, so this holds unless the bucket was written some other way.
             BlogImages.requireAccepted(image.getContentType(), stored.contentLength());
         }
     }
 
-    /**
-     * Gives the post the images checked as unattached, and insists that it got all of them: another post may have taken
-     * one since, or the sweep removed it. Failing here rolls the write back, so a post is never saved that points at an
-     * image which is not its own.
-     */
     private void attach(UUID postId, List<BlogPostImage> unattached, UUID me) {
         if (unattached.isEmpty()) {
             return;
@@ -348,7 +280,6 @@ public class BlogPostService {
         }
     }
 
-    /** After the commit, outside any transaction: a file that will not go is a stray in the bucket, nothing worse. */
     private void deleteObjects(Collection<String> keys) {
         for (String key : keys) {
             try {

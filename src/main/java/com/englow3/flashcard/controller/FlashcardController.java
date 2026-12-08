@@ -33,14 +33,9 @@ import com.englow3.shared.page.StablePage;
 @RequestMapping("/api/flashcards")
 public class FlashcardController {
 
-    /**
-     * How many cards one sitting hands out. Large enough for a real session, small enough that a learner opening a
-     * 500-card set is not handed all of it at once.
-     */
     private static final int DEFAULT_STUDY_LIMIT = 20;
     private static final int MAX_STUDY_LIMIT = 100;
 
-    /** Windows the statistics screen offers. A request outside them is clamped rather than refused. */
     private static final int MIN_PERIOD_DAYS = 1;
     private static final int MAX_PERIOD_DAYS = 365;
     private static final int DEFAULT_PERIOD_DAYS = 7;
@@ -54,10 +49,6 @@ public class FlashcardController {
     }
 
     @GetMapping("/sets")
-    /**
-     * One shelf of sets: {@code CATALOGUE} (the default), {@code MINE} for the caller's own sets, or {@code COMMUNITY}
-     * for what other learners made public or shared with the caller.
-     */
     public ResponseEntity<PageResponse<FlashcardSetResponse>> sets(@RequestParam(required = false) String scope,
             @RequestParam(required = false) String topic, @RequestParam(required = false) String title,
             @RequestParam(defaultValue = "due") String sortBy,
@@ -88,7 +79,6 @@ public class FlashcardController {
                 detail.totalItems(), detail.totalPages()));
     }
 
-    /** What to study now: due cards first, then unseen ones to fill the session. */
     @GetMapping("/sets/{id}/study-queue")
     public ResponseEntity<List<FlashcardResponse>> studyQueue(@PathVariable UUID id,
             @RequestParam(defaultValue = "" + DEFAULT_STUDY_LIMIT) int limit) {

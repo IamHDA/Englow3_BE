@@ -11,12 +11,6 @@ public final class ExamBlueprint {
     private ExamBlueprint() {
     }
 
-    /**
-     * Listening and Reading are checked part by part. Writing and Speaking sections may follow (an IELTS paper with all
-     * four skills): they add no part to the Listening and Reading count, and their section clocks are part of the
-     * paper's duration, which is then the sum of its sections' clocks - for a paper of two sections the same as before.
-     * An IELTS paper's Writing and Speaking sections have their own rules, told apart by the questions' task types.
-     */
     public static void validate(CertificateType certificate, int duration, List<Part> parts) {
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
@@ -64,7 +58,6 @@ public final class ExamBlueprint {
             invalid();
     }
 
-    /** Writing: 60 minutes, one Task 1 and one Task 2. Speaking: 11-14 minutes, every part at least once. */
     private static void validateProductive(List<Part> parts) {
         var writing = parts.stream().filter(p -> "WRITING".equals(p.skill())).toList();
         var speaking = parts.stream().filter(p -> "SPEAKING".equals(p.skill())).toList();

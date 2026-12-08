@@ -17,13 +17,6 @@ import com.englow3.exam.entity.SkillType;
 
 public interface QuestionRepository extends JpaRepository<Question, UUID> {
 
-    /**
-     * The question bank: every question ever authored, searchable. Entities rather than a projection, the same
-     * reasoning as {@code ExamRepository.search} - a page is a handful of rows and none of them lazy-loads a
-     * collection. The {@code cast(:keyword as String)} is load-bearing for the same reason it is there: an unfiltered
-     * call sends a null parameter, Postgres infers it as {@code bytea} with no cast, and {@code lower(bytea)} does not
-     * exist.
-     */
     @Query("""
             select q from Question q
             where (:skillType is null or q.skillType = :skillType)
@@ -34,7 +27,6 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
             @Param("difficultyLevel") DifficultyLevel difficultyLevel, @Param("keyword") String keyword,
             Pageable pageable);
 
-    /** See {@link ExamSectionRepository} - deleted fourth, after the options hanging off these rows. */
     @Modifying
     @Query("""
             delete from Question q where q.questionSetId in (
@@ -44,19 +36,6 @@ public interface QuestionRepository extends JpaRepository<Question, UUID> {
             """)
     void deleteAllForExam(@Param("examId") UUID examId);
 
-    /**
-     * The {@code order_no} of every question under a paper that {@code Exam.publish(...)} would refuse: fewer than two
-     * options (one option, and it correct, is a question that answers itself), no correct option, or - only for
-     * SINGLE_CHOICE, where MULTIPLE_CHOICE is allowed more than one - more than one correct option. A MULTIPLE_CHOICE
-     * question whose every option is correct is refused too: with "choose N" grading, ticking N boxes could not miss. A
-     * MATCHING question needs exactly one entry of its set's list as its answer. A TEXT_ENTRY question needs at least
-     * one accepted answer instead (options on one are refused when saving). A WRITTEN_RESPONSE or SPOKEN_RESPONSE
-     * question has no options or answers to look at; it is incomplete only without its task type, which the column
-     * still allows for drafts saved before the type was required. Correlated subqueries per row rather than one join,
-     * because joining brings the option rows in as a multiplier, which is exactly the fan-out bug
-     * {@code ExamRepository.sumSectionScores} already exists to avoid one level up. Publishing is a rare admin action,
-     * so the extra subqueries are the cheap side of that trade.
-     */
     @Query("""
             select q.orderNo from Question q
             where q.id in (

@@ -6,10 +6,6 @@ import java.util.UUID;
 import com.englow3.dictation.dto.result.DictationSentenceResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The transcript is on this type so the screen can mark an answer at once; the score that is stored is still the
- * server's.
- */
 public record DictationSentenceResponse(UUID id, int orderNo, String text,
         @Schema(nullable = true) String translationVi, String audioUrl, int audioDurationSeconds, int hintWordCount,
         @Schema(nullable = true) String hintFirstLetters, @Schema(nullable = true) String hintRevealWord,

@@ -39,28 +39,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * Loads a pipeline {@code output/} directory into whatever database the application is pointed at, then exits.
- * <p>
- * The same code the admin screens run - the same parsing, the same checks, the same draft status - so nothing arrives
- * by a path the application would not have accepted from a person. Only the transport differs: a file on disk rather
- * than an upload, because the output is 3,000 cards and a person uploading them in batches is not the point.
- * <p>
- * Cards are split into one draft set per CEFR level. Dictation clips become one draft lesson each. Nothing is
- * published; an administrator reviews and approves as for anything else.
- * <p>
- * Safe to run twice. A level whose set already exists is skipped, and so is a clip whose lesson does. Each set is
- * written in one transaction with its cards, so a failure part-way leaves no half-filled set that the next run would
- * then skip.
- *
- * <pre>
- * mvn spring-boot:run -Dspring-boot.run.profiles=pipeline-import \
- *     -Dspring-boot.run.arguments="--pipeline.output=/path/to/output --pipeline.admin-auth-id=&lt;uuid&gt;"
- * </pre>
- *
- * {@code admin-auth-id} is the Supabase user id of an administrator - the subject their token would carry. The run
- * refuses anyone who is not one: this bypasses the controllers, and with them the role checks they carry.
- */
 @Component
 @Profile("pipeline-import")
 @RequiredArgsConstructor
@@ -68,7 +46,6 @@ class PipelineImportRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(PipelineImportRunner.class);
 
-    /** Unlevelled cards are collected rather than dropped, so a reviewer can see them and place them. */
     private static final String NO_LEVEL = "unlevelled";
 
     private final AdminFlashcardService flashcards;
@@ -100,7 +77,6 @@ class PipelineImportRunner implements ApplicationRunner {
             SecurityContextHolder.clearContext();
         }
 
-        // Schedulers keep the JVM alive after the runner returns; a tool that never ends is one people kill mid-write.
         int code = exitCode;
         System.exit(SpringApplication.exit(context, () -> code));
     }
@@ -151,14 +127,12 @@ class PipelineImportRunner implements ApplicationRunner {
         }
     }
 
-    /** As a request would be: a token whose subject the real user directory then resolves. */
     private static void signInAs(UUID authProviderId) {
         Jwt jwt = Jwt.withTokenValue("pipeline-import").header("alg", "none").subject(authProviderId.toString())
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3_600)).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
-    /** The controllers this bypasses are admin-only; so is this. */
     private void requireAdministrator() {
         var me = users.me();
         if (!"ADMIN".equals(me.role().name())) {

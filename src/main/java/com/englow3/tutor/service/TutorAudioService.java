@@ -121,7 +121,7 @@ public class TutorAudioService {
                 try {
                     storage.delete(bucket, recording.getObjectKey());
                 } catch (RuntimeException ignored) {
-                    /* retained row is a cleanup intent */}
+                }
         }
     }
 
@@ -145,7 +145,6 @@ public class TutorAudioService {
     private void remove(TutorRecording row) {
         jobs.purgeTutorRecording(row.getId(), row.getUserId());
         storage.delete(bucket, row.getObjectKey());
-        // Keep the tombstone briefly so an upload still finishing cannot enqueue a cancelled recording.
         if (row.getCreatedAt().isBefore(clock.instant().minusSeconds(300)))
             transactions.executeWithoutResult(tx -> {
                 recordingRepo.lockById(row.getId()).filter(r -> "DELETED".equals(r.getStatus()))
@@ -161,7 +160,7 @@ public class TutorAudioService {
                         tx -> recordingRepo.lockById(row.getId()).ifPresent(TutorRecording::discard));
                 remove(row);
             } catch (RuntimeException ignored) {
-                /* retry a durable cleanup intent next pass */}
+            }
         }
     }
 }

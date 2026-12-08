@@ -10,7 +10,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** One submission. Retyping a sentence appends a row rather than replacing one - that history is the point. */
 @Entity
 @Table(name = "dictation_attempts")
 @Getter

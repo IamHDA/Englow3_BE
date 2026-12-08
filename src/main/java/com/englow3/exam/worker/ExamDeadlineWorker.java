@@ -36,7 +36,6 @@ public class ExamDeadlineWorker {
         }
     }
 
-    /** A full sitting is left means it is over: finalize the ones the browser has stopped reporting on. */
     @Scheduled(fixedDelayString = "${app.exam.deadline-check-ms:10000}")
     public void finalizeAbandoned() {
         for (var attempt : attemptRepo.findAbandoned(clock.instant().minus(fullAttemptGrace), PageRequest.of(0, 50))) {

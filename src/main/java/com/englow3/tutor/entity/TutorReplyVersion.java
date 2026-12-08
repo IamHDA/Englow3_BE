@@ -8,7 +8,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** Original answer snapshots are immutable; later approved corrections are attached as review metadata. */
 @Entity
 @Table(name = "tutor_reply_versions")
 @Getter

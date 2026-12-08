@@ -41,7 +41,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         UUID user = users.requireCurrentUserId();
         var attempt = attemptRepo.findById(attemptId).filter(a -> a.getUserId().equals(user))
                 .orElseThrow(() -> new NotFoundException("ATTEMPT_NOT_FOUND", "Exam attempt not found"));
-        // Do not call result() for an active attempt: it may finalize an expired exam.
         if (attempt.getStatus() != ExamAttemptStatus.SCORED)
             throw new ConflictException("TUTOR_CONTEXT_NOT_READY", "This exam has not been scored yet");
         var review = exams.result(attemptId).questions().stream().filter(q -> q.questionId().equals(questionId))
@@ -62,7 +61,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                 .filter(o -> o.getQuestionId().equals(questionId) && review.correctOptionIds().contains(o.getId()))
                 .map(o -> o.getContent()).collect(java.util.stream.Collectors.joining("; "));
         if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.MATCHING) {
-            // The choice came from the set's shared list, not from options of the question itself.
             var entries = setOptionRepo.findAllById(java.util.stream.Stream
                     .concat(review.selectedOptionIds().stream(), review.correctOptionIds().stream()).distinct()
                     .toList());
@@ -74,7 +72,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                     .collect(java.util.stream.Collectors.joining("; "));
         }
         if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.TEXT_ENTRY) {
-            // A typed answer has no options: what the learner wrote and what would have counted are the context.
             selected = review.textAnswer() == null ? "" : review.textAnswer();
             correct = String.join(" / ", review.acceptedAnswers());
         }
@@ -82,7 +79,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         boolean recordingNotIncluded = false;
         if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.WRITTEN_RESPONSE
                 || question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE) {
-            // A Writing or Speaking answer has no options: the context is what was written (or said) and its marking.
             boolean spoken = question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE;
             var grading = answerRepo.findByExamAttemptId(attemptId).stream()
                     .filter(a -> a.getQuestionId().equals(questionId)).findFirst()
@@ -102,7 +98,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                 set.getImageObjectKey() != null || part.getImageObjectKey() != null);
     }
 
-    /** The marking report as plain text: the overall band, the summary and the feedback of each criterion. */
     private String feedback(AnswerGrader.Grading grading) {
         StringBuilder feedback = new StringBuilder();
         if (grading.overall() != null)
@@ -124,7 +119,6 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                             .append(criterion.path("feedback").asString("")).append('\n');
             }
         } catch (JacksonException unreadable) {
-            // The overall band alone still says something; an unreadable report is not worth failing the chat for.
         }
         return feedback.toString();
     }

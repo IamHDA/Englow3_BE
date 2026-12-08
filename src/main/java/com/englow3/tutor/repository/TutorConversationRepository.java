@@ -26,7 +26,6 @@ public interface TutorConversationRepository extends JpaRepository<TutorConversa
             @org.springframework.data.repository.query.Param("archived") boolean archived,
             org.springframework.data.domain.Pageable page);
 
-    /** Scoped to the owner in the query itself, so a conversation id alone is never enough to read one. */
     Optional<TutorConversation> findByIdAndUserId(UUID id, UUID userId);
 
 }

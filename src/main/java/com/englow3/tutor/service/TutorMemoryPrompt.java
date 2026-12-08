@@ -1,6 +1,5 @@
 package com.englow3.tutor.service;
 
-/** Auditable prompt/bounds for an explicitly requested, quota-accounted summary. */
 public final class TutorMemoryPrompt {
     public static final String VERSION = "tutor-memory-v2";
     public static final int BATCH_SIZE = 20;

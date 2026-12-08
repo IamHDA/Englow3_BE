@@ -25,19 +25,6 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
     Page<Exam> searchVisibleForAuthoring(@Param("status") ExamStatus status, @Param("examType") ExamType examType,
             @Param("title") String title, @Param("author") UUID author, Pageable pageable);
 
-    /**
-     * Entities rather than a projection: the row has no collection to lazy-load and one page is a handful of them, so
-     * the projection would only buy a hand-written count query. ponytail: three null-guard filters inline. Move to
-     * exam/query/ with composed conditions when the catalogue holds more than one certificate and filtering by type /
-     * variant / level starts to mean something. The {@code cast(:title as String)} is load-bearing, not noise. Without
-     * it a null title reaches Postgres as an untyped parameter, it infers {@code bytea}, and the statement dies on
-     * "function lower(bytea) does not exist" - which is every unfiltered call to this list. The enum parameters need no
-     * cast: each is compared to a typed column in the same expression, so Postgres infers them from that.
-     * <p>
-     * An IELTS paper is listed once it holds all four sections (D-EXAM-1 step 6): a Listening/Reading-only IELTS paper
-     * is not a complete mock paper (D-IELTS-6 needs all four skills) and stays out. One correlated count on
-     * {@code exam_sections} decides it; the same holds for {@link #searchCatalogueByBestScore}.
-     */
     @Query("""
             select e from Exam e
             where (:status is null or e.status = :status)
@@ -67,11 +54,6 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             @Param("certificateVariant") CertificateVariant certificateVariant,
             @Param("targetLevel") TargetLevel targetLevel, @Param("title") String title, Pageable pageable);
 
-    /**
-     * The catalogue ordered by the learner's own best score on each paper, highest first, papers they have not sat
-     * last, then by title the way a person counts. The order is in the query rather than in a {@code Sort}: it depends
-     * on who is asking, which a sort on a column cannot say. The page is read unsorted for the same reason.
-     */
     @Query("""
             select e from Exam e
             where (:status is null or e.status = :status)
@@ -100,19 +82,9 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             @Param("targetLevel") TargetLevel targetLevel, @Param("title") String title, @Param("userId") UUID userId,
             Pageable pageable);
 
-    /**
-     * The three figures {@code Exam.publish(...)} weighs, as three plain scalars. They were one projection record and
-     * one round trip until the record turned out to be the only reason a persistence type crossed into the service, and
-     * the only reason this file carried a constructor expression naming its own nested class. Publishing is a rare
-     * admin action; two extra round trips buy back a type nobody needed.
-     */
     @Query("select count(s) from ExamSection s where s.examId = :examId")
     long countSections(@Param("examId") UUID examId);
 
-    /**
-     * Writing and Speaking sections, which are marked after the sitting: a paper holding one needs a submission window
-     * to be sent for review or published ({@code Exam.publish(...)}).
-     */
     @Query("""
             select count(s) from ExamSection s
              where s.examId = :examId
@@ -121,7 +93,6 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             """)
     long countProductiveSections(@Param("examId") UUID examId);
 
-    /** Writing and Speaking sections the author gave no clock of their own, in paper order. */
     @Query("""
             select s.sectionType from ExamSection s
              where s.examId = :examId
@@ -139,7 +110,6 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             """)
     long countQuestions(@Param("examId") UUID examId);
 
-    /** What the paper's questions are worth in all - the real maximum of a full attempt. */
     @Query("""
             select coalesce(sum(q.maxRawScore), 0) from Question q, QuestionSet qs, SectionPart sp, ExamSection s
              where q.questionSetId = qs.id and qs.sectionPartId = sp.id
@@ -147,9 +117,6 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             """)
     BigDecimal sumQuestionScores(@Param("examId") UUID examId);
 
-    /**
-     * Batched count across all exams in a page to eliminate N+1 roundtrips.
-     */
     @Query("""
             select s.examId, count(q)
               from Question q, QuestionSet qs, SectionPart sp, ExamSection s
@@ -159,18 +126,8 @@ public interface ExamRepository extends JpaRepository<Exam, UUID> {
             """)
     List<Object[]> countQuestionsForExams(@Param("examIds") Collection<UUID> examIds);
 
-    /**
-     * The placement paper to hand a learner who does not know their level. Ordered by publication so the newest
-     * published one wins, and {@code Optional} because a deployment with no placement paper is a normal state, not a
-     * broken one.
-     */
     Optional<Exam> findFirstByExamTypeAndStatusOrderByPublishedAtDesc(ExamType examType, ExamStatus status);
 
-    /**
-     * Sections whose questions do not add up to the points the section declares, by order number. Scoring awards each
-     * question its own points, so a section that declares more than its questions carry can never be earned in full,
-     * and one that declares less lets the learner score above the paper's maximum.
-     */
     @Query("""
             select s.orderNo from ExamSection s
              where s.examId = :examId

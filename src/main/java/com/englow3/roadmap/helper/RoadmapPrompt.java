@@ -1,6 +1,5 @@
 package com.englow3.roadmap.helper;
 
-/** The instructions the roadmap generator runs under. Bump {@link #VERSION} whenever the text changes. */
 public final class RoadmapPrompt {
 
     public static final String VERSION = "roadmap-v7";

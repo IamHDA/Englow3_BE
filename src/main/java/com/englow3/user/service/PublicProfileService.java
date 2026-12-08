@@ -13,10 +13,6 @@ import com.englow3.user.entity.User;
 import com.englow3.user.helper.AvatarPreset;
 import com.englow3.user.repository.UserRepository;
 
-/**
- * Hand-written constructor for the same reason as {@link PublicProfileReaderImpl}: Lombok does not copy {@code @Value},
- * and the two base URLs are what turn stored keys into addresses.
- */
 @Service
 public class PublicProfileService {
 
@@ -31,13 +27,11 @@ public class PublicProfileService {
         this.presetBaseUrl = presetBaseUrl;
     }
 
-    /** The public side of one account, for its wall. */
     @Transactional(readOnly = true)
     public PublicProfileResult wall(UUID userId) {
         User user = userRepo.findById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "No such user"));
         boolean staff = user.getRole() == Role.ADMIN || user.getRole() == Role.STAFF;
-        // The stored key is the whole path, so the banner address is one concatenation, as for the account's own page.
         String bannerUrl = user.getBannerObjectKey() == null ? null : publicBaseUrl + "/" + user.getBannerObjectKey();
         return new PublicProfileResult(user.getId(), user.getDisplayName(),
                 AvatarPreset.urlForStoredKey(user.getAvatarObjectKey(), presetBaseUrl, publicBaseUrl), bannerUrl, staff,

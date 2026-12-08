@@ -4,7 +4,6 @@ import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -56,10 +55,6 @@ public class ExamController {
                 .map(LearnerExamResponse::from)));
     }
 
-    /**
-     * Mapped before {@code /{id}} on purpose: a literal segment and a UUID placeholder both match "placement", and
-     * Spring resolves the more specific pattern first only because this one has no variable.
-     */
     @GetMapping("/placement")
     public ResponseEntity<LearnerExamResponse> placement() {
         return ResponseEntity.ok(LearnerExamResponse.from(learnerExamService.placementExam()));
@@ -70,7 +65,6 @@ public class ExamController {
         return ResponseEntity.ok(LearnerExamResponse.from(learnerExamService.detail(id)));
     }
 
-    /** The paper's skills and parts with question counts - what a practice is picked from. */
     @GetMapping("/{id}/outline")
     public ResponseEntity<ExamOutlineResponse> getOutline(@PathVariable UUID id) {
         return ResponseEntity.ok(ExamOutlineResponse.from(id, learnerExamService.outline(id)));
@@ -94,9 +88,6 @@ public class ExamController {
         try {
             result = examAttemptService.start(command);
         } catch (DataIntegrityViolationException raced) {
-            // Two starts at once - a double click, a second tab - both found nothing open and both inserted; the
-            // partial unique index let one through. The loser asks again, in a fresh transaction, and is handed the
-            // attempt the winner opened rather than a conflict.
             result = examAttemptService.start(command);
         }
         return ResponseEntity.status(result.resumed() ? HttpStatus.OK : HttpStatus.CREATED)

@@ -76,7 +76,6 @@ import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.api.UserDirectory;
 
-/** Exam attempt lifecycle, paper delivery, grading, and result review. */
 @Service
 public class ExamAttemptService {
 
@@ -100,7 +99,6 @@ public class ExamAttemptService {
     private final ScoreConversionRepository conversionRepo;
     private final AttemptSectionResultRepository sectionResultRepo;
 
-    /** The longest clock a learner can set on a practice. */
     static final int MAX_PRACTICE_MINUTES = 300;
 
     public ExamAttemptService(ExamRepository examRepo, ExamAttemptRepository attemptRepo,
@@ -162,11 +160,6 @@ public class ExamAttemptService {
                 .map(attempt -> startedResult(attempt, true));
     }
 
-    /**
-     * Opens a paper as a full attempt or as a practice of some of its parts.
-     * <p>
-     * Each mode has its own active attempt. Replacement is explicit even when the configuration is unchanged.
-     */
     @Transactional
     public ExamAttemptResult start(StartExamAttemptCommand command) {
         Exam exam = requirePublishedExam(command.examId());
@@ -177,7 +170,6 @@ public class ExamAttemptService {
         var active = attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 command.mode(), ExamAttemptStatus.IN_PROGRESS);
         if (active.isPresent() && active.get().isAbandoned(now, fullAttemptGrace)) {
-            // The real test is not picked up again after it was left: it ends, and this start is a fresh sitting.
             finalizeAbandonedLocked(active.get().getId(), now);
             attemptRepo.flush();
             active = java.util.Optional.empty();
@@ -199,15 +191,12 @@ public class ExamAttemptService {
             if (locked.isSectioned()) {
                 locked.setAside(sectionResultRepo.findByExamAttemptId(locked.getId()));
             } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
-                // Finalized now, from what was saved - the same as submitting it, which is what the learner chose.
                 scoreAttempt(locked, storedAnswers(locked.getId()), now);
             }
             attemptRepo.flush();
         } else if (active.isPresent()) {
             ExamAttempt locked = attemptRepo.findByIdForUpdate(active.get().getId()).orElseThrow();
             if (locked.getDeadlineAt() != null) {
-                // Past its deadline and still IN_PROGRESS, so a section is missing and this can only expire it. A
-                // scoring is announced by ExamAttemptSectionService, where the last section comes in.
                 locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
             } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
                 scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
@@ -221,8 +210,6 @@ public class ExamAttemptService {
         ExamAttempt attempt;
         if (practice == null) {
             int questionCount = Math.toIntExact(examRepo.countQuestions(exam.getId()));
-            // Out of what the questions carry, not the figure the paper declares: the two disagree on some older
-            // papers.
             BigDecimal questionsWorth = examRepo.sumQuestionScores(exam.getId());
             BigDecimal maxRawScore = questionsWorth != null && questionsWorth.signum() > 0 ? questionsWorth
                     : exam.getMaxRawScore();
@@ -241,10 +228,6 @@ public class ExamAttemptService {
         return startedResult(saved, false);
     }
 
-    /**
-     * One waiting section per section type of what the attempt covers - the paper, or for a practice the chosen parts -
-     * totalled over its questions as the scoring path does.
-     */
     private List<AttemptSectionResult> notStartedSections(ExamAttempt attempt) {
         return gradingQuery.load(attempt).stream()
                 .collect(Collectors.groupingBy(GradingQuestion::sectionType, LinkedHashMap::new, Collectors.toList()))
@@ -256,10 +239,6 @@ public class ExamAttemptService {
                 .toList();
     }
 
-    /**
-     * An attempt with a deadline shows its sections from the start (a practice of its chosen parts, so named); a single
-     * sitting only once scored.
-     */
     private ExamAttemptResult startedResult(ExamAttempt attempt, boolean resumed) {
         if (attempt.getDeadlineAt() != null) {
             return named(ExamAttemptResult.sectioned(attempt, resumed,
@@ -268,12 +247,6 @@ public class ExamAttemptService {
         return named(ExamAttemptResult.started(attempt, resumed));
     }
 
-    /**
-     * The parts, totals and clock of a practice, checked against the paper before anything is written.
-     *
-     * @param sectioned
-     *            a chosen part is Writing or Speaking, so the practice is handed in section by section
-     */
     private record PracticePlan(Set<UUID> partIds, int questionCount, BigDecimal maxRawScore, Integer timeLimitSeconds,
             boolean sectioned) {
     }
@@ -313,7 +286,6 @@ public class ExamAttemptService {
                 minutes == null ? null : minutes * 60, sectioned);
     }
 
-    /** The attempt with its practised parts named, for the screens that list them. */
     private ExamAttemptResult named(ExamAttemptResult result) {
         if (result.parts().isEmpty()) {
             return result;
@@ -359,8 +331,6 @@ public class ExamAttemptService {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.getExpiresAt());
         }
         if (attempt.isAbandoned(now, fullAttemptGrace)) {
-            // The sitting ended when the learner left it, as heartbeat and start already treat it; the deadline worker
-            // has simply not reached it yet. Answers sent from a screen that came back afterwards do not count.
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.lastSeen());
         }
         return scoreAttempt(attempt, command.answers(), now);
@@ -388,7 +358,6 @@ public class ExamAttemptService {
         events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(),
                 !attempt.isPractice()));
 
-        // A practice never sets a level: it is a chosen slice of the paper, on a clock the learner picked.
         if (exam.getExamType() == ExamType.PLACEMENT && !attempt.isPractice()) {
             placementRecorder.record(attempt.getUserId(), attempt.getId(), attempt.getScorePercentage(),
                     attempt.getStartedAt());
@@ -398,10 +367,6 @@ public class ExamAttemptService {
                 sectionScores(sections)));
     }
 
-    /**
-     * Each section's points, and its band where the certificate converts a whole section. A practice never gets a band:
-     * it covers a chosen slice on a clock the learner picked, and the tables are written for the full section.
-     */
     private List<AttemptSectionResult> sectionResults(Exam exam, ExamAttempt attempt, List<GradingQuestion> questions,
             List<AttemptAnswer> answers, Instant now) {
         Map<UUID, AttemptAnswer> answerByQuestion = answers.stream()
@@ -440,7 +405,6 @@ public class ExamAttemptService {
         return sections.stream().map(ExamAttemptResult.SectionScore::of).toList();
     }
 
-    /** Question numbers over the whole paper, so a practice keeps the numbers its parts have in the full test. */
     private static Map<UUID, QuestionNumbering.Numbers> numbersFor(Exam exam, List<GradingQuestion> wholePaper) {
         return QuestionNumbering.assign(
                 wholePaper.stream()
@@ -488,7 +452,6 @@ public class ExamAttemptService {
     public ExamDraftResult saveDraft(SaveExamDraftCommand c) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(c.attemptId()), c.attemptId());
         if (attempt.isSectioned()) {
-            // Replacing the whole list would bypass each section's clock and wipe the other sections' answers.
             throw new ConflictException("DRAFT_SAVED_PER_SECTION",
                     "Answers of this attempt are saved one section at a time");
         }
@@ -496,7 +459,6 @@ public class ExamAttemptService {
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS || !now.isBefore(attempt.getExpiresAt())) {
             throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");
         }
-        // Before touch(): a save would otherwise revive a sitting that already ended, which heartbeat refuses to do.
         requireNotAbandoned(attempt, now);
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
@@ -512,12 +474,6 @@ public class ExamAttemptService {
         return new ExamDraftResult(c.answers(), draft.getRevision(), draft.getSavedAt());
     }
 
-    /**
-     * The browser is still on this full sitting. False when the sitting is no longer open.
-     * <p>
-     * The browser saying it is still on this sitting. Answers whether the sitting is still open, so a screen that was
-     * away past the grace period learns it was ended rather than finding out on its next save.
-     */
     @Transactional
     public boolean heartbeat(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
@@ -533,11 +489,6 @@ public class ExamAttemptService {
         return true;
     }
 
-    /**
-     * Ends a full sitting nobody has been at for the grace period, scoring what was saved.
-     * <p>
-     * Ends a full sitting nobody has been at, scoring what was saved. The deadline worker's second job.
-     */
     @Transactional
     public void finalizeAbandoned(UUID id) {
         finalizeAbandonedLocked(id, clock.instant());
@@ -549,7 +500,6 @@ public class ExamAttemptService {
             return;
         }
         ExamAttempt attempt = candidate.get();
-        // Dated to the last moment the learner was there, not to when the worker noticed.
         scoreAttempt(attempt, storedAnswers(id), attempt.lastSeen());
     }
 
@@ -576,7 +526,6 @@ public class ExamAttemptService {
         }
     }
 
-    /** The numbers and choice limits travel alongside the tree: the paper itself carries no answer key. */
     private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
     }
 
@@ -659,10 +608,6 @@ public class ExamAttemptService {
         }).toList();
     }
 
-    /**
-     * A full sitting left for longer than the grace is over even before the deadline worker finalizes it. Refused with
-     * the expiry code on purpose: to the screen both mean the sitting has ended and its result is what comes next.
-     */
     private void requireNotAbandoned(ExamAttempt attempt, Instant now) {
         if (attempt.isAbandoned(now, fullAttemptGrace)) {
             throw new ConflictException("ATTEMPT_EXPIRED", "This sitting ended when it was left");

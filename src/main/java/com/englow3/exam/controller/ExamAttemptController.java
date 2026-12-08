@@ -45,7 +45,6 @@ public class ExamAttemptController {
         this.recordingService = recordingService;
     }
 
-    /** The learner's own history, newest first. No review data - that is the result endpoint's job. */
     @GetMapping
     public ResponseEntity<PageResponse<ExamAttemptResponse>> history(@PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity
@@ -62,20 +61,17 @@ public class ExamAttemptController {
         return ResponseEntity.ok(ExamDraftResponse.from(examAttemptService.draft(id)));
     }
 
-    /** The whole draft of a single sitting; an attempt with section clocks saves one section at a time instead. */
     @PutMapping("/{id}/draft")
     public ResponseEntity<ExamDraftResponse> saveDraft(@PathVariable UUID id,
             @Valid @RequestBody SaveExamDraftRequest request) {
         return ResponseEntity.ok(ExamDraftResponse.from(examAttemptService.saveDraft(request.toCommand(id))));
     }
 
-    /** The browser is still on this full sitting; a sitting it stops reporting on is ended after a grace period. */
     @PostMapping("/{id}/heartbeat")
     public ResponseEntity<HeartbeatResponse> heartbeat(@PathVariable UUID id) {
         return ResponseEntity.ok(new HeartbeatResponse(examAttemptService.heartbeat(id)));
     }
 
-    /** Whether the sitting is still open. */
     public record HeartbeatResponse(boolean open) {
     }
 
@@ -85,22 +81,16 @@ public class ExamAttemptController {
         return ResponseEntity.ok(ExamAttemptResponse.from(examAttemptService.submit(request.toCommand(id))));
     }
 
-    /**
-     * Where the attempt stands: its sections and their clocks, the saved draft and what has been marked. A read only; a
-     * section whose clock ran out is handed in by the sweep.
-     */
     @GetMapping("/{id}/sections")
     public ResponseEntity<SectionSittingResponse> sitting(@PathVariable UUID id) {
         return ResponseEntity.ok(SectionSittingResponse.from(sectionService.inspect(id)));
     }
 
-    /** Starts the clock of one section of an attempt over a paper with a submission window. */
     @PostMapping("/{id}/sections/{sectionType}/open")
     public ResponseEntity<SectionSittingResponse> openSection(@PathVariable UUID id, @PathVariable String sectionType) {
         return ResponseEntity.ok(SectionSittingResponse.from(sectionService.openSection(id, sectionType(sectionType))));
     }
 
-    /** The answers of this section only, replacing its earlier draft; other sections' drafts are kept. */
     @PutMapping("/{id}/sections/{sectionType}/draft")
     public ResponseEntity<SectionSittingResponse> saveSectionDraft(@PathVariable UUID id,
             @PathVariable String sectionType, @Valid @RequestBody SaveExamDraftRequest request) {
@@ -108,7 +98,6 @@ public class ExamAttemptController {
                 SectionSittingResponse.from(sectionService.saveDraft(request.toCommand(id), sectionType(sectionType))));
     }
 
-    /** The answers of this section only; the attempt is scored once every required section is in. */
     @PostMapping("/{id}/sections/{sectionType}/submit")
     public ResponseEntity<SectionSittingResponse> submitSection(@PathVariable UUID id, @PathVariable String sectionType,
             @Valid @RequestBody SubmitExamAttemptRequest request) {
@@ -121,7 +110,6 @@ public class ExamAttemptController {
         return ResponseEntity.ok(SectionSittingResponse.from(sectionService.skipSection(id, sectionType(sectionType))));
     }
 
-    /** PUT the WAV recording to the returned URL, then seal it; the section hand-in seals it too if still unsealed. */
     @PostMapping("/{id}/recordings")
     public ResponseEntity<RecordingTicketResponse> recordingTicket(@PathVariable UUID id,
             @Valid @RequestBody RecordingTicketRequest request) {

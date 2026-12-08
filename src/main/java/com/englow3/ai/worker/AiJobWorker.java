@@ -30,19 +30,16 @@ import com.englow3.ai.service.AiJobQueued;
 
 import jakarta.annotation.PreDestroy;
 
-/** Two reserved lanes. Claim only work that can start now; external I/O never holds a DB transaction. */
 @Component
 @ConditionalOnProperty(name = { "app.ai.enabled", "app.ai.worker.enabled" }, havingValue = "true")
 public class AiJobWorker implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(AiJobWorker.class);
-    /** A job that cannot start an attempt this long after it was queued is dropped: its learner has moved on. */
     private static final Duration EXPIRY = Duration.ofMinutes(15);
     private final AiJobWorkerQueue queue;
     private final Map<String, AiJobHandler> handlers;
     private final Duration lockTimeout;
     private final Duration maxRun;
     private final AiServiceReadiness readiness;
-    /** One thread per lane: tutor and grading. */
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean tutorBusy = new AtomicBoolean();
@@ -76,7 +73,6 @@ public class AiJobWorker implements AutoCloseable {
         dispatch(gradingBusy, List.of("ROADMAP_GENERATION", "ANSWER_GRADING"));
     }
 
-    /** No database or provider I/O on the submitting request's after-commit callback. */
     @TransactionalEventListener
     public void queued(AiJobQueued event) {
         wake();
@@ -91,7 +87,6 @@ public class AiJobWorker implements AutoCloseable {
                 drain();
             });
         } catch (RejectedExecutionException stopping) {
-            // A committed job stays durable for the next worker even during graceful shutdown.
             wakeupQueued.set(false);
         }
     }
@@ -150,7 +145,6 @@ public class AiJobWorker implements AutoCloseable {
                         "Processing exceeded its time budget");
             }
         } catch (RuntimeException failure) {
-            // Provider/parser exceptions can contain learner text or response bodies.
             log.error("AI computation failed id={} exceptionType={}", job.getId(), failure.getClass().getSimpleName());
             outcome = AiJobHandler.Outcome.transientFailure("AI_JOB_HANDLER_ERROR", "Processing failed");
         }
@@ -162,7 +156,6 @@ public class AiJobWorker implements AutoCloseable {
             }))
                 gaveUp(job, result.errorCode());
         } catch (RuntimeException failure) {
-            // A completion transaction rolled back. Its durable job remains recoverable.
             log.error("AI completion failed id={} exceptionType={}", job.getId(), failure.getClass().getSimpleName());
         } finally {
             log.info("AI attempt finished id={} type={} durationMs={} success={}", job.getId(), job.getJobType(),

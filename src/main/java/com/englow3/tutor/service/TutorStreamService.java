@@ -17,7 +17,6 @@ import com.englow3.user.api.UserDirectory;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 
-/** Authorized subscriptions replay the durable partial reply. They never enqueue provider work. */
 @Service
 @RequiredArgsConstructor
 public class TutorStreamService {

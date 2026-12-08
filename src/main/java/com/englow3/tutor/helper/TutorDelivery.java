@@ -6,7 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
 
-/** Request fingerprints use length framing so delimiters in learner text cannot collide. */
 public final class TutorDelivery {
     private TutorDelivery() {
     }

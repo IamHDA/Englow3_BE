@@ -12,20 +12,10 @@ import com.englow3.shared.error.TooManyRequestsException;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * A ceiling on how often one person may do one expensive thing - exporting a whole history, for instance, which reads a
- * dozen tables.
- * <p>
- * In memory and per instance, deliberately. This is a guard against a script or a stuck retry loop, not an accounting
- * system: with two instances a determined caller gets twice the allowance, which is still bounded, and nothing is
- * written to the database to throttle a request that was meant to be cheap to refuse. Anything that must hold exactly -
- * the AI budget - is counted in the database instead.
- */
 @Component
 @RequiredArgsConstructor
 public class UserRateLimiter {
 
-    /** Far above the people one instance serves; only there so a flood of distinct ids cannot grow the map forever. */
     private static final int MAX_TRACKED = 50_000;
 
     private final Clock clock;
@@ -35,11 +25,6 @@ public class UserRateLimiter {
 
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
-    /**
-     * Counts one use of {@code action} by {@code userId}, or refuses it once {@code max} uses have happened inside the
-     * current {@code window}. The window opens at the first use and closes after its length, so the allowance renews in
-     * steps rather than sliding.
-     */
     public void check(UUID userId, String action, int max, Duration window) {
         Instant now = clock.instant();
         if (windows.size() >= MAX_TRACKED) {

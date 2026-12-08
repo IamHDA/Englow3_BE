@@ -15,11 +15,6 @@ public interface LearnerProfileRepository extends JpaRepository<LearnerProfile, 
 
     Optional<LearnerProfile> findByUserId(UUID userId);
 
-    /**
-     * The profile for a write, its row locked until the transaction ends. Every writer goes through here, so a level
-     * measured by a graded test and an onboarding answer saved at the same moment run one after the other and neither
-     * overwrites the other's fields.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from LearnerProfile p where p.userId = :userId")
     Optional<LearnerProfile> lockByUserId(UUID userId);

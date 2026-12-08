@@ -29,11 +29,6 @@ public interface DictationLessonRepository extends JpaRepository<DictationLesson
     Page<DictationLesson> searchByStatus(@Param("status") DictationLessonStatus status, @Param("topic") String topic,
             @Param("title") String title, Pageable pageable);
 
-    /**
-     * The authoring list, which unlike the catalogue must show every status - an administrator with no way to see a
-     * draft has no way to review one. A null status means "all", so one query serves both the full list and the review
-     * queue.
-     */
     @Query("""
             select c from DictationLesson c
             where (:status is null or c.status = :status)

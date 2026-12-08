@@ -11,7 +11,6 @@ import com.englow3.shared.storage.ImageFileHeader;
 import com.englow3.shared.storage.ObjectStorageClient;
 import lombok.extern.slf4j.Slf4j;
 
-/** Direct browser uploads, sealed to a different key before it can be attached to a draft. */
 @Service
 @Slf4j
 public class ExamMediaUploadService {
@@ -57,7 +56,6 @@ public class ExamMediaUploadService {
             throw new BadRequestException("MEDIA_CONTENT_MISMATCH", "The upload format does not match its ticket");
         boolean audio = before.contentType().startsWith("audio/");
         String target = examId + (audio ? "/audios/" : "/images/") + UUID.randomUUID() + "." + ext;
-        // Validate the immutable copy, never a source that an outstanding PUT could replace between checks.
         storage.copy(bucket, source, target);
         try {
             var stored = storage.metadata(bucket, target);

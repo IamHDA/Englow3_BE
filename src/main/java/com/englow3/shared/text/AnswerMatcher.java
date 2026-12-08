@@ -10,44 +10,13 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Whether a typed answer says the same thing as an accepted one. Both are read into a canonical form in which different
- * notations of one thing coincide - "15 May", "May 15th" and "the fifteenth of May"; "6.30 pm", "6:30 p.m." and
- * "18:30"; "£150", "150 pounds" and "£150.00"; "thirteen" and "13" - while different things stay different. A learner
- * who wrote the right answer in another accepted notation has the answer right; marking the notation would be marking
- * typing, not English.
- * <p>
- * What is forgiven, and nothing else:
- * <ul>
- * <li>case, repeated whitespace, curly against straight quotes, punctuation around the answer or a word ("10.",
- * "\"ten\""), a hyphen against a space between words ("seventy-two", "seventy two"), and "1,000" against "1000";</li>
- * <li>number words against digits ("two hundred and fifty", "a hundred") and word against numeric ordinals
- * ("eighteenth", "18th"); an ordinal never equals a cardinal, so "first" is not "1";</li>
- * <li>dates: a day and a month in either order, ordinal or not, with an optional "the" before the day and "of" after
- * it, and the usual month abbreviations ("15 Feb", "Sept 3");</li>
- * <li>times: "6.30", "6:30", "six thirty", "half past six", "quarter to seven", "9 o'clock"; "am"/"pm" in any spelling
- * ("PM", "p.m.", attached or not), and the 24-hour clock ("18:30" is 6:30 pm). An accepted time without a marker
- * accepts the same clock time with either marker; an accepted time with one (or a 24-hour time past noon) needs the
- * same half of the day;</li>
- * <li>money: "£", "$" and "€" against pounds, dollars and euros (singular or plural), with or without ".00"; a bare
- * number is never an amount of money;</li>
- * <li>"%", "percent" and "per cent";</li>
- * <li>simple fractions: "1/3" against "one third" and "a third", "a half", "three quarters";</li>
- * <li>ranges: "30-40", "30 - 40", "30 to 40", "thirty to forty".</li>
- * </ul>
- * An extra or missing word is never forgiven: "the library" is not "library", because the only "the" and "of" that are
- * dropped are those of a date. Spelling variants and plurals other than currency names are not forgiven either.
- */
 public final class AnswerMatcher {
 
-    /** One unit of the canonical form. */
     private sealed interface Token permits Word, Time {
 
-        /** Whether this token, read from an accepted answer, accepts {@code given}, read from the learner's. */
         boolean accepts(Token given);
     }
 
-    /** Anything that is compared exactly: a word, a number, an ordinal ("#18"), a date, an amount, a range dash. */
     private record Word(String key) implements Token {
 
         @Override
@@ -56,7 +25,6 @@ public final class AnswerMatcher {
         }
     }
 
-    /** A clock time on the 12-hour dial, with the half of the day when the answer says which. */
     private record Time(int hour, int minute, Half half) implements Token {
 
         @Override
@@ -70,18 +38,15 @@ public final class AnswerMatcher {
         ANY, AM, PM
     }
 
-    /** A piece of the answer on its way through the passes below. */
     private sealed interface Piece permits Text, Num, Decimal, Clock {
     }
 
     private record Text(String key) implements Piece {
     }
 
-    /** A whole number; {@code spelled} when it was written in words, which only "six thirty" as a time cares about. */
     private record Num(long value, boolean spelled) implements Piece {
     }
 
-    /** A numeral with a decimal part: an amount after a currency, else "6.30" is a time when it can be one. */
     private record Decimal(String whole, String fraction) implements Piece {
     }
 
@@ -114,7 +79,6 @@ public final class AnswerMatcher {
             Map.entry("sept", "september"), Map.entry("october", "october"), Map.entry("oct", "october"),
             Map.entry("november", "november"), Map.entry("nov", "november"), Map.entry("december", "december"),
             Map.entry("dec", "december"));
-    /** Abbreviations that are read as a month even outside a date; "jan", "mar" and "may" are also words or names. */
     private static final Set<String> STANDALONE_MONTH_ABBREVIATIONS = Set.of("feb", "apr", "jun", "jul", "aug", "sep",
             "sept", "oct", "nov", "dec");
     private static final Map<String, Integer> DENOMINATORS = Map.ofEntries(Map.entry("half", 2), Map.entry("halves", 2),
@@ -127,10 +91,6 @@ public final class AnswerMatcher {
     private AnswerMatcher() {
     }
 
-    /**
-     * Whether {@code given} is the answer {@code accepted} stands for. Not symmetric: an accepted "6:30" accepts "6:30
-     * pm", but an accepted "6:30 pm" does not accept "6:30". A blank answer never matches.
-     */
     public static boolean matches(String accepted, String given) {
         List<Token> expected = tokens(accepted);
         List<Token> actual = tokens(given);
@@ -145,7 +105,6 @@ public final class AnswerMatcher {
         return true;
     }
 
-    /** The canonical form as text, for tests and diagnostics: "15th May" reads "date:may-15". */
     static String canonical(String text) {
         return String.join(" ", tokens(text).stream().map(AnswerMatcher::describe).toList());
     }
@@ -168,8 +127,6 @@ public final class AnswerMatcher {
         pieces = ranges(pieces);
         return pieces.stream().map(AnswerMatcher::token).toList();
     }
-
-    // ---- reading the text ----------------------------------------------------------------------------------------
 
     private static List<Piece> pieces(String text) {
         List<Piece> pieces = new ArrayList<>();
@@ -260,10 +217,6 @@ public final class AnswerMatcher {
         return TRAILING_EDGE.matcher(LEADING_EDGE.matcher(text).replaceAll("")).replaceAll("");
     }
 
-    /**
-     * A numeral as written. A whole number with a leading zero ("0161") stays as typed, so it never equals the number
-     * without the zero; so does one too long to be a quantity anyone types as a number.
-     */
     private static Piece number(String raw, String whole, String fraction) {
         String digits = whole.replace(",", "");
         if (fraction != null) {
@@ -275,13 +228,11 @@ public final class AnswerMatcher {
         return new Num(Long.parseLong(digits), false);
     }
 
-    /** "£150", "150£" and "150 pounds" all read "£150"; "£150.00" is "£150". */
     private static String amount(String symbol, String whole, String fraction) {
         BigDecimal value = new BigDecimal(whole.replace(",", "") + (fraction == null ? "" : "." + fraction));
         return symbol + value.stripTrailingZeros().toPlainString();
     }
 
-    /** A clock time written with digits, or empty when it cannot be one ("25:00", "6:75"). */
     private static Optional<Clock> clock(String hour, String minute) {
         int h = Integer.parseInt(hour);
         int m = Integer.parseInt(minute);
@@ -294,11 +245,8 @@ public final class AnswerMatcher {
         if (h > 12) {
             return Optional.of(new Clock(h - 12, m, Half.PM));
         }
-        // "06:30" is the 24-hour clock's way of writing the morning.
         return Optional.of(new Clock(h, m, hour.length() == 2 && hour.startsWith("0") ? Half.AM : Half.ANY));
     }
-
-    // ---- the passes ----------------------------------------------------------------------------------------------
 
     private static List<Piece> numberWords(List<Piece> pieces) {
         List<String> keys = pieces.stream().map(p -> p instanceof Text text ? text.key() : "").toList();
@@ -319,10 +267,6 @@ public final class AnswerMatcher {
         return out;
     }
 
-    /**
-     * "150 pounds", "£ 150" and "12.50 euros" become amounts (a decimal before a currency is never a time), and "per
-     * cent" is "percent".
-     */
     private static List<Piece> money(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -358,7 +302,6 @@ public final class AnswerMatcher {
         };
     }
 
-    /** Time phrases, the 12-hour markers and "o'clock"; "am" after anything but a time or an hour is the verb. */
     private static List<Piece> times(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -410,7 +353,6 @@ public final class AnswerMatcher {
         return out;
     }
 
-    /** "half past six", "quarter past six", "quarter to seven" starting at {@code i}. */
     private static Optional<Clock> pastOrTo(List<Piece> pieces, int i) {
         if (i + 2 >= pieces.size()) {
             return Optional.empty();
@@ -428,10 +370,6 @@ public final class AnswerMatcher {
         return Optional.of(new Clock(past ? h : (h == 1 ? 12 : h - 1), minutes, Half.ANY));
     }
 
-    /**
-     * A marker after a time or an hour. A marker that contradicts a 24-hour time ("18:30 am") leaves a token that
-     * matches nothing but the same contradiction.
-     */
     private static Optional<Piece> mark(Piece previous, Half half) {
         if (previous instanceof Clock clock) {
             if (clock.half() == Half.ANY || clock.half() == half) {
@@ -445,7 +383,6 @@ public final class AnswerMatcher {
         return Optional.empty();
     }
 
-    /** "[the] 15[th] [of] May" and "May [the] 15[th]" become "date:may-15". */
     private static List<Piece> dates(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -491,7 +428,6 @@ public final class AnswerMatcher {
         return value >= 1 && value <= 31 ? Optional.of((int) value) : Optional.empty();
     }
 
-    /** "one third", "a third" and "1/3" read "1/3"; "three quarters" reads "3/4". Nothing larger, nothing reduced. */
     private static List<Piece> fractions(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         int i = 0;
@@ -511,10 +447,6 @@ public final class AnswerMatcher {
         return out;
     }
 
-    /**
-     * "to" between two quantities is a range dash, so "30 to 40" is "30-40". A dash anywhere else is punctuation and is
-     * dropped.
-     */
     private static List<Piece> ranges(List<Piece> pieces) {
         List<Piece> out = new ArrayList<>();
         for (int i = 0; i < pieces.size(); i++) {

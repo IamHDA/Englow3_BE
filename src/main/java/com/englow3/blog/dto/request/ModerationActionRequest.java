@@ -7,7 +7,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** What to do to a post or a comment, and why: HIDE, RESTORE, REMOVE or DISMISS, always with a reason. */
 public record ModerationActionRequest(@NotNull BlogModerationActionType action,
         @NotBlank @Size(max = 500) String reason) {
 

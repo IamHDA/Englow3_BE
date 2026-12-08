@@ -15,11 +15,6 @@ import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * The user module owns internal identity, current roles and author scopes. Identity mappings are cached; privileged
- * HTTP requests read the current database role once to reject revoked JWT roles immediately. Learner requests keep
- * local JWT verification and need no role lookup.
- */
 @Service
 @RequiredArgsConstructor
 public class UserDirectoryImpl implements UserDirectory {
@@ -34,7 +29,6 @@ public class UserDirectoryImpl implements UserDirectory {
         return currentUser.hasRole("ADMIN") ? null : requireCurrentUserId();
     }
 
-    /** Far above the learners one instance serves; only there so a flood of distinct tokens cannot grow it forever. */
     private static final int MAX_CACHED_IDS = 10_000;
 
     private final UserRepository userRepo;
@@ -52,11 +46,6 @@ public class UserDirectoryImpl implements UserDirectory {
                 .toList();
     }
 
-    /**
-     * Auth provider id to internal id. The pair is written once by the Supabase sync trigger and nothing updates or
-     * deletes a user row, so it cannot go stale. Almost every endpoint starts here, and against a database a region
-     * away the lookup was a round trip of its own - 100-200 ms on each request for an answer that never changes.
-     */
     private final Map<UUID, UUID> userIds = new ConcurrentHashMap<>();
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -73,11 +62,6 @@ public class UserDirectoryImpl implements UserDirectory {
         userIds.remove(authProviderId);
     }
 
-    /**
-     * A valid token whose subject matches no row means the Supabase sync trigger did not fire - a real defect, and one
-     * worth surfacing rather than papering over, so it is a 404 with a code that says what is missing. That answer is
-     * not cached: the row may yet arrive.
-     */
     public UUID requireCurrentUserId() {
         UUID authProviderId = currentUser.authProviderId();
         UUID cached = userIds.get(authProviderId);

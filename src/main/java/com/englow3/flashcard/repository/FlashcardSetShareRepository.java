@@ -16,7 +16,6 @@ public interface FlashcardSetShareRepository extends JpaRepository<FlashcardSetS
     @Query("select s.id.userId from FlashcardSetShare s where s.id.flashcardSetId = :setId order by s.createdAt, s.id.userId")
     List<UUID> findUserIdsBySetId(@Param("setId") UUID setId);
 
-    /** Flushed first so a replace (delete, then insert the new list) never collides with rows still pending. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("delete from FlashcardSetShare s where s.id.flashcardSetId = :setId")
     int deleteBySetId(@Param("setId") UUID setId);

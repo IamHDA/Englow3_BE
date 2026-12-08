@@ -4,7 +4,6 @@ import java.util.UUID;
 
 import com.englow3.flashcard.entity.Flashcard;
 
-/** A card as its owner edits it: what they wrote, without anyone's study progress. */
 public record PersonalCardResult(UUID id, int orderNo, String lemma, String definitionVi, String partOfSpeech,
         String ipaUs, String definitionEn, String exampleSentence, String exampleTranslationVi, String mnemonicTipVi) {
 

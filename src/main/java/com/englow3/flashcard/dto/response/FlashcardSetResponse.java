@@ -8,10 +8,6 @@ import com.englow3.flashcard.entity.FlashcardSetKind;
 import com.englow3.flashcard.entity.FlashcardSetVisibility;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * {@code owner} is set on a learner's own set only; a catalogue set shows no author. {@code canEdit} is true only for
- * the viewer's own personal set.
- */
 public record FlashcardSetResponse(UUID id, String slug, String name, String description, String topic,
         @Schema(nullable = true) String targetLevel, long cardCount, long dueCount, long masteredCount,
         @Schema(nullable = true) Instant lastStudiedAt, FlashcardSetKind kind, FlashcardSetVisibility visibility,

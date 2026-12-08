@@ -10,13 +10,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * An image of a post. It is uploaded before the post that shows it is saved, so {@code postId} is null until that post
- * is saved; an image nobody attached within a day is swept with its object. A plain row: {@code postId} is never
- * written through this entity but only by {@code BlogPostImageRepository.attach}, which is conditional - it takes the
- * image only while nobody else has - and that is what keeps one image from ending up in two posts. {@code uploaderId}
- * is null once the uploader's account is erased; an image attached to a post stays with it.
- */
 @Entity
 @Table(name = "blog_post_images")
 @Getter

@@ -9,11 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One numbered part of a section - Part 1 through Part 7 of a TOEIC L&R paper. See {@link ExamSection} for why there is
- * no association to its parent, no setter, and a {@code create(...)} factory instead. The {@code metadata jsonb} column
- * nothing read is gone (V121); a value a screen needs gets a typed column of its own.
- */
 @Entity
 @Table(name = "section_parts")
 @Getter

@@ -9,7 +9,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 
-/** Owner-scoped Tutor data only. Queue content is erased through the owning AI API. */
 @Repository
 @RequiredArgsConstructor
 public class TutorDataRepository {
@@ -34,7 +33,6 @@ public class TutorDataRepository {
                     "select to_jsonb(m)::text as data from tutor_messages m join tutor_conversations c on c.id=m.tutor_conversation_id where c.user_id=:user order by m.id";
             case "VERSIONS" ->
                     "select to_jsonb(v)::text as data from tutor_reply_versions v join tutor_messages m on m.id=v.message_id join tutor_conversations c on c.id=m.tutor_conversation_id where c.user_id=:user order by v.id";
-            // Reviewer notes and assignee identity are not part of the learner's export.
             case "REPORTS" ->
                     "select jsonb_build_object('id',r.id,'messageId',r.message_id,'revision',r.revision,'note',r.learner_note,'status',r.status,'createdAt',r.created_at,'resolvedAt',r.resolved_at)::text as data from tutor_reports r where r.reporter_id=:user order by r.id";
             case "MEMORY" ->
@@ -57,7 +55,6 @@ public class TutorDataRepository {
         jdbc.sql(
                 "insert into tutor_deleted_requests(user_id,client_message_id) select user_id,client_message_id from tutor_requests where user_id=:user on conflict do nothing")
                 .param("user", user).update();
-        // Preserve the audit action/time, erase free-text support notes tied to the removed reports.
         jdbc.sql(
                 "update tutor_audit set note=null where target_id in (select id from tutor_reports where reporter_id=:user)")
                 .param("user", user).update();

@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 public class ExamBlueprintQuery {
     private final JdbcClient jdbc;
 
-    /** {@code taskTypes}: the {@code questions.task_type} of each written or spoken question in the part. */
     public record Part(UUID sectionId, String skill, int seconds, int orderNo, long questions, BigDecimal marks,
             boolean audio, boolean text, boolean choicesOnly, List<String> taskTypes) {
         public Part(UUID sectionId, String skill, int seconds, int orderNo, long questions, BigDecimal marks,

@@ -35,19 +35,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByAuthProviderId(UUID authProviderId);
 
-    /**
-     * The signed-in user for a write, the row locked until the transaction ends. Every service that changes a user
-     * loads it through here or {@link #lockById}, so two writes to one account run one after the other.
-     */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select u from User u where u.authProviderId=:authProviderId")
     Optional<User> lockByAuthProviderId(
             @org.springframework.data.repository.query.Param("authProviderId") UUID authProviderId);
 
-    /**
-     * Learners by display name, for the friend search. Never staff, and never an email match: an address is not
-     * something another learner may probe for. {@code excluded} must not be empty.
-     */
     @org.springframework.data.jpa.repository.Query("""
             select u from User u
             where u.role = com.englow3.user.entity.Role.LEARNER
@@ -61,7 +53,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByIdAndRole(UUID id, com.englow3.user.entity.Role role);
 
-    /** Shared row locks conflict with role updates, without serializing independent requests by the same learner. */
     @org.springframework.data.jpa.repository.Query(value = "select id from users where id in (:ids) and role = 'LEARNER' order by id for share", nativeQuery = true)
     java.util.List<UUID> lockLearners(
             @org.springframework.data.repository.query.Param("ids") java.util.Collection<UUID> ids);

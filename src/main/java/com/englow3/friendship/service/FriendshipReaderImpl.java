@@ -13,7 +13,6 @@ import com.englow3.friendship.repository.FriendshipRepository;
 
 import lombok.RequiredArgsConstructor;
 
-/** Reads only, and caches nothing: an unfriend must take effect on the very next request. */
 @Service
 @RequiredArgsConstructor
 public class FriendshipReaderImpl implements FriendshipReader {

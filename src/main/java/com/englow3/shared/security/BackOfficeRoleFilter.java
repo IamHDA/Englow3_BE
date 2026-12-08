@@ -13,7 +13,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-/** One indexed role lookup for privileged HTTP calls; learner requests retain local JWT verification. */
 public final class BackOfficeRoleFilter extends OncePerRequestFilter {
     private final UserDirectory users;
     private final ObjectMapper mapper;

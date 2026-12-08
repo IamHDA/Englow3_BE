@@ -17,11 +17,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * The test that closes a stage: a mock paper at a score, or the level check - a sitting of the LEVEL_CHECK paper - at a
- * band. A result is taken once per sitting and only from a sitting that is finished and scored - the service
- * establishes that the sitting is the learner's own before it gets here.
- */
 @Entity
 @Table(name = "roadmap_milestones")
 @Getter
@@ -30,7 +25,6 @@ public class RoadmapMilestone extends BasePersistedEntity {
     private UUID stageId;
     @Enumerated(EnumType.STRING)
     private MilestoneKind kind;
-    /** Null only on a row from before D-EXAM-1, which named no paper; such a milestone is never passed. */
     private UUID examId;
     private BigDecimal requiredScore;
     @Enumerated(EnumType.STRING)
@@ -77,18 +71,6 @@ public class RoadmapMilestone extends BasePersistedEntity {
         return milestone;
     }
 
-    /**
-     * A sitting of the mock paper.
-     *
-     * @param examId
-     *            the paper the sitting was of
-     * @param scored
-     *            the sitting is finished and graded
-     * @param full
-     *            the whole paper rather than a practice of chosen parts
-     * @param score
-     *            on the certificate's scale: TOEIC points, or the IELTS overall band
-     */
     public void recordMockSitting(UUID attemptId, UUID examId, boolean scored, boolean full, BigDecimal score,
             Instant now) {
         requireKind(MilestoneKind.CERTIFICATE_MOCK);
@@ -105,7 +87,6 @@ public class RoadmapMilestone extends BasePersistedEntity {
         settle(score.compareTo(requiredScore) >= 0, now);
     }
 
-    /** A scored sitting of the level-check paper, kept as the milestone's result attempt. */
     public void recordLevelCheck(UUID examAttemptId, CefrLevel level, Instant now) {
         requireKind(MilestoneKind.LEVEL_CHECK);
         requireOpenFor(examAttemptId.equals(resultExamAttemptId));

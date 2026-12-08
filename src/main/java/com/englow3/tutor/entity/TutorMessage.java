@@ -14,7 +14,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/** One turn. The learner's arrives complete; the tutor's arrives empty and is filled when the provider answers. */
 @Entity
 @Table(name = "tutor_messages")
 @Getter
@@ -43,7 +42,6 @@ public class TutorMessage {
     @Column(nullable = false)
     private TutorMessageStatus status;
 
-    /** Null while a reply is pending. Not blank - "not answered yet" and "answered with nothing" are different. */
     @Column
     private String content;
 
@@ -121,7 +119,6 @@ public class TutorMessage {
     protected TutorMessage() {
     }
 
-    /** What the learner typed. Stored before anything is asked of a provider, so nothing they said can be lost. */
     public static TutorMessage fromLearner(UUID conversationId, int orderNo, String content) {
         TutorConversation.requireMessage(content);
 
@@ -135,12 +132,6 @@ public class TutorMessage {
         return message;
     }
 
-    /**
-     * The tutor's side of the turn, written empty.
-     * <p>
-     * The row exists before the answer does so the screen has something to show as pending, and so a reply that arrives
-     * has somewhere to land that is already in the right place in the transcript.
-     */
     public static TutorMessage awaitingReply(UUID conversationId, int orderNo) {
         TutorMessage message = new TutorMessage();
         message.id = UUID.randomUUID();
@@ -151,7 +142,6 @@ public class TutorMessage {
         return message;
     }
 
-    /** Fills a pending reply. An answer of only whitespace is not an answer and is recorded as a failure. */
     public void answer(String content, String model, String promptVersion, Integer inputTokens, Integer outputTokens,
             Instant now) {
         requirePending("answered");
@@ -169,12 +159,6 @@ public class TutorMessage {
         this.errorCode = null;
     }
 
-    /**
-     * Gives up on a reply.
-     * <p>
-     * Only called once no retry is coming. A learner told "that failed" who then watches it succeed has been told
-     * something untrue, so a failure that is still being retried leaves this row pending.
-     */
     public void fail(String errorCode, Instant now) {
         requirePending("failed");
         this.status = TutorMessageStatus.FAILED;
@@ -182,12 +166,6 @@ public class TutorMessage {
         this.answeredAt = now;
     }
 
-    /**
-     * Records that the learner says this answer is wrong or inappropriate.
-     * <p>
-     * Only an assistant turn can be reported: reporting your own message means nothing, and allowing it would put rows
-     * in the review queue that no reviewer can act on.
-     */
     public void report(Instant now) {
         if (role != TutorMessageRole.ASSISTANT) {
             throw new ConflictException("TUTOR_MESSAGE_NOT_REPORTABLE", "Only the tutor's own answers can be reported");
