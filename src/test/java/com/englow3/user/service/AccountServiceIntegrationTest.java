@@ -130,6 +130,22 @@ class AccountServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     /**
+     * The profile's placement attempt restricts the attempt's deletion, so the profile has to go before the attempt.
+     */
+    @Test
+    void removesALearnerWhoseProfileRecordsAPlacementAttempt() {
+        UUID attempt = sit(userId);
+        jdbc.sql("insert into learner_profiles (id, user_id, placement_attempt_id) values (gen_random_uuid(), :u, :a)")
+                .param("u", userId).param("a", attempt).update();
+
+        account.erase(email);
+
+        assertThat(count("learner_profiles", "user_id", userId)).isZero();
+        assertThat(count("exam_attempts", "user_id", userId)).isZero();
+        assertThat(count("users", "id", userId)).isZero();
+    }
+
+    /**
      * A spoken exam answer keeps the key of its sealed recording, and so does its grading. Erasure removes the file
      * and, with the user, every grading of the learner's answers and the review assignments hanging off them.
      */
