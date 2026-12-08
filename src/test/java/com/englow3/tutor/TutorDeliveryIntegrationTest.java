@@ -19,10 +19,16 @@ import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 import com.englow3.tutor.dto.result.TutorConversationResult;
 import com.englow3.tutor.service.TutorReplyWriter;
 import com.englow3.tutor.service.TutorService;
+import com.englow3.tutor.service.TutorAccessService;
+import com.englow3.tutor.service.TutorConversationService;
 
 class TutorDeliveryIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     TutorService service;
+    @Autowired
+    TutorAccessService access;
+    @Autowired
+    TutorConversationService conversations;
     @Autowired
     TutorReplyWriter writer;
     @Autowired
@@ -33,7 +39,7 @@ class TutorDeliveryIntegrationTest extends PostgresIntegrationTest {
     void setup() {
         user = new LearnerFixture(jdbc).learner();
         SignedIn.as(jdbc, user);
-        ReflectionTestUtils.setField(service, "enabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
     }
 
     @AfterEach
@@ -60,7 +66,7 @@ class TutorDeliveryIntegrationTest extends PostgresIntegrationTest {
             UUID id = results.getFirst().get().conversation().id();
             for (var result : results)
                 assertThat(result.get().conversation().id()).isEqualTo(id);
-            assertThat(service.conversation(id).messages()).hasSize(2);
+            assertThat(conversations.conversation(id).messages()).hasSize(2);
             assertThat(jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :id").param("id", user)
                     .query(Long.class).single()).isEqualTo(1);
         }
@@ -82,16 +88,16 @@ class TutorDeliveryIntegrationTest extends PostgresIntegrationTest {
         var first = service
                 .send(new SendTutorMessageCommand(null, "Explain articles.", null, UUID.randomUUID(), null, false));
         UUID conversation = first.conversation().id(), answer = first.messages().get(1).id();
-        service.cancel(conversation, answer);
-        assertThat(service.reply(conversation, answer).status()).isEqualTo("CANCELLED");
+        conversations.cancel(conversation, answer);
+        assertThat(conversations.reply(conversation, answer).status()).isEqualTo("CANCELLED");
         UUID key = UUID.randomUUID();
         var restarted = service.restart(conversation, answer, key, false);
         assertThat(restarted.messages().get(1).revision()).isEqualTo(1);
         service.restart(conversation, answer, key, false);
         writer.storeReply(answer, 0, "Stale answer", "test", 1, 1);
-        assertThat(service.reply(conversation, answer).status()).isEqualTo("PENDING");
+        assertThat(conversations.reply(conversation, answer).status()).isEqualTo("PENDING");
         writer.storeReply(answer, 1, "Use an before a vowel sound.", "test", 1, 1);
-        assertThat(service.reply(conversation, answer).content()).contains("vowel");
+        assertThat(conversations.reply(conversation, answer).content()).contains("vowel");
         assertThat(jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :id").param("id", user)
                 .query(Long.class).single()).isEqualTo(2);
     }
@@ -102,7 +108,7 @@ class TutorDeliveryIntegrationTest extends PostgresIntegrationTest {
         var first = service.send(new SendTutorMessageCommand(null, "Explain articles.", null, key, null, false));
         SignedIn.as(jdbc, new LearnerFixture(jdbc).learner());
         assertThatThrownBy(() -> service.receipt(key)).hasMessageContaining("not been accepted");
-        assertThatThrownBy(() -> service.cancel(first.conversation().id(), first.messages().get(1).id()))
+        assertThatThrownBy(() -> conversations.cancel(first.conversation().id(), first.messages().get(1).id()))
                 .hasMessageContaining("not found");
     }
 }

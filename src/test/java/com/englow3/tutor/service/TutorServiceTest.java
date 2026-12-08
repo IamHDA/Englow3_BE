@@ -55,23 +55,31 @@ class TutorServiceTest {
 
     private final com.englow3.tutor.service.TutorPolicyService policy = mock(
             com.englow3.tutor.service.TutorPolicyService.class);
-    private final TutorService service = new TutorService(conversationRepo, messageRepo, aiJobQueue, userDirectory,
-            JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
-            mock(com.englow3.tutor.repository.TutorRequestRepository.class),
-            mock(com.englow3.tutor.repository.TutorReplyVersionRepository.class),
+    private final com.englow3.tutor.repository.TutorRequestRepository requestRepo = mock(
+            com.englow3.tutor.repository.TutorRequestRepository.class);
+    private final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private final TutorAccessService access = new TutorAccessService(conversationRepo, messageRepo, requestRepo,
+            mock(com.englow3.tutor.repository.TutorDataRepository.class), aiJobQueue, policy);
+    private final TutorMemoryService memory = new TutorMemoryService(access, messageRepo,
+            mock(com.englow3.tutor.repository.TutorMemoryRepository.class), requestRepo, aiJobQueue, userDirectory,
+            policy, mapper, CLOCK);
+    private final TutorReplyJobService replyJobs = new TutorReplyJobService(aiJobQueue, mapper, policy,
+            mock(com.englow3.tutor.service.TutorKnowledgeService.class), memory,
             mock(com.englow3.user.api.LearnerContextReader.class),
-            mock(com.englow3.tutor.service.TutorKnowledgeService.class),
-            mock(com.englow3.tutor.repository.TutorReportRepository.class),
-            mock(com.englow3.tutor.repository.TutorDataRepository.class), policy,
-            mock(com.englow3.exam.api.SubmittedExamContextReader.class),
-            mock(com.englow3.tutor.repository.TutorMemoryRepository.class));
+            mock(com.englow3.exam.api.SubmittedExamContextReader.class));
+    private final TutorService service = new TutorService(access, replyJobs, conversationRepo, messageRepo, requestRepo,
+            mock(com.englow3.tutor.repository.TutorReplyVersionRepository.class), aiJobQueue, userDirectory, policy,
+            CLOCK);
+    private final TutorConversationService conversations = new TutorConversationService(access, replyJobs,
+            conversationRepo, messageRepo, mock(com.englow3.tutor.repository.TutorReportRepository.class),
+            userDirectory, CLOCK);
 
     private final UUID userId = UUID.randomUUID();
     private TutorConversation conversation;
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(service, "enabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
         when(policy.accepting()).thenReturn(true);
         when(policy.allowedModes()).thenReturn(List.of("GENERAL", "CORRECTION", "CONVERSATION", "PRACTICE"));
         conversation = TutorConversation.start(userId, "What is a gerund?", "grammar", Instant.now());
@@ -244,7 +252,7 @@ class TutorServiceTest {
             UUID other = UUID.randomUUID();
             when(conversationRepo.findByIdAndUserId(other, userId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.conversation(other)).isInstanceOf(NotFoundException.class)
+            assertThatThrownBy(() -> conversations.conversation(other)).isInstanceOf(NotFoundException.class)
                     .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("TUTOR_CONVERSATION_NOT_FOUND");
         }
 
@@ -264,7 +272,7 @@ class TutorServiceTest {
             UUID other = UUID.randomUUID();
             when(conversationRepo.findByIdAndUserId(other, userId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.archive(other)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> conversations.archive(other)).isInstanceOf(NotFoundException.class);
         }
 
         /** The ownership check runs before the message is looked up, so a message id leaks nothing either. */
@@ -273,9 +281,10 @@ class TutorServiceTest {
             UUID other = UUID.randomUUID();
             when(conversationRepo.findByIdAndUserId(other, userId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.report(other, UUID.randomUUID(), new ReportTutorMessageCommand("wrong")))
-                    .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("TUTOR_CONVERSATION_NOT_FOUND");
+            assertThatThrownBy(
+                    () -> conversations.report(other, UUID.randomUUID(), new ReportTutorMessageCommand("wrong")))
+                            .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
+                            .isEqualTo("TUTOR_CONVERSATION_NOT_FOUND");
 
             verify(messageRepo, never()).findByIdAndTutorConversationId(any(), any());
         }
@@ -297,7 +306,8 @@ class TutorServiceTest {
         void marksTheAnswerAsReported() {
             TutorMessage message = answeredTurn();
 
-            var result = service.report(conversation.getId(), message.getId(), new ReportTutorMessageCommand("wrong"));
+            var result = conversations.report(conversation.getId(), message.getId(),
+                    new ReportTutorMessageCommand("wrong"));
 
             assertThat(result.reported()).isTrue();
             assertThat(result.content()).isEqualTo("A gerund is a verb used as a noun.");
@@ -307,7 +317,7 @@ class TutorServiceTest {
         void acceptsAReportWithNoBody() {
             TutorMessage message = answeredTurn();
 
-            assertThat(service.report(conversation.getId(), message.getId(), null).reported()).isTrue();
+            assertThat(conversations.report(conversation.getId(), message.getId(), null).reported()).isTrue();
         }
 
         @Test
@@ -317,7 +327,7 @@ class TutorServiceTest {
                     .thenReturn(Optional.empty());
 
             assertThatThrownBy(
-                    () -> service.report(conversation.getId(), unknown, new ReportTutorMessageCommand("wrong")))
+                    () -> conversations.report(conversation.getId(), unknown, new ReportTutorMessageCommand("wrong")))
                             .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
                             .isEqualTo("TUTOR_MESSAGE_NOT_FOUND");
         }
