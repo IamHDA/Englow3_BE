@@ -34,6 +34,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.security.Roles;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
@@ -71,7 +72,7 @@ public class AdminFlashcardService {
     public FlashcardSetSummaryResult addCards(AddFlashcardsCommand command) {
         // ------------- [1]. Lock the set and check cards may still be added -------------
         FlashcardSet set = requireSetForUpdate(command.flashcardSetId());
-        set.requireAppendable(currentUser.hasRole("ADMIN"));
+        set.requireAppendable(currentUser.hasRole(Roles.ADMIN));
         set.touchContent();
         // ------------- [2]. Append them after the last card -------------
         int nextOrderNo = cardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;

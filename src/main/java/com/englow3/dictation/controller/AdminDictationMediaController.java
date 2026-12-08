@@ -10,13 +10,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.englow3.dictation.dto.response.DictationMediaResponse;
 import com.englow3.dictation.service.DictationMediaService;
+import com.englow3.shared.security.Roles;
 
 import lombok.RequiredArgsConstructor;
 import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/admin/dictation/media")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 class AdminDictationMediaController {
     private final DictationMediaService mediaService;

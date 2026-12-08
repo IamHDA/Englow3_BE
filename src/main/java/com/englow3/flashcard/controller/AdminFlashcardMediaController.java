@@ -10,13 +10,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.englow3.flashcard.dto.response.FlashcardMediaResponse;
 import com.englow3.flashcard.service.FlashcardMediaService;
+import com.englow3.shared.security.Roles;
 
 import lombok.RequiredArgsConstructor;
 import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/admin/flashcards/media")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 class AdminFlashcardMediaController {
     private final FlashcardMediaService mediaService;

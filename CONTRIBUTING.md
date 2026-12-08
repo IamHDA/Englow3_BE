@@ -130,6 +130,9 @@ Before adding a feature, identify the owning module and tables in
 - A `DomainException` carries only a stable code and message. It contains no
   `HttpStatus`, `ResponseEntity`, or `ResponseStatusException`.
 - `GlobalExceptionHandler` is the only place that maps domain failures to HTTP.
+- Write role checks with `shared.security.Roles`: `@PreAuthorize(Roles.ADMIN_ONLY)` or
+  `@PreAuthorize(Roles.BACK_OFFICE)`, `currentUser.hasRole(Roles.ADMIN)`, and
+  `Roles.requireBackOffice(currentUser)` inside a service. Do not spell role names as strings.
 - Do not expose exception internals, class names, SQL, or secrets to clients.
 
 Injected repositories use a `Repo` suffix, for example

@@ -35,6 +35,7 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.security.Roles;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 
@@ -153,10 +154,8 @@ public class AnswerGradingService implements AnswerGrader {
     @Transactional
     public void assignReviewer(AssignReviewerCommand command) {
         // ------------- [1]. Back office only -------------
-        boolean admin = currentUser.hasRole("ADMIN");
-        if (!admin && !currentUser.hasRole("STAFF")) {
-            throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
-        }
+        Roles.requireBackOffice(currentUser);
+        boolean admin = currentUser.hasRole(Roles.ADMIN);
         // ------------- [2]. Lock the grading and see who holds it -------------
         AnswerGrading grading = lockLatest(command.answerId());
         Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
@@ -208,10 +207,8 @@ public class AnswerGradingService implements AnswerGrader {
     @Transactional
     public void markByReviewer(MarkGradingCommand command) {
         // ------------- [1]. Back office only -------------
-        boolean admin = currentUser.hasRole("ADMIN");
-        if (!admin && !currentUser.hasRole("STAFF")) {
-            throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
-        }
+        Roles.requireBackOffice(currentUser);
+        boolean admin = currentUser.hasRole(Roles.ADMIN);
         // ------------- [2]. Lock the grading and check the caller is responsible for it -------------
         AnswerGrading grading = lockLatest(command.answerId());
         requireRevision(grading, command.expectedRevision());

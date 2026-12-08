@@ -8,12 +8,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.englow3.progress.dto.response.AdminOverviewResponse;
 import com.englow3.progress.service.AdminOverviewService;
+import com.englow3.shared.security.Roles;
 
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/admin/overview")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 class AdminOverviewController {
 

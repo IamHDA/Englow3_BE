@@ -35,6 +35,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.security.Roles;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
@@ -73,7 +74,7 @@ public class AdminDictationService {
     public DictationLessonSummaryResult addSentences(AddDictationSentencesCommand command) {
         // ------------- [1]. Lock the lesson and check sentences may still be added -------------
         DictationLesson lesson = requireLessonForUpdate(command.lessonId());
-        lesson.requireAppendable(currentUser.hasRole("ADMIN"));
+        lesson.requireAppendable(currentUser.hasRole(Roles.ADMIN));
         lesson.touchContent();
         // ------------- [2]. Append them after the last sentence -------------
         int nextOrderNo = Math.toIntExact(sentenceRepo.countByDictationLessonId(lesson.getId())) + 1;

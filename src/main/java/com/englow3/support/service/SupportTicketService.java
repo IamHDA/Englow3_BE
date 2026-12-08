@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.ratelimit.UserRateLimiter;
+import com.englow3.shared.security.Roles;
 import com.englow3.shared.storage.ImageFileHeader;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.support.dto.command.CreateSupportTicketCommand;
@@ -98,14 +99,14 @@ public class SupportTicketService {
         return ticketRepo.findByReporterId(userDirectory.requireCurrentUserId(), page(page, size)).map(this::result);
     }
 
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @PreAuthorize(Roles.BACK_OFFICE)
     @Transactional(readOnly = true)
     public Page<SupportTicketResult> queue(SupportTicketStatus status, int page, int size) {
         return (status == null ? ticketRepo.findAll(page(page, size))
                 : ticketRepo.findByStatus(status, page(page, size))).map(this::result);
     }
 
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @PreAuthorize(Roles.BACK_OFFICE)
     @Transactional
     public SupportTicketResult handle(UUID id, HandleSupportTicketCommand command) {
         SupportTicket ticket = ticketRepo.findById(id)

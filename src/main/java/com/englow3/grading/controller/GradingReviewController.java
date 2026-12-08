@@ -19,6 +19,7 @@ import com.englow3.grading.dto.response.ReviewGradingResponse;
 import com.englow3.grading.dto.response.ReviewerResponse;
 import com.englow3.grading.service.GradingReviewService;
 import com.englow3.shared.page.PageResponse;
+import com.englow3.shared.security.Roles;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/gradings")
-@PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+@PreAuthorize(Roles.BACK_OFFICE)
 public class GradingReviewController {
     private final GradingReviewService gradingReviewService;
 

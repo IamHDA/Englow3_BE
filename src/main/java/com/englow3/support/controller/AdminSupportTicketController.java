@@ -7,6 +7,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 import com.englow3.shared.page.PageResponse;
+import com.englow3.shared.security.Roles;
 import com.englow3.support.dto.request.HandleSupportTicketRequest;
 import com.englow3.support.dto.response.SupportTicketResponse;
 import com.englow3.support.entity.SupportTicketStatus;
@@ -15,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/admin/support/tickets")
-@PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 public class AdminSupportTicketController {
     private final SupportTicketService service;

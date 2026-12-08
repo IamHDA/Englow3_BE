@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 import com.englow3.shared.page.PageResponse;
+import com.englow3.shared.security.Roles;
 import com.englow3.tutor.dto.command.*;
 import com.englow3.tutor.dto.result.*;
 import com.englow3.tutor.service.TutorBackOfficeService;
@@ -18,7 +19,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/tutor")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 public class TutorBackOfficeController {
     private final TutorBackOfficeService service;
@@ -27,13 +28,13 @@ public class TutorBackOfficeController {
     private final AiJobQueue jobs;
 
     @GetMapping("/operations")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     public ResponseEntity<AiJobQueue.Operations> operations() {
         return ResponseEntity.ok(jobs.operations());
     }
 
     @GetMapping("/staff")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     public ResponseEntity<List<UserDirectory.StaffMember>> staff() {
         return ResponseEntity.ok(users.backOfficeUsers());
     }

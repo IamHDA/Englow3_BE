@@ -24,6 +24,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.englow3.shared.error.ApiErrorResponse;
 import com.englow3.shared.logging.TraceIdFilter;
+import com.englow3.shared.security.Roles;
 import com.englow3.shared.security.SupabaseRoleConverter;
 import tools.jackson.databind.ObjectMapper;
 
@@ -48,8 +49,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll().requestMatchers("/actuator/startup", "/actuator/metrics", "/actuator/metrics/**")
-                        .hasRole("ADMIN").requestMatchers("/api/admin/**").hasAnyRole("STAFF", "ADMIN").anyRequest()
-                        .authenticated())
+                        .hasRole(Roles.ADMIN).requestMatchers("/api/admin/**").hasAnyRole(Roles.STAFF, Roles.ADMIN)
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter()))
                         .authenticationEntryPoint((request, response, ex) -> writeError(objectMapper, response,
                                 HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "A valid access token is required"))

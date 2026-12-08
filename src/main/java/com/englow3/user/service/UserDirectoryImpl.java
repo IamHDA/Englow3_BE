@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.security.Roles;
 import com.englow3.user.api.UserDirectory;
 import com.englow3.user.repository.UserRepository;
 
@@ -29,7 +30,7 @@ public class UserDirectoryImpl implements UserDirectory {
 
     @Override
     public UUID authoringScope() {
-        return currentUser.hasRole("ADMIN") ? null : requireCurrentUserId();
+        return currentUser.hasRole(Roles.ADMIN) ? null : requireCurrentUserId();
     }
 
     private static final int MAX_CACHED_IDS = 10_000;

@@ -22,6 +22,7 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.security.Roles;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.user.api.UserDirectory;
 
@@ -114,7 +115,7 @@ public class GradingReviewService {
     }
 
     private boolean isAdmin() {
-        return currentUser.hasRole("ADMIN");
+        return currentUser.hasRole(Roles.ADMIN);
     }
 
     private ReviewGradingResult result(Row row) {

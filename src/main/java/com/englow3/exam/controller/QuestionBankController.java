@@ -17,10 +17,11 @@ import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
+import com.englow3.shared.security.Roles;
 
 @RestController
 @RequestMapping("/api/admin/question-bank")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize(Roles.ADMIN_ONLY)
 class QuestionBankController {
 
     private final QuestionBankService questionBankService;

@@ -36,11 +36,12 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
+import com.englow3.shared.security.Roles;
 import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/admin/dictation")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 class AdminDictationController {
 
@@ -82,32 +83,32 @@ class AdminDictationController {
     }
 
     @PostMapping("/lessons/{id}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> approve(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.approve(id)));
     }
 
     @PostMapping("/lessons/{id}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> reject(@PathVariable UUID id,
             @Valid @RequestBody RejectContentRequest request) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.reject(id, request.note())));
     }
 
     @PostMapping("/lessons/{id}/publish")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> publish(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.publish(id)));
     }
 
     @PostMapping("/lessons/{id}/restore")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> restore(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.restore(id)));
     }
 
     @PostMapping("/lessons/{id}/archive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> archive(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminDictationService.archive(id)));
     }
