@@ -35,6 +35,9 @@ import com.englow3.exam.entity.ExamStatus;
 import com.englow3.exam.entity.QuestionType;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.exam.service.ExamAttemptDraftService;
+import com.englow3.exam.service.ExamAttemptPaperService;
+import com.englow3.exam.service.ExamAttemptScoringService;
 import com.englow3.exam.service.ExamReviewService;
 import com.englow3.shared.storage.ObjectStorageClient;
 import com.englow3.support.LearnerFixture;
@@ -70,6 +73,12 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptDraftService attemptDrafts;
+    @Autowired
+    private ExamAttemptPaperService attemptPapers;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private ObjectMapper mapper;
@@ -154,7 +163,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         // 3. The learner sits the paper in full.
         SignedIn.as(jdbc, learner);
         var attempt = attempts.start(StartExamAttemptCommand.full(examId));
-        LearnerExamPaperResult paper = attempts.paperForAttempt(attempt.id());
+        LearnerExamPaperResult paper = attemptPapers.paperForAttempt(attempt.id());
         List<Item> items = items(paper);
 
         assertThat(items).hasSize(77);
@@ -165,7 +174,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
         // A draft keeps what was typed.
         SubmittedAnswer typed = new SubmittedAnswer(items.get(0).question().id(), List.of(), "Kowalski");
-        assertThat(attempts.saveDraft(new SaveExamDraftCommand(attempt.id(), 0, List.of(typed))).answers())
+        assertThat(attemptDrafts.saveDraft(new SaveExamDraftCommand(attempt.id(), 0, List.of(typed))).answers())
                 .extracting(SubmittedAnswer::textAnswer).containsExactly("Kowalski");
 
         Map<String, BigDecimal> expected = new HashMap<>();
@@ -176,7 +185,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
                 answers.add(answer);
             }
         }
-        ExamAttemptResult result = attempts.submit(new SubmitExamAttemptCommand(attempt.id(), answers));
+        ExamAttemptResult result = attemptScoring.submit(new SubmitExamAttemptCommand(attempt.id(), answers));
 
         // Listening: 10 marks lost on purpose -> 30/40 = 7.0. Reading: 6 lost -> 34/40 = 7.5.
         expected.put("LISTENING", new BigDecimal("30"));
@@ -189,7 +198,7 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         assertThat(band(result, SectionType.READING)).isEqualByComparingTo("7.5");
 
         // The review shows what was typed next to what was accepted, and half marks on a choose-two.
-        ExamAttemptResult review = attempts.result(attempt.id());
+        ExamAttemptResult review = attemptScoring.result(attempt.id());
         var surname = review.questions().stream().filter(q -> q.questionId().equals(items.get(0).question().id()))
                 .findFirst().orElseThrow();
         assertThat(surname.textAnswer()).isEqualTo("Kowalsky");
@@ -221,10 +230,10 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
         assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
         SignedIn.as(jdbc, learner);
         var attempt = attempts.start(StartExamAttemptCommand.full(examId));
-        List<Item> items = items(attempts.paperForAttempt(attempt.id()), set + "paper.json");
+        List<Item> items = items(attemptPapers.paperForAttempt(attempt.id()), set + "paper.json");
         assertThat(numbers(items, SectionType.LISTENING)).startsWith("1").endsWith("40");
         assertThat(numbers(items, SectionType.READING)).startsWith("1").endsWith("40");
-        ExamAttemptResult result = attempts.submit(new SubmitExamAttemptCommand(attempt.id(),
+        ExamAttemptResult result = attemptScoring.submit(new SubmitExamAttemptCommand(attempt.id(),
                 items.stream().map(IeltsTrialPaperIntegrationTest::rightAnswer).toList()));
         assertThat(band(result, SectionType.LISTENING)).isEqualByComparingTo("9.0");
         assertThat(band(result, SectionType.READING)).isEqualByComparingTo("9.0");

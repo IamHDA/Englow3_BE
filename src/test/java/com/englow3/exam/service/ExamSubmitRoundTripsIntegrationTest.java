@@ -38,6 +38,8 @@ class ExamSubmitRoundTripsIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptScoringService attemptScoring;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -78,7 +80,7 @@ class ExamSubmitRoundTripsIntegrationTest extends PostgresIntegrationTest {
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        ExamAttemptResult scored = attempts.submit(new SubmitExamAttemptCommand(sitting.id(), answers));
+        ExamAttemptResult scored = attemptScoring.submit(new SubmitExamAttemptCommand(sitting.id(), answers));
 
         assertThat(scored.status()).isEqualTo(ExamAttemptStatus.SCORED);
         assertThat(scored.correctAnswerCount()).isEqualTo(QUESTIONS);

@@ -71,6 +71,8 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ExamAttemptService attempts;
+    @Autowired
+    private ExamAttemptDraftService attemptDrafts;
 
     @Autowired
     private ExamAttemptSectionService sections;
@@ -223,7 +225,7 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
                                 .isEqualTo("EXAM_DRAFT_CHANGED"));
 
         // The whole-attempt draft route can no longer wipe either section.
-        assertThatThrownBy(() -> attempts.saveDraft(new SaveExamDraftCommand(attemptId, 2, List.of()))).satisfies(
+        assertThatThrownBy(() -> attemptDrafts.saveDraft(new SaveExamDraftCommand(attemptId, 2, List.of()))).satisfies(
                 failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("DRAFT_SAVED_PER_SECTION"));
 
         SectionSittingResult writingIn = sections.submitSection(new SubmitExamAttemptCommand(attemptId,

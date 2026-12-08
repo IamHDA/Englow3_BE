@@ -4,7 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.repository.ExamAttemptRepository;
-import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.exam.service.ExamAttemptScoringService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class ExamDeadlineWorker {
     private final ExamAttemptRepository attemptRepo;
-    private final ExamAttemptService attempts;
+    private final ExamAttemptScoringService attempts;
     private final Clock clock;
 
     @Value("${app.exam.full-attempt-grace:PT2M}")

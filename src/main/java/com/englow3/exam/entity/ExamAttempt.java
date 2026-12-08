@@ -170,6 +170,12 @@ public class ExamAttempt {
                 && !now.isBefore(lastSeen().plus(grace));
     }
 
+    public void requireNotAbandoned(Instant now, Duration grace) {
+        if (isAbandoned(now, grace)) {
+            throw new ConflictException("ATTEMPT_EXPIRED", "This sitting ended when it was left");
+        }
+    }
+
     public boolean isPractice() {
         return mode == ExamAttemptMode.PRACTICE;
     }

@@ -10,6 +10,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.englow3.support.*;
 import com.englow3.exam.api.SubmittedExamContextReader;
 import com.englow3.exam.service.ExamAttemptService;
+import com.englow3.exam.service.ExamAttemptScoringService;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.tutor.service.TutorAccessService;
 import com.englow3.tutor.dto.command.SendTutorMessageCommand;
@@ -17,6 +18,8 @@ import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 class TutorCompletedContextIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    ExamAttemptScoringService attemptScoring;
     @Autowired
     SubmittedExamContextReader examContext;
     @Autowired
@@ -47,7 +50,7 @@ class TutorCompletedContextIntegrationTest extends PostgresIntegrationTest {
                 .param("id", set).update();
         var attempt = exams.start(exam);
         assertThatThrownBy(() -> examContext.read(attempt.id(), question)).hasMessageContaining("not been scored");
-        exams.submit(new SubmitExamAttemptCommand(attempt.id(),
+        attemptScoring.submit(new SubmitExamAttemptCommand(attempt.id(),
                 List.of(new SubmitExamAttemptCommand.SubmittedAnswer(question, List.of(right)))));
         assertThat(examContext.read(attempt.id(), question).correctAnswers()).contains("has lived");
         assertThat(examContext.read(attempt.id(), question).awardedRawScore()).isEqualByComparingTo("1");
