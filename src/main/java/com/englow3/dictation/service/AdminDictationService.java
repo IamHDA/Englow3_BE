@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,7 +70,7 @@ public class AdminDictationService {
 
     @Transactional
     public DictationLessonSummaryResult addSentences(AddDictationSentencesCommand command) {
-        DictationLesson lesson = requireLesson(command.lessonId());
+        DictationLesson lesson = requireLessonForUpdate(command.lessonId());
         lesson.requireAppendable(currentUser.hasRole("ADMIN"));
         lesson.touchContent();
         int nextOrderNo = Math.toIntExact(sentenceRepo.countByDictationLessonId(lesson.getId())) + 1;
@@ -138,14 +139,14 @@ public class AdminDictationService {
 
     @Transactional
     public ContentReviewResult publish(UUID lessonId) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.publish(sentenceRepo.countByDictationLessonId(lessonId), clock.instant());
         return reviewStateOf(lesson);
     }
 
     @Transactional
     public ContentReviewResult submitForReview(UUID lessonId) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.submitForReview(sentenceRepo.countByDictationLessonId(lessonId), clock.instant());
 
         return reviewStateOf(lesson);
@@ -153,7 +154,7 @@ public class AdminDictationService {
 
     @Transactional
     public ContentReviewResult approve(UUID lessonId) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.approve(userDirectory.requireCurrentUserId(), sentenceRepo.countByDictationLessonId(lessonId),
                 clock.instant());
 
@@ -162,7 +163,7 @@ public class AdminDictationService {
 
     @Transactional
     public ContentReviewResult reject(UUID lessonId, String note) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.reject(userDirectory.requireCurrentUserId(), note, clock.instant());
 
         return reviewStateOf(lesson);
@@ -170,14 +171,14 @@ public class AdminDictationService {
 
     @Transactional
     public ContentReviewResult restore(UUID lessonId) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.restore();
         return reviewStateOf(lesson);
     }
 
     @Transactional
     public ContentReviewResult archive(UUID lessonId) {
-        DictationLesson lesson = requireLesson(lessonId);
+        DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.archive();
         return reviewStateOf(lesson);
     }
@@ -222,7 +223,7 @@ public class AdminDictationService {
             if (command.version() == null) {
                 throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
             }
-            var item = requireLesson(id);
+            var item = requireLessonForUpdate(id);
             if (lessonRepo.existsBySlugAndIdNot(command.metadata().slug(), id)) {
                 throw new ConflictException("CONTENT_SLUG_TAKEN", "Another item uses this slug");
             }
@@ -243,9 +244,16 @@ public class AdminDictationService {
     }
 
     private DictationLesson requireLesson(UUID lessonId) {
-        DictationLesson lesson = lessonRepo.findById(lessonId)
-                .orElseThrow(() -> new NotFoundException("DICTATION_LESSON_NOT_FOUND",
-                        "No dictation lesson with id %s".formatted(lessonId)));
+        return checked(lessonRepo.findById(lessonId), lessonId);
+    }
+
+    private DictationLesson requireLessonForUpdate(UUID lessonId) {
+        return checked(lessonRepo.findByIdForUpdate(lessonId), lessonId);
+    }
+
+    private DictationLesson checked(Optional<DictationLesson> found, UUID lessonId) {
+        DictationLesson lesson = found.orElseThrow(() -> new NotFoundException("DICTATION_LESSON_NOT_FOUND",
+                "No dictation lesson with id %s".formatted(lessonId)));
         if (lesson.getStatus() != DictationLessonStatus.PUBLISHED)
             userDirectory.requireAuthorAccess(lesson.getCreatedByUserId());
         return lesson;

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,10 +23,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand.NewSentence;
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand;
 import com.englow3.dictation.dto.command.CreateDictationLessonCommand;
+import com.englow3.dictation.dto.command.SaveAuthoringCommand;
 import com.englow3.dictation.entity.DictationLesson;
 import com.englow3.dictation.entity.DictationLessonStatus;
 import com.englow3.dictation.entity.DictationSentence;
@@ -64,7 +68,7 @@ class AdminDictationServiceTest {
         lesson = DictationLesson.draft("airport", "At the airport", "travel", "A2", adminId);
 
         when(userDirectory.requireCurrentUserId()).thenReturn(adminId);
-        when(lessonRepo.findById(lesson.getId())).thenReturn(Optional.of(lesson));
+        when(lessonRepo.findByIdForUpdate(lesson.getId())).thenReturn(Optional.of(lesson));
         when(lessonRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sentenceRepo.findByDictationLessonIdOrderByOrderNo(any())).thenReturn(List.of());
         when(sentenceRepo.countByDictationLessonId(any())).thenReturn(0L);
@@ -187,7 +191,7 @@ class AdminDictationServiceTest {
         @Test
         void refusesALessonThatDoesNotExist() {
             UUID unknown = UUID.randomUUID();
-            when(lessonRepo.findById(unknown)).thenReturn(Optional.empty());
+            when(lessonRepo.findByIdForUpdate(unknown)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.addSentences(new AddDictationSentencesCommand(unknown, List.of())))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
@@ -222,6 +226,18 @@ class AdminDictationServiceTest {
 
             assertThat(result.status()).isEqualTo(DictationLessonStatus.PUBLISHED.name());
             assertThat(result.itemCount()).isEqualTo(8);
+        }
+
+        /** The row is locked before the sentences are counted, so a concurrent save cannot change them in between. */
+        @Test
+        void locksTheLessonBeforeCountingItsSentences() {
+            lessonHasSentences(8);
+
+            service.publish(lesson.getId());
+
+            InOrder order = inOrder(lessonRepo, sentenceRepo);
+            order.verify(lessonRepo).findByIdForUpdate(lesson.getId());
+            order.verify(sentenceRepo, atLeastOnce()).countByDictationLessonId(lesson.getId());
         }
 
         /** Credited to whoever the token says is reviewing, never to an id the request supplied. */
@@ -287,6 +303,30 @@ class AdminDictationServiceTest {
             var page = service.searchForAuthoring(null, null, org.springframework.data.domain.Pageable.unpaged());
 
             assertThat(page.getContent().get(0).itemCount()).isZero();
+        }
+
+        /**
+         * Two saves carrying the same version must queue on the row, not both pass the check and replace the sentences.
+         */
+        @Test
+        void locksTheLessonBeforeReplacingItsSentences() {
+            when(lessonRepo.findById(lesson.getId())).thenReturn(Optional.of(lesson));
+
+            service.saveAuthoring(new SaveAuthoringCommand(lesson.getId(), 0L,
+                    new CreateDictationLessonCommand("airport", "At the airport", "travel", "A2"), List.of()));
+
+            InOrder order = inOrder(lessonRepo, sentenceRepo);
+            order.verify(lessonRepo).findByIdForUpdate(lesson.getId());
+            order.verify(sentenceRepo).deleteAllInBatch(any());
+        }
+
+        @Test
+        void readsTheDetailWithoutLockingTheLesson() {
+            when(lessonRepo.findById(lesson.getId())).thenReturn(Optional.of(lesson));
+
+            service.authoringDetail(lesson.getId());
+
+            verify(lessonRepo, never()).findByIdForUpdate(any());
         }
     }
 }
