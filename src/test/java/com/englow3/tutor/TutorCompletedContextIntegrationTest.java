@@ -11,7 +11,7 @@ import com.englow3.support.*;
 import com.englow3.exam.api.SubmittedExamContextReader;
 import com.englow3.exam.service.ExamAttemptService;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
-import com.englow3.tutor.service.TutorService;
+import com.englow3.tutor.service.TutorAccessService;
 import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 
 class TutorCompletedContextIntegrationTest extends PostgresIntegrationTest {
@@ -22,11 +22,11 @@ class TutorCompletedContextIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     ExamAttemptService exams;
     @Autowired
-    TutorService tutor;
+    TutorAccessService access;
 
     @AfterEach
     void cleanup() {
-        ReflectionTestUtils.setField(tutor, "enabled", false);
+        ReflectionTestUtils.setField(access, "enabled", false);
         SignedIn.out();
     }
 

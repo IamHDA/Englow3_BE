@@ -20,6 +20,10 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     TutorService tutor;
     @Autowired
+    TutorAccessService access;
+    @Autowired
+    TutorMemoryService memoryService;
+    @Autowired
     TutorReplyWriter writer;
     @Autowired
     TutorConversationRepository conversations;
@@ -41,8 +45,8 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
     void setup() {
         user = new LearnerFixture(jdbc).learner();
         SignedIn.as(jdbc, user);
-        ReflectionTestUtils.setField(tutor, "enabled", true);
-        ReflectionTestUtils.setField(tutor, "memoryEnabled", true);
+        ReflectionTestUtils.setField(access, "enabled", true);
+        ReflectionTestUtils.setField(memoryService, "memoryEnabled", true);
         var thread = conversations
                 .saveAndFlush(TutorConversation.start(user, "Long synthetic lesson", "GENERAL", Instant.now()));
         conversation = thread.getId();
@@ -66,8 +70,8 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
 
     @AfterEach
     void cleanup() {
-        ReflectionTestUtils.setField(tutor, "enabled", false);
-        ReflectionTestUtils.setField(tutor, "memoryEnabled", false);
+        ReflectionTestUtils.setField(access, "enabled", false);
+        ReflectionTestUtils.setField(memoryService, "memoryEnabled", false);
         SignedIn.out();
     }
 
@@ -86,16 +90,16 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
     @Test
     void aBoundedSummaryUsesOneDurableRequestAndBecomesUnverifiedContext() throws Exception {
         UUID key = UUID.randomUUID();
-        var accepted = tutor.summarize(conversation, key);
+        var accepted = memoryService.summarize(conversation, key);
         assertThat(accepted.messages()).allSatisfy(message -> assertThat(message.createdAt()).isNotNull());
         UUID answer = accepted.messages().get(1).id();
         for (int duplicate = 0; duplicate < 20; duplicate++)
-            assertThat(tutor.summarize(conversation, key).messages().get(1).id()).isEqualTo(answer);
+            assertThat(memoryService.summarize(conversation, key).messages().get(1).id()).isEqualTo(answer);
         assertThat(jdbc.sql("select count(*) from ai_jobs where target_id=:id").param("id", answer).query(Long.class)
                 .single()).isEqualTo(1);
         assertThat(payload(answer).path("memoryThroughOrder").asInt()).isEqualTo(20);
         finish(answer, "Notes: practise past tense and ask for short examples.");
-        var memory = tutor.memory(conversation);
+        var memory = memoryService.memory(conversation);
         assertThat(memory.content()).contains("past tense");
         assertThat(memory.remainingMessages()).isEqualTo(10);
         assertThat(messages.findById(answer).orElseThrow().getPromptVersion()).isEqualTo(TutorMemoryPrompt.VERSION);
@@ -111,17 +115,17 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void clearAndApprovedCorrectionsFenceLateSummaryCompletion() throws Exception {
-        var first = tutor.summarize(conversation, UUID.randomUUID());
+        var first = memoryService.summarize(conversation, UUID.randomUUID());
         UUID answer = first.messages().get(1).id();
-        tutor.clearMemory(conversation);
+        memoryService.clearMemory(conversation);
         finish(answer, "Old notes after clear");
-        assertThat(tutor.memory(conversation).content()).isNull();
-        var second = tutor.summarize(conversation, UUID.randomUUID());
+        assertThat(memoryService.memory(conversation).content()).isNull();
+        var second = memoryService.summarize(conversation, UUID.randomUUID());
         UUID secondAnswer = second.messages().get(1).id();
         new org.springframework.transaction.support.TransactionTemplate(transactions)
                 .executeWithoutResult(tx -> memories.invalidateForMessage(firstMessage));
         finish(secondAnswer, "Old notes after correction");
-        assertThat(tutor.memory(conversation).content()).isNull();
+        assertThat(memoryService.memory(conversation).content()).isNull();
     }
 
     @Test
@@ -139,7 +143,7 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
                         memories.lock(conversation);
                         locked.countDown();
                         await(corrected);
-                        return tutor.summarize(conversation, UUID.randomUUID());
+                        return memoryService.summarize(conversation, UUID.randomUUID());
                     });
                 } finally {
                     SignedIn.out();
@@ -159,7 +163,7 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
             var accepted = summary.get(15, java.util.concurrent.TimeUnit.SECONDS);
             correction.get(15, java.util.concurrent.TimeUnit.SECONDS);
             finish(accepted.messages().get(1).id(), "Old summary produced while correction was being approved");
-            assertThat(tutor.memory(conversation).content()).isNull();
+            assertThat(memoryService.memory(conversation).content()).isNull();
         } finally {
             pool.shutdownNow();
         }
@@ -177,12 +181,12 @@ class TutorMemoryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void memoryIsOwnerScopedExportedAndRemovedWithTutorData() throws Exception {
-        UUID answer = tutor.summarize(conversation, UUID.randomUUID()).messages().get(1).id();
+        UUID answer = memoryService.summarize(conversation, UUID.randomUUID()).messages().get(1).id();
         finish(answer, "Synthetic study notes");
         assertThat(data.export("MEMORY", 0).items())
                 .anyMatch(row -> row.path("content").asString().contains("Synthetic study notes"));
         SignedIn.as(jdbc, new LearnerFixture(jdbc).learner());
-        assertThatThrownBy(() -> tutor.memory(conversation)).hasMessageContaining("not found");
+        assertThatThrownBy(() -> memoryService.memory(conversation)).hasMessageContaining("not found");
         SignedIn.as(jdbc, user);
         data.purge();
         assertThat(memories.read(conversation).content()).isNull();

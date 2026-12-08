@@ -28,6 +28,8 @@ import com.englow3.tutor.dto.command.SendTutorMessageCommand;
 import com.englow3.tutor.service.TutorReplyHandler;
 import com.englow3.tutor.service.TutorReplyWriter;
 import com.englow3.tutor.service.TutorService;
+import com.englow3.tutor.service.TutorAccessService;
+import com.englow3.tutor.service.TutorConversationService;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,6 +48,10 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private TutorService tutorService;
+    @Autowired
+    private TutorAccessService access;
+    @Autowired
+    private TutorConversationService conversations;
 
     @Autowired
     private TutorReplyWriter writer;
@@ -62,7 +68,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        org.springframework.test.util.ReflectionTestUtils.setField(tutorService, "enabled", true);
+        org.springframework.test.util.ReflectionTestUtils.setField(access, "enabled", true);
         SignedIn.as(jdbc, new LearnerFixture(jdbc).learner());
         when(llm.generateTurns(anyString(), anyString(), org.mockito.ArgumentMatchers.anyList(), anyDouble(), anyInt()))
                 .thenAnswer(call -> llm.generate(call.getArgument(0), call.getArgument(1), call.getArgument(3),
@@ -101,7 +107,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
 
         drain(pending);
 
-        var thread = tutorService.conversation(conversationId);
+        var thread = conversations.conversation(conversationId);
         assertThat(thread.messages()).hasSize(2);
         assertThat(thread.messages().get(1).status()).isEqualTo("READY");
         assertThat(thread.messages().get(1).content()).isEqualTo("A gerund is a verb used as a noun.");
@@ -120,7 +126,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
                 .send(new SendTutorMessageCommand(first.conversation().id(), "Give me an example.", null));
         drain(second.messages().get(1).id());
 
-        var thread = tutorService.conversation(first.conversation().id());
+        var thread = conversations.conversation(first.conversation().id());
         assertThat(thread.messages()).extracting(message -> message.orderNo()).containsExactly(1, 2, 3, 4);
         assertThat(thread.messages().get(3).content()).isEqualTo("Second answer.");
         assertThat(thread.conversation().messageCount()).isEqualTo(4);
@@ -138,7 +144,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
         var sent = tutorService.send(new SendTutorMessageCommand(null, "What is a gerund?", null));
         drain(sent.messages().get(1).id());
 
-        var thread = tutorService.conversation(sent.conversation().id());
+        var thread = conversations.conversation(sent.conversation().id());
         assertThat(thread.messages().get(1).status()).isEqualTo("PENDING");
         String jobStatus = jdbc.sql("select status from ai_jobs where target_id = :target")
                 .param("target", sent.messages().get(1).id()).query(String.class).single();
@@ -154,7 +160,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
         var sent = tutorService.send(new SendTutorMessageCommand(null, "What is a gerund?", null));
         drain(sent.messages().get(1).id());
 
-        var reply = tutorService.conversation(sent.conversation().id()).messages().get(1);
+        var reply = conversations.conversation(sent.conversation().id()).messages().get(1);
         assertThat(reply.status()).isEqualTo("FAILED");
         assertThat(reply.errorCode()).isEqualTo("TUTOR_GENERATION_REJECTED");
     }
@@ -179,7 +185,7 @@ class TutorPipelineIntegrationTest extends PostgresIntegrationTest {
 
         String jobStatus = jdbc.sql("select status from ai_jobs where target_id = :target").param("target", pending)
                 .query(String.class).single();
-        var reply = tutorService.conversation(sent.conversation().id()).messages().get(1);
+        var reply = conversations.conversation(sent.conversation().id()).messages().get(1);
         assertThat(jobStatus).isEqualTo("FAILED");
         assertThat(reply.status()).isEqualTo("FAILED");
         assertThat(reply.errorCode()).isEqualTo("TUTOR_SERVICE_UNREACHABLE");
