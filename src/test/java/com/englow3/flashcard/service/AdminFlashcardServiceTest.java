@@ -3,6 +3,8 @@ package com.englow3.flashcard.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,10 +21,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand.NewCard;
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand;
 import com.englow3.flashcard.dto.command.CreateFlashcardSetCommand;
+import com.englow3.flashcard.dto.command.SaveAuthoringCommand;
 import com.englow3.flashcard.entity.Flashcard;
 import com.englow3.flashcard.entity.FlashcardSet;
 import com.englow3.flashcard.entity.FlashcardSetStatus;
@@ -59,7 +63,7 @@ class AdminFlashcardServiceTest {
     void setUp() {
         set = FlashcardSet.draft("toeic-unit-1", "TOEIC Unit 1", "", "TOEIC", "B1", authorId);
         when(userDirectory.requireCurrentUserId()).thenReturn(authorId);
-        when(setRepo.findById(set.getId())).thenReturn(Optional.of(set));
+        when(setRepo.findByIdForUpdate(set.getId())).thenReturn(Optional.of(set));
         when(setRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(cardRepo.countByFlashcardSetId(set.getId())).thenReturn(0L);
     }
@@ -178,6 +182,44 @@ class AdminFlashcardServiceTest {
 
             assertThat(set.getStatus()).isEqualTo(FlashcardSetStatus.PUBLISHED);
             assertThat(set.getPublishedAt()).isNotNull();
+        }
+
+        /** The row is locked before the cards are counted, so a concurrent save cannot change them in between. */
+        @Test
+        void locksTheSetBeforeCountingItsCards() {
+            when(cardRepo.countByFlashcardSetId(set.getId())).thenReturn(12L);
+
+            service.publish(set.getId());
+
+            InOrder order = inOrder(setRepo, cardRepo);
+            order.verify(setRepo).findByIdForUpdate(set.getId());
+            order.verify(cardRepo, atLeastOnce()).countByFlashcardSetId(set.getId());
+        }
+    }
+
+    @Nested
+    class Authoring {
+
+        /** Two saves carrying the same version must queue on the row, not both pass the check and replace the cards. */
+        @Test
+        void locksTheSetBeforeReplacingItsCards() {
+            when(setRepo.findById(set.getId())).thenReturn(Optional.of(set));
+
+            service.saveAuthoring(new SaveAuthoringCommand(set.getId(), 0L,
+                    new CreateFlashcardSetCommand("toeic-unit-1", "TOEIC Unit 1", "", "TOEIC", "B1"), List.of()));
+
+            InOrder order = inOrder(setRepo, cardRepo);
+            order.verify(setRepo).findByIdForUpdate(set.getId());
+            order.verify(cardRepo).deleteAllInBatch(any());
+        }
+
+        @Test
+        void readsTheDetailWithoutLockingTheSet() {
+            when(setRepo.findById(set.getId())).thenReturn(Optional.of(set));
+
+            service.authoringDetail(set.getId());
+
+            verify(setRepo, never()).findByIdForUpdate(any());
         }
     }
 }

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -67,7 +68,7 @@ public class AdminFlashcardService {
 
     @Transactional
     public FlashcardSetSummaryResult addCards(AddFlashcardsCommand command) {
-        FlashcardSet set = requireSet(command.flashcardSetId());
+        FlashcardSet set = requireSetForUpdate(command.flashcardSetId());
         set.requireAppendable(currentUser.hasRole("ADMIN"));
         set.touchContent();
         int nextOrderNo = cardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
@@ -91,7 +92,7 @@ public class AdminFlashcardService {
 
     @Transactional
     public FlashcardImportResult importCards(UUID setId, String json) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         if (set.getStatus() != FlashcardSetStatus.DRAFT) {
             throw new ConflictException("FLASHCARD_SET_NOT_DRAFT",
                     "Cards can only be imported into a draft set; this one is %s".formatted(set.getStatus()));
@@ -117,14 +118,14 @@ public class AdminFlashcardService {
 
     @Transactional
     public ContentReviewResult publish(UUID setId) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.publish(cardRepo.countByFlashcardSetId(setId), clock.instant());
         return reviewStateOf(set);
     }
 
     @Transactional
     public ContentReviewResult submitForReview(UUID setId) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.submitForReview(cardRepo.countByFlashcardSetId(setId), clock.instant());
 
         return reviewStateOf(set);
@@ -132,7 +133,7 @@ public class AdminFlashcardService {
 
     @Transactional
     public ContentReviewResult approve(UUID setId) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.approve(userDirectory.requireCurrentUserId(), cardRepo.countByFlashcardSetId(setId), clock.instant());
 
         return reviewStateOf(set);
@@ -140,7 +141,7 @@ public class AdminFlashcardService {
 
     @Transactional
     public ContentReviewResult reject(UUID setId, String note) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.reject(userDirectory.requireCurrentUserId(), note, clock.instant());
 
         return reviewStateOf(set);
@@ -148,14 +149,14 @@ public class AdminFlashcardService {
 
     @Transactional
     public ContentReviewResult restore(UUID setId) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.restore();
         return reviewStateOf(set);
     }
 
     @Transactional
     public ContentReviewResult archive(UUID setId) {
-        FlashcardSet set = requireSet(setId);
+        FlashcardSet set = requireSetForUpdate(setId);
         set.archive();
         return reviewStateOf(set);
     }
@@ -199,7 +200,7 @@ public class AdminFlashcardService {
             if (command.version() == null) {
                 throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
             }
-            var item = requireSet(id);
+            var item = requireSetForUpdate(id);
             if (setRepo.existsBySlugAndIdNot(command.metadata().slug(), id)) {
                 throw new ConflictException("CONTENT_SLUG_TAKEN", "Another item uses this slug");
             }
@@ -213,7 +214,15 @@ public class AdminFlashcardService {
     }
 
     private FlashcardSet requireSet(UUID setId) {
-        FlashcardSet set = setRepo.findById(setId).filter(found -> !found.isPersonal()).orElseThrow(
+        return checked(setRepo.findById(setId), setId);
+    }
+
+    private FlashcardSet requireSetForUpdate(UUID setId) {
+        return checked(setRepo.findByIdForUpdate(setId), setId);
+    }
+
+    private FlashcardSet checked(Optional<FlashcardSet> found, UUID setId) {
+        FlashcardSet set = found.filter(s -> !s.isPersonal()).orElseThrow(
                 () -> new NotFoundException("FLASHCARD_SET_NOT_FOUND", "No flashcard set with id %s".formatted(setId)));
         if (set.getStatus() != FlashcardSetStatus.PUBLISHED)
             userDirectory.requireAuthorAccess(set.getCreatedByUserId());

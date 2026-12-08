@@ -21,6 +21,10 @@ public interface FlashcardSetRepository extends JpaRepository<FlashcardSet, UUID
             + "com.englow3.flashcard.entity.FlashcardSetKind.PERSONAL")
     Optional<FlashcardSet> findOwnedPersonalByIdForUpdate(@Param("setId") UUID setId, @Param("ownerId") UUID ownerId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from FlashcardSet s where s.id = :id")
+    Optional<FlashcardSet> findByIdForUpdate(@Param("id") UUID id);
+
     @Query("select c from FlashcardSet c where c.kind = com.englow3.flashcard.entity.FlashcardSetKind.CATALOGUE and (:status is null or c.status = :status) and (:title is null or lower(c.name) like lower(concat('%', cast(:title as String), '%'))) and (c.createdByUserId = :author or c.status = com.englow3.flashcard.entity.FlashcardSetStatus.PUBLISHED)")
     Page<FlashcardSet> searchVisibleForAuthoring(@Param("status") FlashcardSetStatus status,
             @Param("title") String title, @Param("author") UUID author, Pageable pageable);
