@@ -1,14 +1,26 @@
 package com.englow3.shared.storage;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 public final class ImageFileHeader {
 
     public static final int LENGTH = 12;
 
+    /** Largest photo a user may upload (profile, support ticket, blog). */
+    public static final long MAX_UPLOAD_BYTES = 5L * 1024 * 1024;
+
+    private static final Map<String, String> UPLOAD_EXTENSIONS = Map.of("image/png", "png", "image/jpeg", "jpg",
+            "image/webp", "webp");
+
     private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
 
     private ImageFileHeader() {
+    }
+
+    /** The file extension of an accepted photo type, or null when the type is not accepted. */
+    public static String uploadExtension(String type) {
+        return type == null ? null : UPLOAD_EXTENSIONS.get(type);
     }
 
     public static boolean matches(byte[] header, String type) {

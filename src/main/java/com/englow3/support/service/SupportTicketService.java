@@ -3,7 +3,6 @@ package com.englow3.support.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -35,8 +34,6 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 @RequiredArgsConstructor
 @Slf4j
 public class SupportTicketService {
-    static final long MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-    private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
     private static final Duration URL_TTL = Duration.ofMinutes(10);
     private final UserDirectory userDirectory;
     private final SupportTicketRepository ticketRepo;
@@ -132,7 +129,8 @@ public class SupportTicketService {
     }
 
     private static void validateImage(String type, long size) {
-        if (type == null || !IMAGE_TYPES.contains(type) || size <= 0 || size > MAX_IMAGE_BYTES)
+        if (type == null || ImageFileHeader.uploadExtension(type) == null || size <= 0
+                || size > ImageFileHeader.MAX_UPLOAD_BYTES)
             throw new BadRequestException("SUPPORT_INVALID_IMAGE", "Use a PNG, JPEG or WebP image of at most 5 MB");
     }
 

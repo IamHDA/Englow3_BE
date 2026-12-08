@@ -2,7 +2,6 @@ package com.englow3.user.service;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -27,11 +26,7 @@ import com.englow3.user.repository.UserRepository;
 @Service
 public class UserService {
 
-    private static final Map<String, String> ALLOWED_IMAGE_TYPES = Map.of("image/png", "png", "image/jpeg", "jpg",
-            "image/webp", "webp");
-
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
-    private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
 
     private final UserRepository userRepo;
     private final CurrentUser currentUser;
@@ -110,10 +105,10 @@ public class UserService {
         if (image == null || image.isEmpty()) {
             throw new BadRequestException("IMAGE_REQUIRED", "No image was uploaded");
         }
-        if (image.getSize() > MAX_IMAGE_BYTES) {
+        if (image.getSize() > ImageFileHeader.MAX_UPLOAD_BYTES) {
             throw new BadRequestException("IMAGE_TOO_LARGE", "Profile images can be at most 5 MB");
         }
-        String extension = ALLOWED_IMAGE_TYPES.get(image.getContentType());
+        String extension = ImageFileHeader.uploadExtension(image.getContentType());
         if (extension == null) {
             throw new BadRequestException("IMAGE_TYPE_NOT_SUPPORTED",
                     "Only PNG, JPEG and WebP images are accepted, got %s".formatted(image.getContentType()));
