@@ -37,11 +37,12 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
+import com.englow3.shared.security.Roles;
 import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/admin/flashcards")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 class AdminFlashcardController {
 
@@ -83,32 +84,32 @@ class AdminFlashcardController {
     }
 
     @PostMapping("/sets/{id}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> approve(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.approve(id)));
     }
 
     @PostMapping("/sets/{id}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> reject(@PathVariable UUID id,
             @Valid @RequestBody RejectContentRequest request) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.reject(id, request.note())));
     }
 
     @PostMapping("/sets/{id}/publish")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> publish(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.publish(id)));
     }
 
     @PostMapping("/sets/{id}/restore")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> restore(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.restore(id)));
     }
 
     @PostMapping("/sets/{id}/archive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ContentReviewResponse> archive(@PathVariable UUID id) {
         return ResponseEntity.ok(ContentReviewResponse.from(adminFlashcardService.archive(id)));
     }

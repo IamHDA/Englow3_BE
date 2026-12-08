@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.shared.error.*;
+import com.englow3.shared.security.Roles;
 import com.englow3.tutor.dto.command.*;
 import com.englow3.tutor.dto.result.*;
 import com.englow3.tutor.entity.*;
@@ -30,19 +31,18 @@ public class TutorBackOfficeService {
     private final Clock clock;
 
     private void requireStaff() {
-        if (!currentUser.hasRole("ADMIN") && !currentUser.hasRole("STAFF"))
-            throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
+        Roles.requireBackOffice(currentUser);
     }
 
     private void requireAdmin() {
-        if (!currentUser.hasRole("ADMIN"))
+        if (!currentUser.hasRole(Roles.ADMIN))
             throw new ForbiddenException("ACCESS_DENIED", "Administrator access required");
     }
 
     private TutorResource ownResource(UUID id) {
         TutorResource resource = resourceRepo.lockById(id)
                 .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
-        if (!currentUser.hasRole("ADMIN") && !resource.getAuthorId().equals(users.requireCurrentUserId()))
+        if (!currentUser.hasRole(Roles.ADMIN) && !resource.getAuthorId().equals(users.requireCurrentUserId()))
             throw new ForbiddenException("ACCESS_DENIED", "Only the author can change this resource");
         return resource;
     }
@@ -54,7 +54,7 @@ public class TutorBackOfficeService {
     @Transactional(readOnly = true)
     public Page<TutorResourceResult> resources(String status, Pageable page) {
         requireStaff();
-        return resourceRepo.search(users.requireCurrentUserId(), currentUser.hasRole("ADMIN"), status, page)
+        return resourceRepo.search(users.requireCurrentUserId(), currentUser.hasRole(Roles.ADMIN), status, page)
                 .map(TutorResourceResult::of);
     }
 
@@ -63,7 +63,7 @@ public class TutorBackOfficeService {
         requireStaff();
         TutorResource resource = resourceRepo.findById(id)
                 .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
-        if (!currentUser.hasRole("ADMIN") && !resource.getAuthorId().equals(users.requireCurrentUserId())
+        if (!currentUser.hasRole(Roles.ADMIN) && !resource.getAuthorId().equals(users.requireCurrentUserId())
                 && !"PUBLISHED".equals(resource.getStatus()))
             throw new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found");
         return TutorResourceResult.of(resource);
@@ -99,7 +99,7 @@ public class TutorBackOfficeService {
 
         // ------------- [2]. REVISION: start a new draft from a published resource or one's own -------------
         if (action == TutorResourceAction.REVISION) {
-            if (!currentUser.hasRole("ADMIN") && !"PUBLISHED".equals(preview.getStatus())
+            if (!currentUser.hasRole(Roles.ADMIN) && !"PUBLISHED".equals(preview.getStatus())
                     && !preview.getAuthorId().equals(users.requireCurrentUserId())) {
                 throw new ForbiddenException("ACCESS_DENIED", "Resource unavailable");
             }
@@ -132,14 +132,14 @@ public class TutorBackOfficeService {
     @Transactional(readOnly = true)
     public Page<TutorReportResult> reports(String status, Pageable page) {
         requireStaff();
-        return reportRepo.search(users.requireCurrentUserId(), currentUser.hasRole("ADMIN"), status, page)
+        return reportRepo.search(users.requireCurrentUserId(), currentUser.hasRole(Roles.ADMIN), status, page)
                 .map(report -> TutorReportResult.of(report, false));
     }
 
     private TutorReport permittedReport(UUID id) {
         TutorReport report = reportRepo.lockById(id)
                 .orElseThrow(() -> new NotFoundException("TUTOR_REPORT_NOT_FOUND", "Report not found"));
-        if (!currentUser.hasRole("ADMIN") && !users.requireCurrentUserId().equals(report.getAssignedTo()))
+        if (!currentUser.hasRole(Roles.ADMIN) && !users.requireCurrentUserId().equals(report.getAssignedTo()))
             throw new NotFoundException("TUTOR_REPORT_NOT_FOUND", "Report not found");
         return report;
     }

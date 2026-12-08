@@ -13,11 +13,12 @@ import com.englow3.exam.dto.response.ExamMediaTicketResponse;
 import com.englow3.exam.dto.response.UploadedExamMediaResponse;
 import com.englow3.exam.service.AdminExamService;
 import com.englow3.exam.service.ExamMediaUploadService;
+import com.englow3.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/admin/exams")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 @RequiredArgsConstructor
 public class ExamImportController {
     private final AdminExamService exams;

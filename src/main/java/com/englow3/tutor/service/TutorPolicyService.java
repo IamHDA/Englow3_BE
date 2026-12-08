@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.englow3.ai.api.AiJobQueue;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.shared.error.*;
+import com.englow3.shared.security.Roles;
 import com.englow3.tutor.dto.command.TutorPolicyCommand;
 import com.englow3.tutor.dto.result.TutorPolicyResult;
 import com.englow3.tutor.entity.TutorAudit;
@@ -37,7 +38,7 @@ public class TutorPolicyService {
     private boolean voice;
 
     private void requireAdmin() {
-        if (!currentUser.hasRole("ADMIN"))
+        if (!currentUser.hasRole(Roles.ADMIN))
             throw new ForbiddenException("ACCESS_DENIED", "Administrator access required");
     }
 

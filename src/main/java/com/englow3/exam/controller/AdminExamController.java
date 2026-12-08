@@ -40,10 +40,11 @@ import com.englow3.shared.page.PageResponse;
 
 import jakarta.validation.Valid;
 import com.englow3.shared.page.StablePage;
+import com.englow3.shared.security.Roles;
 
 @RestController
 @RequestMapping("/api/admin/exams")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 class AdminExamController {
 
     private final AdminExamService adminExamService;
@@ -75,13 +76,13 @@ class AdminExamController {
     }
 
     @PostMapping("/{id}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ExamResponse> approve(@PathVariable UUID id) {
         return ResponseEntity.ok(ExamResponse.from(examReviewService.approve(new ApproveExamCommand(id))));
     }
 
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ExamResponse> reject(@PathVariable UUID id, @Valid @RequestBody RejectExamRequest request) {
         return ResponseEntity
                 .ok(ExamResponse.from(examReviewService.reject(new RejectExamCommand(id, request.note()))));
@@ -93,19 +94,19 @@ class AdminExamController {
     }
 
     @PostMapping("/{id}/publish")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ExamResponse> publish(@PathVariable UUID id) {
         return ResponseEntity.ok(ExamResponse.from(examReviewService.publish(new PublishExamCommand(id))));
     }
 
     @PostMapping("/{id}/restore")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ExamResponse> restore(@PathVariable UUID id) {
         return ResponseEntity.ok(ExamResponse.from(examReviewService.restore(id)));
     }
 
     @PostMapping("/{id}/archive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize(Roles.ADMIN_ONLY)
     ResponseEntity<ExamResponse> archive(@PathVariable UUID id) {
         return ResponseEntity.ok(ExamResponse.from(examReviewService.archive(new ArchiveExamCommand(id))));
     }

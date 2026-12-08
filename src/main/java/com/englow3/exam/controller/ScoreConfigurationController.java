@@ -9,11 +9,12 @@ import com.englow3.exam.dto.command.ConfigureToeicScoresCommand;
 import com.englow3.exam.dto.request.ConfigureToeicScoresRequest;
 import com.englow3.exam.dto.response.ScoreConversionResponse;
 import com.englow3.exam.service.ScoreConfigurationService;
+import com.englow3.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/admin/exam-score-conversions/toeic")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize(Roles.ADMIN_ONLY)
 @RequiredArgsConstructor
 public class ScoreConfigurationController {
     private final ScoreConfigurationService service;

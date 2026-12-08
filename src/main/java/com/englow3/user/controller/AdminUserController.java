@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
+import com.englow3.shared.security.Roles;
 import com.englow3.user.entity.Role;
 import com.englow3.user.dto.request.ChangeUserRoleRequest;
 import com.englow3.user.dto.response.*;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/admin/users")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize(Roles.ADMIN_ONLY)
 @RequiredArgsConstructor
 public class AdminUserController {
     private final AdminUserService service;

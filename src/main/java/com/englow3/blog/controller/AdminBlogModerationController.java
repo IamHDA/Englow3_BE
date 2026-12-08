@@ -22,12 +22,13 @@ import com.englow3.blog.entity.BlogTargetType;
 import com.englow3.blog.service.BlogModerationService;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.page.PageResponse;
+import com.englow3.shared.security.Roles;
 
 import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/admin/blog")
-@PreAuthorize("hasAnyRole('ADMIN','STAFF')")
+@PreAuthorize(Roles.BACK_OFFICE)
 public class AdminBlogModerationController {
 
     private final BlogModerationService moderationService;
