@@ -15,8 +15,7 @@ public final class ExamBlueprint {
         // ------------- [1]. Only IELTS and TOEIC papers have a fixed shape -------------
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
-        // ------------- [2]. Four Listening parts and three Reading parts, each in one section, with media and
-        // questions -------------
+        // ------------- [2]. Four Listening and three Reading parts, with media and questions -------------
         var listening = parts.stream().filter(p -> "LISTENING".equals(p.skill())).toList();
         var reading = parts.stream().filter(p -> "READING".equals(p.skill())).toList();
         long productive = parts.stream().filter(p -> "WRITING".equals(p.skill()) || "SPEAKING".equals(p.skill()))

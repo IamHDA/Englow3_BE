@@ -72,8 +72,7 @@ public class LearnerExamPaperQuery {
         List<QuestionSetOption> setOptions = childrenOf(idsOf(sets, QuestionSet::getId),
                 "select o from QuestionSetOption o where o.questionSetId in :parentIds order by o.orderNo",
                 QuestionSetOption.class);
-        // ------------- [4]. Build upward: options into questions, questions into sets, sets into parts, parts into
-        // sections -------------
+        // ------------- [4]. Build upward: options, questions, sets, parts, sections -------------
         Map<UUID, List<LearnerExamPaperProjection.SetOption>> setOptionsBySet = setOptions.stream()
                 .collect(groupingBy(QuestionSetOption::getQuestionSetId,
                         mapping(o -> new LearnerExamPaperProjection.SetOption(o.getId(), o.getLabel(), o.getContent(),
