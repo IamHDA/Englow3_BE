@@ -1106,10 +1106,11 @@ Before introducing a table or module:
 
 ## Still open
 
-- **Level-check papers are not loaded yet.** `data_pipeline/level_check/level-check-v1.json` (general) and
-  `level-check-work-v1.json` (`WORK`) are written and pass the loader's checks, but neither is in the `testing`
-  database and their Listening audio is not recorded, so a learner who asks for the onboarding level test gets
-  `LEVEL_CHECK_PAPER_NOT_FOUND` and declares a level instead. Steps: `data_pipeline/level_check/README.md`.
+- **Level-check paper 2 awaits review.** `level-check-v1.json` (general) and `level-check-work-v1.json` (`WORK`)
+  are published on the `testing` database with their Listening audio (2026-12-07). `level-check-v2.json`, a second
+  general paper with the same spread of questions over the levels, is loaded as a `DRAFT` and its audio is on the
+  `exams` bucket (2026-12-08); an admin still has to review and publish it, after which a learner who has sat paper 1
+  is given paper 2. Steps: `data_pipeline/level_check/README.md`.
 
 Carried from the longer version of this file. Entries it held that described the
 `ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are

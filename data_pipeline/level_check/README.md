@@ -1,6 +1,6 @@
 # Nạp đề kiểm tra trình độ (LEVEL_CHECK)
 
-Hướng dẫn đưa hai đề kiểm tra trình độ lên hệ thống: tạo bản ghi đề trong database, ghi âm và tải audio phần nghe lên
+Hướng dẫn đưa các đề kiểm tra trình độ lên hệ thống: tạo bản ghi đề trong database, ghi âm và tải audio phần nghe lên
 bucket `exams`, rồi phát hành.
 
 ## Có gì trong thư mục này
@@ -8,10 +8,11 @@ bucket `exams`, rồi phát hành.
 | File | Đề | Dành cho | Cấu trúc |
 |---|---|---|---|
 | `level-check-v1.json` | Kiểm tra trình độ - Đề 1 (đề chung) | mọi người học không thi chứng chỉ, trừ nhóm có đề riêng | 50 câu, 45 phút |
+| `level-check-v2.json` | Kiểm tra trình độ - Đề 2 (đề chung) | như đề 1; người học đã làm đề 1 sẽ được giao đề 2 | 50 câu, 45 phút |
 | `level-check-work-v1.json` | Kiểm tra trình độ - Tiếng Anh công việc | người học chọn **Công việc** là mục đích chính (`learningPurpose: WORK`) | 50 câu, 45 phút |
 
-Cả hai đề đều có 34 câu READING (từ vựng, ngữ pháp, đọc hiểu) và 16 câu LISTENING chia thành 4 đoạn audio. Số câu mỗi
-trình độ A1-C2 ở từng kỹ năng **phải giống hệt nhau** giữa hai đề, để cùng một bảng quy đổi điểm đọc được cả hai; bước
+Các đề đều có 34 câu READING (từ vựng, ngữ pháp, đọc hiểu) và 16 câu LISTENING chia thành 4 đoạn audio. Số câu mỗi
+trình độ A1-C2 ở từng kỹ năng **phải giống hệt nhau** giữa các đề, để cùng một bảng quy đổi điểm đọc được mọi đề; bước
 kiểm tra của script sẽ chặn nếu lệch.
 
 > `quiz-bank-b1-v1.json` là bộ câu hỏi của tính năng quiz đã bị bỏ ở V126, không dùng cho việc nạp này.
@@ -95,6 +96,7 @@ Mỗi file là danh sách 4 đoạn (`key`, `part`, `transcript`). Lệnh này c
 | Đề | Đoạn audio (key trên bucket `exams`) |
 |---|---|
 | Đề chung | `level-check/v1/listening/part1-cafe.mp3`, `part2-meeting.mp3`, `part3-museum.mp3`, `part4-lecture.mp3` |
+| Đề chung 2 | `level-check/v2/listening/part1-clothes-shop.mp3`, `part2-weekend-trip.mp3`, `part3-recycling.mp3`, `part4-planning-fallacy.mp3` |
 | Công việc | `level-check/work-v1/listening/part1-reception.mp3`, `part2-supplier.mp3`, `part3-office-move.mp3`, `part4-feedback.mp3` |
 
 ### 3. Ghi âm và tải audio lên bucket `exams`
@@ -119,7 +121,7 @@ Ghi chú:
 - Thêm `--only 1` để ghi thử một đoạn, `--preview` để nghe nhanh (nghỉ ngắn, file bị ghi đè lần sau).
 - `upload` tải bản cũ về `output/audio/toeic-backup/` trước khi ghi đè. Key chưa có trên bucket (đề mới) thì tải lên luôn,
   không có bản sao lưu. Muốn trả lại bản cũ: `upload ... --restore`.
-- Hai đề dùng tên file khác nhau nên hai lần ghi âm không đè lên nhau.
+- Các đề dùng tên file khác nhau nên các lần ghi âm không đè lên nhau.
 
 ### 4. Nạp đề vào database (bản nháp)
 
@@ -151,7 +153,7 @@ giai đoạn lộ trình) sẽ nhận đề theo quy tắc ở trên.
 Chạy trong SQL editor của Supabase hoặc `psql`:
 
 ```sql
--- Hai đề, đúng mục đích và trạng thái
+-- Các đề, đúng mục đích và trạng thái
 select title, status, learning_purpose, published_at
 from englow3.exams
 where exam_type = 'LEVEL_CHECK'
@@ -169,7 +171,7 @@ join englow3.questions q on q.question_set_id = qs.id
 where e.exam_type = 'LEVEL_CHECK'
 group by e.title;
 
--- Audio đã có trên bucket (phải ra 8 dòng khi cả hai đề đã tải lên)
+-- Audio đã có trên bucket (4 dòng mỗi đề: 12 dòng khi cả ba đề đã tải lên)
 select name from storage.objects
 where bucket_id = 'exams' and name like 'level-check/%'
 order by name;
