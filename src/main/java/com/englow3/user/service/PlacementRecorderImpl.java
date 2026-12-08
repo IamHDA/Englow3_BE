@@ -38,6 +38,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
 
     @Transactional
     public void record(UUID userId, UUID attemptId, BigDecimal scorePercentage, Instant measuredAt) {
+        // ------------- [1]. Lock the user and their profile -------------
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
             return;
@@ -46,10 +47,12 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
 
+        // ------------- [2]. Ignore a measurement older than the one stored -------------
         if (!profile.acceptMeasurement(attemptId, measuredAt, true))
             return;
         profile.recordPlacement(levelFor(scorePercentage), attemptId);
 
+        // ------------- [3]. A measured level completes the level step -------------
         if (user.getOnboardingStep() == OnboardingStep.CURRENT_LEVEL) {
             user.moveTo(OnboardingStep.LEARNING_GOAL);
         }
@@ -77,6 +80,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
     @Transactional
     public void recordIeltsBand(UUID userId, UUID examAttemptId, String level, BigDecimal band, Instant measuredAt,
             boolean finalResult) {
+        // ------------- [1]. Lock the user and their profile -------------
         CertificateLevel measured = CertificateLevel.valueOf(level);
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
@@ -84,10 +88,12 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         }
         LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
+        // ------------- [2]. Only an IELTS learner takes a newer band -------------
         if (profile.getTargetCertificateType() != CertificateType.IELTS
                 || !profile.acceptMeasurement(examAttemptId, measuredAt, finalResult))
             return;
         profile.recordPlacement(measured, examAttemptId, band);
+        // ------------- [3]. A measured level completes the level step -------------
         if (user.getOnboardingStep() == OnboardingStep.CURRENT_LEVEL) {
             user.moveTo(OnboardingStep.LEARNING_GOAL);
         }

@@ -33,9 +33,11 @@ public final class NumberWords {
     }
 
     public static Optional<Run> read(List<String> words, int start) {
+        // ------------- [1]. "zero" alone -------------
         if (words.get(start).equals("zero")) {
             return Optional.of(new Run(0, false, start + 1));
         }
+        // ------------- [2]. Read words while they still form one number -------------
         long total = 0;
         long current = 0;
         Kind last = Kind.NONE;
@@ -43,17 +45,20 @@ public final class NumberWords {
         int j = start;
         while (j < words.size() && !ordinal) {
             String word = words.get(j);
+            // ------------- [3]. "a hundred", "a thousand" -------------
             if (j == start && word.equals("a") && j + 1 < words.size() && isScaleWord(words.get(j + 1))) {
                 current = 1;
                 last = Kind.UNIT;
                 j++;
                 continue;
             }
+            // ------------- [4]. "and" inside a number: "one hundred and five" -------------
             if (word.equals("and") && (last == Kind.HUNDRED || last == Kind.SCALE) && j + 1 < words.size()
                     && startsSmallNumber(words.get(j + 1))) {
                 j++;
                 continue;
             }
+            // ------------- [5]. What kind of number word this is; anything else ends the run -------------
             Kind kind;
             long value;
             if (UNITS.containsKey(word) || ORDINAL_UNITS.containsKey(word)) {
@@ -74,6 +79,7 @@ public final class NumberWords {
             } else {
                 break;
             }
+            // ------------- [6]. It must be allowed after the previous word -------------
             boolean fits = switch (kind) {
                 case UNIT -> last == Kind.NONE || last == Kind.TENS || last == Kind.HUNDRED || last == Kind.SCALE;
                 case TEEN, TENS -> last == Kind.NONE || last == Kind.HUNDRED || last == Kind.SCALE;
@@ -84,6 +90,7 @@ public final class NumberWords {
             if (!fits) {
                 break;
             }
+            // ------------- [7]. Add it in; an ordinal word ends the number -------------
             switch (kind) {
                 case HUNDRED -> current *= 100;
                 case SCALE -> {
@@ -96,6 +103,7 @@ public final class NumberWords {
             last = kind;
             j++;
         }
+        // ------------- [8]. No number words at all -------------
         if (last == Kind.NONE) {
             return Optional.empty();
         }

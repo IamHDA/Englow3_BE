@@ -36,6 +36,7 @@ public class SpeechAssessmentClient {
     }
 
     public String assess(byte[] audio, String contentType, String locale, String referenceText) {
+        // ------------- [1]. Build the multipart form -------------
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("audio", new NamedByteArrayResource(audio, "recording", contentType));
         form.add("locale", locale);
@@ -44,6 +45,7 @@ public class SpeechAssessmentClient {
         }
 
         try {
+            // ------------- [2]. Send it, decoding any error the service answers -------------
             return restClient.post().uri(ASSESS_PATH).contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve()
                     .onStatus(HttpStatusCode::isError, (request, response) -> {
                         var failure = AiServiceFailure.decode(response.getBody(),
@@ -54,6 +56,7 @@ public class SpeechAssessmentClient {
                                         .retryAfter(response.getHeaders().getFirst("Retry-After"));
                     }).body(String.class);
         } catch (RestClientException transportFailure) {
+            // ------------- [3]. The connection itself failed -------------
             throw new SpeechAssessmentException("SPEECH_SERVICE_UNREACHABLE", transportFailure.getMessage(), true);
         }
     }

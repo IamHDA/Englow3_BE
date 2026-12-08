@@ -107,8 +107,10 @@ public class Exam extends BasePersistedEntity {
     public static Exam draft(String title, String description, ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
             BigDecimal passScore, UUID createdByUserId) {
+        // ------------- [1]. The certificate type and variant must agree -------------
         requireCoherentCertificate(certificateType, certificateVariant);
 
+        // ------------- [2]. Build the draft -------------
         Exam exam = new Exam();
         exam.id = UUID.randomUUID();
         exam.title = title;
@@ -135,9 +137,11 @@ public class Exam extends BasePersistedEntity {
     public void updateDraft(String title, String description, ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
             BigDecimal passScore) {
+        // ------------- [1]. Only an editable paper, with a coherent certificate -------------
         requireEditable();
         requireCoherentCertificate(certificateType, certificateVariant);
 
+        // ------------- [2]. Overwrite the draft's fields -------------
         this.title = title;
         this.description = description;
         this.examType = examType;
@@ -265,6 +269,7 @@ public class Exam extends BasePersistedEntity {
     }
 
     private static void requireCoherentCertificate(CertificateType type, CertificateVariant variant) {
+        // ------------- [1]. No certificate type: no variant either -------------
         if (type == null) {
             if (variant != null) {
                 throw new BadRequestException("EXAM_VARIANT_WITHOUT_CERTIFICATE",
@@ -272,6 +277,7 @@ public class Exam extends BasePersistedEntity {
             }
             return;
         }
+        // ------------- [2]. A certificate type needs one of its own variants -------------
         if (variant == null) {
             throw new BadRequestException("EXAM_CERTIFICATE_VARIANT_REQUIRED",
                     "A %s paper must say which variant it is".formatted(type));

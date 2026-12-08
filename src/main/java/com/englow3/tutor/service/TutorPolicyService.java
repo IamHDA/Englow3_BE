@@ -64,6 +64,7 @@ public class TutorPolicyService {
 
     @Transactional
     public TutorPolicyResult update(TutorPolicyCommand command) {
+        // ------------- [1]. Admins only, supported modes, and a reason -------------
         requireAdmin();
         if (command.allowedModes() == null
                 || command.allowedModes().stream()
@@ -71,10 +72,12 @@ public class TutorPolicyService {
                 || command.allowedModes().size() > 4 || (command.accepting() && command.allowedModes().isEmpty())
                 || command.reason() == null || command.reason().strip().length() < 5 || command.reason().length() > 500)
             throw new BadRequestException("TUTOR_POLICY_INVALID", "Choose supported modes and explain this change");
+        // ------------- [2]. Only against the version the admin loaded -------------
         policyRepo.ensure(scope);
         var before = policyRepo.read(scope, true);
         if (before.version() != command.version())
             throw new ConflictException("TUTOR_POLICY_STALE", "Reload the latest policy before saving");
+        // ------------- [3]. Save and audit the change -------------
         policyRepo.save(scope, command.accepting(), command.allowedModes().stream().distinct().toList());
         auditRepo.save(TutorAudit.record(users.requireCurrentUserId(),
                 UUID.nameUUIDFromBytes(("tutor-policy:" + scope).getBytes(StandardCharsets.UTF_8)),

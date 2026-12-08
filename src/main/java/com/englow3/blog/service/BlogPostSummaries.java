@@ -29,6 +29,7 @@ class BlogPostSummaries {
     private final PublicProfileReader publicProfileReader;
 
     List<BlogPostSummaryResult> of(List<PostSummaryRow> rows) {
+        // ------------- [1]. Tags and author profiles for every post on the page -------------
         Set<UUID> postIds = rows.stream().map(PostSummaryRow::id).collect(Collectors.toSet());
         Map<UUID, List<BlogTagResult>> tags = listQuery.tagsOf(postIds).stream()
                 .collect(Collectors.groupingBy(PostTagRow::postId,
@@ -37,6 +38,7 @@ class BlogPostSummaries {
                 .collect(Collectors.toSet());
         Map<UUID, PublicProfile> profiles = authorIds.isEmpty() ? Map.of() : publicProfileReader.profiles(authorIds);
 
+        // ------------- [2]. One summary per post -------------
         return rows.stream()
                 .map(row -> new BlogPostSummaryResult(row.id(), row.title(), BlogMarkdown.excerpt(row.bodyHead()),
                         authorOf(row.authorId(), profiles), row.status(),

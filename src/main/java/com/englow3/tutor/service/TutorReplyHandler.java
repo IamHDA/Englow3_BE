@@ -165,6 +165,7 @@ public class TutorReplyHandler implements AiJobHandler {
     }
 
     private Reply parse(String response) {
+        // ------------- [1]. The reply must be JSON -------------
         JsonNode answer;
         try {
             answer = objectMapper.readTree(response);
@@ -173,11 +174,13 @@ public class TutorReplyHandler implements AiJobHandler {
                     "ai_service answered with something that is not JSON");
         }
 
+        // ------------- [2]. It must have something to show -------------
         String content = answer.path("content").asString(null);
         if (content == null || content.isBlank()) {
             throw new BadRequestException("TUTOR_REPLY_EMPTY", "The tutor returned nothing to show");
         }
 
+        // ------------- [3]. Model and token counts, when the service sent them -------------
         return new Reply(content, answer.path("model").asString(llmClient.defaultModel()),
                 answer.hasNonNull("input_tokens") ? answer.get("input_tokens").asInt(0) : null,
                 answer.hasNonNull("output_tokens") ? answer.get("output_tokens").asInt(0) : null);

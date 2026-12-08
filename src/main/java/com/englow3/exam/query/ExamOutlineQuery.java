@@ -45,9 +45,11 @@ public class ExamOutlineQuery {
     }
 
     public Map<UUID, OutlinePart> describe(Collection<UUID> partIds) {
+        // ------------- [1]. Nothing asked, nothing to look up -------------
         if (partIds.isEmpty()) {
             return Map.of();
         }
+        // ------------- [2]. Each part with its section, keyed by part id -------------
         return jdbc.sql("""
                 select p.id, s.id as section_id, s.section_type, s.order_no as section_order_no, p.order_no, p.title
                   from section_parts p

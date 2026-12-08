@@ -9,6 +9,7 @@ public final class StudyStreak {
     }
 
     public static int count(List<LocalDate> studyDays, LocalDate today) {
+        // ------------- [1]. No study day, or none since yesterday, means no streak -------------
         if (studyDays.isEmpty()) {
             return 0;
         }
@@ -18,6 +19,7 @@ public final class StudyStreak {
             return 0;
         }
 
+        // ------------- [2]. Count consecutive days back from the most recent one -------------
         int streak = 0;
         LocalDate expected = mostRecent;
         for (LocalDate day : studyDays) {

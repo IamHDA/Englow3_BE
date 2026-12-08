@@ -17,6 +17,7 @@ public class DictationCatalogueQuery {
 
     public DictationCatalogueResult read(UUID user, String topic, String title, String level, String progress,
             String order, Pageable pageable) {
+        // ------------- [1]. The chosen order, then titles with their numbers compared as numbers -------------
         String levelOrder = "case target_level when 'A1' then 1 when 'A2' then 2 when 'B1' then 3 when 'B2' then 4 when 'C1' then 5 when 'C2' then 6 else 7 end";
         String sort = switch (order) {
             case "newest" -> "published_at desc nulls last," + levelOrder;
@@ -25,6 +26,8 @@ public class DictationCatalogueQuery {
             default -> "last_practised_at desc nulls last," + levelOrder;
         };
         sort += ",lower(regexp_replace(title,'[0-9]+','','g')),((regexp_match(title,'[0-9]+'))[1])::numeric nulls first,lower(title),id";
+        // ------------- [2]. One query: the learner's progress per lesson, the filtered page, its total and the lesson
+        // to resume -------------
         String sql = """
                 with best as (
                   select dictation_sentence_id, max(accuracy_percent) as accuracy
@@ -61,6 +64,7 @@ public class DictationCatalogueQuery {
                 left join lateral (select * from catalogue where last_practised_at is not null
                   order by last_practised_at desc,id limit 1) h on true
                 """.replace("__ORDER__", sort);
+        // ------------- [3]. Run it and split the rows into the page and the resume card -------------
         var rows = jdbc.sql(sql).param("user", user).param("threshold", DictationScorer.COMPLETION_THRESHOLD)
                 .param("topic", topic, Types.VARCHAR).param("title", title, Types.VARCHAR)
                 .param("level", level, Types.VARCHAR).param("progress", progress, Types.VARCHAR)

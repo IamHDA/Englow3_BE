@@ -32,9 +32,12 @@ public final class BackOfficeRoleFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // ------------- [1]. Only a token claiming a back-office role is checked -------------
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth instanceof JwtAuthenticationToken token && token.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_STAFF".equals(a.getAuthority()))) {
+            // ------------- [2]. The role stored now must still be that role; else answer 403 so the user signs in
+            // again -------------
             String role = users.currentRole();
             boolean matches = ("ADMIN".equals(role) || "STAFF".equals(role))
                     && token.getAuthorities().stream().anyMatch(a -> ("ROLE_" + role).equals(a.getAuthority()));
@@ -48,6 +51,7 @@ public final class BackOfficeRoleFilter extends OncePerRequestFilter {
                 return;
             }
         }
+        // ------------- [3]. Continue -------------
         chain.doFilter(request, response);
     }
 }

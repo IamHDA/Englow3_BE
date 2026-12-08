@@ -71,9 +71,11 @@ public class AdminDictationService {
 
     @Transactional
     public DictationLessonSummaryResult addSentences(AddDictationSentencesCommand command) {
+        // ------------- [1]. Lock the lesson and check sentences may still be added -------------
         DictationLesson lesson = requireLessonForUpdate(command.lessonId());
         lesson.requireAppendable(currentUser.hasRole("ADMIN"));
         lesson.touchContent();
+        // ------------- [2]. Append them after the last sentence -------------
         int nextOrderNo = Math.toIntExact(sentenceRepo.countByDictationLessonId(lesson.getId())) + 1;
 
         List<DictationSentence> sentences = new ArrayList<>();
@@ -94,11 +96,13 @@ public class AdminDictationService {
 
     @Transactional
     public DictationImportResult importLessons(String json) {
+        // ------------- [1]. Read the file -------------
         DictationImport.Report report = DictationImport.read(objectMapper, json);
         UUID authorId = userDirectory.requireCurrentUserId();
         List<DictationImport.Rejection> skipped = new ArrayList<>(report.rejections());
         List<DictationImport.Lesson> stored = new ArrayList<>();
 
+        // ------------- [2]. Store each lesson whose slug is new; the rest are reported as skipped -------------
         int index = 0;
         for (DictationImport.Lesson lesson : report.lessons()) {
             index++;
@@ -217,6 +221,8 @@ public class AdminDictationService {
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
+        // ------------- [1]. A new lesson is created; an existing one is locked and updated at the editor's version
+        // -------------
         UUID id = command.id();
         if (id == null) {
             id = create(command.metadata()).id();
@@ -231,6 +237,7 @@ public class AdminDictationService {
             item.updateDraft(command.metadata(), command.version(), clock.instant());
             lessonRepo.flush();
         }
+        // ------------- [2]. Replace all of its sentences -------------
         sentenceRepo.deleteAllInBatch(sentenceRepo.findByDictationLessonIdOrderByOrderNo(id));
         int order = 1;
         var rows = new ArrayList<DictationSentence>();

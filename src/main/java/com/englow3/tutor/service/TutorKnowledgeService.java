@@ -20,6 +20,7 @@ public class TutorKnowledgeService {
 
     @Transactional(readOnly = true)
     public List<TutorSourceResult> retrieve(String question) {
+        // ------------- [1]. Up to twelve meaningful words of the question -------------
         var matcher = WORD.matcher(question.toLowerCase(Locale.ROOT));
         Set<String> words = new LinkedHashSet<>();
         while (matcher.find() && words.size() < 12)
@@ -27,6 +28,7 @@ public class TutorKnowledgeService {
                 words.add(matcher.group());
         if (words.isEmpty())
             return List.of();
+        // ------------- [2]. The three best-matching resources, numbered S1..S3 and clipped -------------
         var resources = resourceRepo.retrieve(String.join(" OR ", words), PageRequest.of(0, 3));
         List<TutorSourceResult> sources = new ArrayList<>();
         for (var resource : resources) {

@@ -40,6 +40,7 @@ public class RoadmapGenerationHandler implements AiJobHandler {
 
     @Override
     public Outcome run(UUID jobId, UUID targetId, String inputPayload) {
+        // ------------- [1]. Read the request; it must be for this roadmap -------------
         JsonNode input;
         Context context;
         try {
@@ -52,11 +53,13 @@ public class RoadmapGenerationHandler implements AiJobHandler {
             return Outcome.permanentFailure("ROADMAP_PAYLOAD_INVALID", "The roadmap request is unreadable");
         }
         try {
+            // ------------- [2]. Ask the model, without the job's own identifiers -------------
             ObjectNode prompt = ((ObjectNode) input.deepCopy());
             prompt.remove("token");
             prompt.remove("roadmapId");
             String raw = llm.generateStructured(RoadmapPrompt.SYSTEM, mapper.writeValueAsString(prompt),
                     MAX_OUTPUT_TOKENS);
+            // ------------- [3]. Validate its plan against the request -------------
             JsonNode response = mapper.readTree(raw);
             JsonNode proposal = mapper.readTree(response.path("content").asString(""));
             List<ProposedStage> stages = RoadmapPlanValidator.validate(proposal, context);
@@ -65,6 +68,7 @@ public class RoadmapGenerationHandler implements AiJobHandler {
             result.put("model", response.path("model").asString(null));
             return Outcome.succeeded(result.toString());
         } catch (LlmException e) {
+            // ------------- [4]. Provider and plan failures, with retry advice -------------
             return e.isRetryable()
                     ? Outcome.transientFailure(e.getCode(), "The planning provider is unavailable")
                             .retryAfter(e.getRetryAfter())

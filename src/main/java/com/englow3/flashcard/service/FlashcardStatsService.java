@@ -33,11 +33,13 @@ public class FlashcardStatsService {
     private final StudyCalendar calendar;
 
     public FlashcardStatsResult statsFor(int periodDays) {
+        // ------------- [1]. The period to look at -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
         LocalDate today = calendar.today();
         Instant from = now.minus(periodDays, ChronoUnit.DAYS);
 
+        // ------------- [2]. Run every query in parallel -------------
         var studyDays = reads
                 .fork(() -> statsQuery.studyDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
         var summaryRead = reads.fork(() -> statsQuery.periodSummary(userId, from));
@@ -45,6 +47,7 @@ public class FlashcardStatsService {
         var difficultCards = reads.fork(() -> statsQuery.difficultCards(userId, DIFFICULT_CARD_LIMIT));
         var history = reads.fork(() -> statsQuery.history(userId, HISTORY_LIMIT));
 
+        // ------------- [3]. Derive the streak and assemble -------------
         FlashcardStatsQuery.PeriodSummary summary = summaryRead.get();
         return new FlashcardStatsResult(periodDays, summary.cardsStudied(), summary.retentionPercent(),
                 summary.studySeconds(), StudyStreak.count(studyDays.get(), today), activityByDay.get(),

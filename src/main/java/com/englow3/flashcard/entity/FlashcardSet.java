@@ -97,7 +97,9 @@ public class FlashcardSet {
 
     public static FlashcardSet personal(String name, String description, String topic, String targetLevel,
             FlashcardSetVisibility visibility, int selectedFriendCount, UUID ownerId, Instant now) {
+        // ------------- [1]. Visibility must match the friends chosen -------------
         requireAudienceMatches(visibility, selectedFriendCount);
+        // ------------- [2]. A personal set is published the moment it is made -------------
         FlashcardSet set = new FlashcardSet();
         set.id = UUID.randomUUID();
         set.slug = "personal-" + set.id;
@@ -245,6 +247,8 @@ public class FlashcardSet {
     }
 
     public void updateDraft(CreateFlashcardSetCommand source, long expectedVersion, Instant now) {
+        // ------------- [1]. Only an unpublished catalogue draft or rejected set, at the version the editor loaded
+        // -------------
         requireCatalogue();
         if ((status != FlashcardSetStatus.DRAFT && status != FlashcardSetStatus.REJECTED) || publishedAt != null) {
             throw new ConflictException("CONTENT_NOT_EDITABLE",
@@ -253,6 +257,7 @@ public class FlashcardSet {
         if (version != expectedVersion) {
             throw new ConflictException("CONTENT_CHANGED", "This item changed. Reload before saving again");
         }
+        // ------------- [2]. Overwrite its fields -------------
         this.slug = source.slug();
         this.name = source.name();
         this.description = source.description();

@@ -69,9 +69,11 @@ public class AdminFlashcardService {
 
     @Transactional
     public FlashcardSetSummaryResult addCards(AddFlashcardsCommand command) {
+        // ------------- [1]. Lock the set and check cards may still be added -------------
         FlashcardSet set = requireSetForUpdate(command.flashcardSetId());
         set.requireAppendable(currentUser.hasRole("ADMIN"));
         set.touchContent();
+        // ------------- [2]. Append them after the last card -------------
         int nextOrderNo = cardRepo.findMaxOrderNo(set.getId()).orElse(0) + 1;
 
         List<Flashcard> cards = new ArrayList<>();
@@ -194,6 +196,8 @@ public class AdminFlashcardService {
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
+        // ------------- [1]. A new set is created; an existing one is locked and updated at the editor's version
+        // -------------
         UUID id = command.id();
         if (id == null) {
             id = createSet(command.metadata()).id();
@@ -208,6 +212,7 @@ public class AdminFlashcardService {
             item.updateDraft(command.metadata(), command.version(), clock.instant());
             setRepo.flush();
         }
+        // ------------- [2]. Replace all of its cards -------------
         cardRepo.deleteAllInBatch(cardRepo.findByFlashcardSetIdOrderByOrderNo(id));
         addCards(new AddFlashcardsCommand(id, command.cards()));
         setRepo.flush();

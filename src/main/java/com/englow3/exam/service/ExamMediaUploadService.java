@@ -45,18 +45,22 @@ public class ExamMediaUploadService {
     }
 
     public Media complete(UUID examId, String source) {
+        // ------------- [1]. Only a key this draft was issued, named as the ticket promised -------------
         exams.requireMediaAccess(examId);
         String prefix = examId + "/incoming/";
         if (source == null || !source.startsWith(prefix) || !source.substring(prefix.length())
                 .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(mp3|wav|jpg|png)"))
             throw new BadRequestException("MEDIA_KEY_NOT_IN_EXAM", "Choose an upload issued for this draft");
+        // ------------- [2]. The stored type must match the key's extension -------------
         var before = storage.metadata(bucket, source);
         String ext = extension(before.contentType(), before.contentLength());
         if (!source.endsWith("." + ext))
             throw new BadRequestException("MEDIA_CONTENT_MISMATCH", "The upload format does not match its ticket");
+        // ------------- [3]. Copy it out of the incoming folder -------------
         boolean audio = before.contentType().startsWith("audio/");
         String target = examId + (audio ? "/audios/" : "/images/") + UUID.randomUUID() + "." + ext;
         storage.copy(bucket, source, target);
+        // ------------- [4]. The copy is unchanged and its bytes match the type; else remove it -------------
         try {
             var stored = storage.metadata(bucket, target);
             extension(stored.contentType(), stored.contentLength());
@@ -76,6 +80,7 @@ public class ExamMediaUploadService {
             }
             throw error;
         } finally {
+            // ------------- [5]. The incoming upload is removed either way -------------
             try {
                 storage.delete(bucket, source);
             } catch (RuntimeException cleanup) {

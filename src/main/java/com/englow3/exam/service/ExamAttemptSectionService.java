@@ -129,15 +129,18 @@ public class ExamAttemptSectionService {
 
     @Transactional
     public SectionSittingResult saveDraft(SaveExamDraftCommand command, SectionType sectionType) {
+        // ------------- [1]. Lock the attempt and check this section can still be edited -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
         Instant now = clock.instant();
         attempt.requireSectionEditable(requireSection(sections, sectionType), now);
+        // ------------- [2]. Validate the answers against this section's questions -------------
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType)
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(command.answers(), questions);
+        // ------------- [3]. Merge them into the draft, replacing this section's earlier answers -------------
         ExamAttemptDraft draft = draftRepo.findById(attempt.getId())
                 .orElseGet(() -> ExamAttemptDraft.empty(attempt.getId(), now));
         List<SubmittedAnswer> merged = new ArrayList<>(parseDraft(draft.getAnswers()).stream()
@@ -148,6 +151,7 @@ public class ExamAttemptSectionService {
         } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot serialize exam draft");
         }
+        // ------------- [4]. Save and return the sitting -------------
         draftRepo.saveAndFlush(draft);
         return sitting(attempt, sections);
     }
@@ -217,6 +221,7 @@ public class ExamAttemptSectionService {
 
     private SectionSittingResult handIn(SubmitExamAttemptCommand command, SectionType sectionType,
             List<GradingQuestion> sectionQuestions, Map<UUID, String> sealedKeys) {
+        // ------------- [1]. Lock the attempt; a section already in is returned as it is -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attempt.getId());
@@ -224,10 +229,12 @@ public class ExamAttemptSectionService {
         if (section.isComplete()) {
             return sitting(attempt, sections);
         }
+        // ------------- [2]. Too late for this section -------------
         Instant now = clock.instant();
         if (section.isOverdue(now)) {
             throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
         }
+        // ------------- [3]. Hand it in, then settle the attempt and announce a band change -------------
         BigDecimal provisionalBefore = attempt.provisionalBand(sections);
         handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
         settleAndAnnounce(attempt, sections, now, provisionalBefore);
@@ -237,10 +244,12 @@ public class ExamAttemptSectionService {
     private void handInSection(ExamAttempt attempt, AttemptSectionResult section,
             List<GradingQuestion> sectionQuestions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
             Instant handedInAt) {
+        // ------------- [1]. Validate the answers against this section's questions -------------
         Map<UUID, GradingQuestion> questions = sectionQuestions.stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(submitted, questions);
         Exam exam = requireExam(attempt);
+        // ------------- [2]. Writing or Speaking goes to markers; Listening or Reading is graded now -------------
         if (sectionQuestions.stream().anyMatch(question -> question.questionType().isProductive())) {
             handInResponses(attempt, exam, section, sectionQuestions, submitted, sealedKeys, handedInAt);
         } else {
@@ -265,11 +274,13 @@ public class ExamAttemptSectionService {
     private void handInResponses(ExamAttempt attempt, Exam exam, AttemptSectionResult section,
             List<GradingQuestion> questions, List<SubmittedAnswer> submitted, Map<UUID, String> sealedKeys,
             Instant now) {
+        // ------------- [1]. The typed answers, by question -------------
         Map<UUID, String> texts = submitted.stream()
                 .filter(answer -> answer.textAnswer() != null && !answer.textAnswer().isBlank())
                 .collect(Collectors.toMap(SubmittedAnswer::questionId, SubmittedAnswer::textAnswer));
         List<AttemptAnswer> answers = new ArrayList<>();
         List<AnswerGrader.Request> requests = new ArrayList<>();
+        // ------------- [2]. Unanswered questions score zero; the rest wait for a marker -------------
         for (GradingQuestion question : questions) {
             String text = texts.get(question.id());
             String recording = sealedKeys.get(question.id());
@@ -284,11 +295,13 @@ public class ExamAttemptSectionService {
             requests.add(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
                     written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
         }
+        // ------------- [3]. Close the section; with nothing to mark, score it at once -------------
         attempt.submitSection(section, now);
         if (requests.isEmpty()) {
             markResponses(attempt, exam, section, answers,
                     questions.stream().collect(Collectors.toMap(GradingQuestion::id, Function.identity())));
         }
+        // ------------- [4]. Save the answers, then ask for marking -------------
         answerRepo.saveAll(answers);
         requests.forEach(answerGrader::request);
     }
@@ -347,6 +360,7 @@ public class ExamAttemptSectionService {
     }
 
     private Map<SectionType, OverdueSection> prepareOverdueSections(UUID attemptId, Instant now) {
+        // ------------- [1]. Only an open attempt with an overdue section needs work -------------
         Optional<ExamAttempt> open = attemptRepo.findById(attemptId)
                 .filter(attempt -> attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS);
         if (open.isEmpty()) {
@@ -357,6 +371,8 @@ public class ExamAttemptSectionService {
         if (overdue.isEmpty()) {
             return Map.of();
         }
+        // ------------- [2]. For each overdue section, gather its questions, its drafted answers and its recordings
+        // -------------
         List<GradingQuestion> paper = gradingQuery.load(open.get());
         List<SubmittedAnswer> draft = draftAnswers(attemptId);
         Map<SectionType, OverdueSection> prepared = new EnumMap<>(SectionType.class);
@@ -387,6 +403,7 @@ public class ExamAttemptSectionService {
     }
 
     private void catchUp(UUID attemptId, Map<SectionType, OverdueSection> overdue, Instant now) {
+        // ------------- [1]. Lock the attempt -------------
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
         if (locked.isEmpty()) {
             return;
@@ -394,6 +411,7 @@ public class ExamAttemptSectionService {
         ExamAttempt attempt = locked.get();
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         BigDecimal provisionalBefore = attempt.provisionalBand(sections);
+        // ------------- [2]. Hand in every section still overdue, as of its own expiry -------------
         for (AttemptSectionResult section : sections) {
             OverdueSection handIn = overdue.get(section.getSectionType());
             if (handIn != null && attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && section.isOverdue(now)) {
@@ -401,6 +419,7 @@ public class ExamAttemptSectionService {
                         section.getExpiresAt());
             }
         }
+        // ------------- [3]. Take in finished marks, then settle and announce -------------
         takeInMarks(attemptId, AttemptAnswer::isAwaitingMarks);
         settleAndAnnounce(attempt, sections, now, provisionalBefore);
     }
@@ -419,6 +438,7 @@ public class ExamAttemptSectionService {
     }
 
     private void takeInMarks(UUID attemptId, Predicate<AttemptAnswer> chosen) {
+        // ------------- [1]. Lock the attempt and find the answers whose marking has finished -------------
         Optional<ExamAttempt> locked = attemptRepo.findByIdForUpdate(attemptId);
         if (locked.isEmpty()) {
             return;
@@ -432,6 +452,7 @@ public class ExamAttemptSectionService {
         if (completed.isEmpty()) {
             return;
         }
+        // ------------- [2]. Turn each band into the question's points -------------
         Exam exam = requireExam(attempt);
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
@@ -442,6 +463,7 @@ public class ExamAttemptSectionService {
                         grading.gradedAt(), grading.revision());
             }
         }
+        // ------------- [3]. Re-mark each Writing or Speaking section, then settle the attempt -------------
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         answers.stream().filter(answer -> questions.get(answer.getQuestionId()).questionType().isProductive())
                 .collect(Collectors.groupingBy(answer -> questions.get(answer.getQuestionId()).sectionType()))
@@ -456,10 +478,12 @@ public class ExamAttemptSectionService {
 
     private void settleAndAnnounce(ExamAttempt attempt, List<AttemptSectionResult> sections, Instant now,
             BigDecimal provisionalBefore) {
+        // ------------- [1]. Settle, keeping a record of the band -------------
         boolean wasScored = attempt.getStatus() == ExamAttemptStatus.SCORED;
         BigDecimal overallBefore = attempt.getConvertedScore();
         attempt.settle(sections, now);
         recordIeltsBand(attempt, sections, provisionalBefore, overallBefore);
+        // ------------- [2]. First time it is scored: tell other modules, and record a placement result -------------
         if (wasScored || attempt.getStatus() != ExamAttemptStatus.SCORED) {
             return;
         }
@@ -473,9 +497,11 @@ public class ExamAttemptSectionService {
 
     private void recordIeltsBand(ExamAttempt attempt, List<AttemptSectionResult> sections, BigDecimal provisionalBefore,
             BigDecimal overallBefore) {
+        // ------------- [1]. Only a full sectioned attempt records a band -------------
         if (attempt.isPractice() || !attempt.isSectioned()) {
             return;
         }
+        // ------------- [2]. Scored: record the final band when it changed -------------
         BigDecimal overall = attempt.getConvertedScore();
         if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
             if (overall != null && (overallBefore == null || overall.compareTo(overallBefore) != 0)) {
@@ -484,6 +510,7 @@ public class ExamAttemptSectionService {
             }
             return;
         }
+        // ------------- [3]. Not yet scored: record the first provisional band -------------
         BigDecimal provisional = attempt.provisionalBand(sections);
         if (provisional != null && provisionalBefore == null) {
             placementRecorder.recordIeltsBand(attempt.getUserId(), attempt.getId(), IeltsBand.cefr(provisional),
@@ -492,6 +519,7 @@ public class ExamAttemptSectionService {
     }
 
     private SectionSittingResult sitting(ExamAttempt attempt, List<AttemptSectionResult> sections) {
+        // ------------- [1]. Sections in paper order, with the paper's own section ids -------------
         Exam exam = requireExam(attempt);
         Map<SectionType, ExamSection> paperSections = new EnumMap<>(SectionType.class);
         Map<SectionType, Integer> position = new EnumMap<>(SectionType.class);
@@ -511,6 +539,7 @@ public class ExamAttemptSectionService {
                         section.getConvertedScore(), section.getQuestionCount()))
                 .toList();
 
+        // ------------- [2]. Handed-in answers, with the marker's report where there is one -------------
         List<AttemptAnswer> handedIn = answerRepo.findByExamAttemptId(attempt.getId());
         List<UUID> graded = handedIn.stream().filter(answer -> answer.getTextAnswer() != null
                 || answer.getAudioObjectKey() != null || answer.isAwaitingMarks()).map(AttemptAnswer::getId).toList();
@@ -526,6 +555,7 @@ public class ExamAttemptSectionService {
                     answer.getAwardedRawScore() == null ? BigDecimal.ZERO : answer.getAwardedRawScore());
         }).toList();
 
+        // ------------- [3]. The draft, and whether the band shown is still an estimate -------------
         Optional<ExamAttemptDraft> draft = draftRepo.findById(attempt.getId());
         boolean open = attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS
                 || attempt.getStatus() == ExamAttemptStatus.AWAITING_GRADES;

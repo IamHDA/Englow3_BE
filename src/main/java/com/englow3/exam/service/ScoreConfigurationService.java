@@ -38,16 +38,19 @@ public class ScoreConfigurationService {
 
     @Transactional
     public List<ScoreConversionResult> configure(ConfigureToeicScoresCommand command) {
+        // ------------- [1]. A complete table with a source and a date not in the past -------------
         ToeicScoring.requireCompleteTable(command.rows());
         if (command.effectiveFrom() == null || command.effectiveFrom().isBefore(LocalDate.now(clock))
                 || command.sourceReference() == null || command.sourceReference().isBlank()
                 || command.sourceReference().strip().length() > 1000)
             throw new BadRequestException("SCORE_REFERENCE_REQUIRED",
                     "Supply a reference and a current or future effective date");
+        // ------------- [2]. One table per date, written under a lock -------------
         conversionRepo.lockConfiguration();
         if (conversionRepo.existsByCertificateTypeAndEffectiveFrom(CertificateType.TOEIC, command.effectiveFrom()))
             throw new ConflictException("SCORE_TABLE_EXISTS",
                     "This date already has a table; publish a new version on a later date");
+        // ------------- [3]. Store it and return every table -------------
         String json;
         try {
             json = mapper.writeValueAsString(command.rows());

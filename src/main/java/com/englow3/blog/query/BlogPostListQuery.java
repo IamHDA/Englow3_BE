@@ -48,11 +48,13 @@ public class BlogPostListQuery {
     private final JdbcClient jdbcClient;
 
     public List<PostSummaryRow> list(PostListFilter filter) {
+        // ------------- [1]. Filters and an order chosen from fixed values -------------
         Where where = where(filter);
         String order = switch (filter.sort()) {
             case NEWEST -> "p.created_at desc, p.id";
             case MOST_LIKED -> "like_count desc, p.created_at desc, p.id";
         };
+        // ------------- [2]. Parameters, then the page -------------
         Map<String, Object> params = new HashMap<>(where.params());
         params.put("viewer", filter.viewerId());
         params.put("bodyHeadLength", BODY_HEAD_LENGTH);
@@ -133,6 +135,7 @@ public class BlogPostListQuery {
     }
 
     private static Where where(PostListFilter filter) {
+        // ------------- [1]. Published posts only, unless the caller may see every status -------------
         List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
 
@@ -140,6 +143,7 @@ public class BlogPostListQuery {
             conditions.add("p.status = :published");
             params.put("published", BlogPostStatus.PUBLISHED.name());
         }
+        // ------------- [2]. Title, author and tag filters, each only when asked -------------
         if (filter.titleTerm() != null) {
             conditions.add("lower(p.title) like :titlePattern escape '" + LIKE_ESCAPE + "'");
             params.put("titlePattern", likePattern(filter.titleTerm()));
@@ -163,6 +167,7 @@ public class BlogPostListQuery {
             params.put("certificateKind", BlogTagKind.CERTIFICATE.name());
             params.put("certificate", filter.certificate().name());
         }
+        // ------------- [3]. Join them into one where clause -------------
         String sql = conditions.isEmpty() ? "" : " where " + String.join(" and ", conditions);
         return new Where(sql, params);
     }

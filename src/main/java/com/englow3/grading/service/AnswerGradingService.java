@@ -62,13 +62,16 @@ public class AnswerGradingService implements AnswerGrader {
     @Override
     @Transactional
     public void request(Request request) {
+        // ------------- [1]. Grade each answer only once -------------
         if (answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(request.answerId()).isPresent()) {
             return;
         }
+        // ------------- [2]. Create the grading -------------
         GradingSkill skill = GradingSkill.valueOf(request.skill());
         AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
                 request.promptAuthorId(), skill, request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
+        // ------------- [3]. Queue it for the AI while the allowance lasts, otherwise send it to a person -------------
         if (automatic(skill) && allowanceLeft(request.submittedBy())) {
             queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
                     request.submittedBy());
@@ -149,14 +152,17 @@ public class AnswerGradingService implements AnswerGrader {
 
     @Transactional
     public void assignReviewer(AssignReviewerCommand command) {
+        // ------------- [1]. Back office only -------------
         boolean admin = currentUser.hasRole("ADMIN");
         if (!admin && !currentUser.hasRole("STAFF")) {
             throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
         }
+        // ------------- [2]. Lock the grading and see who holds it -------------
         AnswerGrading grading = lockLatest(command.answerId());
         Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
                 .findByGradingIdAndEndedAtIsNull(grading.getId());
         UUID holder = held.map(AnswerReviewAssignment::getReviewerId).orElse(null);
+        // ------------- [3]. Check the caller may assign it and nothing changed meanwhile -------------
         if (!admin && !inQueueOf(command.assignedBy(), grading, held.isPresent(), holder)) {
             throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to assign");
         }
@@ -164,6 +170,7 @@ public class AnswerGradingService implements AnswerGrader {
                 || grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW) {
             throw new ConflictException("GRADE_CHANGED", "The grading changed. Reload and try again");
         }
+        // ------------- [4]. Check the chosen reviewer -------------
         UUID reviewerId = command.reviewerId();
         if (reviewerId == null) {
             throw new BadRequestException("REVIEWER_INVALID", "Choose a staff member or administrator");
@@ -174,12 +181,14 @@ public class AnswerGradingService implements AnswerGrader {
         if (reviewerId.equals(grading.getSubmittedBy()) || !users.isBackOfficeUser(reviewerId)) {
             throw new BadRequestException("REVIEWER_INVALID", "Choose a different staff member or administrator");
         }
+        // ------------- [5]. The caller must see the current holder -------------
         if (!Objects.equals(command.expectedAssignee(), holder)) {
             throw new ConflictException("GRADING_ASSIGNMENT_CHANGED", "The assignment changed. Reload and try again");
         }
         if (held.isPresent() && reviewerId.equals(holder)) {
             return;
         }
+        // ------------- [6]. End the previous assignment and save the new one -------------
         Instant now = clock.instant();
         AnswerReviewAssignment assignment = AnswerReviewAssignment.assign(grading, reviewerId, command.assignedBy(),
                 command.note(), now);
@@ -198,10 +207,12 @@ public class AnswerGradingService implements AnswerGrader {
 
     @Transactional
     public void markByReviewer(MarkGradingCommand command) {
+        // ------------- [1]. Back office only -------------
         boolean admin = currentUser.hasRole("ADMIN");
         if (!admin && !currentUser.hasRole("STAFF")) {
             throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
         }
+        // ------------- [2]. Lock the grading and check the caller is responsible for it -------------
         AnswerGrading grading = lockLatest(command.answerId());
         requireRevision(grading, command.expectedRevision());
         Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
@@ -210,6 +221,7 @@ public class AnswerGradingService implements AnswerGrader {
         if (!admin && !command.reviewerId().equals(responsible)) {
             throw new ForbiddenException("GRADING_NOT_ASSIGNED", "This grading is not yours to mark");
         }
+        // ------------- [3]. Validate the report and complete the grading -------------
         GradingRubric.Scored scored = GradingRubric.validate(mapper, grading.getSkill(), command.report());
         Instant now = clock.instant();
         grading.completeByReviewer(command.reviewerId(), scored.report(), scored.overall(), command.transcript(),

@@ -67,8 +67,10 @@ public class DictationSentence {
     public static DictationSentence of(UUID lessonId, int orderNo, String text, String translationVi,
             String audioObjectKey, int audioDurationSeconds, int hintWordCount, String firstLetters, String revealWord,
             String partialTranscript, Integer audioStartMs, Integer audioEndMs) {
+        // ------------- [1]. The audio window, if any, must be valid -------------
         requireWindow(audioStartMs, audioEndMs);
 
+        // ------------- [2]. Build the sentence -------------
         DictationSentence sentence = new DictationSentence();
         sentence.id = UUID.randomUUID();
         sentence.dictationLessonId = lessonId;

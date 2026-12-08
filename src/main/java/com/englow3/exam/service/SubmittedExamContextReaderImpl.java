@@ -42,6 +42,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
     @Override
     @Transactional
     public Question read(UUID attemptId, UUID questionId) {
+        // ------------- [1]. The caller's own attempt, already scored, containing this question -------------
         UUID user = users.requireCurrentUserId();
         var attempt = attemptRepo.findById(attemptId).filter(a -> a.getUserId().equals(user))
                 .orElseThrow(() -> new NotFoundException("ATTEMPT_NOT_FOUND", "Exam attempt not found"));
@@ -50,6 +51,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         var review = exams.result(attemptId).questions().stream().filter(q -> q.questionId().equals(questionId))
                 .findFirst().orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION",
                         "Question not in this completed attempt"));
+        // ------------- [2]. The question with its set and part, which carry the passage -------------
         var question = questionRepo.findById(questionId)
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question unavailable"));
         var choices = optionRepo.findAllById(Stream
@@ -58,6 +60,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question stimulus unavailable"));
         var part = sectionPartRepo.findById(set.getSectionPartId())
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question part unavailable"));
+        // ------------- [3]. What the learner chose and what was right, as text -------------
         String selected = choices.stream()
                 .filter(o -> o.getQuestionId().equals(questionId) && review.selectedOptionIds().contains(o.getId()))
                 .map(o -> o.getContent()).collect(Collectors.joining("; "));
@@ -79,6 +82,8 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
             selected = review.textAnswer() == null ? "" : review.textAnswer();
             correct = String.join(" / ", review.acceptedAnswers());
         }
+        // ------------- [4]. Written or spoken: the learner's text or transcript and the marker's feedback instead
+        // -------------
         String explanation = review.explanation();
         boolean recordingNotIncluded = false;
         if (question.getQuestionType() == QuestionType.WRITTEN_RESPONSE
@@ -93,6 +98,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
             explanation = grading.filter(g -> "COMPLETED".equals(g.status())).map(this::feedback).orElse(explanation);
             recordingNotIncluded = spoken;
         }
+        // ------------- [5]. Clip every part so the tutor prompt stays bounded -------------
         String passage = clip(set.getContent(), 1400) + "\n" + clip(part.getContent(), 400);
         String instruction = clip(part.getInstruction(), 200) + "\n" + clip(set.getInstruction(), 200);
         return new Question(attemptId, questionId, clip(question.getContent(), 1000), passage, instruction,
@@ -103,9 +109,12 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
     }
 
     private String feedback(AnswerGrader.Grading grading) {
+        // ------------- [1]. The overall band -------------
         StringBuilder feedback = new StringBuilder();
         if (grading.overall() != null)
             feedback.append("Estimated overall band: ").append(grading.overall()).append('\n');
+        // ------------- [2]. Summary, strengths, improvements, then each criterion; an unreadable report adds nothing
+        // -------------
         try {
             JsonNode report = grading.report() == null ? null : mapper.readTree(grading.report());
             if (report != null && report.isObject()) {

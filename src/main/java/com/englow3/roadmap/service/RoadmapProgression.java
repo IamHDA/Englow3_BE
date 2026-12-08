@@ -96,6 +96,7 @@ public class RoadmapProgression {
     }
 
     public Optional<MilestoneContext> recordLatestMockSitting(LearningRoadmap roadmap) {
+        // ------------- [1]. An active roadmap whose current stage waits on a mock exam -------------
         if (roadmap.getStatus() != RoadmapStatus.ACTIVE) {
             return Optional.empty();
         }
@@ -108,17 +109,20 @@ public class RoadmapProgression {
         if (milestone.isEmpty()) {
             return Optional.empty();
         }
+        // ------------- [2]. Its newest full sitting since the stage opened, scored and not yet used -------------
         var sitting = sittings.latestFullSitting(milestone.get().getExamId(), roadmap.getUserId(),
                 openedAt(current.get()));
         if (sitting.isEmpty() || sitting.get().attemptId().equals(milestone.get().getResultExamAttemptId())
                 || sitting.get().convertedScore() == null) {
             return Optional.empty();
         }
+        // ------------- [3]. Not already counted here or for an earlier milestone -------------
         MilestoneContext context = locate(roadmap.getUserId(), milestone.get().getId());
         if (sitting.get().attemptId().equals(context.milestone().getResultExamAttemptId())
                 || milestoneRepo.wasUsedInPassedMilestone(roadmap.getId(), sitting.get().attemptId())) {
             return Optional.empty();
         }
+        // ------------- [4]. Record it and move the roadmap on -------------
         context.milestone().recordMockSitting(sitting.get().attemptId(), sitting.get().examId(), sitting.get().scored(),
                 sitting.get().full(), sitting.get().convertedScore(), clock.instant());
         settle(context);
@@ -127,6 +131,7 @@ public class RoadmapProgression {
 
     public Optional<MilestoneContext> recordLevelCheck(UUID userId, UUID examAttemptId, Instant startedAt,
             CefrLevel level) {
+        // ------------- [1]. The current stage's level-check milestone, if this sitting is new to it -------------
         Optional<RoadmapStage> current = roadmapRepo.findOpen(userId)
                 .filter(roadmap -> roadmap.getStatus() == RoadmapStatus.ACTIVE).flatMap(roadmap -> stageRepo
                         .findFirstByRoadmapIdAndStatus(roadmap.getId(), RoadmapStageStatus.CURRENT));
@@ -137,11 +142,13 @@ public class RoadmapProgression {
         if (milestone.isEmpty() || startedAt.isBefore(openedAt(current.get()))) {
             return Optional.empty();
         }
+        // ------------- [2]. Not already counted here or for an earlier milestone -------------
         Optional<MilestoneContext> located = find(userId, milestone.get().getId());
         if (located.isEmpty() || examAttemptId.equals(located.get().milestone().getResultExamAttemptId())
                 || milestoneRepo.wasUsedInPassedMilestone(located.get().roadmap().getId(), examAttemptId)) {
             return Optional.empty();
         }
+        // ------------- [3]. Record it and move the roadmap on -------------
         located.get().milestone().recordLevelCheck(examAttemptId, level, clock.instant());
         settle(located.get());
         return located;
@@ -158,19 +165,23 @@ public class RoadmapProgression {
     }
 
     public void settle(MilestoneContext context) {
+        // ------------- [1]. A failed milestone asks for an adjusted plan -------------
         LearningRoadmap roadmap = context.roadmap();
         RoadmapMilestone milestone = context.milestone();
         if (milestone.getStatus() == MilestoneStatus.FAILED) {
             planner.tryRequestAdjustment(roadmap, AdjustmentReason.MILESTONE_FAILED);
             return;
         }
+        // ------------- [2]. Only a passed one moves on -------------
         if (milestone.getStatus() != MilestoneStatus.PASSED) {
             return;
         }
+        // ------------- [3]. Pass the stage -------------
         roadmap.cancelAdjustment();
         RoadmapStage stage = context.stage();
         stage.pass(milestone);
         stageRepo.saveAndFlush(stage);
+        // ------------- [4]. Open the next stage, or complete the roadmap; record the step either way -------------
         Optional<RoadmapStage> next = stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmap.getId()).stream()
                 .filter(candidate -> candidate.getStatus() == RoadmapStageStatus.LOCKED)
                 .filter(candidate -> candidate.getOrderNo() > stage.getOrderNo()).findFirst();

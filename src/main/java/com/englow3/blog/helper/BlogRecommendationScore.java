@@ -66,6 +66,7 @@ public final class BlogRecommendationScore {
         int points = 0;
         List<BlogTagResult> matched = new ArrayList<>();
 
+        // ------------- [1]. Same target certificate -------------
         if (profile.certificate() != null) {
             BlogTagResult certificate = new BlogTagResult(BlogTagKind.CERTIFICATE, profile.certificate().name());
             if (candidate.tags().contains(certificate)) {
@@ -74,6 +75,7 @@ public final class BlogRecommendationScore {
             }
         }
 
+        // ------------- [2]. Any skill the learner is working on -------------
         List<BlogTagResult> skills = candidate.tags().stream().filter(tag -> tag.kind() == BlogTagKind.SKILL
                 && profile.skills().stream().anyMatch(skill -> skill.name().equals(tag.value()))).toList();
         if (!skills.isEmpty()) {
@@ -81,6 +83,7 @@ public final class BlogRecommendationScore {
             matched.addAll(skills);
         }
 
+        // ------------- [3]. The learner's level counts most, the next level a little -------------
         if (profile.level() != null) {
             int bestLevelPoints = 0;
             BlogTagResult sameLevel = null;
@@ -106,6 +109,7 @@ public final class BlogRecommendationScore {
             }
         }
 
+        // ------------- [4]. Score with the tags that matched, in display order -------------
         return new Pick(candidate.postId(), points, matched.stream().sorted(BlogTagResult.DISPLAY_ORDER).toList());
     }
 

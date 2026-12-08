@@ -74,9 +74,11 @@ public class AdminExamService {
 
     @Transactional(readOnly = true)
     public AuthoringResult authoringDetail(UUID id) {
+        // ------------- [1]. Load the paper and check the caller may author it -------------
         var paper = examPaperQuery.loadForAdmin(id).orElseThrow(() -> examNotFound(id));
         var e = paper.exam();
         checkAccess(e);
+        // ------------- [2]. Rebuild the commands the editor saves, so it can round-trip them -------------
         var metadata = new CreateExamCommand(e.getTitle(), e.getDescription(), e.getExamType(), e.getCertificateType(),
                 e.getCertificateVariant(), e.getTargetLevel(), e.getDurationSeconds(), e.getMaxRawScore(),
                 e.getPassScore(), e.getSubmissionWindowSeconds(), e.getLearningPurpose());
@@ -108,11 +110,13 @@ public class AdminExamService {
                                 .toList()))
                         .toList()))
                 .toList();
+        // ------------- [3]. Hand back the version to save against and signed media links -------------
         return new AuthoringResult(id, e.getAuthoringVersion(), e.getStatus().name(), e.getReview().getReviewNote(),
                 metadata, new UpdateExamContentCommand(id, sections), mediaUrls(paper));
     }
 
     private Map<String, String> mediaUrls(AdminExamPaperProjection paper) {
+        // ------------- [1]. Every media key on parts and question sets -------------
         var keys = new HashSet<String>();
         for (var s : paper.sections())
             for (var p : s.parts()) {
@@ -131,12 +135,15 @@ public class AdminExamService {
                     }
                 }
             }
+        // ------------- [2]. A signed link for each -------------
         return keys.stream().collect(
                 Collectors.toMap(Function.identity(), key -> presignedUrls.resolve(examBucket, key, mediaUrlTtl)));
     }
 
     @Transactional
     public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
+        // ------------- [1]. A new paper is created; an existing one must name the version the editor loaded
+        // -------------
         UUID id = command.id();
         if (id == null) {
             id = create(command.metadata()).id();
@@ -146,12 +153,14 @@ public class AdminExamService {
             }
             var e = requireExamForUpdate(id);
             e.requireAuthoringVersion(command.version());
+            // ------------- [2]. Overwrite its metadata -------------
             var m = command.metadata();
             e.updateDraft(m.title(), m.description(), m.examType(), m.certificateType(), m.certificateVariant(),
                     m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore());
             setSubmissionWindow(e, m.submissionWindowSeconds());
             e.meantFor(m.learningPurpose());
         }
+        // ------------- [3]. Replace the whole content tree and return the fresh state -------------
         contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
         examRepo.flush();
         return authoringDetail(id);

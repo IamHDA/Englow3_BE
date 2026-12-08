@@ -122,6 +122,7 @@ public class ExamContentService {
     }
 
     private ExamMediaResult store(UUID examId, InputStream input, long size, String contentType) {
+        // ------------- [1]. Only the accepted media types, stored under the exam's folder -------------
         String extension = ALLOWED_MEDIA_TYPES.get(contentType);
         if (extension == null) {
             throw new BadRequestException("MEDIA_TYPE_NOT_SUPPORTED",
@@ -130,6 +131,7 @@ public class ExamContentService {
         boolean audio = contentType.startsWith("audio/");
         String subfolder = audio ? "audios" : "images";
         String objectKey = "%s/%s/%s.%s".formatted(examId, subfolder, UUID.randomUUID(), extension);
+        // ------------- [2]. The first bytes must match the declared type before anything is stored -------------
         try {
             var content = new BufferedInputStream(input);
             content.mark(ImageFileHeader.LENGTH);
@@ -337,11 +339,14 @@ public class ExamContentService {
     }
 
     private static void requireAnswerShape(QuestionCommand question) {
+        // ------------- [1]. A written or spoken response has no answer key -------------
         if (question.questionType().isProductive() && (!question.options().isEmpty()
                 || !question.acceptedAnswers().isEmpty() || !question.matchingLabels().isEmpty())) {
             throw new BadRequestException("RESPONSE_QUESTION_HAS_ANSWER_KEY",
                     "A written or spoken response is graded against a rubric; remove its options, accepted answers and matching labels");
         }
+        // ------------- [2]. Options, matching labels and accepted answers each belong to one question type
+        // -------------
         boolean typed = question.questionType() == QuestionType.TEXT_ENTRY;
         boolean matched = question.questionType() == QuestionType.MATCHING;
         if (typed && !question.options().isEmpty()) {

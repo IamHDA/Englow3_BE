@@ -93,14 +93,17 @@ public class BlogPostService {
     private String blogBucket;
 
     public BlogPostDetailResult create(SavePostCommand command) {
+        // ------------- [1]. Within the posting rate limit -------------
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "blog-post", MAX_POSTS_PER_WINDOW, POST_WINDOW);
 
+        // ------------- [2]. Tags and images the body references, all uploaded by this user -------------
         Set<BlogTag> tags = tagsOf(command);
         List<UUID> referenced = referencedImages(command.body());
         List<BlogPostImage> unattached = transactions.execute(tx -> checkImages(referenced, me, null));
         requireUploaded(unattached);
 
+        // ------------- [3]. Publish and attach the images -------------
         UUID postId = transactions.execute(tx -> {
             BlogPost post = postRepo
                     .saveAndFlush(BlogPost.publish(me, command.title(), command.body(), tags, Instant.now(clock)));
@@ -111,9 +114,11 @@ public class BlogPostService {
     }
 
     public BlogPostDetailResult update(UUID postId, SavePostCommand command) {
+        // ------------- [1]. Within the edit rate limit -------------
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "blog-post-update", MAX_UPDATES_PER_WINDOW, UPDATE_WINDOW);
 
+        // ------------- [2]. Tags and images the body references, at the version the editor loaded -------------
         Set<BlogTag> tags = tagsOf(command);
         List<UUID> referenced = referencedImages(command.body());
         List<BlogPostImage> unattached = transactions.execute(tx -> {
@@ -122,6 +127,7 @@ public class BlogPostService {
         });
         requireUploaded(unattached);
 
+        // ------------- [3]. Edit, attach new images and drop the ones no longer referenced -------------
         List<String> removedKeys = transactions.execute(tx -> {
             BlogPost post = postRepo.findWithTagsById(postId).orElseThrow(() -> postNotFound(postId));
             requireCurrentVersion(post, command.expectedVersion());
@@ -134,6 +140,7 @@ public class BlogPostService {
             imageRepo.deleteAll(dropped);
             return keys;
         });
+        // ------------- [4]. Delete dropped files once the edit is committed -------------
         deleteObjects(removedKeys);
         return transactions.execute(tx -> read(postId, me));
     }

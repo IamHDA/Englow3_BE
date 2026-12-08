@@ -30,6 +30,7 @@ public class AnswerReviewAssignment extends BasePersistedEntity {
 
     public static AnswerReviewAssignment assign(AnswerGrading grading, UUID reviewerId, UUID assignedBy, String note,
             Instant now) {
+        // ------------- [1]. Check the grading waits for a person and the reviewer may take it -------------
         if (grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW
                 && grading.getStatus() != AnswerGradingStatus.FAILED) {
             throw new ConflictException("GRADING_NOT_ASSIGNABLE",
@@ -42,6 +43,7 @@ public class AnswerReviewAssignment extends BasePersistedEntity {
             throw new BadRequestException("REVIEW_NOTE_REQUIRED",
                     "Explain the assignment in at most " + MAX_NOTE_LENGTH + " characters");
         }
+        // ------------- [2]. Create the assignment -------------
         AnswerReviewAssignment assignment = new AnswerReviewAssignment();
         assignment.id = UUID.randomUUID();
         assignment.gradingId = grading.getId();

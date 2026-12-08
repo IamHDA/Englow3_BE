@@ -47,12 +47,14 @@ public class AiJobWorkerQueue implements AiJobQueue {
     @Override
     @Transactional(readOnly = true)
     public Operations operations() {
+        // ------------- [1]. Today's latency, token and failure metrics -------------
         var stats = jobRepo.queueStats(queueScope, calendar.startOfToday());
         Metrics metrics = stats == null ? null
                 : new Metrics(stats.getSamples(), stats.getQueueP95Ms(), stats.getCompletionP95Ms(),
                         stats.getKnownInputTokens(), stats.getKnownOutputTokens(), stats.getUnknownUsageJobs(),
                         jobRepo.terminalFailures(queueScope, calendar.startOfToday()).stream()
                                 .map(f -> new FailureCount(f.getCode(), f.getCount())).toList());
+        // ------------- [2]. Queue counts and the oldest pending job -------------
         return new Operations(jobRepo.countByQueueScopeAndStatus(queueScope, AiJobStatus.PENDING),
                 jobRepo.countByQueueScopeAndStatus(queueScope, AiJobStatus.RUNNING),
                 jobRepo.countByQueueScopeAndStatusAndCompletedAtGreaterThanEqual(queueScope, AiJobStatus.SUCCEEDED,
@@ -172,16 +174,20 @@ public class AiJobWorkerQueue implements AiJobQueue {
 
     private AiJob enqueue(AiJobType jobType, String targetType, UUID targetId, String inputPayload,
             String idempotencyKey, String promptVersion, UUID requestedByUserId) {
+        // ------------- [1]. The same idempotency key reuses the existing job -------------
         return jobRepo.findByIdempotencyKey(idempotencyKey).orElseGet(() -> {
+            // ------------- [2]. Refuse when too many jobs are outstanding -------------
             jobRepo.lockProductiveBudget("queue:" + queueScope);
             long outstanding = jobRepo.countByQueueScopeAndStatus(queueScope, AiJobStatus.PENDING)
                     + jobRepo.countByQueueScopeAndStatus(queueScope, AiJobStatus.RUNNING);
             if (outstanding >= maxOutstandingJobs)
                 throw new ConflictException("AI_QUEUE_BUSY", "The AI queue is busy; please try again shortly");
+            // ------------- [3]. Create the job in this queue -------------
             AiJob job = AiJob.pending(jobType, targetType, targetId, providerName, defaultModel, promptVersion,
                     inputPayload, idempotencyKey, MAX_RETRY_COUNT, requestedByUserId);
             job.scopeTo(queueScope);
             try {
+                // ------------- [4]. Save it, or return the job a concurrent request saved -------------
                 var saved = jobRepo.saveAndFlush(job);
                 events.publishEvent(new AiJobQueued());
                 return saved;
@@ -282,8 +288,10 @@ public class AiJobWorkerQueue implements AiJobQueue {
 
     @Transactional
     public boolean record(UUID jobId, Instant claimedAt, AiJobHandler.Outcome outcome, Runnable complete) {
+        // ------------- [1]. Lock the job -------------
         Instant now = clock.instant();
         return jobRepo.lockById(jobId).map(job -> {
+            // ------------- [2]. Drop an outcome that arrives after the claim was lost -------------
             if (job.getStatus() != AiJobStatus.RUNNING
                     || (claimedAt != null && !sameInstant(job.getStartedAt(), claimedAt))) {
                 log.warn("Dropped a late outcome for AI job {}: it is {} and no longer under that claim", jobId,
@@ -291,9 +299,11 @@ public class AiJobWorkerQueue implements AiJobQueue {
                 return false;
             }
             if (outcome.success()) {
+                // ------------- [3]. Success: apply the result, then mark the job done -------------
                 complete.run();
                 job.succeed(outcome.outputPayload(), now);
             } else {
+                // ------------- [4]. Failure: record it and schedule any retry -------------
                 job.fail(outcome.errorCode(), outcome.errorMessage(), outcome.retryable(), now);
                 if (outcome.retryable())
                     job.deferRetry(now.plus(RetryBackoff.delayAfter(job.getRetryCount() - 1))

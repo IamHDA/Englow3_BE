@@ -57,11 +57,13 @@ public final class TutorPrompt {
     }
 
     public static List<LlmClient.Turn> structuredTurns(List<Turn> history, String question, String system) {
+        // ------------- [1]. The system prompt and question must fit the input budget -------------
         final int inputByteBudget = 32000;
         int used = system.getBytes(StandardCharsets.UTF_8).length + question.getBytes(StandardCharsets.UTF_8).length
                 + 512;
         if (used > inputByteBudget)
             throw new BadRequestException("TUTOR_CONTEXT_TOO_LARGE", "Shorten this question or its source context");
+        // ------------- [2]. Add earlier turns, newest first, while they fit -------------
         List<LlmClient.Turn> kept = new ArrayList<>();
         for (int i = history.size() - 1; i >= 0 && kept.size() < MAX_HISTORY_TURNS; i--) {
             Turn turn = history.get(i);
@@ -73,12 +75,14 @@ public final class TutorPrompt {
             used += cost;
             kept.add(new LlmClient.Turn(turn.fromLearner() ? "user" : "assistant", turn.content()));
         }
+        // ------------- [3]. Oldest first, then the question -------------
         List<LlmClient.Turn> turns = new ArrayList<>(kept.reversed());
         turns.add(new LlmClient.Turn("user", question.strip()));
         return turns;
     }
 
     static List<Turn> trim(List<Turn> history) {
+        // ------------- [1]. Walk back from the newest turn, skipping empty ones -------------
         List<Turn> kept = new ArrayList<>();
         int characters = 0;
 
@@ -94,6 +98,7 @@ public final class TutorPrompt {
             kept.add(turn);
         }
 
+        // ------------- [2]. Back to the order they happened -------------
         return kept.reversed();
     }
 }

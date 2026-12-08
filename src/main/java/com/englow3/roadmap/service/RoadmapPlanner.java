@@ -91,6 +91,7 @@ public class RoadmapPlanner {
     }
 
     private Optional<String> payload(LearningRoadmap roadmap, UUID token, AdjustmentReason reason) {
+        // ------------- [1]. For an adjustment: the stages already passed and their milestones -------------
         boolean certificate = roadmap.getGoalType() == RoadmapGoalType.CERTIFICATE;
         List<RoadmapStage> passed = reason == null ? List.of()
                 : stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmap.getId()).stream()
@@ -101,6 +102,7 @@ public class RoadmapPlanner {
                                 .stream().map(RoadmapStage::getId).toList())
                         .stream().collect(Collectors.toMap(RoadmapMilestone::getStageId, Function.identity()));
 
+        // ------------- [2]. Start after the last passed stage, with the score bar never lowered -------------
         CefrLevel start = passed.isEmpty() ? roadmap.getStartLevel() : passed.getLast().getToLevel();
         CefrLevel top = certificate ? CefrLevel.ofRank(start.rank() + 3) : roadmap.getTargetLevel();
         CefrLevel bottom = CefrLevel.ofRank(start.rank() - 1);
@@ -108,17 +110,21 @@ public class RoadmapPlanner {
                 .map(RoadmapMilestone::getRequiredScore).filter(Objects::nonNull).max(BigDecimal::compareTo)
                 .orElse(BigDecimal.ZERO);
 
+        // ------------- [3]. Content the model may choose from; none means no plan can be made -------------
         List<Candidate> candidates = catalog.candidates(bottom, top, roadmap.getTargetCertificate(),
                 CANDIDATES_PER_KIND);
         List<MockPaper> papers = certificate ? catalog.mockPapers(roadmap.getTargetCertificate()) : List.of();
         if (candidates.isEmpty() || (certificate && papers.isEmpty())) {
             return Optional.empty();
         }
+        // ------------- [4]. The limits the plan will be checked against -------------
         int dailyMinutes = roadmap.getDailyMinutes() == null ? DEFAULT_DAILY_MINUTES : roadmap.getDailyMinutes();
         Context context = new Context(roadmap.getGoalType(), start, roadmap.getTargetLevel(),
                 roadmap.getTargetCertificate(), roadmap.getTargetScore(), minimum, calendar.today(),
                 roadmap.getTargetDate(), dailyMinutes, passed.size() + 1, candidates, papers);
 
+        // ------------- [5]. The job payload: request, learner goals, and stage history with milestone results
+        // -------------
         ObjectNode payload = mapper.createObjectNode();
         payload.put("roadmapId", roadmap.getId().toString());
         payload.put("token", token.toString());
@@ -148,6 +154,7 @@ public class RoadmapPlanner {
                         entry.put("resultLevel", Objects.toString(milestone.getResultLevel(), null));
                     }
                 });
+        // ------------- [6]. Serialize it -------------
         try {
             return Optional.of(mapper.writeValueAsString(payload));
         } catch (JacksonException impossible) {

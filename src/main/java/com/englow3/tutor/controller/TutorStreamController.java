@@ -19,6 +19,7 @@ public class TutorStreamController {
     @GetMapping(value = "/conversations/{id}/messages/{messageId}/events", produces = "text/event-stream")
     public ResponseEntity<SseEmitter> events(@PathVariable UUID id, @PathVariable UUID messageId,
             @RequestParam(defaultValue = "") String cursor) {
+        // ------------- [1]. An emitter that releases the subscription however it ends -------------
         SseEmitter emitter = new SseEmitter(50000L);
         AtomicReference<AutoCloseable> subscription = new AtomicReference<>();
         Runnable close = () -> {
@@ -35,6 +36,7 @@ public class TutorStreamController {
             emitter.complete();
         });
         emitter.onError(error -> close.run());
+        // ------------- [2]. Forward each event as a server-sent event, its cursor as the event id -------------
         subscription.set(service.subscribe(id, messageId, cursor, event -> {
             try {
                 var frame = SseEmitter.event().name(event.type()).data(event);

@@ -69,6 +69,7 @@ class OpenApiConfig {
     @SuppressWarnings({ "rawtypes", "unchecked" })
     OpenApiCustomizer nullableReferences() {
         return openApi -> {
+            // ------------- [1]. Find the object schemas marked nullable and unmark them -------------
             Map<String, Schema> schemas = openApi.getComponents().getSchemas();
             Set<String> nullableRefs = new LinkedHashSet<>();
             schemas.forEach((name, schema) -> {
@@ -80,6 +81,7 @@ class OpenApiConfig {
             if (nullableRefs.isEmpty()) {
                 return;
             }
+            // ------------- [2]. Make each reference to them nullable instead -------------
             schemas.values().stream().filter(schema -> schema.getProperties() != null)
                     .forEach(schema -> ((Map<String, Schema>) schema.getProperties()).replaceAll((property, value) -> {
                         if (value.get$ref() == null || !nullableRefs.contains(value.get$ref())) {
@@ -96,6 +98,7 @@ class OpenApiConfig {
     @Bean
     OpenApiCustomizer requiredResponseProperties() {
         return openApi -> {
+            // ------------- [1]. Collect every schema a success response can reach -------------
             Map<String, Schema> schemas = openApi.getComponents().getSchemas();
             Set<Schema> responseSchemas = Collections.newSetFromMap(new IdentityHashMap<>());
             openApi.getPaths().values().stream().flatMap(pathItem -> pathItem.readOperations().stream())
@@ -105,6 +108,7 @@ class OpenApiConfig {
                     .flatMap(content -> content.values().stream()).map(MediaType::getSchema)
                     .forEach(schema -> collectResponseSchemas(schema, schemas, responseSchemas));
 
+            // ------------- [2]. Mark all of their properties required -------------
             responseSchemas.forEach(schema -> {
                 if (schema.getProperties() == null || schema.getProperties().isEmpty()) {
                     return;
@@ -132,9 +136,11 @@ class OpenApiConfig {
 
     @SuppressWarnings("rawtypes")
     private static void collectResponseSchemas(Schema schema, Map<String, Schema> schemas, Set<Schema> visited) {
+        // ------------- [1]. Visit each schema once -------------
         if (schema == null || !visited.add(schema)) {
             return;
         }
+        // ------------- [2]. Follow a reference to its schema -------------
         if (schema.get$ref() != null) {
             String name = schema.get$ref().substring(schema.get$ref().lastIndexOf('/') + 1);
             Schema referenced = schemas.get(name);
@@ -142,6 +148,7 @@ class OpenApiConfig {
                 collectResponseSchemas(referenced, schemas, visited);
             }
         }
+        // ------------- [3]. Then properties, array items and composed schemas -------------
         if (schema.getProperties() != null) {
             ((Collection<Schema>) schema.getProperties().values())
                     .forEach(property -> collectResponseSchemas(property, schemas, visited));

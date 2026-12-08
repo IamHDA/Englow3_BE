@@ -9,10 +9,12 @@ public final class StudyStreak {
     }
 
     public static int count(List<LocalDate> studyDays, LocalDate today) {
+        // ------------- [1]. No study today or yesterday: the streak is broken -------------
         if (studyDays.isEmpty() || studyDays.get(0).isBefore(today.minusDays(1))) {
             return 0;
         }
 
+        // ------------- [2]. Count back day by day until a day is missing -------------
         int streak = 0;
         LocalDate expected = studyDays.get(0);
         for (LocalDate day : studyDays) {

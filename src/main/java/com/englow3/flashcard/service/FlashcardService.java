@@ -144,6 +144,7 @@ public class FlashcardService {
 
     @Transactional
     public FlashcardReviewResult rate(RateFlashcardCommand command) {
+        // ------------- [1]. A card of a set the user may see -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Flashcard card = cardRepo.findById(command.flashcardId())
                 .orElseThrow(() -> new NotFoundException("FLASHCARD_NOT_FOUND",
@@ -151,6 +152,7 @@ public class FlashcardService {
         requireVisibleSet(card.getFlashcardSetId(), userId);
         Instant now = clock.instant();
 
+        // ------------- [2]. Schedule the next review unless this answer came too soon to count -------------
         FlashcardReview review = reviewRepo.findByUserIdAndFlashcardId(userId, card.getId())
                 .orElseGet(() -> reviewRepo.save(FlashcardReview.unseen(userId, card.getId(), now)));
 
@@ -158,6 +160,7 @@ public class FlashcardService {
             review.applySchedule(command.rating(), FlashcardSrs.schedule(review, command.rating(), now), now);
         }
 
+        // ------------- [3]. Log the review -------------
         reviewLogRepo.save(FlashcardReviewLog.of(userId, card.getId(), card.getFlashcardSetId(), command.rating(),
                 Math.max(0, command.timeSpentSeconds()), now));
 

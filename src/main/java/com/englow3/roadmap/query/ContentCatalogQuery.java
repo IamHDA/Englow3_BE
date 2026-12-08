@@ -69,6 +69,7 @@ public class ContentCatalogQuery {
     }
 
     public List<MockPaper> mockPapers(String certificate) {
+        // ------------- [1]. A TOEIC goal needs reviewed score tables for both skills -------------
         if ("TOEIC".equals(certificate)) {
             long skills = jdbc.sql("""
                     select count(distinct section_type) from score_conversions
@@ -80,6 +81,7 @@ public class ContentCatalogQuery {
                 throw new ConflictException("ROADMAP_SCORE_CONFIGURATION_REQUIRED",
                         "A reviewed TOEIC score conversion must be configured before creating score-based milestones");
         }
+        // ------------- [2]. The newest complete mock papers of that certificate -------------
         return jdbc.sql("""
                 select e.id, e.title, e.certificate_variant from exams e
                  where e.status = 'PUBLISHED' and e.exam_type = 'MOCK' and e.certificate_type = :certificate
@@ -108,6 +110,7 @@ public class ContentCatalogQuery {
     }
 
     public Optional<UUID> levelCheckPaper(String purpose, Collection<UUID> alreadyUsed) {
+        // ------------- [1]. Split recent level tests into the learner's purpose, general, and others -------------
         List<UUID> ownPurpose = new ArrayList<>();
         List<UUID> general = new ArrayList<>();
         List<UUID> others = new ArrayList<>();
@@ -127,6 +130,7 @@ public class ContentCatalogQuery {
             }
             return null;
         }).list();
+        // ------------- [2]. Prefer the closest group, then a paper not taken before -------------
         List<UUID> kind = !ownPurpose.isEmpty() ? ownPurpose : !general.isEmpty() ? general : others;
         return freshest(kind, alreadyUsed);
     }

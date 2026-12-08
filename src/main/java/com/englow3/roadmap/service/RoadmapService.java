@@ -79,6 +79,7 @@ public class RoadmapService {
 
     @Transactional
     public RoadmapResult create() {
+        // ------------- [1]. The learner's goal, complete, and a known starting level -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Goal goal = goalReader.read(userId)
                 .orElseThrow(() -> new NotFoundException("LEARNER_PROFILE_NOT_FOUND", "Finish onboarding first"));
@@ -91,6 +92,8 @@ public class RoadmapService {
             throw new BadRequestException("ROADMAP_GOAL_INCOMPLETE", "Set your goal before asking for a roadmap");
         }
 
+        // ------------- [2]. An open roadmap of the same kind is kept or adjusted; another kind is superseded
+        // -------------
         Optional<LearningRoadmap> open = roadmapRepo.findOpen(userId)
                 .flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()));
         if (open.isPresent()) {
@@ -110,6 +113,7 @@ public class RoadmapService {
             roadmapRepo.saveAndFlush(roadmap);
         }
 
+        // ------------- [3]. A new roadmap, waiting for its first plan -------------
         UUID token = UUID.randomUUID();
         LearningRoadmap roadmap = goal.certificateLearner()
                 ? LearningRoadmap.forCertificate(UUID.randomUUID(), userId, goal.targetCertificate(),
@@ -133,11 +137,13 @@ public class RoadmapService {
 
     @Transactional
     public RoadmapResult recordMockSitting(UUID milestoneId, UUID examAttemptId) {
+        // ------------- [1]. The caller's milestone and their own sitting -------------
         UUID userId = userDirectory.requireCurrentUserId();
         MilestoneContext context = progression.locate(userId, milestoneId);
         var sitting = sittings.read(examAttemptId, userId)
                 .orElseThrow(() -> new NotFoundException("EXAM_ATTEMPT_NOT_FOUND",
                         "No sitting %s of yours".formatted(examAttemptId)));
+        // ------------- [2]. Taken since the stage began, and not used for an earlier milestone -------------
         if (sitting.startedAt().isBefore(progression.openedAt(context.stage()))) {
             throw new BadRequestException("MILESTONE_SITTING_TOO_OLD",
                     "Only a sitting taken since this stage began counts");
@@ -146,6 +152,7 @@ public class RoadmapService {
             throw new ConflictException("MILESTONE_SITTING_ALREADY_USED",
                     "This sitting already passed an earlier milestone; take a new test");
         }
+        // ------------- [3]. Record it and move the roadmap on -------------
         context.milestone().recordMockSitting(examAttemptId, sitting.examId(), sitting.scored(), sitting.full(),
                 sitting.convertedScore(), clock.instant());
         progression.settle(context);
@@ -168,6 +175,7 @@ public class RoadmapService {
     }
 
     private RoadmapResult assemble(LearningRoadmap roadmap) {
+        // ------------- [1]. Stages in force, their items and milestones -------------
         List<RoadmapStage> stages = stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmap.getId()).stream()
                 .filter(RoadmapStage::isInForce).toList();
         List<UUID> stageIds = stages.stream().map(RoadmapStage::getId).toList();
@@ -177,16 +185,19 @@ public class RoadmapService {
         Map<UUID, RoadmapMilestone> milestones = stageIds.isEmpty() ? Map.of()
                 : milestoneRepo.findByStageIdIn(stageIds).stream()
                         .collect(Collectors.toMap(RoadmapMilestone::getStageId, Function.identity()));
+        // ------------- [2]. The learner's progress on each item, and the exam of each exam part -------------
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         itemsByStage.values().stream().flatMap(List::stream).forEach(item -> byKind
                 .computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>()).add(item.getContentId()));
         Map<UUID, Integer> done = itemProgress.percentDone(roadmap.getUserId(), byKind);
         Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
+        // ------------- [3]. Behind schedule when the current stage should have ended -------------
         LocalDate today = calendar.today();
         RoadmapSchedule schedule = stages.stream().filter(stage -> stage.getStatus() == RoadmapStageStatus.CURRENT)
                 .anyMatch(stage -> stage.getPlannedEnd().isBefore(today)) ? RoadmapSchedule.BEHIND
                         : RoadmapSchedule.ON_TRACK;
+        // ------------- [4]. Stage views and recent adjustments -------------
         List<RoadmapResult.Stage> stageResults = stages.stream().map(stage -> stage(stage,
                 itemsByStage.getOrDefault(stage.getId(), List.of()), milestones.get(stage.getId()), done, examIds))
                 .toList();
@@ -203,6 +214,7 @@ public class RoadmapService {
 
     private static RoadmapResult.Stage stage(RoadmapStage stage, List<RoadmapItem> items, RoadmapMilestone milestone,
             Map<UUID, Integer> done, Map<UUID, UUID> examIds) {
+        // ------------- [1]. Each item with the learner's progress -------------
         List<RoadmapResult.Item> itemResults = items.stream().map(item -> {
             int percent = done.getOrDefault(item.getContentId(), 0);
             return new RoadmapResult.Item(item.getId(), item.getContentKind(), item.getContentId(),
@@ -210,6 +222,8 @@ public class RoadmapService {
                     item.getTargetPercent(), item.getPlannedWeek(), item.getEstimatedMinutes(), percent,
                     percent >= item.getTargetPercent());
         }).toList();
+        // ------------- [2]. Stage progress counts required items only; the milestone is ready once they are all done
+        // -------------
         List<RoadmapResult.Item> required = itemResults.stream().filter(RoadmapResult.Item::required).toList();
         int percentDone = required.isEmpty() ? 100
                 : (int) required.stream()
@@ -221,6 +235,7 @@ public class RoadmapService {
                         milestone.getRequiredScore(), milestone.getRequiredLevel(), milestone.getStatus(),
                         milestone.getResultScore(), milestone.getResultLevel(), milestone.getAttemptCount(),
                         milestone.getAchievedAt(), ready);
+        // ------------- [3]. Assemble the stage -------------
         List<String> skills = stage.getFocusSkills().isBlank() ? List.of()
                 : Arrays.asList(stage.getFocusSkills().split(","));
         return new RoadmapResult.Stage(stage.getId(), stage.getOrderNo(), stage.getTitle(), stage.getSummary(),

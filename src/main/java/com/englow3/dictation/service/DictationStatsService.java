@@ -61,11 +61,13 @@ public class DictationStatsService {
     }
 
     public DictationStatsResult statsFor(int periodDays) {
+        // ------------- [1]. The period to look at -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
         LocalDate today = calendar.today();
         Instant from = now.minus(periodDays, ChronoUnit.DAYS);
 
+        // ------------- [2]. Run every query in parallel -------------
         var attempts = reads.fork(() -> statsQuery.recentAttemptTexts(userId, from, MISSED_WORD_SAMPLE));
         var practiceDays = reads
                 .fork(() -> statsQuery.practiceDays(userId, now.minus(STREAK_LOOKBACK_DAYS, ChronoUnit.DAYS)));
@@ -78,6 +80,7 @@ public class DictationStatsService {
         var difficultSentences = reads.fork(() -> statsQuery.difficultSentences(userId, DIFFICULT_SENTENCE_LIMIT));
         var history = reads.fork(() -> statsQuery.history(userId, HISTORY_LIMIT));
 
+        // ------------- [3]. Derive the streak and the missed words, then assemble -------------
         List<String[]> attemptPairs = attempts.get().stream()
                 .map(attempt -> new String[] { attempt.expected(), attempt.actual() }).toList();
 

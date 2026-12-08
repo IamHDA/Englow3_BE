@@ -154,8 +154,10 @@ public class TutorBackOfficeService {
 
     @Transactional
     public TutorReportResult reportAction(UUID id, TutorReviewCommand command) {
+        // ------------- [1]. The report must be one this user may work on -------------
         requireStaff();
         TutorReport report = permittedReport(id);
+        // ------------- [2]. Apply the action -------------
         TutorReportAction action = TutorReportAction.of(command.action());
         switch (action) {
             case ASSIGN -> {
@@ -179,6 +181,7 @@ public class TutorBackOfficeService {
                 report.resolve(action == TutorReportAction.DISMISS, command.note(), clock.instant());
             }
         }
+        // ------------- [3]. A resolved correction becomes part of the answer's history and its message -------------
         boolean resolved = "RESOLVED".equals(report.getStatus());
         if (resolved && report.getProposedCorrection() != null)
             versionRepo.attachApprovedCorrection(report.getMessageId(), report.getAnswerSnapshot(),
@@ -189,10 +192,12 @@ public class TutorBackOfficeService {
                 .ifPresent(m -> m.reviewed(report.getStatus(),
                         resolved && report.getProposedCorrection() != null ? report.getProposedCorrection()
                                 : m.getCorrection()));
+        // ------------- [4]. Memory built from the old answer is no longer trusted -------------
         if (resolved && report.getProposedCorrection() != null) {
             messageRepo.flush();
             memoryRepo.invalidateForMessage(report.getMessageId());
         }
+        // ------------- [5]. Audit and return -------------
         audit(id, "REPORT_" + action, command.note());
         return TutorReportResult.of(report, true);
     }

@@ -5,9 +5,11 @@ public final class TutorMemoryText {
     }
 
     public static String clip(String input, int maxBytes) {
+        // ------------- [1]. Earlier citations no longer point anywhere -------------
         if (input == null)
             return "";
         String text = input.replaceAll("\\[S\\d+\\]", "[previous reference]");
+        // ------------- [2]. Keep whole code points up to the byte budget, minus room for the marker -------------
         StringBuilder kept = new StringBuilder();
         int bytes = 0, index = 0;
         while (index < text.length()) {
@@ -21,6 +23,7 @@ public final class TutorMemoryText {
             bytes += cost;
             index += length;
         }
+        // ------------- [3]. Say when something was cut -------------
         if (index < text.length())
             kept.append(" [truncated]");
         return kept.toString();

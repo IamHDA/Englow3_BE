@@ -18,6 +18,7 @@ public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLe
 
     public static LevelCheckReading of(List<SectionScore> sections, boolean scored,
             BiFunction<String, BigDecimal, CefrLevel> bandOf) {
+        // ------------- [1]. A level per section, and whether Speaking was skipped -------------
         CefrLevel vocabulary = levelOf(sections, VOCABULARY, bandOf);
         CefrLevel listening = levelOf(sections, LISTENING, bandOf);
         CefrLevel speaking = levelOf(sections, SPEAKING, bandOf);
@@ -25,8 +26,10 @@ public record LevelCheckReading(CefrLevel vocabularyLevel, CefrLevel listeningLe
                 .anyMatch(section -> SPEAKING.equals(section.sectionType()) && SKIPPED.equals(section.status()));
         boolean speakingCounts = sections.stream()
                 .anyMatch(section -> SPEAKING.equals(section.sectionType()) && !SKIPPED.equals(section.status()));
+        // ------------- [2]. Vocabulary and Listening give the written level -------------
         CefrLevel written = vocabulary != null && listening != null ? LevelCombiner.combine(vocabulary, listening, null)
                 : null;
+        // ------------- [3]. Once scored, Speaking joins in unless it was skipped -------------
         CefrLevel result = null;
         if (scored && written != null) {
             if (!speakingCounts) {

@@ -126,6 +126,7 @@ public class User {
     }
 
     public void selectLearningPurposes(Set<LearningPurpose> purposes, LearningPurpose primary) {
+        // ------------- [1]. Work out which purpose comes first -------------
         if (purposes.isEmpty()) {
             throw new ConflictException("ONBOARDING_PURPOSE_REQUIRED", "At least one learning purpose is required");
         }
@@ -138,6 +139,7 @@ public class User {
             throw new BadRequestException("PRIMARY_PURPOSE_NOT_SELECTED",
                     "The purpose that comes first must be one of those chosen");
         }
+        // ------------- [2]. Replace the chosen purposes -------------
         Set<LearningPurposeChoice> choices = new HashSet<>();
         purposes.forEach(purpose -> choices.add(new LearningPurposeChoice(purpose, purpose == first)));
         purposeChoices = choices;

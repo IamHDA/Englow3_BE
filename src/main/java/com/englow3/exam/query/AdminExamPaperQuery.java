@@ -37,11 +37,13 @@ public class AdminExamPaperQuery {
     private final EntityManager em;
 
     public Optional<AdminExamPaperProjection> loadForAdmin(UUID examId) {
+        // ------------- [1]. The exam itself -------------
         Exam exam = em.find(Exam.class, examId);
         if (exam == null) {
             return Optional.empty();
         }
 
+        // ------------- [2]. Each level of the tree in one query, parents first -------------
         List<ExamSection> sections = em
                 .createQuery("select s from ExamSection s where s.examId = :examId order by s.orderNo",
                         ExamSection.class)
@@ -69,6 +71,7 @@ public class AdminExamPaperQuery {
                 "select a from QuestionMatchingAnswer a where a.key.questionId in :parentIds",
                 QuestionMatchingAnswer.class);
 
+        // ------------- [3]. Assemble the tree -------------
         return Optional
                 .of(assemble(exam, sections, parts, questionSets, questions, options, accepted, setOptions, matching));
     }
@@ -77,6 +80,8 @@ public class AdminExamPaperQuery {
             List<QuestionSet> questionSets, List<Question> questions, List<QuestionOption> options,
             List<QuestionAcceptedAnswer> accepted, List<QuestionSetOption> setOptions,
             List<QuestionMatchingAnswer> matching) {
+        // ------------- [1]. Index the leaves by their parent: labels, list entries, accepted answers, options
+        // -------------
         Map<UUID, String> labelById = setOptions.stream()
                 .collect(Collectors.toMap(QuestionSetOption::getId, QuestionSetOption::getLabel));
         Map<UUID, List<String>> labelsByQuestion = matching.stream()
@@ -95,6 +100,7 @@ public class AdminExamPaperQuery {
                         mapping(option -> new Option(option.getId(), option.getContent(), option.getOrderNo(),
                                 option.isCorrect(), option.getExplanation()), toList())));
 
+        // ------------- [2]. Build upward: questions into sets, sets into parts, parts into sections -------------
         Map<UUID, List<AdminExamPaperProjection.Question>> questionsBySet = questions.stream().collect(groupingBy(
                 Question::getQuestionSetId,
                 mapping(q -> new AdminExamPaperProjection.Question(q.getId(), q.getQuestionType(), q.getContent(),

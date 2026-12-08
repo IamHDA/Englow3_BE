@@ -40,17 +40,21 @@ public class QuestionBankService {
 
     @Transactional(readOnly = true)
     public Page<QuestionBankItemResult> searchQuestionBank(SearchQuestionBankCommand command, Pageable pageable) {
+        // ------------- [1]. One page of questions -------------
         Page<Question> page = questionRepo.search(command.skillType(), command.difficultyLevel(), command.keyword(),
                 pageable);
         List<UUID> questionIds = page.getContent().stream().map(Question::getId).toList();
         if (questionIds.isEmpty()) {
             return page.map(q -> QuestionBankItemResult.of(q, List.of(), List.of(), List.of(), List.of()));
         }
+        // ------------- [2]. Their options and accepted answers -------------
         Map<UUID, List<QuestionOption>> optionsByQuestion = questionOptionRepo.findAllForQuestions(questionIds).stream()
                 .collect(Collectors.groupingBy(QuestionOption::getQuestionId));
         Map<UUID, List<QuestionAcceptedAnswer>> acceptedByQuestion = acceptedAnswerRepo.findAllForQuestions(questionIds)
                 .stream().collect(Collectors.groupingBy(QuestionAcceptedAnswer::getQuestionId));
 
+        // ------------- [3]. Matching questions also need their set's list and the labels that answer them
+        // -------------
         Collection<UUID> matchingSetIds = page.getContent().stream()
                 .filter(q -> q.getQuestionType() == QuestionType.MATCHING).map(Question::getQuestionSetId)
                 .collect(Collectors.toSet());
@@ -67,6 +71,7 @@ public class QuestionBankService {
                                 Collectors.mapping(answer -> entryById.get(answer.getQuestionSetOptionId()).getLabel(),
                                         Collectors.toList())));
 
+        // ------------- [4]. One item per question -------------
         return page.map(q -> QuestionBankItemResult.of(q, optionsByQuestion.getOrDefault(q.getId(), List.of()),
                 acceptedByQuestion.getOrDefault(q.getId(), List.of()),
                 labelsByQuestion.getOrDefault(q.getId(), List.of()),

@@ -57,18 +57,22 @@ public class FriendshipService {
 
     @Transactional
     public FriendRequestOutcome sendRequest(SendFriendRequestCommand command) {
+        // ------------- [1]. Both sides must be learners -------------
         UUID me = userDirectory.requireCurrentUserId();
         UUID other = command.addresseeId();
         requireLearnerPair(me, other);
 
+        // ------------- [2]. Lock the pair so two requests cannot cross -------------
         friendshipRepo.lockPair(Friendship.pairKey(me, other));
 
         Instant now = Instant.now(clock);
+        // ------------- [3]. No relationship yet: create the request -------------
         Optional<Friendship> existing = friendshipRepo.findPair(me, other);
         if (existing.isEmpty()) {
             Friendship created = friendshipRepo.save(Friendship.request(me, other, now));
             return new FriendRequestOutcome(requestResult(created, other), true);
         }
+        // ------------- [4]. A request the other side sent is accepted instead -------------
         Friendship friendship = existing.get();
         if (friendship.getStatus() == FriendshipStatus.ACCEPTED) {
             throw new ConflictException("ALREADY_FRIENDS", "You are already friends");
@@ -145,6 +149,7 @@ public class FriendshipService {
 
     @Transactional(readOnly = true)
     public Page<LearnerSearchResult> searchLearners(String term, Pageable page) {
+        // ------------- [1]. Check the term and the caller -------------
         String trimmed = term == null ? "" : term.trim();
         if (trimmed.length() < MIN_SEARCH_TERM_LENGTH) {
             throw new BadRequestException("SEARCH_TERM_TOO_SHORT",
@@ -153,11 +158,13 @@ public class FriendshipService {
         UUID me = userDirectory.requireCurrentUserId();
         requireLearnerCaller(me);
 
+        // ------------- [2]. Find matching learners -------------
         Page<PublicProfile> found = publicProfileReader.searchLearners(trimmed, Set.of(me),
                 ordered(page, "displayName"));
         if (found.isEmpty()) {
             return new PageImpl<>(List.of(), found.getPageable(), found.getTotalElements());
         }
+        // ------------- [3]. Add the caller's relationship with each of them -------------
         List<UUID> ids = found.getContent().stream().map(PublicProfile::id).toList();
         Map<UUID, Friendship> withMe = friendshipRepo.findPairsWith(me, ids).stream()
                 .collect(Collectors.toMap(friendship -> friendship.otherParty(me), Function.identity()));

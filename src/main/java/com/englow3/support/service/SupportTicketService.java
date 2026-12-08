@@ -58,12 +58,15 @@ public class SupportTicketService {
     }
 
     public SupportTicketResult create(CreateSupportTicketCommand command) {
+        // ------------- [1]. Rate-limit new tickets -------------
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "support-create", 10, Duration.ofHours(1));
+        // ------------- [2]. Open the ticket -------------
         UUID id = UUID.randomUUID();
         String imageKey = command.imageId() == null ? null : "tickets/" + id + "/screenshot";
         SupportTicket ticket = SupportTicket.open(id, me, command.title(), command.description(), imageKey,
                 Instant.now(clock));
+        // ------------- [3]. Move the screenshot into place and check it is a real image -------------
         if (imageKey != null) {
             try {
                 storage.copy(bucket, incoming(me, command.imageId()), imageKey);
@@ -79,6 +82,7 @@ public class SupportTicketService {
                 throw failure;
             }
         }
+        // ------------- [4]. Save the ticket, removing the screenshot if that fails -------------
         try {
             transactions.executeWithoutResult(tx -> ticketRepo.saveAndFlush(ticket));
         } catch (RuntimeException failure) {
@@ -86,6 +90,7 @@ public class SupportTicketService {
                 removeImage(imageKey);
             throw failure;
         }
+        // ------------- [5]. Remove the uploaded original -------------
         if (command.imageId() != null)
             removeImage(incoming(me, command.imageId()));
         return result(ticket);

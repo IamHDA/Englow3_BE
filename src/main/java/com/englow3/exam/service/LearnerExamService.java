@@ -44,6 +44,7 @@ public class LearnerExamService {
     public Page<LearnerExamListItemResult> search(ExamType examType, CertificateType certificateType,
             CertificateVariant certificateVariant, TargetLevel targetLevel, String title, ExamCatalogueSort sortBy,
             Pageable pageable) {
+        // ------------- [1]. Published papers, ordered by the learner's best score or a plain sort -------------
         UUID userId = userDirectory.requireCurrentUserId();
         ExamCatalogueSort sort = sortBy == null ? ExamCatalogueSort.NEWEST : sortBy;
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
@@ -53,6 +54,7 @@ public class LearnerExamService {
                 : examRepo.searchCatalogue(ExamStatus.PUBLISHED, examType, certificateType, certificateVariant,
                         targetLevel, title,
                         StablePage.of(PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.toSort())));
+        // ------------- [2]. Question counts, best scores and open attempts for the page -------------
         List<UUID> examIds = page.getContent().stream().map(Exam::getId).toList();
         Map<UUID, Long> counts = examIds.isEmpty() ? Map.of()
                 : examRepo.countQuestionsForExams(examIds).stream()
@@ -64,6 +66,7 @@ public class LearnerExamService {
         Set<UUID> live = examIds.isEmpty() ? Set.of()
                 : new HashSet<>(attemptRepo.findExamIdsWithLiveAttempt(userId, examIds));
 
+        // ------------- [3]. One list item per paper -------------
         return page.map(exam -> LearnerExamListItemResult.of(exam, counts.getOrDefault(exam.getId(), 0L),
                 bestScores.get(exam.getId()), live.contains(exam.getId())));
     }

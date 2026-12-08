@@ -124,6 +124,7 @@ public class LearnerProfile extends BasePersistedEntity {
 
     public void setGoal(CertificateType targetCertificateType, BigDecimal currentScore, BigDecimal targetScore,
             LocalDate targetDate, CertificateLevel targetLevel, Integer dailyStudyMinutes) {
+        // ------------- [1]. Check the goal is consistent -------------
         if (targetLevel != null && targetScore != null) {
             throw new BadRequestException("GOAL_SCORE_AND_LEVEL",
                     "Aim at a certificate score or at a level, not at both");
@@ -137,6 +138,7 @@ public class LearnerProfile extends BasePersistedEntity {
             throw new BadRequestException("DAILY_MINUTES_OUT_OF_RANGE",
                     "Daily study time must be between 10 and 240 minutes");
         }
+        // ------------- [2]. Store it -------------
         this.targetCertificateType = targetCertificateType;
         this.currentScore = currentScore;
         this.targetScore = targetScore;

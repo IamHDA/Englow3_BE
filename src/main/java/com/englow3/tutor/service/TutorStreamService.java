@@ -65,10 +65,12 @@ public class TutorStreamService {
     }
 
     private void reserveSlot(UUID user) {
+        // ------------- [1]. Under the global stream limit -------------
         if (total.incrementAndGet() > MAX_STREAMS) {
             total.decrementAndGet();
             throw new ConflictException("TUTOR_STREAM_LIMIT", "Use polling while the stream is busy");
         }
+        // ------------- [2]. and under the per-user limit; give the global slot back if not -------------
         try {
             connections.compute(user, (id, count) -> {
                 if (count != null && count >= MAX_STREAMS_PER_USER) {

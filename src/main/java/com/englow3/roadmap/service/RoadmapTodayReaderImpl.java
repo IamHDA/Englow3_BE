@@ -48,6 +48,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
     @Override
     @Transactional(readOnly = true)
     public Optional<TodayPlan> today(UUID userId) {
+        // ------------- [1]. The active roadmap's current stage -------------
         Optional<LearningRoadmap> roadmap = roadmapRepo.findOpen(userId)
                 .filter(found -> found.getStatus() == RoadmapStatus.ACTIVE);
         if (roadmap.isEmpty()) {
@@ -59,6 +60,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
             return Optional.empty();
         }
         RoadmapStage stage = current.get();
+        // ------------- [2]. Its items with the learner's progress -------------
         List<RoadmapItem> items = itemRepo.findByStageIdOrderByOrderNoAsc(stage.getId());
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         items.forEach(item -> byKind.computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>())
@@ -66,6 +68,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         Map<UUID, Integer> done = itemProgress.percentDone(userId, byKind);
         Map<UUID, UUID> examIds = catalog.examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
+        // ------------- [3]. Unfinished items due by this week of the stage, required first -------------
         LocalDate today = calendar.today();
         int week = today.isBefore(stage.getPlannedStart()) ? 1
                 : (int) (ChronoUnit.DAYS.between(stage.getPlannedStart(), today) / 7) + 1;
@@ -82,6 +85,7 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
                         examIds.get(item.getContentId()), item.getTitle(), item.getSkill(),
                         done.getOrDefault(item.getContentId(), 0), item.getTargetPercent()))
                 .toList();
+        // ------------- [4]. The milestone, once every required item is done -------------
         TodayMilestone milestone = !requiredDone ? null
                 : milestoneRepo.findByStageId(stage.getId())
                         .filter(found -> found.getStatus() != MilestoneStatus.PASSED)

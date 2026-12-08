@@ -13,6 +13,7 @@ public final class ToeicScoring {
     }
 
     public static void requireCompleteTable(List<Row> rows) {
+        // ------------- [1]. Every row well formed, for Listening or Reading -------------
         if (rows == null || rows.size() < 2 || rows.size() > 202)
             throw invalid();
         for (Row r : rows)
@@ -21,6 +22,8 @@ public final class ToeicScoring {
                     || r.rawScoreFrom() < 0 || r.rawScoreTo() > 100 || r.rawScoreFrom() > r.rawScoreTo()
                     || !validSectionScore(r.convertedScore()))
                 throw invalid();
+        // ------------- [2]. Every raw score 0..100 maps to exactly one row, never lower than the score below it
+        // -------------
         for (SectionType section : List.of(SectionType.LISTENING, SectionType.READING)) {
             BigDecimal previous = BigDecimal.ZERO;
             for (int raw = 0; raw <= 100; raw++) {

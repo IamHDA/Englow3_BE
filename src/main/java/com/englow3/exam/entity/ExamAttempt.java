@@ -104,6 +104,7 @@ public class ExamAttempt {
     }
 
     public static ExamAttempt start(Exam exam, UUID userId, int questionCount, BigDecimal maxRawScore, Instant now) {
+        // ------------- [1]. A full attempt timed by the paper's duration -------------
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
         attempt.examId = exam.getId();
@@ -116,6 +117,7 @@ public class ExamAttempt {
         attempt.mode = ExamAttemptMode.FULL;
         attempt.timeLimitSeconds = exam.getDurationSeconds();
         attempt.lastSeenAt = now;
+        // ------------- [2]. A paper with a submission window ends at that window instead -------------
         if (exam.getSubmissionWindowSeconds() != null) {
             attempt.deadlineAt = now.plusSeconds(exam.getSubmissionWindowSeconds());
             attempt.expiresAt = attempt.deadlineAt;
@@ -125,9 +127,11 @@ public class ExamAttempt {
 
     public static ExamAttempt startPractice(Exam exam, UUID userId, Collection<UUID> partIds, int questionCount,
             BigDecimal maxRawScore, Integer timeLimitSeconds, Instant now) {
+        // ------------- [1]. A practice covers at least one part -------------
         if (partIds.isEmpty()) {
             throw new IllegalArgumentException("A practice covers at least one part");
         }
+        // ------------- [2]. Timed by its own limit, or open for the untimed-practice window -------------
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
         attempt.examId = exam.getId();
@@ -293,17 +297,21 @@ public class ExamAttempt {
     }
 
     public void settle(Collection<AttemptSectionResult> sections, Instant now) {
+        // ------------- [1]. Only a sectioned attempt settles -------------
         if (deadlineAt == null) {
             return;
         }
+        // ------------- [2]. Already scored: refresh the totals and the band -------------
         if (status == ExamAttemptStatus.SCORED) {
             total(rawScoreOf(sections), correctAnswerCountOf(sections));
             convertedScore = overallBand(sections);
             return;
         }
+        // ------------- [3]. Only an open attempt moves on -------------
         if (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES) {
             return;
         }
+        // ------------- [4]. A section is missing: expire them once the deadline has passed -------------
         if (!allRequiredSectionsIn(sections)) {
             if (!now.isBefore(deadlineAt)) {
                 sections.forEach(section -> section.expire(now));
@@ -311,15 +319,18 @@ public class ExamAttempt {
             }
             return;
         }
+        // ------------- [5]. Every section is in: stamp the hand-in time -------------
         if (submittedAt == null) {
             submittedAt = sections.stream().map(AttemptSectionResult::getSubmittedAt).filter(Objects::nonNull)
                     .max(Comparator.naturalOrder()).orElse(now);
         }
+        // ------------- [6]. Wait for marks, or expire once the grading window has closed -------------
         if (sections.stream().anyMatch(AttemptSectionResult::isAwaitingMarks)) {
             status = now.isBefore(deadlineAt.plus(GRADING_WINDOW)) ? ExamAttemptStatus.AWAITING_GRADES
                     : ExamAttemptStatus.EXPIRED;
             return;
         }
+        // ------------- [7]. Score it -------------
         score(rawScoreOf(sections), correctAnswerCountOf(sections), now);
         convertedScore = overallBand(sections);
     }

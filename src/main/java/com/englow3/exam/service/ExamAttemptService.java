@@ -279,10 +279,12 @@ public class ExamAttemptService {
     }
 
     private PracticePlan planPractice(Exam exam, StartExamAttemptCommand command) {
+        // ------------- [1]. Placement and level tests are only taken in full -------------
         if (exam.getExamType() == ExamType.PLACEMENT || exam.getExamType() == ExamType.LEVEL_CHECK) {
             throw new BadRequestException("PRACTICE_NOT_AVAILABLE",
                     "A placement or level test can only be taken in full - it decides the learner's level");
         }
+        // ------------- [2]. At least one part, and a time limit within bounds -------------
         if (command.partIds() == null || command.partIds().isEmpty()) {
             throw new BadRequestException("PRACTICE_PARTS_REQUIRED", "Choose at least one part to practise");
         }
@@ -291,6 +293,7 @@ public class ExamAttemptService {
             throw new BadRequestException("PRACTICE_TIME_LIMIT_INVALID",
                     "A practice time limit is between 1 and %d minutes".formatted(MAX_PRACTICE_MINUTES));
         }
+        // ------------- [3]. Every part from this exam; add up questions and points -------------
         Map<UUID, ExamOutlineQuery.OutlinePart> parts = outlineQuery.load(exam.getId()).stream()
                 .collect(Collectors.toMap(ExamOutlineQuery.OutlinePart::id, Function.identity()));
         long questions = 0;
@@ -306,6 +309,7 @@ public class ExamAttemptService {
             questions += part.questionCount();
             maxRawScore = maxRawScore.add(part.maxRawScore());
         }
+        // ------------- [4]. The chosen parts must hold questions -------------
         if (questions == 0) {
             throw new BadRequestException("PRACTICE_HAS_NO_QUESTIONS", "The chosen parts hold no questions");
         }
@@ -323,6 +327,7 @@ public class ExamAttemptService {
 
     @Transactional(readOnly = true)
     public LearnerExamPaperResult paperForAttempt(UUID attemptId) {
+        // ------------- [1]. The caller's attempt, still open and not abandoned -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ConflictException("ATTEMPT_NOT_IN_PROGRESS", "This exam attempt is no longer in progress");
@@ -331,6 +336,7 @@ public class ExamAttemptService {
             throw new ConflictException("ATTEMPT_EXPIRED", "This exam attempt has expired");
         }
         requireNotAbandoned(attempt, clock.instant());
+        // ------------- [2]. The paper, or only the practised parts, numbered as in the whole paper -------------
         var paper = attempt.isPractice() ? paperQuery.load(attempt.getExamId(), attempt.getPartIds())
                 : paperQuery.load(attempt.getExamId());
         LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
@@ -341,12 +347,14 @@ public class ExamAttemptService {
 
     @Transactional
     public ExamAttemptResult submit(SubmitExamAttemptCommand command) {
+        // ------------- [1]. Lock the attempt; a sectioned one is handed in per section -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
         if (attempt.getDeadlineAt() != null) {
             throw new ConflictException("ATTEMPT_SUBMITTED_PER_SECTION",
                     "An attempt with a submission window is handed in section by section, not as a whole");
         }
+        // ------------- [2]. Already scored: return the result again -------------
         Instant now = clock.instant();
         if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
             return scoredResult(attempt);
@@ -354,6 +362,8 @@ public class ExamAttemptService {
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
             throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
         }
+        // ------------- [3]. Score late or abandoned attempts on their saved draft, otherwise on what was sent
+        // -------------
         if (!now.isBefore(attempt.getExpiresAt())) {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.getExpiresAt());
         }
@@ -364,6 +374,7 @@ public class ExamAttemptService {
     }
 
     private ExamAttemptResult scoreAttempt(ExamAttempt attempt, List<SubmittedAnswer> submittedAnswers, Instant now) {
+        // ------------- [1]. Validate and grade the answers -------------
         List<GradingQuestion> questions = gradingQuery.load(attempt);
         Map<UUID, GradingQuestion> questionById = questions.stream().collect(
                 Collectors.toMap(GradingQuestion::id, Function.identity(), (left, right) -> left, LinkedHashMap::new));
@@ -373,6 +384,7 @@ public class ExamAttemptService {
         List<AttemptAnswer> storedAnswers = graded.answers();
         List<AttemptAnswerOption> storedOptions = graded.options();
 
+        // ------------- [2]. Save them and score the attempt with per-section results -------------
         answerRepo.saveAll(storedAnswers);
         answerOptionRepo.saveAll(storedOptions);
         attempt.score(graded.rawScore(), graded.correctCount(), now);
@@ -382,6 +394,7 @@ public class ExamAttemptService {
         if (exam.getCertificateType() == CertificateType.TOEIC && !attempt.isPractice()) {
             ToeicScoring.total(sections).ifPresent(attempt::recordConvertedScore);
         }
+        // ------------- [3]. Tell other modules, and record a placement result -------------
         events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(),
                 !attempt.isPractice()));
 
@@ -390,12 +403,14 @@ public class ExamAttemptService {
                     attempt.getStartedAt());
         }
 
+        // ------------- [4]. Return the score with the review -------------
         return named(ExamAttemptResult.scored(attempt, buildReview(exam, questions, storedAnswers, storedOptions),
                 sectionScores(sections)));
     }
 
     private List<AttemptSectionResult> sectionResults(Exam exam, ExamAttempt attempt, List<GradingQuestion> questions,
             List<AttemptAnswer> answers, Instant now) {
+        // ------------- [1]. Answers by question, questions by section, conversion tables in force -------------
         Map<UUID, AttemptAnswer> answerByQuestion = answers.stream()
                 .collect(Collectors.toMap(AttemptAnswer::getQuestionId, Function.identity()));
         Map<SectionType, List<GradingQuestion>> bySection = questions.stream()
@@ -404,6 +419,7 @@ public class ExamAttemptService {
                 : conversionRepo.findByCertificateType(exam.getCertificateType());
         LocalDate scoredOn = LocalDate.ofInstant(now, ZoneOffset.UTC);
         List<AttemptSectionResult> results = new ArrayList<>();
+        // ------------- [2]. Per section: add up points, then convert to a band where the paper allows -------------
         bySection.forEach((sectionType, sectionQuestions) -> {
             BigDecimal max = BigDecimal.ZERO;
             BigDecimal raw = BigDecimal.ZERO;
@@ -477,6 +493,7 @@ public class ExamAttemptService {
 
     @Transactional
     public ExamDraftResult saveDraft(SaveExamDraftCommand c) {
+        // ------------- [1]. Lock the attempt; only an unsectioned, open, recent one saves here -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(c.attemptId()), c.attemptId());
         if (attempt.isSectioned()) {
             throw new ConflictException("DRAFT_SAVED_PER_SECTION",
@@ -487,9 +504,11 @@ public class ExamAttemptService {
             throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");
         }
         requireNotAbandoned(attempt, now);
+        // ------------- [2]. Validate the answers -------------
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
                 .collect(Collectors.toMap(GradingQuestion::id, Function.identity()));
         SubmissionGrader.validate(c.answers(), questions);
+        // ------------- [3]. Replace the draft at the version the client had -------------
         var draft = draftRepo.findById(c.attemptId()).orElseGet(() -> ExamAttemptDraft.empty(c.attemptId(), now));
         try {
             draft.replace(c.version(), mapper.writeValueAsString(c.answers()), now);
@@ -603,6 +622,7 @@ public class ExamAttemptService {
 
     private List<QuestionReviewResult> buildReview(Exam exam, List<GradingQuestion> questions,
             List<AttemptAnswer> answers, List<AttemptAnswerOption> selectedOptions) {
+        // ------------- [1]. Question numbers from the whole paper, chosen options by question -------------
         Map<UUID, QuestionNumbering.Numbers> numbers = numbersFor(exam,
                 questions.isEmpty() ? List.of() : gradingQuery.load(exam.getId()));
         Map<UUID, AttemptAnswer> answerByQuestion = answers.stream()
@@ -618,6 +638,7 @@ public class ExamAttemptService {
             }
         }
 
+        // ------------- [2]. One review entry per question -------------
         return questions.stream().map(question -> {
             AttemptAnswer answer = answerByQuestion.get(question.id());
             List<UUID> correctIds = question.options().stream().filter(option -> option.correct())

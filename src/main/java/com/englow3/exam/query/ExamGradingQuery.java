@@ -81,10 +81,12 @@ public class ExamGradingQuery {
     }
 
     private List<GradingQuestion> grade(List<Object[]> rows) {
+        // ------------- [1]. No questions, nothing to load -------------
         if (rows.isEmpty()) {
             return List.of();
         }
 
+        // ------------- [2]. Options and accepted answers of every question, one query each -------------
         List<UUID> questionIds = rows.stream().map(row -> ((Question) row[0]).getId()).toList();
         List<QuestionOption> options = em
                 .createQuery("select o from QuestionOption o where o.questionId in :questionIds order by o.orderNo",
@@ -98,6 +100,7 @@ public class ExamGradingQuery {
         Map<UUID, List<GradingAcceptedAnswer>> acceptedByQuestion = accepted.stream().collect(
                 groupingBy(QuestionAcceptedAnswer::getQuestionId, mapping(GradingAcceptedAnswer::of, toList())));
 
+        // ------------- [3]. Matching questions also need their set's list and which entry answers them -------------
         List<UUID> matchingIds = rows.stream().map(row -> (Question) row[0])
                 .filter(question -> question.getQuestionType() == QuestionType.MATCHING).map(Question::getId).toList();
         Map<UUID, List<QuestionSetOption>> setOptionsBySet = Map.of();
@@ -122,6 +125,8 @@ public class ExamGradingQuery {
         Map<UUID, List<QuestionSetOption>> setOptions = setOptionsBySet;
         Map<UUID, Set<UUID>> matchingAnswers = answersByQuestion;
 
+        // ------------- [4]. One grading view per question; a matching question chooses from its set's list
+        // -------------
         return rows.stream().map(row -> {
             Question question = (Question) row[0];
             List<GradingOption> choices = question.getQuestionType() == QuestionType.MATCHING ? setOptions

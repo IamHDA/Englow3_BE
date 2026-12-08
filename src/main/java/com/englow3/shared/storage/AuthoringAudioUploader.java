@@ -32,10 +32,12 @@ public class AuthoringAudioUploader {
     }
 
     public UploadedAudio upload(InputStream content, long length, String type, Supplier<UUID> ownerId) {
+        // ------------- [1]. A WAV or MP3 of an accepted size -------------
         if (length < HEADER_LENGTH || length > MAX_BYTES || !(WAV.equals(type) || MP3.equals(type))) {
             throw new BadRequestException(errorCodePrefix + "_INVALID", "Choose a WAV or MP3 file of at most 12 MB");
         }
         try {
+            // ------------- [2]. The first bytes must match the declared format -------------
             var buffered = new BufferedInputStream(content);
             buffered.mark(HEADER_LENGTH);
             byte[] header = buffered.readNBytes(HEADER_LENGTH);
@@ -43,6 +45,7 @@ public class AuthoringAudioUploader {
             if (!AudioFileHeader.matches(header, type)) {
                 throw new BadRequestException(errorCodePrefix + "_INVALID", "The file does not match its audio format");
             }
+            // ------------- [3]. Store it under the owner's folder and return a signed link -------------
             String key = keyPrefix + "/" + ownerId.get() + "/" + UUID.randomUUID()
                     + (WAV.equals(type) ? ".wav" : ".mp3");
             storage.upload(bucket, key, buffered, length, type);
