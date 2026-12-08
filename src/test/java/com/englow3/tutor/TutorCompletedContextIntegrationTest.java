@@ -19,11 +19,11 @@ class TutorCompletedContextIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     JdbcClient jdbc;
     @Autowired
+    ExamAttemptScoringService attemptScoring;
+    @Autowired
     SubmittedExamContextReader examContext;
     @Autowired
     ExamAttemptService exams;
-    @Autowired
-    ExamAttemptScoringService attemptScoring;
     @Autowired
     TutorService tutor;
 
