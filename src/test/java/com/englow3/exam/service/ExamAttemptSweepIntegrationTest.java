@@ -19,7 +19,7 @@ import com.englow3.support.PostgresIntegrationTest;
 class ExamAttemptSweepIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
-    private ExamAttemptSectionService sections;
+    private ExamSectionSweepService sections;
 
     @Autowired
     private JdbcClient jdbc;
