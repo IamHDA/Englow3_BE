@@ -94,14 +94,9 @@ public class AnswerGradingHandler implements AiJobHandler {
             return Outcome.succeeded(result.toString());
         } catch (LlmException e) {
             // ------------- [6]. Map provider failures to retryable or final outcomes -------------
-            return e.isRetryable()
-                    ? Outcome.transientFailure(e.getCode(), "The grading provider is unavailable")
-                            .retryAfter(e.getRetryAfter())
-                    : Outcome.permanentFailure(e.getCode(), "The grading provider rejected the request");
+            return Outcome.from(e, "The grading provider is unavailable", "The grading provider rejected the request");
         } catch (SpeechAssessmentException e) {
-            return e.isRetryable() ? Outcome.transientFailure(e.getCode(), "Speech assessment is unavailable")
-                    .retryAfter(e.getRetryAfter())
-                    : Outcome.permanentFailure(e.getCode(), "Speech could not be assessed");
+            return Outcome.from(e, "Speech assessment is unavailable", "Speech could not be assessed");
         } catch (DomainException e) {
             return Outcome.permanentFailure(e.getCode(), e.getMessage());
         } catch (JacksonException | IllegalArgumentException e) {

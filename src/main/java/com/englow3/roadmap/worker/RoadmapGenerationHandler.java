@@ -69,10 +69,8 @@ public class RoadmapGenerationHandler implements AiJobHandler {
             return Outcome.succeeded(result.toString());
         } catch (LlmException e) {
             // ------------- [4]. Provider and plan failures, with retry advice -------------
-            return e.isRetryable()
-                    ? Outcome.transientFailure(e.getCode(), "The planning provider is unavailable")
-                            .retryAfter(e.getRetryAfter())
-                    : Outcome.permanentFailure(e.getCode(), "The planning provider rejected the request");
+            return Outcome.from(e, "The planning provider is unavailable",
+                    "The planning provider rejected the request");
         } catch (DomainException e) {
             return Outcome.transientFailure(e.getCode(), e.getMessage());
         } catch (JacksonException | IllegalArgumentException e) {

@@ -55,8 +55,8 @@ public class TutorTranscriptionHandler implements AiJobHandler {
             return Outcome.succeeded(mapper.writeValueAsString(Map.of("transcript", transcript)));
         } catch (SpeechAssessmentException failure) {
             // ------------- [4]. Speech failures keep their retry advice; bad input fails for good -------------
-            return new Outcome(false, null, failure.getCode(), "Speech service could not transcribe this recording",
-                    failure.isRetryable()).retryAfter(failure.getRetryAfter());
+            String message = "Speech service could not transcribe this recording";
+            return Outcome.from(failure, message, message);
         } catch (JacksonException malformed) {
             return Outcome.permanentFailure("TUTOR_TRANSCRIPT_INVALID", "Speech service returned invalid text");
         } catch (DomainException invalid) {
