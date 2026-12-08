@@ -19,7 +19,7 @@ import com.englow3.progress.entity.DailyTaskKind;
 import com.englow3.progress.helper.DailyPlan;
 import com.englow3.progress.helper.DailyQuests;
 import com.englow3.progress.helper.ExperiencePoints;
-import com.englow3.progress.helper.StudyStreak;
+import com.englow3.progress.api.StudyStreak;
 import com.englow3.progress.query.DailyPathQuery;
 import com.englow3.roadmap.api.RoadmapTodayReader;
 import com.englow3.shared.persistence.ParallelReads;

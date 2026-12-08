@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.englow3.flashcard.dto.result.FlashcardStatsResult;
-import com.englow3.flashcard.helper.StudyStreak;
+import com.englow3.progress.api.StudyStreak;
 import com.englow3.flashcard.query.FlashcardStatsQuery;
 import com.englow3.shared.persistence.ParallelReads;
 import com.englow3.shared.time.StudyCalendar;
