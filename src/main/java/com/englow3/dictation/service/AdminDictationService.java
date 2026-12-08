@@ -260,8 +260,8 @@ public class AdminDictationService {
     }
 
     private DictationLesson checked(Optional<DictationLesson> found, UUID lessonId) {
-        DictationLesson lesson = found.orElseThrow(() -> new NotFoundException("DICTATION_LESSON_NOT_FOUND",
-                "No dictation lesson with id %s".formatted(lessonId)));
+        DictationLesson lesson = found
+                .orElseThrow(() -> new NotFoundException("No dictation lesson with id %s".formatted(lessonId)));
         if (lesson.getStatus() != DictationLessonStatus.PUBLISHED)
             userDirectory.requireAuthorAccess(lesson.getCreatedByUserId());
         return lesson;

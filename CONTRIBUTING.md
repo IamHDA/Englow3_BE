@@ -130,6 +130,8 @@ Before adding a feature, identify the owning module and tables in
 - A `DomainException` carries only a stable code and message. It contains no
   `HttpStatus`, `ResponseEntity`, or `ResponseStatusException`.
 - `GlobalExceptionHandler` is the only place that maps domain failures to HTTP.
+- Every missing resource is a `NotFoundException(message)`: the code is always `NOT_FOUND`
+  and the message names what is missing.
 - Write role checks with `shared.security.Roles`: `@PreAuthorize(Roles.ADMIN_ONLY)` or
   `@PreAuthorize(Roles.BACK_OFFICE)`, `currentUser.hasRole(Roles.ADMIN)`, and
   `Roles.requireBackOffice(currentUser)` inside a service. Do not spell role names as strings.

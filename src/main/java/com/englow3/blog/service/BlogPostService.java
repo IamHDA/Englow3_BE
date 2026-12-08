@@ -302,6 +302,6 @@ public class BlogPostService {
     }
 
     private static NotFoundException postNotFound(UUID postId) {
-        return new NotFoundException("BLOG_POST_NOT_FOUND", "No post with id %s".formatted(postId));
+        return new NotFoundException("No post with id %s".formatted(postId));
     }
 }

@@ -312,11 +312,10 @@ class AdminBlogModerationControllerTest {
 
     @Test
     void nothingToShowIsA404WithTheCode() throws Exception {
-        when(moderationService.target(any(), any()))
-                .thenThrow(new NotFoundException("BLOG_TARGET_NOT_FOUND", "No post"));
+        when(moderationService.target(any(), any())).thenThrow(new NotFoundException("No post"));
 
         mockMvc.perform(asStaff(get("/api/admin/blog/targets/post/{id}", postId))).andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("BLOG_TARGET_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     // --- acting ----------------------------------------------------------------------------------------------------

@@ -265,8 +265,7 @@ public class BlogModerationService {
     }
 
     private static NotFoundException targetNotFound(BlogTargetType type, UUID targetId) {
-        return new NotFoundException("BLOG_TARGET_NOT_FOUND",
-                "No %s with id %s".formatted(type.name().toLowerCase(Locale.ROOT), targetId));
+        return new NotFoundException("No %s with id %s".formatted(type.name().toLowerCase(Locale.ROOT), targetId));
     }
 
     private static ConflictException noOpenReports() {

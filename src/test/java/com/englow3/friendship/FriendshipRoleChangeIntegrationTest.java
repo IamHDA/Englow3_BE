@@ -77,7 +77,7 @@ class FriendshipRoleChangeIntegrationTest extends PostgresIntegrationTest {
         assertThat(friends.incomingRequests(PageRequest.of(0, 20))).isEmpty();
         assertThat(friends.relationshipWith(sender).relationship()).isEqualTo(RelationshipStatus.NOT_APPLICABLE);
         assertThatThrownBy(() -> friends.accept(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         SignedIn.as(jdbc, sender);
         assertThat(friends.outgoingRequests(PageRequest.of(0, 20))).isEmpty();
 
@@ -164,7 +164,7 @@ class FriendshipRoleChangeIntegrationTest extends PostgresIntegrationTest {
                         .isInstanceOf(TimeoutException.class);
                 commitRole.countDown();
                 promotion.get(10, TimeUnit.SECONDS);
-                assertThat(acceptance.get(10, TimeUnit.SECONDS)).isEqualTo("LEARNER_NOT_FOUND");
+                assertThat(acceptance.get(10, TimeUnit.SECONDS)).isEqualTo("NOT_FOUND");
                 assertThat(jdbc.sql("select status from friendships where id = :id").param("id", requestId)
                         .query(String.class).single()).isEqualTo("PENDING");
             } finally {

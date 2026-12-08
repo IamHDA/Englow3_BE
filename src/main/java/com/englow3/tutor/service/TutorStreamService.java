@@ -49,9 +49,9 @@ public class TutorStreamService {
         // ------------- [1]. The caller owns the message and sent a well-formed cursor -------------
         UUID user = users.requireCurrentUserId();
         conversationRepo.findByIdAndUserId(conversationId, user)
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONVERSATION_NOT_FOUND", "Conversation not found"));
+                .orElseThrow(() -> new NotFoundException("Conversation not found"));
         messageRepo.findByIdAndTutorConversationId(messageId, conversationId)
-                .orElseThrow(() -> new NotFoundException("TUTOR_MESSAGE_NOT_FOUND", "Message not found"));
+                .orElseThrow(() -> new NotFoundException("Message not found"));
         if (cursor != null && !cursor.isEmpty() && !CURSOR.matcher(cursor).matches()) {
             throw new BadRequestException("TUTOR_CURSOR_INVALID", "Invalid stream cursor");
         }

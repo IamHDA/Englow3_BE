@@ -233,12 +233,12 @@ class BlogControllerTest {
     void readingAPostAnswers200AndAMissingOneIsA404WithTheCode() throws Exception {
         when(postService.get(postId)).thenReturn(detail());
         UUID missing = UUID.randomUUID();
-        when(postService.get(missing)).thenThrow(new NotFoundException("BLOG_POST_NOT_FOUND", "No post"));
+        when(postService.get(missing)).thenThrow(new NotFoundException("No post"));
 
         mockMvc.perform(asLearner(get("/api/blog/posts/{id}", postId))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(postId.toString()));
         mockMvc.perform(asLearner(get("/api/blog/posts/{id}", missing))).andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("BLOG_POST_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     @Test
@@ -534,12 +534,12 @@ class BlogControllerTest {
 
     @Test
     void theServicesRefusalsOfAReportKeepTheirStatusAndCode() throws Exception {
-        when(reportService.reportPost(any(), any())).thenThrow(new NotFoundException("BLOG_POST_NOT_FOUND", "No post"))
+        when(reportService.reportPost(any(), any())).thenThrow(new NotFoundException("No post"))
                 .thenThrow(new com.englow3.shared.error.BadRequestException("BLOG_REPORT_OWN_CONTENT", "Your own"))
                 .thenThrow(new com.englow3.shared.error.TooManyRequestsException("RATE_LIMITED", "Slow down"));
 
         mockMvc.perform(json(post("/api/blog/posts/{id}/reports", postId), VALID_REPORT))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("BLOG_POST_NOT_FOUND"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
         mockMvc.perform(json(post("/api/blog/posts/{id}/reports", postId), VALID_REPORT))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BLOG_REPORT_OWN_CONTENT"));
         mockMvc.perform(json(post("/api/blog/posts/{id}/reports", postId), VALID_REPORT))

@@ -48,8 +48,8 @@ public class BlogReportService {
         UUID me = userDirectory.requireCurrentUserId();
         rateLimiter.check(me, "blog-report", MAX_REPORTS_PER_WINDOW, REPORT_WINDOW);
 
-        BlogPost post = postRepo.findById(postId).filter(found -> readRule.canRead(found, me)).orElseThrow(
-                () -> new NotFoundException("BLOG_POST_NOT_FOUND", "No post with id %s".formatted(postId)));
+        BlogPost post = postRepo.findById(postId).filter(found -> readRule.canRead(found, me))
+                .orElseThrow(() -> new NotFoundException("No post with id %s".formatted(postId)));
         if (post.isAuthor(me)) {
             throw new BadRequestException("BLOG_REPORT_OWN_CONTENT", "You cannot report your own post");
         }
@@ -64,8 +64,7 @@ public class BlogReportService {
 
         BlogComment comment = commentRepo.findById(commentId)
                 .filter(found -> found.getStatus() == BlogCommentStatus.VISIBLE).filter(found -> canRead(found, me))
-                .orElseThrow(() -> new NotFoundException("BLOG_COMMENT_NOT_FOUND",
-                        "No comment with id %s".formatted(commentId)));
+                .orElseThrow(() -> new NotFoundException("No comment with id %s".formatted(commentId)));
         if (comment.isAuthor(me)) {
             throw new BadRequestException("BLOG_REPORT_OWN_CONTENT", "You cannot report your own comment");
         }

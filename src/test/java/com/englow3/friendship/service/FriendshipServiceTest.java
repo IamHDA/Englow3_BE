@@ -141,7 +141,7 @@ class FriendshipServiceTest {
             when(publicProfileReader.lockLearners(anyCollection())).thenReturn(Set.of(me));
 
             assertThatThrownBy(() -> service.sendRequest(new SendFriendRequestCommand(other))).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verifyNoInteractions(friendshipRepo);
         }
 
@@ -212,7 +212,7 @@ class FriendshipServiceTest {
             when(friendshipRepo.findPairIds(requestId)).thenReturn(Optional.of(strangers));
 
             assertThatThrownBy(() -> service.accept(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verify(friendshipRepo, never()).lockPair(anyString());
             verify(friendshipRepo, never()).findById(any());
         }
@@ -222,7 +222,7 @@ class FriendshipServiceTest {
             when(friendshipRepo.findPairIds(requestId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.accept(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verify(friendshipRepo, never()).lockPair(anyString());
         }
 
@@ -233,7 +233,7 @@ class FriendshipServiceTest {
             when(friendshipRepo.findById(requestId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.accept(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
 
         @Test
@@ -252,7 +252,7 @@ class FriendshipServiceTest {
             when(publicProfileReader.lockLearners(Set.of(me, other))).thenReturn(Set.of(me));
 
             assertThatThrownBy(() -> service.accept(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("LEARNER_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verify(friendshipRepo, never()).lockPair(anyString());
             verify(friendshipRepo, never()).findById(any());
         }
@@ -279,7 +279,7 @@ class FriendshipServiceTest {
             when(friendshipRepo.findPairIds(requestId)).thenReturn(Optional.of(strangers));
 
             assertThatThrownBy(() -> service.withdraw(requestId)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIEND_REQUEST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verify(friendshipRepo, never()).delete(any());
         }
     }
@@ -306,7 +306,7 @@ class FriendshipServiceTest {
             when(friendshipRepo.findPair(me, other)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.unfriend(other)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
             verify(friendshipRepo, never()).delete(any());
         }
     }

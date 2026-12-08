@@ -195,7 +195,7 @@ class AdminDictationServiceTest {
 
             assertThatThrownBy(() -> service.addSentences(new AddDictationSentencesCommand(unknown, List.of())))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("DICTATION_LESSON_NOT_FOUND");
+                    .isEqualTo("NOT_FOUND");
         }
     }
 

@@ -203,7 +203,7 @@ class BlogReportServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.reportPost(post.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             nothingIsFiled();
         }
@@ -214,7 +214,7 @@ class BlogReportServiceTest {
             when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.reportPost(missing, command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             nothingIsFiled();
         }
@@ -291,7 +291,7 @@ class BlogReportServiceTest {
             when(commentRepo.findById(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.reportComment(missing, command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             nothingIsFiled();
         }
@@ -303,7 +303,7 @@ class BlogReportServiceTest {
             ReflectionTestUtils.setField(comment, "status", BlogCommentStatus.HIDDEN);
 
             assertThatThrownBy(() -> service.reportComment(comment.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             nothingIsFiled();
         }
@@ -315,7 +315,7 @@ class BlogReportServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.reportComment(comment.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             nothingIsFiled();
         }

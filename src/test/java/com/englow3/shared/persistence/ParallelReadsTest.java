@@ -44,7 +44,7 @@ class ParallelReadsTest {
     @Test
     void rethrowsTheReadsOwnException() {
         var read = reads.fork(() -> {
-            throw new NotFoundException("THING_NOT_FOUND", "no thing");
+            throw new NotFoundException("no thing");
         });
 
         assertThatThrownBy(read::get).isInstanceOf(NotFoundException.class);

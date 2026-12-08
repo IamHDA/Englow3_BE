@@ -72,7 +72,7 @@ class UserDirectoryTest {
             when(userRepo.findByAuthProviderId(authProviderId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(userDirectory::requireCurrentUserId).isInstanceOf(NotFoundException.class)
-                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("USER_NOT_FOUND");
+                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
         }
 
         /** The sync trigger may simply be late; a miss is asked again rather than remembered. */

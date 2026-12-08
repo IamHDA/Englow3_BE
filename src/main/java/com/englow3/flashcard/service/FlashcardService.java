@@ -150,8 +150,7 @@ public class FlashcardService {
         // ------------- [1]. A card of a set the user may see -------------
         UUID userId = userDirectory.requireCurrentUserId();
         Flashcard card = cardRepo.findById(command.flashcardId())
-                .orElseThrow(() -> new NotFoundException("FLASHCARD_NOT_FOUND",
-                        "No flashcard with id %s".formatted(command.flashcardId())));
+                .orElseThrow(() -> new NotFoundException("No flashcard with id %s".formatted(command.flashcardId())));
         requireVisibleSet(card.getFlashcardSetId(), userId);
         Instant now = clock.instant();
 
@@ -222,8 +221,7 @@ public class FlashcardService {
                     && shareRepo.existsById(new FlashcardSetShareId(setId, userId))
                     && friendshipReader.areFriends(set.getCreatedByUserId(), userId);
             return set.isVisibleTo(userId, selectedFriend);
-        }).orElseThrow(
-                () -> new NotFoundException("FLASHCARD_SET_NOT_FOUND", "No flashcard set with id %s".formatted(setId)));
+        }).orElseThrow(() -> new NotFoundException("No flashcard set with id %s".formatted(setId)));
     }
 
     private FlashcardResult resultOf(Flashcard card, FlashcardReview review) {

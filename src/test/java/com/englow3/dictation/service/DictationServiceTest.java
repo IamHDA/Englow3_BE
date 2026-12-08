@@ -240,7 +240,7 @@ class DictationServiceTest {
 
             assertThatThrownBy(() -> service.submit(new SubmitDictationCommand(sentence.getId(), "anything")))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("DICTATION_LESSON_NOT_FOUND");
+                    .isEqualTo("NOT_FOUND");
 
             verify(attemptRepo, never()).save(any());
         }
@@ -254,7 +254,7 @@ class DictationServiceTest {
 
             assertThatThrownBy(() -> service.submit(new SubmitDictationCommand(sentence.getId(), "anything")))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("DICTATION_LESSON_NOT_FOUND");
+                    .isEqualTo("NOT_FOUND");
         }
 
         @Test
@@ -264,7 +264,7 @@ class DictationServiceTest {
 
             assertThatThrownBy(() -> service.submit(new SubmitDictationCommand(unknown, "anything")))
                     .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                    .isEqualTo("DICTATION_SENTENCE_NOT_FOUND");
+                    .isEqualTo("NOT_FOUND");
         }
     }
 
