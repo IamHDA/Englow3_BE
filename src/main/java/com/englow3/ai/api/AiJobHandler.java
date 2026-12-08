@@ -3,6 +3,9 @@ package com.englow3.ai.api;
 import java.util.UUID;
 import java.time.Duration;
 
+import com.englow3.ai.client.LlmException;
+import com.englow3.ai.client.SpeechAssessmentException;
+
 public interface AiJobHandler {
 
     String handles();
@@ -41,6 +44,23 @@ public interface AiJobHandler {
 
         public static Outcome permanentFailure(String errorCode, String errorMessage) {
             return new Outcome(false, null, errorCode, errorMessage, false);
+        }
+
+        /** A provider failure keeps its retry advice; each case gets the handler's own message. */
+        public static Outcome from(LlmException e, String unavailableMessage, String rejectedMessage) {
+            return providerFailure(e.getCode(), e.isRetryable(), e.getRetryAfter(), unavailableMessage,
+                    rejectedMessage);
+        }
+
+        public static Outcome from(SpeechAssessmentException e, String unavailableMessage, String rejectedMessage) {
+            return providerFailure(e.getCode(), e.isRetryable(), e.getRetryAfter(), unavailableMessage,
+                    rejectedMessage);
+        }
+
+        private static Outcome providerFailure(String code, boolean retryable, Duration retryAfter,
+                String unavailableMessage, String rejectedMessage) {
+            return retryable ? transientFailure(code, unavailableMessage).retryAfter(retryAfter)
+                    : permanentFailure(code, rejectedMessage);
         }
     }
 }
