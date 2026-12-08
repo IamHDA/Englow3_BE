@@ -218,7 +218,7 @@ class AnswerGradingTest {
 
         assertThatThrownBy(() -> grading.completeByReviewer(learner, "{}", SIX_AND_A_HALF, null, "note", NOW))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_OWN_SUBMISSION"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
     }
 
@@ -281,7 +281,7 @@ class AnswerGradingTest {
     void anAdministratorCannotCorrectTheirOwnSubmission() {
         assertThatThrownBy(() -> completed().correct(learner, "{}", SIX_AND_A_HALF, "note", NOW))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_OWN_SUBMISSION"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
     }
 
     @Test

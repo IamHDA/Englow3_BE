@@ -382,8 +382,9 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(
                 () -> service.correct(new CorrectGradingCommand(answerId, 2, UUID.randomUUID(), REPORT, "note")))
-                        .isInstanceOf(ConflictException.class).satisfies(
-                                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADE_CHANGED"));
+                        .isInstanceOf(ConflictException.class)
+                        .satisfies(thrown -> assertThat(((DomainException) thrown).getCode())
+                                .isEqualTo("CONTENT_CHANGED"));
 
         verify(latest, never()).correct(any(), any(), any(), any(), any());
         verify(answerGradingRepo, never()).save(any());
@@ -522,7 +523,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(administrator, newReviewer, null)))
                 .isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_ASSIGNMENT_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         assertThat(held.getEndedAt()).isNull();
         verify(answerReviewAssignmentRepo, never()).save(any());
@@ -536,7 +537,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(administrator, reviewer, UUID.randomUUID())))
                 .isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_ASSIGNMENT_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -562,7 +563,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(author, reviewer, null)))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ASSIGNMENT_FORBIDDEN"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -574,7 +575,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(reviewer, reviewer, null)))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_ASSIGNED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -586,7 +587,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(author, author, reviewer)))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_ASSIGNED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -610,7 +611,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(learner, learner, null)))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_NOT_ASSIGNED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
     }
 
     @Test
@@ -667,7 +668,7 @@ class AnswerGradingServiceTest {
         assertThatThrownBy(() -> service
                 .assignReviewer(new AssignReviewerCommand(answerId, 2, null, reviewer, administrator, "note")))
                         .isInstanceOf(ConflictException.class)
-                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CHANGED"));
+                        .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -681,7 +682,7 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(() -> service.assignReviewer(assign(administrator, reviewer, null)))
                 .isInstanceOf(ConflictException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADE_CHANGED"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
 
         verify(answerReviewAssignmentRepo, never()).save(any());
     }
@@ -730,8 +731,8 @@ class AnswerGradingServiceTest {
         AnswerGrading grading = gradingWaitingForAPerson(author);
         assignedTo(grading, reviewer);
 
-        assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(ForbiddenException.class).satisfies(
-                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADING_NOT_ASSIGNED"));
+        assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(ForbiddenException.class)
+                .satisfies(thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("ACCESS_DENIED"));
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
         verifyNoInteractions(events);
@@ -778,8 +779,7 @@ class AnswerGradingServiceTest {
         AnswerGrading grading = gradingWaitingForAPerson(learner);
 
         assertThatThrownBy(() -> service.markByReviewer(mark(learner))).isInstanceOf(ForbiddenException.class)
-                .satisfies(
-                        thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("REVIEW_OWN_SUBMISSION"));
+                .satisfies(thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("ACCESS_DENIED"));
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
         verifyNoInteractions(events);
@@ -792,8 +792,7 @@ class AnswerGradingServiceTest {
         AnswerReviewAssignment held = assignedTo(grading, reviewer);
 
         assertThatThrownBy(() -> service.markByReviewer(mark(learner))).isInstanceOf(ForbiddenException.class)
-                .satisfies(
-                        thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("REVIEW_OWN_SUBMISSION"));
+                .satisfies(thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("ACCESS_DENIED"));
 
         assertThat(held.getEndedAt()).isNull();
         verifyNoInteractions(events);
@@ -813,8 +812,9 @@ class AnswerGradingServiceTest {
 
         assertThatThrownBy(
                 () -> service.markByReviewer(new MarkGradingCommand(answerId, 2, author, REPORT, null, "Reasoned")))
-                        .isInstanceOf(ConflictException.class).satisfies(
-                                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("GRADE_CHANGED"));
+                        .isInstanceOf(ConflictException.class)
+                        .satisfies(thrown -> assertThat(((DomainException) thrown).getCode())
+                                .isEqualTo("CONTENT_CHANGED"));
 
         assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
         verifyNoInteractions(events);

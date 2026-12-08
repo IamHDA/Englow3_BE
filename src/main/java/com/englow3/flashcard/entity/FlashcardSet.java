@@ -238,8 +238,7 @@ public class FlashcardSet {
             }
             case PUBLISHED -> {
                 if (!callerIsAdministrator) {
-                    throw new ForbiddenException("FLASHCARD_SET_LIVE_ADMIN_ONLY",
-                            "Only an administrator can add to a published set");
+                    throw new ForbiddenException("Only an administrator can add to a published set");
                 }
             }
             case PENDING_REVIEW, ARCHIVED -> throw new ConflictException("FLASHCARD_SET_NOT_EDITABLE",
@@ -281,7 +280,7 @@ public class FlashcardSet {
     public void archive() {
         requireCatalogue();
         if (status == FlashcardSetStatus.ARCHIVED) {
-            throw new ConflictException("FLASHCARD_SET_ALREADY_ARCHIVED", "This set is already archived");
+            throw new ConflictException("ALREADY_ARCHIVED", "This set is already archived");
         }
         this.status = FlashcardSetStatus.ARCHIVED;
     }

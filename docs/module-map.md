@@ -265,7 +265,7 @@ answers, and section results.
     (`SECTION_NOT_OPEN`, `SECTION_EXPIRED`, via `ExamAttempt.requireSectionEditable`); the answers are validated against
     that section's questions only (`ExamGradingQuery.load(attempt)`, so a practice's unchosen parts are
     `QUESTION_NOT_IN_EXAM`) and **replace only that section's answers in the attempt's single `exam_attempt_drafts` row,
-    keeping the other sections' answers**; `version` is the one revision of that row (`EXAM_DRAFT_CHANGED` when stale),
+    keeping the other sections' answers**; `version` is the one revision of that row (`CONTENT_CHANGED` when stale),
     which the client reads back as `draftVersion`. The whole-attempt `PUT .../draft` is for single sittings only.
   - `POST .../recordings` (`{questionId, contentLength 32044..10485760}`) -> `{uploadId, uploadUrl, contentType,
     contentLength, maximumSeconds, expiresAt}`; `POST .../recordings/{uploadId}/seal` -> 204 (see Speaking recordings).
@@ -722,10 +722,10 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 - **Hàng đợi giáo viên (đã làm lại trên `grading`, thay bản SQL thô của `testing`):** `controller.GradingReviewController`
   (`/api/admin/gradings`, STAFF hoặc ADMIN, đúng hợp đồng web/mobile) gọi `GradingReviewService`; lỗi trả phản hồi chuẩn có `code`.
   - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
-    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`NOT_FOUND`, `GRADING_NOT_ASSIGNED`),
-    `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `GRADE_CORRECTION_FORBIDDEN`).
+    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`NOT_FOUND`, `ACCESS_DENIED`),
+    `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `ACCESS_DENIED`).
     Ghi đi qua `AnswerGradingService` (`assignReviewer`, `markByReviewer`, `correct`); `id` là id dòng chấm, `revision` trong
-    thân phải đúng revision của dòng đó và là revision mới nhất của câu (`GRADE_CHANGED`).
+    thân phải đúng revision của dòng đó và là revision mới nhất của câu (`CONTENT_CHANGED`).
   - **Đọc:** `query.GradingReviewQuery` là câu truy vấn chỉ đọc duy nhất cho danh sách và chi tiết, chỉ đọc bảng của
     `grading`: chỉ revision mới nhất của mỗi câu (`not exists` revision lớn hơn), người đang giữ bài lấy bằng `left join` phân công
     đang hiệu lực, sắp theo `created_at, id`. Link tải ghi âm (presign 10 phút, bucket `app.storage.speaking-bucket`) chỉ
@@ -923,8 +923,8 @@ saves, reports and moderation.
   `post_id` is written only by a conditional update.
 - **Concurrency:** `@Version` on `blog_posts`, so an author's edit cannot silently
   undo a moderator's hide: the editor sends back the version it opened and a post that has
-  changed since is refused as `BLOG_POST_STALE`; Hibernate's check on the write turns two saves that
-  both passed it into `CONCURRENT_UPDATE`. A moderator's action locks the post or comment row
+  changed since is refused as `CONTENT_CHANGED`; Hibernate's check on the write turns two saves that
+  both passed it into `CONTENT_CHANGED`. A moderator's action locks the post or comment row
   (`select ... for update`) and reads it fresh, so two moderators acting at once are serialised
   and the second is told the content is already hidden. A comment has no version and Hibernate
   writes every column of a row it updates, so the author's side of a comment takes the same lock:
@@ -933,7 +933,7 @@ saves, reports and moderation.
   an edit hides the text as edited, and a delete waits for an action in progress and is then
   refused (`BLOG_COMMENT_MODERATED`) - an edit can never write `VISIBLE` back over a hide. A post is protected against an
   author's edit by `@Version` and the moderator's lock together (a post changed since the editor
-  opened it is `BLOG_POST_STALE` or `CONCURRENT_UPDATE`); the author's delete reads it with the
+  opened it is `CONTENT_CHANGED` or `CONTENT_CHANGED`); the author's delete reads it with the
   lock too, so it waits for a hide in progress and is refused (`BLOG_POST_MODERATED`) as the post
   then is, where the version check alone would have failed it. Writing a comment or a like while a post is being hidden
   is a benign race and is not serialised. Like and save primary key `(post_id, user_id)` with
@@ -1004,7 +1004,7 @@ saves, reports and moderation.
   content and closes every open report of it at once with one `update`: hide and remove resolve
   them, dismiss dismisses them and leaves the content alone, restore leaves them. Dismissing
   content with no open report is refused (`BLOG_NO_OPEN_REPORTS`). A moderator never acts on content they wrote -
-  `BLOG_MODERATION_OWN_CONTENT`, checked before anything is locked or written, for all four
+  `ACCESS_DENIED`, checked before anything is locked or written, for all four
   actions - and another moderator does. Content its author deleted after it was reported stays in
   the queue as `DELETED` until someone dismisses it. The author of a hidden or removed post is
   given the reason of the last hide or removal as `moderationNote` on the post, read from

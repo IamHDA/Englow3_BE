@@ -91,7 +91,7 @@ class BlogCommentTest {
             BlogComment comment = comment();
 
             assertThatThrownBy(() -> comment.edit(other, "Mine now", EDITED)).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_AUTHOR"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             assertThat(comment.getBody()).isEqualTo("Thanks, this helped");
         }
 
@@ -127,7 +127,7 @@ class BlogCommentTest {
 
             comment.ensureDeletableBy(author);
             assertThatThrownBy(() -> comment.ensureDeletableBy(other)).isInstanceOfSatisfying(ForbiddenException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_AUTHOR"));
+                    e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         }
 
         @Test
@@ -139,7 +139,7 @@ class BlogCommentTest {
                 assertThatThrownBy(() -> comment.ensureDeletableBy(author)).isInstanceOfSatisfying(
                         ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_MODERATED"));
                 assertThatThrownBy(() -> comment.ensureDeletableBy(other)).isInstanceOfSatisfying(
-                        ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_AUTHOR"));
+                        ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             }
         }
 

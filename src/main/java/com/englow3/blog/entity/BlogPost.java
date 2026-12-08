@@ -85,7 +85,7 @@ public class BlogPost extends BasePersistedEntity {
     public void edit(UUID actorId, String title, String body, Set<BlogTag> tags, Instant now) {
         // ------------- [1]. Only the author, and only while the post is published -------------
         if (!isAuthor(actorId)) {
-            throw new ForbiddenException("BLOG_POST_NOT_AUTHOR", "Only the author can edit a post");
+            throw new ForbiddenException("Only the author can edit a post");
         }
         if (status != BlogPostStatus.PUBLISHED) {
             throw new ConflictException("BLOG_POST_NOT_EDITABLE", "A hidden or removed post cannot be edited");
@@ -137,7 +137,7 @@ public class BlogPost extends BasePersistedEntity {
 
     public void ensureDeletableBy(UUID actorId) {
         if (!isAuthor(actorId)) {
-            throw new ForbiddenException("BLOG_POST_NOT_AUTHOR", "Only the author can delete a post");
+            throw new ForbiddenException("Only the author can delete a post");
         }
         if (status != BlogPostStatus.PUBLISHED) {
             throw new ConflictException("BLOG_POST_MODERATED", "A hidden or removed post cannot be deleted");

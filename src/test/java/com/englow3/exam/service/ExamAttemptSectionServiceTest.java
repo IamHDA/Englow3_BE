@@ -2363,8 +2363,7 @@ class ExamAttemptSectionServiceTest {
 
         assertThatThrownBy(() -> service.saveDraft(
                 new SaveExamDraftCommand(attempt.getId(), 0, List.of(typed(essay, "Other tab"))), SectionType.WRITING))
-                        .satisfies(
-                                failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("EXAM_DRAFT_CHANGED"));
+                        .satisfies(failure -> assertThat(conflictOf(failure).getCode()).isEqualTo("CONTENT_CHANGED"));
         assertThat(savedDraft(draft)).extracting(SubmittedAnswer::textAnswer).containsExactly("Mine");
         verify(draftRepo, never()).saveAndFlush(any());
     }

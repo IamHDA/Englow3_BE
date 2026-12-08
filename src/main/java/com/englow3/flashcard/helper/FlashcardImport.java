@@ -42,11 +42,11 @@ public final class FlashcardImport {
         // ------------- [1]. A list of cards within the size limit -------------
         JsonNode root = cardsOf(parse(objectMapper, json));
         if (root == null) {
-            throw new BadRequestException("FLASHCARD_IMPORT_NOT_A_LIST",
+            throw new BadRequestException("IMPORT_WRONG_SHAPE",
                     "The file must be a flashcard batch, or a JSON array of cards");
         }
         if (root.size() > MAX_CARDS) {
-            throw new BadRequestException("FLASHCARD_IMPORT_TOO_LARGE",
+            throw new BadRequestException("IMPORT_TOO_LARGE",
                     "A file may hold at most %d cards; this one has %d".formatted(MAX_CARDS, root.size()));
         }
 
@@ -148,7 +148,7 @@ public final class FlashcardImport {
         try {
             return objectMapper.readTree(json);
         } catch (JacksonException malformed) {
-            throw new BadRequestException("FLASHCARD_IMPORT_UNREADABLE", "The file is not valid JSON");
+            throw new BadRequestException("IMPORT_UNREADABLE", "The file is not valid JSON");
         }
     }
 }

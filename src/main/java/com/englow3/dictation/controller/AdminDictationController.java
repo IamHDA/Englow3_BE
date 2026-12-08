@@ -68,12 +68,12 @@ class AdminDictationController {
 
     private static String readUpload(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BadRequestException("DICTATION_IMPORT_EMPTY", "No file was uploaded");
+            throw new BadRequestException("IMPORT_EMPTY", "No file was uploaded");
         }
         try {
             return new String(file.getBytes(), StandardCharsets.UTF_8);
         } catch (IOException unreadable) {
-            throw new BadRequestException("DICTATION_IMPORT_EMPTY", "The uploaded file could not be read");
+            throw new BadRequestException("IMPORT_EMPTY", "The uploaded file could not be read");
         }
     }
 

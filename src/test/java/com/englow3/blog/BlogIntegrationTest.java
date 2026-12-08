@@ -397,7 +397,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(
                 () -> postService.update(opened.id(), command(marker + " edited", "new text", opened.version())))
                         .isInstanceOfSatisfying(ConflictException.class,
-                                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_STALE"));
+                                e -> assertThat(e.getCode()).isEqualTo("CONTENT_CHANGED"));
 
         assertThat(jdbc.sql("select status from blog_posts where id = :id").param("id", opened.id()).query(String.class)
                 .single()).isEqualTo("HIDDEN");
@@ -525,7 +525,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         // Another person's post they can read: refused as not theirs. One they cannot read does not exist for them.
         assertThatThrownBy(() -> postService.delete(published)).isInstanceOfSatisfying(
                 com.englow3.shared.error.ForbiddenException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+                e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         assertThatThrownBy(() -> postService.delete(hidden)).isInstanceOfSatisfying(NotFoundException.class,
                 e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThatThrownBy(() -> postService.delete(UUID.randomUUID())).isInstanceOfSatisfying(NotFoundException.class,

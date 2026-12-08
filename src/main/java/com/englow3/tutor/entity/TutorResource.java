@@ -45,7 +45,7 @@ public class TutorResource {
 
     public void edit(String title, String body, long expectedVersion) {
         if ((!"DRAFT".equals(status) && !"REJECTED".equals(status)) || rowVersion != expectedVersion)
-            throw new ConflictException("TUTOR_RESOURCE_CONFLICT", "Refresh this draft before editing");
+            throw new ConflictException("CONTENT_CHANGED", "Refresh this draft before editing");
         this.title = title.strip();
         this.body = body.strip();
         status = "DRAFT";

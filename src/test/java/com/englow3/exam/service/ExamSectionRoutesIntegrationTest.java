@@ -222,7 +222,7 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(
                 () -> sections.saveDraft(new SaveExamDraftCommand(attemptId, 1, List.of()), SectionType.SPEAKING))
                         .satisfies(failure -> assertThat(((DomainException) failure).getCode())
-                                .isEqualTo("EXAM_DRAFT_CHANGED"));
+                                .isEqualTo("CONTENT_CHANGED"));
 
         // The whole-attempt draft route can no longer wipe either section.
         assertThatThrownBy(() -> attemptDrafts.saveDraft(new SaveExamDraftCommand(attemptId, 2, List.of()))).satisfies(

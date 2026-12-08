@@ -38,7 +38,7 @@ public class AdminUserService {
         UUID actor = directory.requireCurrentUserId();
         userRepo.lockRoleChanges();
         if (userRepo.findById(actor).map(User::getRole).orElse(null) != Role.ADMIN)
-            throw new ForbiddenException("ADMIN_REQUIRED", "Only administrators may change roles");
+            throw new ForbiddenException("Only administrators may change roles");
         if (actor.equals(id))
             throw new ConflictException("SELF_ROLE_CHANGE_NOT_ALLOWED",
                     "Ask another administrator to change your role");
