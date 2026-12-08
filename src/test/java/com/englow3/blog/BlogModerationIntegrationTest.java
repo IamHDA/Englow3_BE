@@ -1118,7 +1118,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aCommentDeleteSubmittedWhileAHideIsInProgressWaitsAndThenWinsWithoutAnError() throws Exception {
+    void aCommentDeleteSubmittedWhileAHideIsInProgressWaitsAndThenIsRefusedAsModerated() throws Exception {
         UUID commenter = fixture.learner("Commenter");
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(fixture.learner());
@@ -1137,8 +1137,11 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             hide.release();
 
             assertThat(hide.done().get(30, TimeUnit.SECONDS)).isNull();
-            assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo("deleted");
-            assertThat(count("select count(*) from blog_comments where id = :id", "id", comment)).isZero();
+            assertThatThrownBy(() -> delete.get(30, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(ConflictException.class).cause()
+                    .satisfies(refusal -> assertThat(((ConflictException) refusal).getCode())
+                            .isEqualTo("BLOG_COMMENT_MODERATED"));
+            assertThat(statusOf("blog_comments", comment)).isEqualTo("HIDDEN");
         } finally {
             pool.shutdownNow();
         }
@@ -1146,10 +1149,11 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
 
     /**
      * A post has a version, so an edit cannot undo a hide; but a delete that had read the post before the hide was
-     * committed would then fail on the version check as CONCURRENT_UPDATE. Locked, it waits and removes the post.
+     * committed would then fail on the version check as CONCURRENT_UPDATE. Locked, it waits, sees the hide and is
+     * refused as moderated, so the hidden post stays.
      */
     @Test
-    void aPostDeleteSubmittedWhileAHideIsInProgressWaitsAndThenWinsWithoutAnError() throws Exception {
+    void aPostDeleteSubmittedWhileAHideIsInProgressWaitsAndThenIsRefusedAsModerated() throws Exception {
         UUID author = fixture.learner("Writer");
         UUID staff = fixture.staff("Mod");
         UUID post = insertPost(author);
@@ -1167,8 +1171,11 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
             hide.release();
 
             assertThat(hide.done().get(30, TimeUnit.SECONDS)).isNull();
-            assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo("deleted");
-            assertThat(count("select count(*) from blog_posts where id = :id", "id", post)).isZero();
+            assertThatThrownBy(() -> delete.get(30, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(ConflictException.class).cause()
+                    .satisfies(refusal -> assertThat(((ConflictException) refusal).getCode())
+                            .isEqualTo("BLOG_POST_MODERATED"));
+            assertThat(statusOf("blog_posts", post)).isEqualTo("HIDDEN");
         } finally {
             pool.shutdownNow();
         }

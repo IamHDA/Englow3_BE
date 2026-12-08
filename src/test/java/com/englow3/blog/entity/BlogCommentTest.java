@@ -122,11 +122,22 @@ class BlogCommentTest {
     class WhoIsTheAuthor {
 
         @Test
-        void theAuthorDeletesInEveryStatusAndNobodyElseDoes() {
-            for (BlogCommentStatus status : BlogCommentStatus.values()) {
+        void theAuthorDeletesAVisibleCommentAndNobodyElseDoes() {
+            BlogComment comment = comment();
+
+            comment.ensureDeletableBy(author);
+            assertThatThrownBy(() -> comment.ensureDeletableBy(other)).isInstanceOfSatisfying(ForbiddenException.class,
+                    e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_AUTHOR"));
+        }
+
+        @Test
+        void aHiddenOrRemovedCommentIsKeptAsModerationEvidenceEvenFromItsAuthor() {
+            for (BlogCommentStatus status : new BlogCommentStatus[] { BlogCommentStatus.HIDDEN,
+                    BlogCommentStatus.REMOVED }) {
                 BlogComment comment = inStatus(comment(), status);
 
-                comment.ensureDeletableBy(author);
+                assertThatThrownBy(() -> comment.ensureDeletableBy(author)).isInstanceOfSatisfying(
+                        ConflictException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_MODERATED"));
                 assertThatThrownBy(() -> comment.ensureDeletableBy(other)).isInstanceOfSatisfying(
                         ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_AUTHOR"));
             }

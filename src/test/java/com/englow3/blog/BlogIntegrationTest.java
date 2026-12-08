@@ -515,7 +515,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void anAuthorDeletesAHiddenPostAndSomeoneElseCannotDeleteAnyPost() {
+    void anAuthorCannotDeleteAHiddenPostAndSomeoneElseCannotDeleteAnyPost() {
         UUID author = fixture.learner();
         UUID stranger = fixture.learner();
         UUID hidden = insertPost(author, marker + " hidden", "HIDDEN", Instant.now());
@@ -533,8 +533,11 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         assertThat(count("select count(*) from blog_posts where title like :t", "t", marker + "%")).isEqualTo(2);
 
         SignedIn.as(jdbc, author);
-        postService.delete(hidden);
-        assertThat(count("select count(*) from blog_posts where id = :id", "id", hidden)).isZero();
+        assertThatThrownBy(() -> postService.delete(hidden)).isInstanceOfSatisfying(ConflictException.class,
+                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_MODERATED"));
+        assertThat(count("select count(*) from blog_posts where id = :id", "id", hidden)).isEqualTo(1);
+        postService.delete(published);
+        assertThat(count("select count(*) from blog_posts where id = :id", "id", published)).isZero();
     }
 
     // --- the list --------------------------------------------------------------------------------------------------

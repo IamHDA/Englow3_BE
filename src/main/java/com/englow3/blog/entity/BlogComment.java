@@ -95,6 +95,9 @@ public class BlogComment extends BasePersistedEntity {
         if (!isAuthor(actorId)) {
             throw new ForbiddenException("BLOG_COMMENT_NOT_AUTHOR", "Only the author can delete a comment");
         }
+        if (status != BlogCommentStatus.VISIBLE) {
+            throw new ConflictException("BLOG_COMMENT_MODERATED", "A hidden or removed comment cannot be deleted");
+        }
     }
 
     public boolean isEditableBy(UUID userId) {

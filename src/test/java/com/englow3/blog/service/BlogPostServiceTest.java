@@ -591,7 +591,7 @@ class BlogPostServiceTest {
 
         /**
          * A delete that had read the post before a moderator's hide was committed would fail on the version check; the
-         * locking read makes it wait for the action and remove the post as it then is. The integration test shows it
+         * locking read makes it wait for the action and see the post as it then is. The integration test shows it
          * against a real lock.
          */
         @Test

@@ -245,11 +245,21 @@ class BlogPostTest {
     class DeletingAndInteracting {
 
         @Test
-        void theAuthorDeletesInEveryStatusAndNobodyElseDoes() {
-            for (BlogPostStatus status : BlogPostStatus.values()) {
+        void theAuthorDeletesAPublishedPostAndNobodyElseDoes() {
+            BlogPost post = post();
+
+            post.ensureDeletableBy(author);
+            assertThatThrownBy(() -> post.ensureDeletableBy(reader)).isInstanceOfSatisfying(ForbiddenException.class,
+                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
+        }
+
+        @Test
+        void aHiddenOrRemovedPostIsKeptAsModerationEvidenceEvenFromItsAuthor() {
+            for (BlogPostStatus status : new BlogPostStatus[] { BlogPostStatus.HIDDEN, BlogPostStatus.REMOVED }) {
                 BlogPost post = inStatus(post(), status);
 
-                post.ensureDeletableBy(author);
+                assertThatThrownBy(() -> post.ensureDeletableBy(author)).isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_MODERATED"));
                 assertThatThrownBy(() -> post.ensureDeletableBy(reader)).isInstanceOfSatisfying(
                         ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
             }

@@ -901,9 +901,10 @@ saves, reports and moderation.
   `user`'s - used for filtering (a filter that is given must match; tags combine with AND).
   Attaching a specific exam or deck is not in this version.
 - **Entities with rules:** `BlogPost` - only the author edits or deletes it; a hidden
-  or removed post cannot be edited by its author or commented on; title 1-200 characters,
+  or removed post cannot be edited or deleted by its author (`BLOG_POST_MODERATED`, so
+  moderation evidence stays) or commented on; title 1-200 characters,
   body 1-20 000, at most 8 tags. `BlogComment` - the same author rule, 1-2000 characters, no
-  edit once hidden or removed. `BlogTag` is an immutable embeddable checked against the
+  edit or delete once hidden or removed (`BLOG_COMMENT_MODERATED`). `BlogTag` is an immutable embeddable checked against the
   kind's own enum. `BlogPost` and `BlogComment` also own the moves of moderation: hide (only
   from published or visible), restore (only from hidden - a removed one stays removed) and remove
   (from anything but removed), anything else `BLOG_MODERATION_INVALID_TRANSITION`; a post's move
@@ -923,12 +924,12 @@ saves, reports and moderation.
   writes every column of a row it updates, so the author's side of a comment takes the same lock:
   an edit and a delete read the comment through `findByIdForUpdate` as their first and only read.
   An edit after a hide reads `HIDDEN` and is refused (`BLOG_COMMENT_NOT_EDITABLE`), a hide after
-  an edit hides the text as edited, and a delete waits for an action in progress and then removes
-  the row - an edit can never write `VISIBLE` back over a hide. A post is protected against an
+  an edit hides the text as edited, and a delete waits for an action in progress and is then
+  refused (`BLOG_COMMENT_MODERATED`) - an edit can never write `VISIBLE` back over a hide. A post is protected against an
   author's edit by `@Version` and the moderator's lock together (a post changed since the editor
   opened it is `BLOG_POST_STALE` or `CONCURRENT_UPDATE`); the author's delete reads it with the
-  lock too, so it waits for a hide in progress and removes the post as it then is, where the
-  version check alone would have failed it. Writing a comment or a like while a post is being hidden
+  lock too, so it waits for a hide in progress and is refused (`BLOG_POST_MODERATED`) as the post
+  then is, where the version check alone would have failed it. Writing a comment or a like while a post is being hidden
   is a benign race and is not serialised. Like and save primary key `(post_id, user_id)` with
   an `on conflict do nothing` insert. Like and comment counts are counted for each page of posts,
   not stored: erasure removes likes by cascade, and a stored counter would drift. Unique
