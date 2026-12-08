@@ -43,7 +43,7 @@ public class BlogImageService {
     @Value("${app.storage.blog-bucket}")
     private String blogBucket;
 
-    @Value("${app.storage.blog-upload-url-ttl:PT10M}")
+    @Value("${app.storage.blog-upload-url-ttl}")
     private Duration uploadUrlTtl;
 
     @Transactional

@@ -24,7 +24,7 @@ class BlogImageLinks {
     @Value("${app.storage.blog-bucket}")
     private String blogBucket;
 
-    @Value("${app.storage.blog-image-url-ttl:PT3H}")
+    @Value("${app.storage.blog-image-url-ttl}")
     private Duration imageUrlTtl;
 
     List<BlogImageResult> of(UUID postId, String body) {

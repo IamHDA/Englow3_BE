@@ -39,10 +39,10 @@ public class LlmClient {
     private final String defaultModel;
 
     public LlmClient(@Value("${app.ai.base-url}") String baseUrl,
-            @Value("${app.ai.internal-api-key:}") String internalApiKey,
+            @Value("${app.ai.internal-api-key}") String internalApiKey,
             @Value("${app.ai.default-model}") String defaultModel,
-            @Value("${app.ai.connect-timeout:5s}") Duration connectTimeout,
-            @Value("${app.ai.read-timeout:55s}") Duration readTimeout) {
+            @Value("${app.ai.connect-timeout}") Duration connectTimeout,
+            @Value("${app.ai.read-timeout}") Duration readTimeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(connectTimeout);
         requestFactory.setReadTimeout(readTimeout);

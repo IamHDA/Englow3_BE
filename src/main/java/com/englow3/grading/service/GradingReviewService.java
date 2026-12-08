@@ -41,7 +41,7 @@ public class GradingReviewService {
     private final CurrentUser currentUser;
     private final ObjectStorageClient storage;
 
-    @Value("${app.storage.speaking-bucket:speaking}")
+    @Value("${app.storage.speaking-bucket}")
     private String speakingBucket;
 
     public List<UserDirectory.StaffMember> reviewers() {

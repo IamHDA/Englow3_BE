@@ -53,11 +53,11 @@ public class AnswerGradingService implements AnswerGrader {
     private final UserDirectory users;
     private final CurrentUser currentUser;
 
-    @Value("${app.ai.enabled:false}")
+    @Value("${app.ai.enabled}")
     private boolean aiEnabled;
-    @Value("${app.grading.automatic-writing:true}")
+    @Value("${app.grading.automatic-writing}")
     private boolean automaticWriting;
-    @Value("${app.grading.automatic-speaking:true}")
+    @Value("${app.grading.automatic-speaking}")
     private boolean automaticSpeaking;
 
     @Override

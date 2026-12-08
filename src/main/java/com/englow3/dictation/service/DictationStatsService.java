@@ -47,8 +47,7 @@ public class DictationStatsService {
 
     public DictationStatsService(DictationStatsQuery statsQuery, UserDirectory userDirectory, ParallelReads reads,
             PresignedUrlResolver presignedUrls, @Value("${app.storage.learning-bucket}") String learningBucket,
-            @Value("${app.storage.learning-media-url-ttl:PT3H}") Duration mediaUrlTtl, Clock clock,
-            StudyCalendar calendar) {
+            @Value("${app.storage.learning-media-url-ttl}") Duration mediaUrlTtl, Clock clock, StudyCalendar calendar) {
         this.statsQuery = statsQuery;
         this.userDirectory = userDirectory;
         this.reads = reads;

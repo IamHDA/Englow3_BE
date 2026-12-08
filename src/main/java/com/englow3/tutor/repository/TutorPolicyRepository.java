@@ -37,13 +37,9 @@ public class TutorPolicyRepository {
     }
 
     public void save(String scope, boolean accepting, List<String> modes) {
-        try {
-            jdbc.sql(
-                    "update tutor_policy set accepting=:accepting,allowed_modes=cast(:modes as jsonb),version=version+1,updated_at=now() where scope=:scope")
-                    .param("scope", scope).param("accepting", accepting)
-                    .param("modes", mapper.writeValueAsString(modes)).update();
-        } catch (JacksonException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        jdbc.sql(
+                "update tutor_policy set accepting=:accepting,allowed_modes=cast(:modes as jsonb),version=version+1,updated_at=now() where scope=:scope")
+                .param("scope", scope).param("accepting", accepting).param("modes", mapper.writeValueAsString(modes))
+                .update();
     }
 }

@@ -49,7 +49,7 @@ public class DictationService {
     public DictationService(DictationLessonRepository lessonRepo, DictationSentenceRepository sentenceRepo,
             DictationAttemptRepository attemptRepo, UserDirectory userDirectory, PresignedUrlResolver presignedUrls,
             Clock clock, @Value("${app.storage.learning-bucket}") String learningBucket,
-            @Value("${app.storage.learning-media-url-ttl:PT3H}") Duration mediaUrlTtl) {
+            @Value("${app.storage.learning-media-url-ttl}") Duration mediaUrlTtl) {
         this.lessonRepo = lessonRepo;
         this.sentenceRepo = sentenceRepo;
         this.attemptRepo = attemptRepo;

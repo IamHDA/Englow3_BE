@@ -39,9 +39,9 @@ public class AiJobWorkerQueue implements AiJobQueue {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
-    @Value("${app.ai.queue-scope:local}")
+    @Value("${app.ai.queue-scope}")
     private String queueScope = "testing";
-    @Value("${app.ai.max-outstanding-jobs:200}")
+    @Value("${app.ai.max-outstanding-jobs}")
     private int maxOutstandingJobs = 200;
 
     @Override
@@ -125,16 +125,16 @@ public class AiJobWorkerQueue implements AiJobQueue {
         jobRepo.lockTutorDataForUser(userId).forEach(job -> job.purgeContent(clock.instant()));
     }
 
-    @Value("${app.ai.provider:ai-service}")
+    @Value("${app.ai.provider}")
     private String providerName;
 
-    @Value("${app.ai.default-model:}")
+    @Value("${app.ai.default-model}")
     private String defaultModel;
 
-    @Value("${app.ai.daily-request-limit:100}")
+    @Value("${app.ai.daily-request-limit}")
     private int dailyRequestLimit;
 
-    @Value("${app.ai.platform-daily-request-limit:0}")
+    @Value("${app.ai.platform-daily-request-limit}")
     private int platformDailyRequestLimit;
 
     private static final short MAX_RETRY_COUNT = 3;

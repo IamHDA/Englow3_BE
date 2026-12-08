@@ -28,7 +28,7 @@ class AiWorkerConfigurationTest {
             }
         }).withUserConfiguration(AiJobWorker.class).withBean(AiJobWorkerQueue.class, () -> mock(AiJobWorkerQueue.class))
                 .withBean(AiServiceReadiness.class, () -> mock(AiServiceReadiness.class))
-                .withBean(AiJobHandler.class, () -> {
+                .withBean(java.time.Clock.class, java.time.Clock::systemUTC).withBean(AiJobHandler.class, () -> {
                     var handler = mock(AiJobHandler.class);
                     when(handler.handles()).thenReturn("TUTOR_REPLY");
                     return handler;

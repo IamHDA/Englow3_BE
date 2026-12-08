@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.exam.helper.DraftAnswers;
 import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.result.ExamDraftResult;
 import com.englow3.exam.entity.ExamAttempt;
@@ -27,7 +28,6 @@ import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.user.api.UserDirectory;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** The saved answers of a whole (unsectioned) attempt, and the heartbeat that keeps it from being abandoned. */
@@ -45,7 +45,7 @@ public class ExamAttemptDraftService {
 
     public ExamAttemptDraftService(ExamAttemptRepository attemptRepo, ExamAttemptDraftRepository draftRepo,
             ExamGradingQuery gradingQuery, UserDirectory userDirectory, ExamAttemptScoringService scoring,
-            ObjectMapper mapper, Clock clock, @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace) {
+            ObjectMapper mapper, Clock clock, @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.attemptRepo = attemptRepo;
         this.draftRepo = draftRepo;
         this.gradingQuery = gradingQuery;
@@ -83,11 +83,7 @@ public class ExamAttemptDraftService {
         SubmissionGrader.validate(c.answers(), questions);
         // ------------- [3]. Replace the draft at the version the client had -------------
         var draft = draftRepo.findById(c.attemptId()).orElseGet(() -> ExamAttemptDraft.empty(c.attemptId(), now));
-        try {
-            draft.replace(c.version(), mapper.writeValueAsString(c.answers()), now);
-        } catch (JacksonException failure) {
-            throw new IllegalStateException("Cannot serialize exam draft");
-        }
+        draft.replace(c.version(), DraftAnswers.write(mapper, c.answers()), now);
         draftRepo.saveAndFlush(draft);
         attempt.touch(now);
         return new ExamDraftResult(c.answers(), draft.getRevision(), draft.getSavedAt());
