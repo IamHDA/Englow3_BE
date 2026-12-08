@@ -39,6 +39,10 @@ public class AccountService {
     private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
     private static final int MAX_ROWS_PER_KIND = 20_000;
+    static final int MAX_EXPORTS_PER_WINDOW = 3;
+    static final Duration EXPORT_WINDOW = Duration.ofMinutes(10);
+    static final int MAX_ERASES_PER_WINDOW = 5;
+    static final Duration ERASE_WINDOW = Duration.ofHours(1);
 
     private final UserRepository userRepo;
     private final CurrentUser currentUser;
@@ -64,7 +68,7 @@ public class AccountService {
     public Map<String, JsonNode> exportData() {
         // ------------- [1]. Rate-limit exports -------------
         UUID userId = requireUser().getId();
-        rateLimiter.check(userId, "account-export", 3, Duration.ofMinutes(10));
+        rateLimiter.check(userId, "account-export", MAX_EXPORTS_PER_WINDOW, EXPORT_WINDOW);
         // ------------- [2]. Collect every row the user owns, per kind -------------
         Map<String, JsonNode> out = new LinkedHashMap<>();
         out.put("supportTickets", rows("support_tickets", "reporter_id = :u", userId));
@@ -149,7 +153,7 @@ public class AccountService {
                     "Type the email address of this account to confirm");
         }
         UUID id = user.getId();
-        rateLimiter.check(id, "account-erase", 5, Duration.ofHours(1));
+        rateLimiter.check(id, "account-erase", MAX_ERASES_PER_WINDOW, ERASE_WINDOW);
 
         // ------------- [2]. Wait for running AI jobs: they would write back rows for a deleted user -------------
         if (jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :u and status in ('PENDING','RUNNING')")

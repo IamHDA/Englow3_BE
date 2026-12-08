@@ -35,6 +35,10 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 @RequiredArgsConstructor
 @Slf4j
 public class SupportTicketService {
+    static final int MAX_UPLOADS_PER_WINDOW = 20;
+    static final Duration UPLOAD_WINDOW = Duration.ofHours(1);
+    static final int MAX_TICKETS_PER_WINDOW = 10;
+    static final Duration TICKET_WINDOW = Duration.ofHours(1);
     private static final Duration URL_TTL = Duration.ofMinutes(10);
     private final UserDirectory userDirectory;
     private final SupportTicketRepository ticketRepo;
@@ -48,7 +52,7 @@ public class SupportTicketService {
     public SupportImageUploadResult startImageUpload(String contentType, long contentLength) {
         validateImage(contentType, contentLength);
         UUID me = userDirectory.requireCurrentUserId();
-        rateLimiter.check(me, "support-upload", 20, Duration.ofHours(1));
+        rateLimiter.check(me, "support-upload", MAX_UPLOADS_PER_WINDOW, UPLOAD_WINDOW);
         UUID imageId = UUID.randomUUID();
         return new SupportImageUploadResult(imageId,
                 storage.presignPut(bucket, incoming(me, imageId), contentType, contentLength, URL_TTL).toString(),
@@ -58,7 +62,7 @@ public class SupportTicketService {
     public SupportTicketResult create(CreateSupportTicketCommand command) {
         // ------------- [1]. Rate-limit new tickets -------------
         UUID me = userDirectory.requireCurrentUserId();
-        rateLimiter.check(me, "support-create", 10, Duration.ofHours(1));
+        rateLimiter.check(me, "support-create", MAX_TICKETS_PER_WINDOW, TICKET_WINDOW);
         // ------------- [2]. Open the ticket -------------
         UUID id = UUID.randomUUID();
         String imageKey = command.imageId() == null ? null : "tickets/" + id + "/screenshot";
