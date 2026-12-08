@@ -25,10 +25,10 @@ public class DictationStatsQuery {
                 select count(*) from (
                   select s.dictation_lesson_id,
                          count(*) as total,
-                         count(*) filter (where best.completed) as cleared
+                         count(*) filter (where best.passed) as cleared
                     from dictation_sentences s
                     left join lateral (
-                      select bool_or(a.completed) as completed
+                      select bool_or(a.passed) as passed
                         from dictation_attempts a
                        where a.dictation_sentence_id = s.id and a.user_id = :userId
                     ) best on true

@@ -140,7 +140,7 @@ public final class LearnerFixture {
             Instant attemptedAt) {
         jdbc.sql("""
                 insert into dictation_attempts (id, user_id, dictation_lesson_id, dictation_sentence_id, response,
-                                                accuracy_percent, correct_word_count, total_word_count, completed,
+                                                accuracy_percent, correct_word_count, total_word_count, passed,
                                                 attempted_at)
                 values (:id, :userId, :lessonId, :sentenceId, :response, :accuracy, 5, 6,
                         :accuracy >= 80, :attemptedAt)

@@ -470,7 +470,7 @@ queue, learner statistics, and shadowing batch import.
   contract remains available to existing mobile clients.
 - **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
   replace the old create-lesson/add-sentences HTTP endpoints.
-- **Completion (V130):** `dictation_attempts.completed` records whether an attempt cleared its sentence
+- **Pass flag (V130, renamed in V131):** `dictation_attempts.passed` records whether an attempt reached the pass mark
   (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
   so the pass mark stays inside this module; a later change to it does not rewrite past attempts. The module has no
   public API (V130 removed `DictationCompletionPolicy`); it uses `progress.api.StudyStreak`.
