@@ -28,6 +28,9 @@ import com.englow3.shared.security.SupabaseRoleConverter;
 import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletResponse;
+import com.englow3.shared.security.BackOfficeRoleFilter;
+import com.englow3.user.api.UserDirectory;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -35,10 +38,10 @@ import jakarta.servlet.http.HttpServletResponse;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper objectMapper,
-            com.englow3.user.api.UserDirectory userDirectory) throws Exception {
-        http.addFilterAfter(new com.englow3.shared.security.BackOfficeRoleFilter(userDirectory, objectMapper),
-                org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class);
+    SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper objectMapper, UserDirectory userDirectory)
+            throws Exception {
+        http.addFilterAfter(new BackOfficeRoleFilter(userDirectory, objectMapper),
+                BearerTokenAuthenticationFilter.class);
         http.cors(Customizer.withDefaults()).csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

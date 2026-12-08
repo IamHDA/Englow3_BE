@@ -14,12 +14,15 @@ import com.englow3.user.api.UserDirectory;
 import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import java.util.List;
+import java.util.Set;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 public class UserDirectoryImpl implements UserDirectory {
     @Override
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @Transactional(readOnly = true)
     public String currentRole() {
         return userRepo.roleByAuthProviderId(currentUser.authProviderId()).map(Enum::name).orElse(null);
     }
@@ -34,21 +37,21 @@ public class UserDirectoryImpl implements UserDirectory {
     private final UserRepository userRepo;
     private final CurrentUser currentUser;
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @Transactional(readOnly = true)
     public boolean isBackOfficeUser(UUID id) {
-        return userRepo.findById(id).map(user -> java.util.Set.of("ADMIN", "STAFF").contains(user.getRole().name()))
+        return userRepo.findById(id).map(user -> Set.of("ADMIN", "STAFF").contains(user.getRole().name()))
                 .orElse(false);
     }
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    public java.util.List<StaffMember> backOfficeUsers() {
+    @Transactional(readOnly = true)
+    public List<StaffMember> backOfficeUsers() {
         return userRepo.backOfficeUsers().stream().map(user -> new StaffMember(user.getId(), user.getDisplayName()))
                 .toList();
     }
 
     private final Map<UUID, UUID> userIds = new ConcurrentHashMap<>();
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @Transactional(readOnly = true)
     public Map<UUID, String> displayNames(Collection<UUID> ids) {
         if (ids.isEmpty()) {
             return Map.of();

@@ -1,6 +1,7 @@
 package com.englow3.roadmap.entity;
 
 import java.util.Optional;
+import java.util.Locale;
 
 public enum CefrLevel {
     A1, A2, B1, B2, C1, C2;
@@ -19,7 +20,7 @@ public enum CefrLevel {
             return Optional.empty();
         }
         try {
-            return Optional.of(valueOf(value.trim().toUpperCase(java.util.Locale.ROOT)));
+            return Optional.of(valueOf(value.trim().toUpperCase(Locale.ROOT)));
         } catch (IllegalArgumentException unknown) {
             return Optional.empty();
         }

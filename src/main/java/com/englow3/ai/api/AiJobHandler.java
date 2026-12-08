@@ -1,6 +1,7 @@
 package com.englow3.ai.api;
 
 import java.util.UUID;
+import java.time.Duration;
 
 public interface AiJobHandler {
 
@@ -19,14 +20,14 @@ public interface AiJobHandler {
     }
 
     record Outcome(boolean success, String outputPayload, String errorCode, String errorMessage, boolean retryable,
-            java.time.Duration retryAfter) {
+            Duration retryAfter) {
 
         public Outcome(boolean success, String outputPayload, String errorCode, String errorMessage,
                 boolean retryable) {
             this(success, outputPayload, errorCode, errorMessage, retryable, null);
         }
 
-        public Outcome retryAfter(java.time.Duration delay) {
+        public Outcome retryAfter(Duration delay) {
             return new Outcome(success, outputPayload, errorCode, errorMessage, retryable, delay);
         }
 

@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 import jakarta.persistence.*;
 import lombok.Getter;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "tutor_recordings")
@@ -21,7 +23,7 @@ public class TutorRecording {
     private String transcript;
     private String errorCode;
     @Column(insertable = false, updatable = false)
-    @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
+    @Generated(event = EventType.INSERT)
     private Instant createdAt;
 
     protected TutorRecording() {

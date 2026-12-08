@@ -19,6 +19,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import com.englow3.exam.entity.QuestionType;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -48,7 +52,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                         "Question not in this completed attempt"));
         var question = questionRepo.findById(questionId)
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question unavailable"));
-        var choices = optionRepo.findAllById(java.util.stream.Stream
+        var choices = optionRepo.findAllById(Stream
                 .concat(review.selectedOptionIds().stream(), review.correctOptionIds().stream()).distinct().toList());
         var set = questionSetRepo.findById(question.getQuestionSetId())
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question stimulus unavailable"));
@@ -56,33 +60,33 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
                 .orElseThrow(() -> new NotFoundException("TUTOR_CONTEXT_QUESTION", "Question part unavailable"));
         String selected = choices.stream()
                 .filter(o -> o.getQuestionId().equals(questionId) && review.selectedOptionIds().contains(o.getId()))
-                .map(o -> o.getContent()).collect(java.util.stream.Collectors.joining("; "));
+                .map(o -> o.getContent()).collect(Collectors.joining("; "));
         String correct = choices.stream()
                 .filter(o -> o.getQuestionId().equals(questionId) && review.correctOptionIds().contains(o.getId()))
-                .map(o -> o.getContent()).collect(java.util.stream.Collectors.joining("; "));
-        if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.MATCHING) {
-            var entries = setOptionRepo.findAllById(java.util.stream.Stream
-                    .concat(review.selectedOptionIds().stream(), review.correctOptionIds().stream()).distinct()
-                    .toList());
+                .map(o -> o.getContent()).collect(Collectors.joining("; "));
+        if (question.getQuestionType() == QuestionType.MATCHING) {
+            var entries = setOptionRepo
+                    .findAllById(Stream.concat(review.selectedOptionIds().stream(), review.correctOptionIds().stream())
+                            .distinct().toList());
             selected = entries.stream().filter(e -> review.selectedOptionIds().contains(e.getId()))
                     .map(e -> e.getLabel() + (e.getContent() == null ? "" : " " + e.getContent()))
-                    .collect(java.util.stream.Collectors.joining("; "));
+                    .collect(Collectors.joining("; "));
             correct = entries.stream().filter(e -> review.correctOptionIds().contains(e.getId()))
                     .map(e -> e.getLabel() + (e.getContent() == null ? "" : " " + e.getContent()))
-                    .collect(java.util.stream.Collectors.joining("; "));
+                    .collect(Collectors.joining("; "));
         }
-        if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.TEXT_ENTRY) {
+        if (question.getQuestionType() == QuestionType.TEXT_ENTRY) {
             selected = review.textAnswer() == null ? "" : review.textAnswer();
             correct = String.join(" / ", review.acceptedAnswers());
         }
         String explanation = review.explanation();
         boolean recordingNotIncluded = false;
-        if (question.getQuestionType() == com.englow3.exam.entity.QuestionType.WRITTEN_RESPONSE
-                || question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE) {
-            boolean spoken = question.getQuestionType() == com.englow3.exam.entity.QuestionType.SPOKEN_RESPONSE;
+        if (question.getQuestionType() == QuestionType.WRITTEN_RESPONSE
+                || question.getQuestionType() == QuestionType.SPOKEN_RESPONSE) {
+            boolean spoken = question.getQuestionType() == QuestionType.SPOKEN_RESPONSE;
             var grading = answerRepo.findByExamAttemptId(attemptId).stream()
                     .filter(a -> a.getQuestionId().equals(questionId)).findFirst()
-                    .flatMap(a -> answerGrader.current(java.util.List.of(a.getId())).stream().findFirst());
+                    .flatMap(a -> answerGrader.current(List.of(a.getId())).stream().findFirst());
             selected = clip(spoken ? grading.map(AnswerGrader.Grading::transcript).orElse(null) : review.textAnswer(),
                     1800);
             correct = "";
@@ -105,7 +109,7 @@ public class SubmittedExamContextReaderImpl implements SubmittedExamContextReade
         try {
             JsonNode report = grading.report() == null ? null : mapper.readTree(grading.report());
             if (report != null && report.isObject()) {
-                for (String key : java.util.List.of("summary", "strengths", "improvements")) {
+                for (String key : List.of("summary", "strengths", "improvements")) {
                     JsonNode value = report.path(key);
                     if (value.isString())
                         feedback.append(key).append(": ").append(value.asString("")).append('\n');

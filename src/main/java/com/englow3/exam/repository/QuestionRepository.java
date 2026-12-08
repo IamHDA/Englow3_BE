@@ -17,6 +17,8 @@ import com.englow3.exam.entity.SkillType;
 
 public interface QuestionRepository extends JpaRepository<Question, UUID> {
 
+    // cast(:keyword as String): a null keyword otherwise reaches Postgres untyped, is inferred as bytea, and lower()
+    // fails.
     @Query("""
             select q from Question q
             where (:skillType is null or q.skillType = :skillType)

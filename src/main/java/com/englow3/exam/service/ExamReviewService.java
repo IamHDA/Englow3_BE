@@ -22,6 +22,9 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
+import com.englow3.exam.entity.ExamType;
+import com.englow3.exam.helper.ExamBlueprint;
+import com.englow3.exam.query.ExamBlueprintQuery;
 
 @Service
 @RequiredArgsConstructor
@@ -31,7 +34,7 @@ public class ExamReviewService {
     private final QuestionRepository questionRepo;
     private final UserDirectory userDirectory;
     private final Clock clock;
-    private final com.englow3.exam.query.ExamBlueprintQuery blueprint;
+    private final ExamBlueprintQuery blueprint;
 
     @Transactional
     public ExamResult publish(PublishExamCommand command) {
@@ -81,9 +84,8 @@ public class ExamReviewService {
             throw new ConflictException("EXAM_SECTION_SCORE_MISMATCH",
                     "The questions of section(s) %s do not add up to the points those sections declare".formatted(off));
         }
-        if (exam.getExamType() == com.englow3.exam.entity.ExamType.MOCK && exam.getCertificateType() != null)
-            com.englow3.exam.helper.ExamBlueprint.validate(exam.getCertificateType(), exam.getDurationSeconds(),
-                    blueprint.load(exam.getId()));
+        if (exam.getExamType() == ExamType.MOCK && exam.getCertificateType() != null)
+            ExamBlueprint.validate(exam.getCertificateType(), exam.getDurationSeconds(), blueprint.load(exam.getId()));
     }
 
     @Transactional

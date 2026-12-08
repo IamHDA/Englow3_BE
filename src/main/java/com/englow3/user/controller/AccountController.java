@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/user/me")
@@ -27,7 +28,7 @@ class AccountController {
     }
 
     @GetMapping("/export")
-    ResponseEntity<java.util.Map<String, JsonNode>> export() {
+    ResponseEntity<Map<String, JsonNode>> export() {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename("englow3-my-data.json").build().toString())

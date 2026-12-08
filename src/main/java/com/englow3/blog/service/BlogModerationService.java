@@ -48,6 +48,7 @@ import com.englow3.user.api.PublicProfileReader.PublicProfile;
 import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -259,7 +260,7 @@ public class BlogModerationService {
 
     private static NotFoundException targetNotFound(BlogTargetType type, UUID targetId) {
         return new NotFoundException("BLOG_TARGET_NOT_FOUND",
-                "No %s with id %s".formatted(type.name().toLowerCase(java.util.Locale.ROOT), targetId));
+                "No %s with id %s".formatted(type.name().toLowerCase(Locale.ROOT), targetId));
     }
 
     private static ConflictException noOpenReports() {

@@ -29,6 +29,7 @@ import com.englow3.ai.service.AiJobWorkerQueue;
 import com.englow3.ai.service.AiJobQueued;
 
 import jakarta.annotation.PreDestroy;
+import java.time.Instant;
 
 @Component
 @ConditionalOnProperty(name = { "app.ai.enabled", "app.ai.worker.enabled" }, havingValue = "true")
@@ -130,7 +131,7 @@ public class AiJobWorker implements AutoCloseable {
         AiJobHandler.Outcome outcome;
         try {
             if (job.getCreatedAt() != null
-                    && Duration.between(job.getCreatedAt(), java.time.Instant.now()).compareTo(EXPIRY) > 0) {
+                    && Duration.between(job.getCreatedAt(), Instant.now()).compareTo(EXPIRY) > 0) {
                 outcome = AiJobHandler.Outcome.permanentFailure("AI_JOB_EXPIRED",
                         "Processing could not start within its time budget");
             } else if (readiness != null && !readiness.isLive()) {

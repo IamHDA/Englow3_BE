@@ -19,6 +19,7 @@ import com.englow3.tutor.repository.TutorRecordingRepository;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +37,7 @@ public class TutorAudioService {
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final com.englow3.tutor.service.TutorPolicyService policy;
+    private final TutorPolicyService policy;
     private final Semaphore uploads = new Semaphore(8);
     private final Set<UUID> active = ConcurrentHashMap.newKeySet();
     @Value("${app.tutor.voice-enabled:false}")
@@ -104,7 +105,7 @@ public class TutorAudioService {
                     String payload = mapper.writeValueAsString(Map.of("recordingId", locked.getId(), "objectKey",
                             locked.getObjectKey(), "locale", locale));
                     jobs.enqueueTutorTranscription(locked.getId(), payload, "TUTOR_AUDIO:" + locked.getId(), user);
-                } catch (tools.jackson.core.JacksonException impossible) {
+                } catch (JacksonException impossible) {
                     throw new IllegalStateException(impossible);
                 }
                 locked.queued();

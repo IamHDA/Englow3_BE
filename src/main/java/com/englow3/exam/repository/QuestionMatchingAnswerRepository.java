@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.QuestionMatchingAnswer;
+import java.util.UUID;
 
 public interface QuestionMatchingAnswerRepository
         extends JpaRepository<QuestionMatchingAnswer, QuestionMatchingAnswer.Key> {
@@ -21,8 +22,8 @@ public interface QuestionMatchingAnswerRepository
                   and p.examSectionId = s.id and s.examId = :examId
             )
             """)
-    void deleteAllForExam(@Param("examId") java.util.UUID examId);
+    void deleteAllForExam(@Param("examId") UUID examId);
 
     @Query("select a from QuestionMatchingAnswer a where a.key.questionId in :questionIds")
-    List<QuestionMatchingAnswer> findAllForQuestions(@Param("questionIds") Collection<java.util.UUID> questionIds);
+    List<QuestionMatchingAnswer> findAllForQuestions(@Param("questionIds") Collection<UUID> questionIds);
 }

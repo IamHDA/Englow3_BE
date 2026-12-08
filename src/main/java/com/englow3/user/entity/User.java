@@ -21,10 +21,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.util.Objects;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(name = "users")
-@org.hibernate.annotations.DynamicUpdate
+@DynamicUpdate
 @Getter
 public class User {
     @Id
@@ -87,7 +89,7 @@ public class User {
             throw new ConflictException("USER_ROLE_CHANGED", "The role changed; reload before editing");
         if (role != replacement)
             tourCompletedAt = null;
-        role = java.util.Objects.requireNonNull(replacement);
+        role = Objects.requireNonNull(replacement);
     }
 
     public void completeTour(Instant now) {

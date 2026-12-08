@@ -37,6 +37,7 @@ import com.englow3.shared.page.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import com.englow3.shared.page.StablePage;
+import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/admin/flashcards")
@@ -123,7 +124,7 @@ class AdminFlashcardController {
                 .body(AuthoringResponse.from(adminFlashcardService.saveAuthoring(authoringCommand(null, request))));
     }
 
-    @org.springframework.web.bind.annotation.PutMapping("/sets/{id}/authoring")
+    @PutMapping("/sets/{id}/authoring")
     ResponseEntity<AuthoringResponse> updateAuthoring(@PathVariable UUID id,
             @Valid @RequestBody SaveAuthoringRequest request) {
         return ResponseEntity

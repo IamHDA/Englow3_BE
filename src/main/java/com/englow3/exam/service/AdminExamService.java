@@ -28,6 +28,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
+import com.englow3.exam.entity.ExamStatus;
 
 @Service
 public class AdminExamService {
@@ -177,7 +178,7 @@ public class AdminExamService {
     }
 
     private void checkAccess(Exam exam) {
-        if (exam.getStatus() != com.englow3.exam.entity.ExamStatus.PUBLISHED)
+        if (exam.getStatus() != ExamStatus.PUBLISHED)
             userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
     }
 

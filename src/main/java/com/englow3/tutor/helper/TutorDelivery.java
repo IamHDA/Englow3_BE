@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.nio.ByteBuffer;
 
 public final class TutorDelivery {
     private TutorDelivery() {
@@ -17,7 +18,7 @@ public final class TutorDelivery {
                 digest.update((byte) (value == null ? 0 : value instanceof byte[] ? 2 : 1));
                 byte[] bytes = value instanceof byte[] binary ? binary
                         : (value == null ? "" : value.toString()).getBytes(StandardCharsets.UTF_8);
-                digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
                 digest.update(bytes);
             }
             return HexFormat.of().formatHex(digest.digest());

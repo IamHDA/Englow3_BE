@@ -18,6 +18,7 @@ import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 
 import jakarta.persistence.LockModeType;
+import com.englow3.exam.entity.ExamType;
 
 public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> {
     List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
@@ -54,7 +55,7 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
                and coalesce(a.lastSeenAt, a.startedAt) < :cutoff
              order by coalesce(a.lastSeenAt, a.startedAt)
             """)
-    List<ExamAttempt> findAbandoned(@Param("cutoff") java.time.Instant cutoff, Pageable pageable);
+    List<ExamAttempt> findAbandoned(@Param("cutoff") Instant cutoff, Pageable pageable);
 
     @Query("""
             select a.id from ExamAttempt a
@@ -83,16 +84,14 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
              order by a.startedAt desc
              limit 1
             """)
-    Optional<ExamAttempt> findLatestFullOfType(@Param("userId") UUID userId,
-            @Param("examType") com.englow3.exam.entity.ExamType examType);
+    Optional<ExamAttempt> findLatestFullOfType(@Param("userId") UUID userId, @Param("examType") ExamType examType);
 
     @Query("""
             select distinct a.examId from ExamAttempt a join Exam e on e.id = a.examId
              where a.userId = :userId and a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
                and e.examType = :examType
             """)
-    List<UUID> findFullExamIdsOfType(@Param("userId") UUID userId,
-            @Param("examType") com.englow3.exam.entity.ExamType examType);
+    List<UUID> findFullExamIdsOfType(@Param("userId") UUID userId, @Param("examType") ExamType examType);
 
     @Query("""
             select a.id, a.userId from ExamAttempt a join Exam e on e.id = a.examId
@@ -101,8 +100,8 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
                and e.examType = :examType and a.scoredAt >= :since
              order by a.scoredAt, a.id
             """)
-    List<Object[]> findScoredFullSince(@Param("examType") com.englow3.exam.entity.ExamType examType,
-            @Param("since") Instant since, Pageable pageable);
+    List<Object[]> findScoredFullSince(@Param("examType") ExamType examType, @Param("since") Instant since,
+            Pageable pageable);
 
     Page<ExamAttempt> findByUserIdOrderByStartedAtDesc(UUID userId, Pageable pageable);
 

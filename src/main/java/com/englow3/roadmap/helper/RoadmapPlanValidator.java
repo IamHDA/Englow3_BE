@@ -25,6 +25,7 @@ import com.englow3.roadmap.helper.RoadmapPlan.ProposedMilestone;
 import com.englow3.roadmap.helper.RoadmapPlan.ProposedStage;
 import com.englow3.shared.error.BadRequestException;
 import tools.jackson.databind.JsonNode;
+import java.time.format.DateTimeParseException;
 
 public final class RoadmapPlanValidator {
 
@@ -194,7 +195,7 @@ public final class RoadmapPlanValidator {
     private static LocalDate date(JsonNode node, String field) {
         try {
             return LocalDate.parse(node.asString(""));
-        } catch (java.time.format.DateTimeParseException bad) {
+        } catch (DateTimeParseException bad) {
             throw invalid(field + " is not a date");
         }
     }

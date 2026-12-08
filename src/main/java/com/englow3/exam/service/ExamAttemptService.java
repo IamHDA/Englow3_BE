@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.StartExamAttemptCommand;
+import com.englow3.exam.dto.command.StartExamAttemptCommand.OpenAttempt;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Part;
@@ -75,6 +76,10 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.api.UserDirectory;
+import com.englow3.exam.helper.ToeicScoring;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class ExamAttemptService {
@@ -92,7 +97,7 @@ public class ExamAttemptService {
     private final String examBucket;
     private final Duration mediaUrlTtl;
     private final ExamAttemptDraftRepository draftRepo;
-    private final tools.jackson.databind.ObjectMapper mapper;
+    private final ObjectMapper mapper;
     private final ExamOutlineQuery outlineQuery;
     private final Duration fullAttemptGrace;
     private final ApplicationEventPublisher events;
@@ -107,7 +112,7 @@ public class ExamAttemptService {
             PlacementRecorder placementRecorder, PresignedUrlResolver presignedUrls, Clock clock,
             @Value("${app.storage.exam-bucket}") String examBucket,
             @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl, ExamAttemptDraftRepository draftRepo,
-            tools.jackson.databind.ObjectMapper mapper, ExamOutlineQuery outlineQuery,
+            ObjectMapper mapper, ExamOutlineQuery outlineQuery,
             @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace, ApplicationEventPublisher events,
             ScoreConversionRepository conversionRepo, AttemptSectionResultRepository sectionResultRepo) {
         this.examRepo = examRepo;
@@ -150,7 +155,7 @@ public class ExamAttemptService {
     }
 
     @Transactional(readOnly = true)
-    public java.util.Optional<ExamAttemptResult> activeAttempt(UUID examId, ExamAttemptMode mode) {
+    public Optional<ExamAttemptResult> activeAttempt(UUID examId, ExamAttemptMode mode) {
         requirePublishedExam(examId);
         return attemptRepo
                 .findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userDirectory.requireCurrentUserId(),
@@ -162,70 +167,92 @@ public class ExamAttemptService {
 
     @Transactional
     public ExamAttemptResult start(StartExamAttemptCommand command) {
+        // ------------- [1]. The exam, and which parts a practice covers -------------
         Exam exam = requirePublishedExam(command.examId());
         UUID userId = userDirectory.requireCurrentUserId();
         Instant now = clock.instant();
         PracticePlan practice = command.mode() == ExamAttemptMode.PRACTICE ? planPractice(exam, command) : null;
 
-        var active = attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
-                command.mode(), ExamAttemptStatus.IN_PROGRESS);
-        if (active.isPresent() && active.get().isAbandoned(now, fullAttemptGrace)) {
-            finalizeAbandonedLocked(active.get().getId(), now);
-            attemptRepo.flush();
-            active = java.util.Optional.empty();
-        }
-        if (active.isPresent() && now.isBefore(active.get().getExpiresAt())) {
-            ExamAttempt open = active.get();
-            boolean asked = practice == null ? open.matches(ExamAttemptMode.FULL, Set.of(), exam.getDurationSeconds())
+        // ------------- [2]. An attempt already open: resume it, replace it, or refuse -------------
+        ExamAttempt open = liveAttempt(userId, exam.getId(), command.mode(), now).orElse(null);
+        if (open != null && now.isBefore(open.getExpiresAt())) {
+            boolean sameShape = practice == null
+                    ? open.matches(ExamAttemptMode.FULL, Set.of(), exam.getDurationSeconds())
                     : open.matches(ExamAttemptMode.PRACTICE, practice.partIds(), practice.timeLimitSeconds());
-            if ((asked && command.onOpen() != StartExamAttemptCommand.OpenAttempt.REPLACE)
-                    || command.onOpen() == StartExamAttemptCommand.OpenAttempt.RESUME) {
+            if (command.onOpen() == OpenAttempt.RESUME || (sameShape && command.onOpen() != OpenAttempt.REPLACE)) {
                 return startedResult(open, true);
             }
-            if (command.onOpen() != StartExamAttemptCommand.OpenAttempt.REPLACE) {
+            if (command.onOpen() != OpenAttempt.REPLACE) {
                 throw new ConflictException("ATTEMPT_IN_PROGRESS", open.isPractice()
                         ? "A practice of this exam is still open; resume it or finish it before starting another"
                         : "A full attempt at this exam is still open; resume it or finish it before starting another");
             }
-            ExamAttempt locked = attemptRepo.findByIdForUpdate(open.getId()).orElseThrow();
-            if (locked.isSectioned()) {
-                locked.setAside(sectionResultRepo.findByExamAttemptId(locked.getId()));
-            } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
-                scoreAttempt(locked, storedAnswers(locked.getId()), now);
-            }
-            attemptRepo.flush();
-        } else if (active.isPresent()) {
-            ExamAttempt locked = attemptRepo.findByIdForUpdate(active.get().getId()).orElseThrow();
-            if (locked.getDeadlineAt() != null) {
-                locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
-            } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
-                scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
-            }
-            attemptRepo.flush();
+            setAside(open, now);
+        } else if (open != null) {
+            closeExpired(open, now);
         }
 
-        if (command.onOpen() == StartExamAttemptCommand.OpenAttempt.RESUME) {
+        // ------------- [3]. Nothing left to resume -------------
+        if (command.onOpen() == OpenAttempt.RESUME) {
             throw new ConflictException("ATTEMPT_NO_LONGER_ACTIVE", "This attempt is no longer available to resume");
         }
-        ExamAttempt attempt;
-        if (practice == null) {
-            int questionCount = Math.toIntExact(examRepo.countQuestions(exam.getId()));
-            BigDecimal questionsWorth = examRepo.sumQuestionScores(exam.getId());
-            BigDecimal maxRawScore = questionsWorth != null && questionsWorth.signum() > 0 ? questionsWorth
-                    : exam.getMaxRawScore();
-            attempt = ExamAttempt.start(exam, userId, questionCount, maxRawScore, now);
-        } else {
-            attempt = practice.sectioned()
-                    ? ExamAttempt.startSectionedPractice(exam, userId, practice.partIds(), practice.questionCount(),
-                            practice.maxRawScore(), practice.timeLimitSeconds(), now)
-                    : ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
-                            practice.maxRawScore(), practice.timeLimitSeconds(), now);
-        }
-        ExamAttempt saved = attemptRepo.save(attempt);
+
+        // ------------- [4]. Start the new attempt; a sectioned one gets a row per section up front -------------
+        ExamAttempt saved = attemptRepo.save(newAttempt(exam, userId, practice, now));
         if (saved.getDeadlineAt() != null) {
             sectionResultRepo.saveAll(notStartedSections(saved));
         }
         return startedResult(saved, false);
+    }
+
+    /** The learner's in-progress attempt in this mode; one left abandoned past its grace period is closed first. */
+    private Optional<ExamAttempt> liveAttempt(UUID userId, UUID examId, ExamAttemptMode mode, Instant now) {
+        var active = attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, examId, mode,
+                ExamAttemptStatus.IN_PROGRESS);
+        if (active.isPresent() && active.get().isAbandoned(now, fullAttemptGrace)) {
+            finalizeAbandonedLocked(active.get().getId(), now);
+            attemptRepo.flush();
+            return Optional.empty();
+        }
+        return active;
+    }
+
+    /** REPLACE: a sectioned open attempt is set aside, a flat one is scored on the answers it has so far. */
+    private void setAside(ExamAttempt open, Instant now) {
+        ExamAttempt locked = attemptRepo.findByIdForUpdate(open.getId()).orElseThrow();
+        if (locked.isSectioned()) {
+            locked.setAside(sectionResultRepo.findByExamAttemptId(locked.getId()));
+        } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+            scoreAttempt(locked, storedAnswers(locked.getId()), now);
+        }
+        attemptRepo.flush();
+    }
+
+    /** An attempt whose time ran out unsubmitted: a sectioned one is settled, a flat one scored as of its expiry. */
+    private void closeExpired(ExamAttempt expired, Instant now) {
+        ExamAttempt locked = attemptRepo.findByIdForUpdate(expired.getId()).orElseThrow();
+        if (locked.getDeadlineAt() != null) {
+            locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
+        } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+            scoreAttempt(locked, storedAnswers(locked.getId()), locked.getExpiresAt());
+        }
+        attemptRepo.flush();
+    }
+
+    private ExamAttempt newAttempt(Exam exam, UUID userId, PracticePlan practice, Instant now) {
+        if (practice == null) {
+            int questionCount = Math.toIntExact(examRepo.countQuestions(exam.getId()));
+            BigDecimal questionsWorth = examRepo.sumQuestionScores(exam.getId());
+            // An exam whose questions carry no scores yet falls back to the exam's own maximum.
+            BigDecimal maxRawScore = questionsWorth != null && questionsWorth.signum() > 0 ? questionsWorth
+                    : exam.getMaxRawScore();
+            return ExamAttempt.start(exam, userId, questionCount, maxRawScore, now);
+        }
+        return practice.sectioned()
+                ? ExamAttempt.startSectionedPractice(exam, userId, practice.partIds(), practice.questionCount(),
+                        practice.maxRawScore(), practice.timeLimitSeconds(), now)
+                : ExamAttempt.startPractice(exam, userId, practice.partIds(), practice.questionCount(),
+                        practice.maxRawScore(), practice.timeLimitSeconds(), now);
     }
 
     private List<AttemptSectionResult> notStartedSections(ExamAttempt attempt) {
@@ -353,7 +380,7 @@ public class ExamAttemptService {
         List<AttemptSectionResult> sections = sectionResults(exam, attempt, questions, storedAnswers, now);
         sectionResultRepo.saveAll(sections);
         if (exam.getCertificateType() == CertificateType.TOEIC && !attempt.isPractice()) {
-            com.englow3.exam.helper.ToeicScoring.total(sections).ifPresent(attempt::recordConvertedScore);
+            ToeicScoring.total(sections).ifPresent(attempt::recordConvertedScore);
         }
         events.publishEvent(new ExamSittingScored(attempt.getId(), attempt.getUserId(), attempt.getExamId(),
                 !attempt.isPractice()));
@@ -466,7 +493,7 @@ public class ExamAttemptService {
         var draft = draftRepo.findById(c.attemptId()).orElseGet(() -> ExamAttemptDraft.empty(c.attemptId(), now));
         try {
             draft.replace(c.version(), mapper.writeValueAsString(c.answers()), now);
-        } catch (tools.jackson.core.JacksonException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Cannot serialize exam draft");
         }
         draftRepo.saveAndFlush(draft);
@@ -519,9 +546,9 @@ public class ExamAttemptService {
     private List<SubmittedAnswer> storedAnswers(UUID id) {
         String json = draftRepo.findById(id).map(d -> d.getAnswers()).orElse("[]");
         try {
-            return mapper.readValue(json, new tools.jackson.core.type.TypeReference<List<SubmittedAnswer>>() {
+            return mapper.readValue(json, new TypeReference<List<SubmittedAnswer>>() {
             });
-        } catch (tools.jackson.core.JacksonException failure) {
+        } catch (JacksonException failure) {
             throw new IllegalStateException("Stored exam draft is invalid");
         }
     }

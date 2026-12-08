@@ -16,6 +16,8 @@ import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 
 @Component
 @RequiredArgsConstructor
@@ -65,7 +67,7 @@ public class GradingReviewQuery {
                 .optional();
     }
 
-    private static Row row(java.sql.ResultSet rs, int rowNumber) throws java.sql.SQLException {
+    private static Row row(ResultSet rs, int rowNumber) throws SQLException {
         return new Row(rs.getObject("id", UUID.class), rs.getObject("answer_id", UUID.class),
                 rs.getObject("submitted_by", UUID.class), rs.getString("skill"), rs.getInt("revision"),
                 rs.getString("status"), rs.getString("prompt_snapshot"), rs.getString("answer_text"),

@@ -15,6 +15,7 @@ import com.englow3.shared.error.*;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
 
 @Service
 @RequiredArgsConstructor
@@ -50,7 +51,7 @@ public class ScoreConfigurationService {
         String json;
         try {
             json = mapper.writeValueAsString(command.rows());
-        } catch (tools.jackson.core.JacksonException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot encode score configuration");
         }
         conversionRepo.insertToeicTable(json, command.effectiveFrom(), command.sourceReference().strip(),

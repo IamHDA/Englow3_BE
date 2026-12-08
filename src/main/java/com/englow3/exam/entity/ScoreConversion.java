@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import java.util.UUID;
 
 @Entity
 @Table(name = "score_conversions")
@@ -46,7 +47,7 @@ public class ScoreConversion {
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
     private String sourceReference;
-    private java.util.UUID createdByUserId;
+    private UUID createdByUserId;
 
     protected ScoreConversion() {
     }

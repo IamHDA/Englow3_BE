@@ -25,6 +25,8 @@ public interface FlashcardSetRepository extends JpaRepository<FlashcardSet, UUID
     @Query("select s from FlashcardSet s where s.id = :id")
     Optional<FlashcardSet> findByIdForUpdate(@Param("id") UUID id);
 
+    // cast(:title as String) in the searches below: a null title otherwise reaches Postgres
+    // untyped, is inferred as bytea, and lower() fails.
     @Query("select c from FlashcardSet c where c.kind = com.englow3.flashcard.entity.FlashcardSetKind.CATALOGUE and (:status is null or c.status = :status) and (:title is null or lower(c.name) like lower(concat('%', cast(:title as String), '%'))) and (c.createdByUserId = :author or c.status = com.englow3.flashcard.entity.FlashcardSetStatus.PUBLISHED)")
     Page<FlashcardSet> searchVisibleForAuthoring(@Param("status") FlashcardSetStatus status,
             @Param("title") String title, @Param("author") UUID author, Pageable pageable);

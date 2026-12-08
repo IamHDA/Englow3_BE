@@ -3,6 +3,8 @@ package com.englow3.user.api;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import com.englow3.shared.error.ForbiddenException;
+import java.util.List;
 
 public interface UserDirectory {
     default String currentRole() {
@@ -16,8 +18,7 @@ public interface UserDirectory {
     default void requireAuthorAccess(UUID authorId) {
         UUID scope = authoringScope();
         if (scope != null && !scope.equals(authorId)) {
-            throw new com.englow3.shared.error.ForbiddenException("CONTENT_NOT_OWNED",
-                    "You can only edit your own content");
+            throw new ForbiddenException("CONTENT_NOT_OWNED", "You can only edit your own content");
         }
     }
 
@@ -25,8 +26,8 @@ public interface UserDirectory {
         return false;
     }
 
-    default java.util.List<StaffMember> backOfficeUsers() {
-        return java.util.List.of();
+    default List<StaffMember> backOfficeUsers() {
+        return List.of();
     }
 
     record StaffMember(UUID id, String displayName) {

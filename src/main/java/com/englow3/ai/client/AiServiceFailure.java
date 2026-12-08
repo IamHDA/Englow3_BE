@@ -3,6 +3,7 @@ package com.englow3.ai.client;
 import java.io.InputStream;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
 
 final class AiServiceFailure {
     private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
@@ -17,7 +18,7 @@ final class AiServiceFailure {
     record Failure(String code, boolean retryable) {
     }
 
-    static String code(tools.jackson.databind.JsonNode node, String fallback) {
+    static String code(JsonNode node, String fallback) {
         String code = node.path("code").asString("");
         return code.matches("(?:AI|SPEECH|LLM)_[A-Z0-9_]{1,76}") ? code : fallback;
     }

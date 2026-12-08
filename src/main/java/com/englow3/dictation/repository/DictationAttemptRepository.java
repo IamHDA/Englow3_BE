@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.englow3.dictation.entity.DictationAttempt;
+import java.util.Optional;
 
 public interface DictationAttemptRepository extends JpaRepository<DictationAttempt, UUID> {
 
@@ -45,7 +46,7 @@ public interface DictationAttemptRepository extends JpaRepository<DictationAttem
             """, nativeQuery = true)
     int insertIfAbsent(@Param("attempt") DictationAttempt attempt);
 
-    java.util.Optional<DictationAttempt> findByUserIdAndClientSubmissionId(UUID userId, UUID clientSubmissionId);
+    Optional<DictationAttempt> findByUserIdAndClientSubmissionId(UUID userId, UUID clientSubmissionId);
 
     long countByUserIdAndAttemptedAtGreaterThanEqual(UUID userId, Instant from);
 }

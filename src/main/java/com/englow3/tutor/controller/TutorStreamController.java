@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.englow3.tutor.service.TutorStreamService;
 import lombok.RequiredArgsConstructor;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 @RestController
 @RequestMapping("/api/tutor")
@@ -39,8 +41,8 @@ public class TutorStreamController {
                 if (event.id() != null)
                     frame.id(event.id());
                 emitter.send(frame);
-            } catch (java.io.IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
         }, emitter::complete));
         return ResponseEntity.ok().header("Cache-Control", "no-cache, no-transform").header("X-Accel-Buffering", "no")

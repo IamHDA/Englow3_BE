@@ -9,6 +9,7 @@ import com.englow3.tutor.helper.TutorWav;
 import com.englow3.tutor.dto.result.TutorRecordingResult;
 import com.englow3.tutor.service.TutorAudioService;
 import lombok.RequiredArgsConstructor;
+import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/tutor/recordings")
@@ -18,8 +19,7 @@ public class TutorAudioController {
 
     @PostMapping(consumes = "audio/wav")
     public ResponseEntity<TutorRecordingResult> upload(@RequestParam UUID clientMessageId,
-            @RequestParam(defaultValue = "en-US") String locale, HttpServletRequest request)
-            throws java.io.IOException {
+            @RequestParam(defaultValue = "en-US") String locale, HttpServletRequest request) throws IOException {
         try (var permit = service.reserveUpload()) {
             if (request.getContentLengthLong() > TutorWav.MAX_BYTES)
                 throw new BadRequestException("TUTOR_AUDIO_TOO_LARGE", "Record at most one minute");

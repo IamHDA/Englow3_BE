@@ -31,6 +31,7 @@ import com.englow3.user.repository.LearnerProfileRepository;
 import com.englow3.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import java.time.Clock;
 
 @Service
 @RequiredArgsConstructor
@@ -39,7 +40,7 @@ public class OnboardingService {
     private final UserRepository userRepo;
     private final LearnerProfileRepository learnerProfileRepo;
     private final CurrentUser currentUser;
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public OnboardingStateResult currentState() {

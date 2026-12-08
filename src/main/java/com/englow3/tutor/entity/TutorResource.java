@@ -58,20 +58,20 @@ public class TutorResource {
         status = "SUBMITTED";
     }
 
-    public void decide(String action, String note) {
+    public void decide(TutorResourceAction action, String note) {
         switch (action) {
-            case "PUBLISH" -> {
+            case PUBLISH -> {
                 if (!"SUBMITTED".equals(status))
                     throw new ConflictException("TUTOR_RESOURCE_STATE", "Only submitted resources can be published");
                 status = "PUBLISHED";
             }
-            case "REJECT" -> {
+            case REJECT -> {
                 if (!"SUBMITTED".equals(status))
                     throw new ConflictException("TUTOR_RESOURCE_STATE", "Only submitted resources can be rejected");
                 status = "REJECTED";
             }
-            case "ARCHIVE" -> status = "ARCHIVED";
-            default -> throw new ConflictException("TUTOR_RESOURCE_ACTION", "Unknown resource action");
+            case ARCHIVE -> status = "ARCHIVED";
+            case REVISION, SUBMIT -> throw new ConflictException("TUTOR_RESOURCE_ACTION", "Not a review decision");
         }
         reviewNote = note;
     }

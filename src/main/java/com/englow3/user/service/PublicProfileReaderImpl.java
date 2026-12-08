@@ -19,6 +19,7 @@ import com.englow3.user.entity.Role;
 import com.englow3.user.entity.User;
 import com.englow3.user.helper.AvatarPreset;
 import com.englow3.user.repository.UserRepository;
+import org.springframework.transaction.annotation.Propagation;
 
 @Service
 public class PublicProfileReaderImpl implements PublicProfileReader {
@@ -63,7 +64,7 @@ public class PublicProfileReaderImpl implements PublicProfileReader {
     }
 
     @Override
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Set<UUID> lockLearners(Collection<UUID> ids) {
         return ids.isEmpty() ? Set.of() : Set.copyOf(userRepo.lockLearners(ids));
     }

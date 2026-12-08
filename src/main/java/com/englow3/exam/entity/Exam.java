@@ -16,13 +16,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "exams")
 @Getter
 public class Exam extends BasePersistedEntity {
 
-    @jakarta.persistence.Version
+    @Version
     private long authoringVersion;
     @Column(name = "authoring_updated_at", nullable = false)
     private Instant authoringUpdatedAt = Instant.now();
