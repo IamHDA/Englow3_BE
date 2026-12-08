@@ -186,20 +186,17 @@ public class PersonalFlashcardService {
 
     private FlashcardSet requireOwnSet(UUID setId, UUID ownerId) {
         return flashcardSetRepo.findById(setId).filter(set -> set.isOwnedBy(ownerId))
-                .orElseThrow(() -> new NotFoundException("FLASHCARD_SET_NOT_FOUND",
-                        "No flashcard set of yours with id %s".formatted(setId)));
+                .orElseThrow(() -> new NotFoundException("No flashcard set of yours with id %s".formatted(setId)));
     }
 
     private FlashcardSet requireOwnSetForUpdate(UUID setId, UUID ownerId) {
         return flashcardSetRepo.findOwnedPersonalByIdForUpdate(setId, ownerId)
-                .orElseThrow(() -> new NotFoundException("FLASHCARD_SET_NOT_FOUND",
-                        "No flashcard set of yours with id %s".formatted(setId)));
+                .orElseThrow(() -> new NotFoundException("No flashcard set of yours with id %s".formatted(setId)));
     }
 
     private Flashcard requireCardIn(FlashcardSet set, UUID cardId) {
         return flashcardRepo.findById(cardId).filter(card -> card.getFlashcardSetId().equals(set.getId()))
-                .orElseThrow(() -> new NotFoundException("FLASHCARD_NOT_FOUND",
-                        "No flashcard with id %s in this set".formatted(cardId)));
+                .orElseThrow(() -> new NotFoundException("No flashcard with id %s in this set".formatted(cardId)));
     }
 
     private static Set<UUID> distinct(List<UUID> ids) {

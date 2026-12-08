@@ -52,8 +52,7 @@ public class LevelCheckService {
         UUID examId = latest.filter(open -> "IN_PROGRESS".equals(open.status())).map(Sitting::examId)
                 .or(() -> catalog.levelCheckPaper(goal.map(LearnerGoalReader.Goal::primaryPurpose).orElse(null),
                         sittings.examIdsOfFullSittings(userId, LevelCheckRecorder.LEVEL_CHECK_PAPER)))
-                .orElseThrow(
-                        () -> new NotFoundException("LEVEL_CHECK_PAPER_NOT_FOUND", "No level test is published yet"));
+                .orElseThrow(() -> new NotFoundException("No level test is published yet"));
         FullAttemptStarter.Started started = starter.start(examId);
         return new StartedLevelCheckResult(started.attemptId(), started.examId(), started.resumed());
     }

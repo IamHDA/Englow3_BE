@@ -255,7 +255,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> reportComment(reader, ownComment)).isInstanceOfSatisfying(BadRequestException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_REPORT_OWN_CONTENT"));
         assertThatThrownBy(() -> reportPost(reader, hidden)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThatThrownBy(() -> reportPost(reader, UUID.randomUUID())).isInstanceOf(NotFoundException.class);
 
         assertThat(count("select count(*) from blog_reports where target_id in (:a, :b, :c)", "a", post, "b", hidden,
@@ -291,7 +291,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThat(reportComment(reader, visible).created()).isFalse();
         for (UUID unreadable : List.of(hiddenComment, onHiddenPost, UUID.randomUUID())) {
             assertThatThrownBy(() -> reportComment(reader, unreadable)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
     }
 
@@ -648,8 +648,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
                 .allSatisfy(report -> assertThat(report.status()).isEqualTo(BlogReportStatus.DISMISSED));
         // Hiding something that is not there is not found; its reports are still there to show, so the view is not.
         assertThatThrownBy(() -> act(staff, BlogTargetType.POST, post, BlogModerationActionType.HIDE, "Too late"))
-                .isInstanceOfSatisfying(NotFoundException.class,
-                        e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
+                .isInstanceOfSatisfying(NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
     }
 
     @Test
@@ -673,13 +672,12 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         SignedIn.as(jdbc, fixture.staff("Mod"));
 
         assertThatThrownBy(() -> moderationService.target(BlogTargetType.POST, UUID.randomUUID()))
-                .isInstanceOfSatisfying(NotFoundException.class,
-                        e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
+                .isInstanceOfSatisfying(NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThatThrownBy(() -> moderationService.target(BlogTargetType.COMMENT, UUID.randomUUID()))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> act(fixture.staff("Mod"), BlogTargetType.POST, UUID.randomUUID(),
                 BlogModerationActionType.HIDE, "Nothing there")).isInstanceOfSatisfying(NotFoundException.class,
-                        e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
+                        e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
     }
 
     // --- the queue and the views -----------------------------------------------------------------------------------

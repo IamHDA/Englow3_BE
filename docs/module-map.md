@@ -72,7 +72,7 @@ skills, and onboarding.
   account - display name and avatar URL, never email - for a set of ids in one query,
   whether an id is a learner, the learner search by display name, and `requireWallProfile` - an account's wall header
   (display name, avatar, banner, staff flag, join date), the same answer as `GET /api/user/{userId}/public-profile`,
-  `USER_NOT_FOUND` for an unknown id (`friendship`, `blog` and `flashcard` use it).
+  `NOT_FOUND` for an unknown id (`friendship`, `blog` and `flashcard` use it).
   `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
   protecting a social role check against a concurrent role change without exposing user entities.
   `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
@@ -231,15 +231,15 @@ answers, and section results.
   `maximumSeconds` follows the question's task type (`ResponseTaskType.maximumRecordingSeconds`: 120 for PART_2, 180
   otherwise). Sealing checks the copy at the sealed key, not the writable upload: `shared.storage.PcmWav` (RIFF/WAVE,
   one PCM `fmt `, mono, 16 kHz, 16-bit, one `data` chunk of at least one second and at most `maximumSeconds` + 1) ->
-  `RECORDING_INVALID`; then the upload is removed. The learner's `seal` (`RECORDING_NOT_FOUND` when the question is no
+  `RECORDING_INVALID`; then the upload is removed. The learner's `seal` (`NOT_FOUND` when the question is no
   spoken one of the attempt or nothing was uploaded or sealed) needs an open section only while an upload is waiting, and
   answers again harmlessly once sealed; `sealRecording`, which the section hand-in and the sweep call, does the same
   without state checks and is a no-op for a recording already sealed (`RECORDING_MISSING` when there is none). All
   storage I/O is outside any transaction. `PcmWav` stays in `shared.storage` as a technical check on a WAV file.
 - **Learner routes (D-EXAM-1, slice learner-routes):** the routes the web and mobile section screens call
   (`packages/contracts` `SectionSitting`, `RecordingTicket`), all on `ExamAttemptController`, all for the caller's own
-  attempt (`ATTEMPT_NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
-  attempt does not have `SECTION_NOT_FOUND` (404).
+  attempt (`NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
+  attempt does not have `NOT_FOUND` (404).
   - `GET /api/exam-attempts/{id}/sections` -> `SectionSittingResponse` (`attemptId, examId, title, status, sectioned,
     deadlineAt, gradingDeadlineAt` (= deadline + `GRADING_WINDOW`), `draftVersion, draftAnswers[]`, `sections[]` (`id`
     is the paper's `exam_sections.id`, `type, status, startedAt, expiresAt, submittedAt, rawScore, maxRawScore, band`
@@ -434,7 +434,7 @@ history, learner statistics, and flashcard batch import.
   set; a share row counts only while the reader is still the
   owner's friend, so unfriending withdraws access without touching the row and
   befriending again restores it. Every read path - detail, summary, study queue,
-  rating - goes through it and answers `FLASHCARD_SET_NOT_FOUND` otherwise.
+  rating - goes through it and answers `NOT_FOUND` otherwise.
   `FlashcardCatalogueQuery.VISIBLE` is the same rule in SQL for lists; keep the two in
   step. A friend list must be non-empty for `SELECTED_FRIENDS`, empty otherwise, and
   every id on it a current friend when saved (`FLASHCARD_SHARE_NOT_FRIEND`).
@@ -721,7 +721,7 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 - **Hàng đợi giáo viên (đã làm lại trên `grading`, thay bản SQL thô của `testing`):** `controller.GradingReviewController`
   (`/api/admin/gradings`, STAFF hoặc ADMIN, đúng hợp đồng web/mobile) gọi `GradingReviewService`; lỗi trả phản hồi chuẩn có `code`.
   - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
-    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`GRADING_NOT_FOUND`, `GRADING_NOT_ASSIGNED`),
+    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`NOT_FOUND`, `GRADING_NOT_ASSIGNED`),
     `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `GRADE_CORRECTION_FORBIDDEN`).
     Ghi đi qua `AnswerGradingService` (`assignReviewer`, `markByReviewer`, `correct`); `id` là id dòng chấm, `revision` trong
     thân phải đúng revision của dòng đó và là revision mới nhất của câu (`GRADE_CHANGED`).
@@ -855,7 +855,7 @@ who is connected to whom among learners. Blocking was removed from the product (
   relationship is `NOT_APPLICABLE`, so staff and Admin show no count), and `profile` is what
   `/api/user/{userId}/public-profile` answers (read through `PublicProfileReader.requireWallProfile`, so the
   URLs are built in `user`, once). The three separate endpoints stay. An id that names no account is
-  `USER_NOT_FOUND` (404, "No such user"), as for the profile alone; the relationship endpoint alone would
+  `NOT_FOUND` (404, "No such user"), as for the profile alone; the relationship endpoint alone would
   answer `NOT_APPLICABLE` and the count endpoint `0`. Posts by author (`blog`) are still fetched separately.
 - **Why:** request and accept are a vocabulary and lifecycle of their own, which the sharing
   rules of `flashcard` build on.
@@ -896,8 +896,8 @@ saves, reports and moderation.
   with their `status`. A hidden or removed post is opened only by its author, and then
   `canEdit` and `canInteract` are false.
 - **One read rule:** a post that does not exist or is hidden from the caller is the same
-  `BLOG_POST_NOT_FOUND`, so the moderation state is not revealed. It applies to reading, editing, deleting (someone else's post the caller
-  cannot read is `BLOG_POST_NOT_FOUND`, not a refusal that would show it exists), listing and writing
+  `NOT_FOUND`, so the moderation state is not revealed. It applies to reading, editing, deleting (someone else's post the caller
+  cannot read is `NOT_FOUND`, not a refusal that would show it exists), listing and writing
   comments, editing a comment and liking; unliking, deleting one's own post and deleting one's own
   comment are allowed in every status (an unlike of a post the caller cannot read reports a like count
   of 0). Saving follows the like: it needs a readable, published post, and an unsave is allowed in every

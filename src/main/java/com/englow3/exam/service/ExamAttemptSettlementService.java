@@ -170,12 +170,11 @@ public class ExamAttemptSettlementService {
 
     public static AttemptSectionResult requireSection(List<AttemptSectionResult> sections, SectionType sectionType) {
         return sections.stream().filter(section -> section.getSectionType() == sectionType).findFirst()
-                .orElseThrow(() -> new NotFoundException("SECTION_NOT_FOUND",
-                        "This attempt has no %s section".formatted(sectionType)));
+                .orElseThrow(() -> new NotFoundException("This attempt has no %s section".formatted(sectionType)));
     }
 
     private Exam requireExam(ExamAttempt attempt) {
-        return examRepo.findById(attempt.getExamId()).orElseThrow(
-                () -> new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(attempt.getExamId())));
+        return examRepo.findById(attempt.getExamId())
+                .orElseThrow(() -> new NotFoundException("No exam with id %s".formatted(attempt.getExamId())));
     }
 }

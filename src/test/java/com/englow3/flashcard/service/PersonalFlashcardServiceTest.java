@@ -134,7 +134,7 @@ class PersonalFlashcardServiceTest {
         when(set.isOwnedBy(ownerId)).thenReturn(false);
 
         assertThatThrownBy(() -> service.ownSet(setId)).isInstanceOf(NotFoundException.class)
-                .extracting(e -> ((DomainException) e).getCode()).isEqualTo("FLASHCARD_SET_NOT_FOUND");
+                .extracting(e -> ((DomainException) e).getCode()).isEqualTo("NOT_FOUND");
         assertThatThrownBy(() -> service.deleteSet(setId)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.addCard(setId, ticket)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.importCards(setId,
@@ -248,7 +248,7 @@ class PersonalFlashcardServiceTest {
 
         assertThatThrownBy(() -> service.updateCard(set.getId(), elsewhere.getId(), ticket))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((DomainException) e).getCode())
-                .isEqualTo("FLASHCARD_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
         assertThatThrownBy(() -> service.deleteCard(set.getId(), elsewhere.getId()))
                 .isInstanceOf(NotFoundException.class);
         verify(flashcardRepo, never()).delete(any());

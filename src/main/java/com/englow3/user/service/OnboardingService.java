@@ -60,15 +60,13 @@ public class OnboardingService {
         User user = lockCurrentUser();
         Set<LearningPurpose> purposes = EnumSet.noneOf(LearningPurpose.class);
         for (Integer id : command.purposeIds()) {
-            purposes.add(
-                    LearningPurpose.fromId(id).orElseThrow(() -> new NotFoundException("LEARNING_PURPOSE_NOT_FOUND",
-                            "One or more learning purposes do not exist")));
+            purposes.add(LearningPurpose.fromId(id)
+                    .orElseThrow(() -> new NotFoundException("One or more learning purposes do not exist")));
         }
 
         LearningPurpose primary = command.primaryPurposeId() == null ? null
                 : LearningPurpose.fromId(command.primaryPurposeId())
-                        .orElseThrow(() -> new NotFoundException("LEARNING_PURPOSE_NOT_FOUND",
-                                "One or more learning purposes do not exist"));
+                        .orElseThrow(() -> new NotFoundException("One or more learning purposes do not exist"));
         // ------------- [2]. Save them and move to the next step -------------
         user.selectLearningPurposes(purposes, primary);
         user.moveTo(isCertificateLearner(user) ? OnboardingStep.CERTIFICATE_TARGET : OnboardingStep.CURRENT_LEVEL);

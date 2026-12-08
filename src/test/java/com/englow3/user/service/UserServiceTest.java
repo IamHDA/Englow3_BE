@@ -173,7 +173,7 @@ class UserServiceTest {
             when(userRepo.findByAuthProviderId(any())).thenReturn(Optional.empty());
 
             assertThatThrownBy(service::me).isInstanceOf(NotFoundException.class)
-                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("USER_NOT_FOUND");
+                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
         }
 
         /** Nothing a user sends becomes their face: only an id from the list is accepted. */

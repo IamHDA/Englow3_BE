@@ -105,10 +105,10 @@ public class BlogCommentService {
     }
 
     private static NotFoundException postNotFound(UUID postId) {
-        return new NotFoundException("BLOG_POST_NOT_FOUND", "No post with id %s".formatted(postId));
+        return new NotFoundException("No post with id %s".formatted(postId));
     }
 
     private static NotFoundException commentNotFound(UUID commentId) {
-        return new NotFoundException("BLOG_COMMENT_NOT_FOUND", "No comment with id %s".formatted(commentId));
+        return new NotFoundException("No comment with id %s".formatted(commentId));
     }
 }

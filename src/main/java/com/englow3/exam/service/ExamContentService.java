@@ -426,6 +426,6 @@ public class ExamContentService {
     }
 
     private static NotFoundException examNotFound(UUID examId) {
-        return new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(examId));
+        return new NotFoundException("No exam with id %s".formatted(examId));
     }
 }

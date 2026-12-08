@@ -456,7 +456,7 @@ class BlogPostServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.update(post.getId(), command("New body", 0L))).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             assertThat(post.getBody()).isEqualTo("Old body");
         }
@@ -467,7 +467,7 @@ class BlogPostServiceTest {
             when(postRepo.findWithTagsById(post.getId())).thenReturn(Optional.of(post)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.update(post.getId(), command("New body", 0L))).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
 
         @Test
@@ -642,7 +642,7 @@ class BlogPostServiceTest {
             when(postRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.delete(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verify(imageRepo, never()).findKeysByPostId(any());
             verify(postRepo, never()).delete(any());
@@ -656,7 +656,7 @@ class BlogPostServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.delete(post.getId())).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verify(imageRepo, never()).findKeysByPostId(any());
             verify(postRepo, never()).delete(any());
@@ -688,7 +688,7 @@ class BlogPostServiceTest {
             when(postRepo.findWithTagsById(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.get(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
 
         @Test
@@ -698,7 +698,7 @@ class BlogPostServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.get(post.getId())).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verifyNoInteractions(likeRepo, commentRepo, publicProfileReader);
         }

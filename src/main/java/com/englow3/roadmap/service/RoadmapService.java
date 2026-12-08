@@ -81,8 +81,7 @@ public class RoadmapService {
     public RoadmapResult create() {
         // ------------- [1]. The learner's goal, complete, and a known starting level -------------
         UUID userId = userDirectory.requireCurrentUserId();
-        Goal goal = goalReader.read(userId)
-                .orElseThrow(() -> new NotFoundException("LEARNER_PROFILE_NOT_FOUND", "Finish onboarding first"));
+        Goal goal = goalReader.read(userId).orElseThrow(() -> new NotFoundException("Finish onboarding first"));
         CefrLevel start = CefrLevel.parse(goal.currentLevel())
                 .orElseThrow(() -> new BadRequestException("ROADMAP_LEVEL_UNKNOWN",
                         "Your current level is not known yet; take the level test first"));
@@ -130,7 +129,7 @@ public class RoadmapService {
         UUID userId = userDirectory.requireCurrentUserId();
         LearningRoadmap roadmap = roadmapRepo.findOpen(userId)
                 .flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()))
-                .orElseThrow(() -> new NotFoundException("ROADMAP_NOT_FOUND", "You have no roadmap in progress"));
+                .orElseThrow(() -> new NotFoundException("You have no roadmap in progress"));
         roadmap.abandon(clock.instant());
     }
 
@@ -140,8 +139,7 @@ public class RoadmapService {
         UUID userId = userDirectory.requireCurrentUserId();
         MilestoneContext context = progression.locate(userId, milestoneId);
         var sitting = sittings.read(examAttemptId, userId)
-                .orElseThrow(() -> new NotFoundException("EXAM_ATTEMPT_NOT_FOUND",
-                        "No sitting %s of yours".formatted(examAttemptId)));
+                .orElseThrow(() -> new NotFoundException("No sitting %s of yours".formatted(examAttemptId)));
         // ------------- [2]. Taken since the stage began, and not used for an earlier milestone -------------
         if (sitting.startedAt().isBefore(progression.openedAt(context.stage()))) {
             throw new BadRequestException("MILESTONE_SITTING_TOO_OLD",

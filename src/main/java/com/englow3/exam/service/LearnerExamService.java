@@ -93,13 +93,12 @@ public class LearnerExamService {
     public LearnerExamListItemResult placementExam() {
         Exam exam = examRepo
                 .findFirstByExamTypeAndStatusOrderByPublishedAtDesc(ExamType.PLACEMENT, ExamStatus.PUBLISHED)
-                .orElseThrow(() -> new NotFoundException("PLACEMENT_EXAM_NOT_FOUND",
-                        "No published placement exam is available"));
+                .orElseThrow(() -> new NotFoundException("No published placement exam is available"));
         return LearnerExamListItemResult.of(exam, examRepo.countQuestions(exam.getId()));
     }
 
     private Exam requirePublishedExam(UUID examId) {
-        return examRepo.findById(examId).filter(exam -> exam.getStatus() == ExamStatus.PUBLISHED).orElseThrow(
-                () -> new NotFoundException("EXAM_NOT_FOUND", "No published exam with id %s".formatted(examId)));
+        return examRepo.findById(examId).filter(exam -> exam.getStatus() == ExamStatus.PUBLISHED)
+                .orElseThrow(() -> new NotFoundException("No published exam with id %s".formatted(examId)));
     }
 }

@@ -527,9 +527,9 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
                 com.englow3.shared.error.ForbiddenException.class,
                 e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_AUTHOR"));
         assertThatThrownBy(() -> postService.delete(hidden)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThatThrownBy(() -> postService.delete(UUID.randomUUID())).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThat(count("select count(*) from blog_posts where title like :t", "t", marker + "%")).isEqualTo(2);
 
         SignedIn.as(jdbc, author);
@@ -752,7 +752,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
 
         SignedIn.as(jdbc, other);
         assertThatThrownBy(() -> postService.get(hidden)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         assertThatThrownBy(() -> likeService.like(hidden)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> commentService.list(hidden, PageRequest.of(0, 10)))
                 .isInstanceOf(NotFoundException.class);
@@ -1079,7 +1079,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
 
         SignedIn.as(jdbc, reader);
         assertThatThrownBy(() -> saveService.save(hidden)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
         SignedIn.as(jdbc, author);
         assertThatThrownBy(() -> saveService.save(hidden)).isInstanceOfSatisfying(ConflictException.class,

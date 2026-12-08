@@ -201,6 +201,6 @@ public class RoadmapProgression {
     }
 
     private static NotFoundException notFound(UUID milestoneId) {
-        return new NotFoundException("MILESTONE_NOT_FOUND", "No milestone %s on your roadmap".formatted(milestoneId));
+        return new NotFoundException("No milestone %s on your roadmap".formatted(milestoneId));
     }
 }
