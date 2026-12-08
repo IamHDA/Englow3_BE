@@ -92,7 +92,7 @@ public class ExamContentService {
             QuestionMatchingAnswerRepository matchingAnswerRepo, AdminExamPaperQuery examPaperQuery,
             ObjectStorageClient objectStorage, PresignedUrlResolver presignedUrls,
             @Value("${app.storage.exam-bucket}") String examBucket,
-            @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl, UserDirectory userDirectory,
+            @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl, UserDirectory userDirectory,
             Clock clock) {
         this.examRepo = examRepo;
         this.examSectionRepo = examSectionRepo;

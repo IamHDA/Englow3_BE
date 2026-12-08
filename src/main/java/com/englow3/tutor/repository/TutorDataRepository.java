@@ -8,7 +8,6 @@ import com.englow3.shared.error.BadRequestException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import tools.jackson.core.JacksonException;
 
 @Repository
 @RequiredArgsConstructor
@@ -45,13 +44,7 @@ public class TutorDataRepository {
         };
         // ------------- [2]. Two rows a page, plus one to tell whether another page follows -------------
         return jdbc.sql(select + " limit 3 offset :offset").param("user", user).param("offset", page * 2L)
-                .query(String.class).list().stream().map(value -> {
-                    try {
-                        return mapper.readTree(value);
-                    } catch (JacksonException impossible) {
-                        throw new IllegalStateException(impossible);
-                    }
-                }).toList();
+                .query(String.class).list().stream().map(mapper::readTree).toList();
     }
 
     public void purge(UUID user) {

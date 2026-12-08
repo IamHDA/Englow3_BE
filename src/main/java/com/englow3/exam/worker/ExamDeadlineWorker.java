@@ -20,7 +20,7 @@ public class ExamDeadlineWorker {
     private final ExamAttemptScoringService attempts;
     private final Clock clock;
 
-    @Value("${app.exam.full-attempt-grace:PT2M}")
+    @Value("${app.exam.full-attempt-grace}")
     private Duration fullAttemptGrace;
 
     @Scheduled(fixedDelayString = "${app.exam.deadline-check-ms:10000}")

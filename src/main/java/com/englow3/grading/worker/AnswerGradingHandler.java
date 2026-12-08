@@ -33,7 +33,7 @@ public class AnswerGradingHandler implements AiJobHandler {
     private final ObjectStorageClient storage;
     private final AnswerGradingService gradingService;
     private final ObjectMapper mapper;
-    @Value("${app.storage.speaking-bucket:speaking}")
+    @Value("${app.storage.speaking-bucket}")
     private String bucket;
 
     @Override

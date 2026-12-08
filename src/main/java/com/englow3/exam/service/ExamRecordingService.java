@@ -52,7 +52,7 @@ public class ExamRecordingService {
     public ExamRecordingService(ExamAttemptRepository attemptRepo, AttemptSectionResultRepository sectionResultRepo,
             ExamGradingQuery gradingQuery, UserDirectory userDirectory, ObjectStorageClient storage, Clock clock,
             @Value("${app.storage.speaking-bucket}") String speakingBucket,
-            @Value("${app.storage.speaking-upload-url-ttl:PT15M}") Duration uploadUrlTtl) {
+            @Value("${app.storage.speaking-upload-url-ttl}") Duration uploadUrlTtl) {
         this.attemptRepo = attemptRepo;
         this.sectionResultRepo = sectionResultRepo;
         this.gradingQuery = gradingQuery;

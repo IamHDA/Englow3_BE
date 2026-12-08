@@ -61,7 +61,7 @@ public class ExamAttemptService {
     public ExamAttemptService(ExamRepository examRepo, ExamAttemptRepository attemptRepo,
             AttemptSectionResultRepository sectionResultRepo, ExamGradingQuery gradingQuery,
             ExamOutlineQuery outlineQuery, UserDirectory userDirectory, ExamAttemptScoringService scoring, Clock clock,
-            @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace) {
+            @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.examRepo = examRepo;
         this.attemptRepo = attemptRepo;
         this.sectionResultRepo = sectionResultRepo;

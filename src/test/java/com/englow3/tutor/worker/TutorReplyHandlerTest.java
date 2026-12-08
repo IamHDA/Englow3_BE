@@ -1,4 +1,4 @@
-package com.englow3.tutor.service;
+package com.englow3.tutor.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +15,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.englow3.tutor.service.TutorPrompt;
+import com.englow3.tutor.service.TutorReplyWriter;
 import com.englow3.ai.client.LlmClient;
 import com.englow3.ai.client.LlmException;
 import com.englow3.ai.entity.AiJob;

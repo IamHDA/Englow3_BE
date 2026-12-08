@@ -31,7 +31,6 @@ import com.englow3.roadmap.repository.RoadmapStageRepository;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.time.StudyCalendar;
 import com.englow3.user.api.LearnerGoalReader;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -154,10 +153,6 @@ public class RoadmapPlanner {
                     }
                 });
         // ------------- [6]. Serialize it -------------
-        try {
-            return Optional.of(mapper.writeValueAsString(payload));
-        } catch (JacksonException impossible) {
-            throw new IllegalStateException("Roadmap payload could not be written", impossible);
-        }
+        return Optional.of(mapper.writeValueAsString(payload));
     }
 }

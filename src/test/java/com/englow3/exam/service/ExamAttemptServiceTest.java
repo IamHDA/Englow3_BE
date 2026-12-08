@@ -81,7 +81,8 @@ class ExamAttemptServiceTest {
     private final ExamAttemptScoringService scoring = new ExamAttemptScoringService(examRepo, attemptRepo, answerRepo,
             answerOptionRepo, sectionResultRepo, draftRepo, conversionRepo, gradingQuery, outlineQuery, userDirectory,
             placementRecorder, mock(org.springframework.context.ApplicationEventPublisher.class),
-            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK, Duration.ofMinutes(2));
+            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
+            new com.englow3.shared.time.StudyCalendar(CLOCK, "Asia/Ho_Chi_Minh"), Duration.ofMinutes(2));
     private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, sectionResultRepo,
             gradingQuery, outlineQuery, userDirectory, scoring, CLOCK, Duration.ofMinutes(2));
     private final ExamAttemptDraftService drafts = new ExamAttemptDraftService(attemptRepo, draftRepo, gradingQuery,

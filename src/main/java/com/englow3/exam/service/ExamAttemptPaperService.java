@@ -51,8 +51,8 @@ public class ExamAttemptPaperService {
     public ExamAttemptPaperService(ExamAttemptRepository attemptRepo, LearnerExamPaperQuery paperQuery,
             ExamGradingQuery gradingQuery, UserDirectory userDirectory, PresignedUrlResolver presignedUrls, Clock clock,
             @Value("${app.storage.exam-bucket}") String examBucket,
-            @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl,
-            @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace) {
+            @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl,
+            @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.attemptRepo = attemptRepo;
         this.paperQuery = paperQuery;
         this.gradingQuery = gradingQuery;

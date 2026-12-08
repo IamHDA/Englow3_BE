@@ -15,7 +15,6 @@ import com.englow3.shared.error.*;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import tools.jackson.core.JacksonException;
 
 @Service
 @RequiredArgsConstructor
@@ -51,12 +50,7 @@ public class ScoreConfigurationService {
             throw new ConflictException("SCORE_TABLE_EXISTS",
                     "This date already has a table; publish a new version on a later date");
         // ------------- [3]. Store it and return every table -------------
-        String json;
-        try {
-            json = mapper.writeValueAsString(command.rows());
-        } catch (JacksonException e) {
-            throw new IllegalStateException("Cannot encode score configuration");
-        }
+        String json = mapper.writeValueAsString(command.rows());
         conversionRepo.insertToeicTable(json, command.effectiveFrom(), command.sourceReference().strip(),
                 userDirectory.requireCurrentUserId());
         return toeic();

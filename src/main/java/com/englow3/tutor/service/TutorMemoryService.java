@@ -26,7 +26,6 @@ import com.englow3.tutor.repository.TutorRequestRepository;
 import com.englow3.user.api.UserDirectory;
 
 import lombok.RequiredArgsConstructor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** A conversation's memory: AI-written notes that stand in for the older messages it has summarized. */
@@ -48,7 +47,7 @@ public class TutorMemoryService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    @Value("${app.tutor.memory-enabled:false}")
+    @Value("${app.tutor.memory-enabled}")
     private boolean memoryEnabled;
 
     @Transactional(readOnly = true)
@@ -126,13 +125,8 @@ public class TutorMemoryService {
         long epoch = memoryRepo.queue(id, answer.getId(), through);
 
         // ------------- [5]. Queue the summary job -------------
-        try {
-            aiJobQueue.enqueueTutorReply(answer.getId(),
-                    memoryPayload(answer, epoch, through, previous.content(), batch),
-                    TutorDelivery.jobKey(answer.getId(), answer.getRevision()), TutorMemoryPrompt.VERSION, user);
-        } catch (JacksonException invalid) {
-            throw new IllegalStateException("Cannot serialize conversation memory");
-        }
+        aiJobQueue.enqueueTutorReply(answer.getId(), memoryPayload(answer, epoch, through, previous.content(), batch),
+                TutorDelivery.jobKey(answer.getId(), answer.getRevision()), TutorMemoryPrompt.VERSION, user);
         requestRepo.save(TutorRequest.accepted(user, clientId, fingerprint, conversation, question, answer));
         messageRepo.flush();
         return TutorConversationResult.pair(conversation, question, answer);

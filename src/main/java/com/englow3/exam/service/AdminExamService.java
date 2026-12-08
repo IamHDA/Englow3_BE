@@ -45,7 +45,7 @@ public class AdminExamService {
 
     public AdminExamService(ExamRepository examRepo, AdminExamPaperQuery examPaperQuery, UserDirectory userDirectory,
             PresignedUrlResolver presignedUrls, @Value("${app.storage.exam-bucket}") String examBucket,
-            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl:PT1H}") Duration mediaUrlTtl,
+            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl,
             Clock clock) {
         this.examRepo = examRepo;
         this.examPaperQuery = examPaperQuery;

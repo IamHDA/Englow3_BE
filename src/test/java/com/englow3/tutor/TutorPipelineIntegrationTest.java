@@ -25,7 +25,7 @@ import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 import com.englow3.support.SignedIn;
 import com.englow3.tutor.dto.command.SendTutorMessageCommand;
-import com.englow3.tutor.service.TutorReplyHandler;
+import com.englow3.tutor.worker.TutorReplyHandler;
 import com.englow3.tutor.service.TutorReplyWriter;
 import com.englow3.tutor.service.TutorService;
 import com.englow3.tutor.service.TutorAccessService;

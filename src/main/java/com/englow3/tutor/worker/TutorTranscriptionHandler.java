@@ -26,7 +26,7 @@ public class TutorTranscriptionHandler implements AiJobHandler {
     private final SpeechAssessmentClient speech;
     private final TutorTranscriptionWriter writer;
     private final ObjectMapper mapper;
-    @Value("${app.tutor.audio-bucket:speaking}")
+    @Value("${app.tutor.audio-bucket}")
     private String bucket;
 
     @Override

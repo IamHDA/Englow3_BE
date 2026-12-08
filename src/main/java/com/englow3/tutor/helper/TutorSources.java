@@ -14,12 +14,8 @@ public final class TutorSources {
     }
 
     public static String cited(String json, String content) {
-        try {
-            return MAPPER.writeValueAsString(
-                    parse(json).stream().filter(source -> content.contains("[" + source.label() + "]")).toList());
-        } catch (JacksonException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return MAPPER.writeValueAsString(
+                parse(json).stream().filter(source -> content.contains("[" + source.label() + "]")).toList());
     }
 
     public static List<TutorSourceResult> parse(String json) {

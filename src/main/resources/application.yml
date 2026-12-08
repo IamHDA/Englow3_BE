@@ -95,6 +95,9 @@ app:
   # The learners' zone, not UTC: see StudyCalendar.
   calendar:
     zone: ${APP_TIME_ZONE:Asia/Ho_Chi_Minh}
+  exam:
+    # How long after a full paper's time runs out an answer is still accepted.
+    full-attempt-grace: ${EXAM_FULL_ATTEMPT_GRACE:PT2M}
   # Profile pictures are chosen from presets that ship with the web app, so a relative path resolves against
   # whichever site renders it. A deployment serving them elsewhere sets the full base URL.
   avatar:

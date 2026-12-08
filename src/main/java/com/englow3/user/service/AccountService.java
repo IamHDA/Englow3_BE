@@ -1,7 +1,6 @@
 package com.englow3.user.service;
 
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,8 +23,8 @@ import com.englow3.user.api.UserDirectory;
 import com.englow3.user.entity.Role;
 import com.englow3.user.entity.User;
 import com.englow3.user.helper.AvatarPreset;
+import com.englow3.user.query.AccountDataQuery;
 import com.englow3.user.repository.UserRepository;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -38,7 +37,6 @@ public class AccountService {
 
     private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
-    private static final int MAX_ROWS_PER_KIND = 20_000;
     static final int MAX_EXPORTS_PER_WINDOW = 3;
     static final Duration EXPORT_WINDOW = Duration.ofMinutes(10);
     static final int MAX_ERASES_PER_WINDOW = 5;
@@ -48,6 +46,7 @@ public class AccountService {
     private final CurrentUser currentUser;
     private final UserDirectory directory;
     private final JdbcClient jdbc;
+    private final AccountDataQuery accountData;
     private final ObjectStorageClient storage;
     private final ObjectMapper json;
     private final UserRateLimiter rateLimiter;
@@ -58,10 +57,10 @@ public class AccountService {
     @Value("${app.storage.speaking-bucket}")
     private String speakingBucket;
 
-    @Value("${app.tutor.audio-bucket:speaking}")
+    @Value("${app.tutor.audio-bucket}")
     private String tutorAudioBucket;
 
-    @Value("${app.storage.support-bucket:englow3-support}")
+    @Value("${app.storage.support-bucket}")
     private String supportBucket;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -70,74 +69,14 @@ public class AccountService {
         UUID userId = requireUser().getId();
         rateLimiter.check(userId, "account-export", MAX_EXPORTS_PER_WINDOW, EXPORT_WINDOW);
         // ------------- [2]. Collect every row the user owns, per kind -------------
-        Map<String, JsonNode> out = new LinkedHashMap<>();
-        out.put("supportTickets", rows("support_tickets", "reporter_id = :u", userId));
-        out.put("account", rows("users", "id = :u", userId));
-        out.put("learnerProfile", rows("learner_profiles", "user_id = :u", userId));
-        out.put("learningPurposes", rows("user_learning_purposes", "user_id = :u", userId));
-        out.put("targetSkills", rows("user_target_skills", "user_id = :u", userId));
-        out.put("examAttempts", rows("exam_attempts", "user_id = :u", userId));
-        out.put("examSectionResults", rows("attempt_section_results",
-                "exam_attempt_id in (select id from exam_attempts where user_id = :u)", userId));
-        out.put("roadmaps", rows("learning_roadmaps", "user_id = :u", userId));
-        out.put("roadmapStages",
-                rows("roadmap_stages", "roadmap_id in (select id from learning_roadmaps where user_id = :u)", userId));
-        out.put("roadmapItems", rows("roadmap_items",
-                "stage_id in (select s.id from roadmap_stages s join learning_roadmaps r on r.id=s.roadmap_id where r.user_id=:u)",
-                userId));
-        out.put("roadmapMilestones", rows("roadmap_milestones",
-                "stage_id in (select s.id from roadmap_stages s join learning_roadmaps r on r.id=s.roadmap_id where r.user_id=:u)",
-                userId));
-        out.put("roadmapAdjustments", rows("roadmap_adjustments",
-                "roadmap_id in (select id from learning_roadmaps where user_id=:u)", userId));
-        out.put("examAnswers", rows("attempt_answers",
-                "exam_attempt_id in (select id from exam_attempts where user_id = :u)", userId));
-        out.put("examSelections", rows("attempt_answer_options",
-                "attempt_answer_id in (select a.id from attempt_answers a join exam_attempts e on e.id=a.exam_attempt_id where e.user_id=:u)",
-                userId));
-        out.put("answerGradings", rows("answer_gradings", "submitted_by = :u", userId));
-        out.put("answerReviewAssignments", rows("answer_review_assignments",
-                "grading_id in (select id from answer_gradings where submitted_by = :u)", userId));
-        out.put("dictationAttempts", rows("dictation_attempts", "user_id = :u", userId));
-        out.put("flashcardSets", rows("flashcard_sets", "created_by_user_id = :u and kind = 'PERSONAL'", userId));
-        out.put("flashcards", rows("flashcards",
-                "flashcard_set_id in (select id from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL')",
-                userId));
-        out.put("flashcardSetShares", rows("flashcard_set_shares",
-                "flashcard_set_id in (select id from flashcard_sets where created_by_user_id = :u and kind = 'PERSONAL')",
-                userId));
-        out.put("flashcardReviews", rows("flashcard_reviews", "user_id = :u", userId));
-        out.put("flashcardReviewLogs", rows("flashcard_review_logs", "user_id = :u", userId));
-        out.put("tutorConversations", rows("tutor_conversations", "user_id = :u", userId));
-        out.put("tutorMessages", rows("tutor_messages",
-                "tutor_conversation_id in (select id from tutor_conversations where user_id = :u)", userId));
-        out.put("friendships", rows("friendships", "requester_id = :u or addressee_id = :u", userId));
-        out.put("blogPosts", rows("blog_posts", "author_id = :u", userId));
-        out.put("blogComments", rows("blog_comments", "author_id = :u", userId));
-        out.put("blogImages", rows("blog_post_images", "uploader_id = :u", userId));
-        out.put("blogPostTags",
-                rows("blog_post_tags", "post_id in (select id from blog_posts where author_id = :u)", userId));
-        out.put("blogLikes", rows("blog_post_likes", "user_id = :u", userId));
-        out.put("blogSaves", rows("blog_post_saves", "user_id = :u", userId));
+        Map<String, JsonNode> out = accountData.export(userId);
         // ------------- [3]. Say which kinds may have hit the row limit -------------
         var possiblyTruncated = out.entrySet().stream()
-                .filter(e -> e.getValue().isArray() && e.getValue().size() >= MAX_ROWS_PER_KIND).map(Map.Entry::getKey)
-                .toList();
-        out.put("exportMetadata", json.createObjectNode().put("rowLimitPerKind", MAX_ROWS_PER_KIND)
+                .filter(e -> e.getValue().isArray() && e.getValue().size() >= AccountDataQuery.MAX_ROWS_PER_KIND)
+                .map(Map.Entry::getKey).toList();
+        out.put("exportMetadata", json.createObjectNode().put("rowLimitPerKind", AccountDataQuery.MAX_ROWS_PER_KIND)
                 .set("possiblyTruncatedKinds", json.valueToTree(possiblyTruncated)));
         return out;
-    }
-
-    private JsonNode rows(String table, String condition, UUID userId) {
-        String text = jdbc
-                .sql("select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb)::text from (select * from " + table
-                        + " where " + condition + " limit " + MAX_ROWS_PER_KIND + ") t")
-                .param("u", userId).query(String.class).single();
-        try {
-            return json.readTree(text);
-        } catch (JacksonException e) {
-            throw new IllegalStateException("Postgres returned JSON that does not parse for " + table, e);
-        }
     }
 
     @Transactional
@@ -156,26 +95,15 @@ public class AccountService {
         rateLimiter.check(id, "account-erase", MAX_ERASES_PER_WINDOW, ERASE_WINDOW);
 
         // ------------- [2]. Wait for running AI jobs: they would write back rows for a deleted user -------------
-        if (jdbc.sql("select count(*) from ai_jobs where requested_by_user_id = :u and status in ('PENDING','RUNNING')")
-                .param("u", id).query(Long.class).single() > 0) {
+        if (accountData.hasUnfinishedAiJobs(id)) {
             throw new ConflictException("ACCOUNT_AI_WORK_PENDING",
                     "An AI job for this account is still running. Try again in a few minutes");
         }
 
         // ------------- [3]. Collect stored-file keys before the rows that name them are gone -------------
-        List<String> speakingKeys = jdbc
-                .sql("""
-                        select distinct a.audio_object_key from attempt_answers a join exam_attempts e on e.id = a.exam_attempt_id
-                         where e.user_id = :u and a.audio_object_key is not null
-                        """)
-                .param("u", id).query(String.class).list();
-
-        List<String> tutorKeys = jdbc.sql("select object_key from tutor_recordings where user_id = :u").param("u", id)
-                .query(String.class).list();
-
-        List<String> supportKeys = jdbc
-                .sql("select image_key from support_tickets where reporter_id = :u and image_key is not null")
-                .param("u", id).query(String.class).list();
+        List<String> speakingKeys = accountData.speakingAudioKeys(id);
+        List<String> tutorKeys = accountData.tutorAudioKeys(id);
+        List<String> supportKeys = accountData.supportImageKeys(id);
 
         // ------------- [4]. Delete children before parents: these foreign keys are ON DELETE RESTRICT -------------
         // learner_profiles points at its placement attempt, so it goes before exam_attempts.

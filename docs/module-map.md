@@ -55,7 +55,8 @@ skills, and onboarding.
   `PlacementRecorder`) loads it with `LearnerProfileRepository.lockByUserId`, a row lock held to the end
   of the transaction, so a measurement and an onboarding answer saved together run one after the other;
   the optimistic `version` column was dropped in V128.
-- **Account export:** declared read-only joins include roadmap
+- **Account export:** `user/query/AccountDataQuery` holds the read-only joins for export and the
+  file-key and AI-job reads for erasure. Declared read-only joins include roadmap
   stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
   (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids),
   friendships involving the caller (sent, received or accepted), and the caller's own blog

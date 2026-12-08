@@ -6,7 +6,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +15,7 @@ import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptMode;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.ExamType;
+import com.englow3.exam.query.SectionScoreQuery;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 
@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 public class ScoredExamAttemptReaderImpl implements ScoredExamAttemptReader {
     private final ExamAttemptRepository attemptRepo;
     private final ExamRepository examRepo;
-    private final JdbcClient jdbcClient;
+    private final SectionScoreQuery sectionScores;
 
     @Override
     @Transactional(readOnly = true)
@@ -71,32 +71,7 @@ public class ScoredExamAttemptReaderImpl implements ScoredExamAttemptReader {
                 exam.getCertificateVariant() == null ? null : exam.getCertificateVariant().name(), scored,
                 attempt.getMode() == ExamAttemptMode.FULL, scored ? attempt.getScorePercentage() : null,
                 scored ? attempt.getConvertedScore() : null, attempt.getScoredAt(),
-                scored || attempt.isSectioned() ? sections(attempt.getId(), exam.getId()) : List.of(),
+                scored || attempt.isSectioned() ? sectionScores.sections(attempt.getId(), exam.getId()) : List.of(),
                 attempt.getStartedAt(), attempt.getStatus().name());
-    }
-
-    private List<SectionScore> sections(UUID attemptId, UUID examId) {
-        return jdbcClient.sql("""
-                select es.section_type, coalesce(max(r.status), 'SUBMITTED') as status,
-                       case when max(r.status) is null or max(r.raw_score) is not null
-                            then coalesce(sum(aa.awarded_raw_score), 0) end as awarded,
-                       coalesce(sum(q.max_raw_score), 0) as max
-                  from exam_sections es
-                  join section_parts sp on sp.exam_section_id = es.id
-                  join question_sets qs on qs.section_part_id = sp.id
-                  join questions q on q.question_set_id = qs.id
-                  left join attempt_answers aa on aa.question_id = q.id and aa.exam_attempt_id = :attemptId
-                  left join attempt_section_results r
-                         on r.exam_attempt_id = :attemptId and r.section_type = es.section_type
-                 where es.exam_id = :examId
-                   and (not exists (select 1 from exam_attempt_parts p where p.exam_attempt_id = :attemptId)
-                        or sp.id in (select p.section_part_id from exam_attempt_parts p
-                                      where p.exam_attempt_id = :attemptId))
-                 group by es.section_type, es.order_no
-                 order by es.order_no
-                """).param("attemptId", attemptId).param("examId", examId)
-                .query((rs, row) -> new SectionScore(rs.getString("section_type"), rs.getBigDecimal("awarded"),
-                        rs.getBigDecimal("max"), rs.getString("status")))
-                .list();
     }
 }

@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,6 +21,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.shared.time.StudyCalendar;
+import com.englow3.exam.helper.DraftAnswers;
 import com.englow3.exam.api.ExamSittingScored;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
@@ -60,8 +61,6 @@ import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.api.UserDirectory;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /** Handing in a whole (unsectioned) attempt, scoring it, and reading its result. */
@@ -82,6 +81,7 @@ public class ExamAttemptScoringService {
     private final ApplicationEventPublisher events;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final StudyCalendar calendar;
     private final Duration fullAttemptGrace;
 
     public ExamAttemptScoringService(ExamRepository examRepo, ExamAttemptRepository attemptRepo,
@@ -89,7 +89,8 @@ public class ExamAttemptScoringService {
             AttemptSectionResultRepository sectionResultRepo, ExamAttemptDraftRepository draftRepo,
             ScoreConversionRepository conversionRepo, ExamGradingQuery gradingQuery, ExamOutlineQuery outlineQuery,
             UserDirectory userDirectory, PlacementRecorder placementRecorder, ApplicationEventPublisher events,
-            ObjectMapper mapper, Clock clock, @Value("${app.exam.full-attempt-grace:PT2M}") Duration fullAttemptGrace) {
+            ObjectMapper mapper, Clock clock, StudyCalendar calendar,
+            @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.examRepo = examRepo;
         this.attemptRepo = attemptRepo;
         this.answerRepo = answerRepo;
@@ -104,6 +105,7 @@ public class ExamAttemptScoringService {
         this.events = events;
         this.mapper = mapper;
         this.clock = clock;
+        this.calendar = calendar;
         this.fullAttemptGrace = fullAttemptGrace;
     }
 
@@ -217,7 +219,7 @@ public class ExamAttemptScoringService {
                 .collect(Collectors.groupingBy(GradingQuestion::sectionType, LinkedHashMap::new, Collectors.toList()));
         List<ScoreConversion> conversions = exam.getCertificateType() == null || attempt.isPractice() ? List.of()
                 : conversionRepo.findByCertificateType(exam.getCertificateType());
-        LocalDate scoredOn = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        LocalDate scoredOn = calendar.dayOf(now);
         List<AttemptSectionResult> results = new ArrayList<>();
         // ------------- [2]. Per section: add up points, then convert to a band where the paper allows -------------
         bySection.forEach((sectionType, sectionQuestions) -> {
@@ -315,13 +317,7 @@ public class ExamAttemptScoringService {
 
     /** The answers of the attempt's saved draft; none when nothing was saved. */
     public List<SubmittedAnswer> storedAnswers(UUID id) {
-        String json = draftRepo.findById(id).map(d -> d.getAnswers()).orElse("[]");
-        try {
-            return mapper.readValue(json, new TypeReference<List<SubmittedAnswer>>() {
-            });
-        } catch (JacksonException failure) {
-            throw new IllegalStateException("Stored exam draft is invalid");
-        }
+        return DraftAnswers.read(mapper, draftRepo.findById(id).map(d -> d.getAnswers()).orElse("[]"));
     }
 
     private ExamAttempt requireOwnedAttempt(Optional<ExamAttempt> candidate, UUID attemptId) {

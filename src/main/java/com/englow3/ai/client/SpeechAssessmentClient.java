@@ -24,9 +24,9 @@ public class SpeechAssessmentClient {
     private final RestClient restClient;
 
     public SpeechAssessmentClient(@Value("${app.ai.base-url}") String baseUrl,
-            @Value("${app.ai.internal-api-key:}") String internalApiKey,
-            @Value("${app.ai.connect-timeout:5s}") Duration connectTimeout,
-            @Value("${app.ai.speech-read-timeout:70s}") Duration readTimeout) {
+            @Value("${app.ai.internal-api-key}") String internalApiKey,
+            @Value("${app.ai.connect-timeout}") Duration connectTimeout,
+            @Value("${app.ai.speech-read-timeout}") Duration readTimeout) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(connectTimeout);
         requestFactory.setReadTimeout(readTimeout);

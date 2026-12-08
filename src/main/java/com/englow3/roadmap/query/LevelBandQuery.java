@@ -2,14 +2,13 @@ package com.englow3.roadmap.query;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.function.BiFunction;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.englow3.shared.time.StudyCalendar;
 import com.englow3.roadmap.entity.CefrLevel;
 
 import lombok.RequiredArgsConstructor;
@@ -19,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 public class LevelBandQuery {
 
     private final JdbcClient jdbc;
+    private final StudyCalendar calendar;
 
     public Optional<CefrLevel> band(String sectionType, BigDecimal percent, Instant scoredAt) {
         return jdbc.sql("""
@@ -29,9 +29,8 @@ public class LevelBandQuery {
                                               and effective_from <= :on)
                  order by c.raw_score_from desc
                  limit 1
-                """).param("section", sectionType).param("percent", percent)
-                .param("on", LocalDate.ofInstant(scoredAt, ZoneOffset.UTC)).query(String.class).optional()
-                .flatMap(CefrLevel::parse);
+                """).param("section", sectionType).param("percent", percent).param("on", calendar.dayOf(scoredAt))
+                .query(String.class).optional().flatMap(CefrLevel::parse);
     }
 
     public BiFunction<String, BigDecimal, CefrLevel> asOf(Instant at) {
