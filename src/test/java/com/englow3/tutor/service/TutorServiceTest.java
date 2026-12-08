@@ -253,7 +253,7 @@ class TutorServiceTest {
             when(conversationRepo.findByIdAndUserId(other, userId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> conversations.conversation(other)).isInstanceOf(NotFoundException.class)
-                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("TUTOR_CONVERSATION_NOT_FOUND");
+                    .extracting(e -> ((NotFoundException) e).getCode()).isEqualTo("NOT_FOUND");
         }
 
         @Test
@@ -284,7 +284,7 @@ class TutorServiceTest {
             assertThatThrownBy(
                     () -> conversations.report(other, UUID.randomUUID(), new ReportTutorMessageCommand("wrong")))
                             .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                            .isEqualTo("TUTOR_CONVERSATION_NOT_FOUND");
+                            .isEqualTo("NOT_FOUND");
 
             verify(messageRepo, never()).findByIdAndTutorConversationId(any(), any());
         }
@@ -329,7 +329,7 @@ class TutorServiceTest {
             assertThatThrownBy(
                     () -> conversations.report(conversation.getId(), unknown, new ReportTutorMessageCommand("wrong")))
                             .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                            .isEqualTo("TUTOR_MESSAGE_NOT_FOUND");
+                            .isEqualTo("NOT_FOUND");
         }
     }
 }

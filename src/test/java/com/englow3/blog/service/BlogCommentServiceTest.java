@@ -117,7 +117,7 @@ class BlogCommentServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.list(post.getId(), firstPage)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verifyNoInteractions(commentRepo);
         }
@@ -230,7 +230,7 @@ class BlogCommentServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.create(post.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verify(commentRepo, never()).save(any());
         }
@@ -241,7 +241,7 @@ class BlogCommentServiceTest {
             when(postRepo.findById(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.create(missing, command)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
     }
 
@@ -287,7 +287,7 @@ class BlogCommentServiceTest {
             when(commentRepo.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.update(missing, command)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
 
         @Test
@@ -298,7 +298,7 @@ class BlogCommentServiceTest {
             when(readRule.canRead(post, me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.update(comment.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             assertThat(comment.getBody()).isEqualTo("A comment");
         }
@@ -309,7 +309,7 @@ class BlogCommentServiceTest {
             when(postRepo.findById(comment.getPostId())).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.update(comment.getId(), command)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
 
         @Test
@@ -382,7 +382,7 @@ class BlogCommentServiceTest {
             doReturn(Optional.empty()).when(commentRepo).findByIdForUpdate(missing);
 
             assertThatThrownBy(() -> service.delete(missing)).isInstanceOfSatisfying(NotFoundException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_COMMENT_NOT_FOUND"));
+                    e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
         }
     }
 }

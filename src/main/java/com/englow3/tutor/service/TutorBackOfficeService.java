@@ -41,7 +41,7 @@ public class TutorBackOfficeService {
 
     private TutorResource ownResource(UUID id) {
         TutorResource resource = resourceRepo.lockById(id)
-                .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
+                .orElseThrow(() -> new NotFoundException("Resource not found"));
         if (!currentUser.hasRole(Roles.ADMIN) && !resource.getAuthorId().equals(users.requireCurrentUserId()))
             throw new ForbiddenException("ACCESS_DENIED", "Only the author can change this resource");
         return resource;
@@ -62,10 +62,10 @@ public class TutorBackOfficeService {
     public TutorResourceResult resource(UUID id) {
         requireStaff();
         TutorResource resource = resourceRepo.findById(id)
-                .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
+                .orElseThrow(() -> new NotFoundException("Resource not found"));
         if (!currentUser.hasRole(Roles.ADMIN) && !resource.getAuthorId().equals(users.requireCurrentUserId())
                 && !"PUBLISHED".equals(resource.getStatus()))
-            throw new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found");
+            throw new NotFoundException("Resource not found");
         return TutorResourceResult.of(resource);
     }
 
@@ -94,7 +94,7 @@ public class TutorBackOfficeService {
         requireStaff();
         TutorResourceAction action = TutorResourceAction.of(command.action());
         TutorResource preview = resourceRepo.findById(id)
-                .orElseThrow(() -> new NotFoundException("TUTOR_RESOURCE_NOT_FOUND", "Resource not found"));
+                .orElseThrow(() -> new NotFoundException("Resource not found"));
         resourceRepo.lockById(preview.getDocumentId()).orElseThrow();
 
         // ------------- [2]. REVISION: start a new draft from a published resource or one's own -------------
@@ -137,10 +137,9 @@ public class TutorBackOfficeService {
     }
 
     private TutorReport permittedReport(UUID id) {
-        TutorReport report = reportRepo.lockById(id)
-                .orElseThrow(() -> new NotFoundException("TUTOR_REPORT_NOT_FOUND", "Report not found"));
+        TutorReport report = reportRepo.lockById(id).orElseThrow(() -> new NotFoundException("Report not found"));
         if (!currentUser.hasRole(Roles.ADMIN) && !users.requireCurrentUserId().equals(report.getAssignedTo()))
-            throw new NotFoundException("TUTOR_REPORT_NOT_FOUND", "Report not found");
+            throw new NotFoundException("Report not found");
         return report;
     }
 

@@ -220,7 +220,7 @@ class ExamContentServiceTest {
 
         assertThatThrownBy(() -> service.replaceContent(new UpdateExamContentCommand(missing, List.of())))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("EXAM_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
     }
 
     private static UpdateExamContentCommand withOneQuestion(UUID examId,

@@ -73,18 +73,17 @@ public class TutorAccessService {
 
     public TutorConversation requireOwned(UUID id, UUID user) {
         return conversationRepo.findByIdAndUserId(id, user)
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONVERSATION_NOT_FOUND", "Conversation not found"));
+                .orElseThrow(() -> new NotFoundException("Conversation not found"));
     }
 
     public TutorConversation lockOwned(UUID id, UUID user) {
-        return conversationRepo.lockOwned(id, user)
-                .orElseThrow(() -> new NotFoundException("TUTOR_CONVERSATION_NOT_FOUND", "Conversation not found"));
+        return conversationRepo.lockOwned(id, user).orElseThrow(() -> new NotFoundException("Conversation not found"));
     }
 
     public TutorMessage ownedMessage(UUID conversationId, UUID id, boolean lock) {
         return (lock ? messageRepo.lockById(id) : messageRepo.findByIdAndTutorConversationId(id, conversationId))
                 .filter(m -> m.getTutorConversationId().equals(conversationId))
-                .orElseThrow(() -> new NotFoundException("TUTOR_MESSAGE_NOT_FOUND", "No message in this conversation"));
+                .orElseThrow(() -> new NotFoundException("No message in this conversation"));
     }
 
     public static void requireOpen(TutorConversation conversation) {

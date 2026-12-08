@@ -187,13 +187,13 @@ class ExamRecordingServiceTest {
         speakingOpened();
         when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
 
-        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "ATTEMPT_NOT_FOUND");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "NOT_FOUND");
     }
 
     @Test
     void refusesAnAttemptThatDoesNotExist() {
         assertNoTicket(() -> service.issueTicket(UUID.randomUUID(), spoken.id(), RECORDING_BYTES),
-                NotFoundException.class, "ATTEMPT_NOT_FOUND");
+                NotFoundException.class, "NOT_FOUND");
     }
 
     @Test
@@ -220,7 +220,7 @@ class ExamRecordingServiceTest {
     void refusesATicketForAnAttemptThatHasNoSectionStateForTheQuestion() {
         sections.clear();
 
-        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "SECTION_NOT_FOUND");
+        assertNoTicket(() -> ticket(RECORDING_BYTES), NotFoundException.class, "NOT_FOUND");
     }
 
     @Test
@@ -352,7 +352,7 @@ class ExamRecordingServiceTest {
         speakingOpened();
         when(storage.metadata(eq(BUCKET), anyString())).thenThrow(notFound());
 
-        assertRefused(this::seal, NotFoundException.class, "RECORDING_NOT_FOUND");
+        assertRefused(this::seal, NotFoundException.class, "NOT_FOUND");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
     }
 
@@ -362,10 +362,8 @@ class ExamRecordingServiceTest {
         GradingQuestion written = question(SectionType.WRITING, QuestionType.WRITTEN_RESPONSE);
         when(gradingQuery.load(attempt)).thenReturn(List.of(spoken, written));
 
-        assertRefused(() -> service.seal(attempt.getId(), written.id()), NotFoundException.class,
-                "RECORDING_NOT_FOUND");
-        assertRefused(() -> service.seal(attempt.getId(), UUID.randomUUID()), NotFoundException.class,
-                "RECORDING_NOT_FOUND");
+        assertRefused(() -> service.seal(attempt.getId(), written.id()), NotFoundException.class, "NOT_FOUND");
+        assertRefused(() -> service.seal(attempt.getId(), UUID.randomUUID()), NotFoundException.class, "NOT_FOUND");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
     }
 
@@ -374,7 +372,7 @@ class ExamRecordingServiceTest {
         speakingOpened();
         when(userDirectory.requireCurrentUserId()).thenReturn(UUID.randomUUID());
 
-        assertRefused(this::seal, NotFoundException.class, "ATTEMPT_NOT_FOUND");
+        assertRefused(this::seal, NotFoundException.class, "NOT_FOUND");
         verify(storage, never()).copy(anyString(), anyString(), anyString());
     }
 

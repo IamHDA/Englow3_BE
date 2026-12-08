@@ -228,8 +228,8 @@ public class AdminFlashcardService {
     }
 
     private FlashcardSet checked(Optional<FlashcardSet> found, UUID setId) {
-        FlashcardSet set = found.filter(s -> !s.isPersonal()).orElseThrow(
-                () -> new NotFoundException("FLASHCARD_SET_NOT_FOUND", "No flashcard set with id %s".formatted(setId)));
+        FlashcardSet set = found.filter(s -> !s.isPersonal())
+                .orElseThrow(() -> new NotFoundException("No flashcard set with id %s".formatted(setId)));
         if (set.getStatus() != FlashcardSetStatus.PUBLISHED)
             userDirectory.requireAuthorAccess(set.getCreatedByUserId());
         return set;

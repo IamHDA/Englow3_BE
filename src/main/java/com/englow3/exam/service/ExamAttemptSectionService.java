@@ -277,7 +277,7 @@ public class ExamAttemptSectionService {
     }
 
     private Exam requireExam(ExamAttempt attempt) {
-        return examRepo.findById(attempt.getExamId()).orElseThrow(
-                () -> new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(attempt.getExamId())));
+        return examRepo.findById(attempt.getExamId())
+                .orElseThrow(() -> new NotFoundException("No exam with id %s".formatted(attempt.getExamId())));
     }
 }

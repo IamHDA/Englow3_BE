@@ -191,7 +191,7 @@ class BlogModerationServiceTest {
 
             assertThatThrownBy(() -> service.act(BlogTargetType.POST, missing, command(BlogModerationActionType.HIDE)))
                     .isInstanceOfSatisfying(NotFoundException.class,
-                            e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
+                            e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verify(reportRepo, never()).closeOpen(any(), any(), any(), any(), any(), any());
         }
@@ -524,7 +524,7 @@ class BlogModerationServiceTest {
             when(postRepo.findWithTagsById(nothing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.target(BlogTargetType.POST, nothing)).isInstanceOfSatisfying(
-                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("BLOG_TARGET_NOT_FOUND"));
+                    NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
 
             verifyNoInteractions(publicProfileReader);
         }

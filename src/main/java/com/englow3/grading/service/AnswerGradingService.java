@@ -229,7 +229,7 @@ public class AnswerGradingService implements AnswerGrader {
 
     private AnswerGrading lockLatest(UUID answerId) {
         return answerGradingRepo.lockLatestByAnswerId(answerId)
-                .orElseThrow(() -> new NotFoundException("GRADING_NOT_FOUND", "The answer has no grading"));
+                .orElseThrow(() -> new NotFoundException("The answer has no grading"));
     }
 
     private static void requireRevision(AnswerGrading grading, int expectedRevision) {

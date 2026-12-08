@@ -12,7 +12,7 @@ public final class AttemptOwnership {
     }
 
     public static ExamAttempt requireOwned(Optional<ExamAttempt> candidate, UUID userId, UUID attemptId) {
-        return candidate.filter(attempt -> attempt.getUserId().equals(userId)).orElseThrow(
-                () -> new NotFoundException("ATTEMPT_NOT_FOUND", "No exam attempt with id %s".formatted(attemptId)));
+        return candidate.filter(attempt -> attempt.getUserId().equals(userId))
+                .orElseThrow(() -> new NotFoundException("No exam attempt with id %s".formatted(attemptId)));
     }
 }

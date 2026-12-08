@@ -136,14 +136,14 @@ public class TutorAudioService {
     public TutorRecordingResult receipt(UUID clientId) {
         return TutorRecordingResult
                 .of(recordingRepo.findByUserIdAndClientMessageId(users.requireCurrentUserId(), clientId)
-                        .orElseThrow(() -> new NotFoundException("TUTOR_RECORDING_NOT_FOUND", "Recording not found")));
+                        .orElseThrow(() -> new NotFoundException("Recording not found")));
     }
 
     public void discard(UUID id) {
         UUID user = users.requireCurrentUserId();
         TutorRecording row = transactions.execute(tx -> {
             TutorRecording recording = recordingRepo.lockById(id).filter(r -> r.getUserId().equals(user))
-                    .orElseThrow(() -> new NotFoundException("TUTOR_RECORDING_NOT_FOUND", "Recording not found"));
+                    .orElseThrow(() -> new NotFoundException("Recording not found"));
             recording.discard();
             return recording;
         });

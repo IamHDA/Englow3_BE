@@ -87,6 +87,6 @@ class PublicProfileServiceTest {
         when(userRepo.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.wall(id)).isInstanceOfSatisfying(NotFoundException.class,
-                e -> assertThat(e.getCode()).isEqualTo("USER_NOT_FOUND"));
+                e -> assertThat(e.getCode()).isEqualTo("NOT_FOUND"));
     }
 }

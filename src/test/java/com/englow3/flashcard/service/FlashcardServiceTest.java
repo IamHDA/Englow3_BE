@@ -188,7 +188,7 @@ class FlashcardServiceTest {
 
         assertThatThrownBy(() -> service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 12)))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("FLASHCARD_SET_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
 
         // Nothing is written on the way to the refusal - no review row, no log entry.
         verify(reviewRepo, never()).save(any());
@@ -205,7 +205,7 @@ class FlashcardServiceTest {
 
         assertThatThrownBy(() -> service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 12)))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("FLASHCARD_SET_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -215,7 +215,7 @@ class FlashcardServiceTest {
 
         assertThatThrownBy(() -> service.rate(new RateFlashcardCommand(unknown, ReviewRating.GOOD, 12)))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("FLASHCARD_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
     }
 
     /** A client sending a negative duration is clamped rather than refused - it is a stopwatch, not an answer. */
@@ -291,7 +291,7 @@ class FlashcardServiceTest {
 
         assertThatThrownBy(() -> service.rate(new RateFlashcardCommand(card.getId(), ReviewRating.GOOD, 12)))
                 .isInstanceOf(NotFoundException.class).extracting(e -> ((NotFoundException) e).getCode())
-                .isEqualTo("FLASHCARD_SET_NOT_FOUND");
+                .isEqualTo("NOT_FOUND");
         verify(reviewRepo, never()).save(any());
         verify(reviewLogRepo, never()).save(any());
     }
