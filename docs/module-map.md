@@ -492,6 +492,9 @@ results are not globally cached. Other independent dashboard reads remain bounde
 by the existing connection pool through `ParallelReads`.
 
 - **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
+- **Public API:** `progress.api.ExperiencePointsPolicy` (XP rates) and `progress.api.StudyStreak` (the streak
+  rule), used by `flashcard`. `dictation` keeps its own copy of the streak rule, because `progress` already
+  depends on `dictation.api` and the reverse would make a cycle.
 - **Cross-module read:** `DailyPathQuery` reads activity from flashcard,
   dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
   (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,

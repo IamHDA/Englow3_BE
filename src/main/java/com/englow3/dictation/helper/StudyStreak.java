@@ -3,6 +3,7 @@ package com.englow3.dictation.helper;
 import java.time.LocalDate;
 import java.util.List;
 
+// Same rule as progress.api.StudyStreak; progress depends on dictation.api, so dictation cannot call it.
 public final class StudyStreak {
 
     private StudyStreak() {

@@ -1,4 +1,4 @@
-package com.englow3.progress.helper;
+package com.englow3.progress.api;
 
 import java.time.LocalDate;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.englow3.progress.helper;
+package com.englow3.progress.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
