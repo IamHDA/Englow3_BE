@@ -155,8 +155,8 @@ answers, and section results.
     marking, handed-in sections keep their marks, and the attempt ends `EXPIRED`. A FULL attempt with a submission window
     still cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`).
 - **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptMarksListener` hears `grading.api.AnswerGraded` after
-  commit and calls `ExamAttemptSectionService.markAnswer`, which runs in a transaction of its own under the attempt's row
-  lock; the event is not durable, so the sweeper (`ExamAttemptSectionService.sweep`) reads `AnswerGrader.current` for the
+  commit and calls `ExamAttemptSettlementService.markAnswer`, which runs in a transaction of its own under the attempt's row
+  lock; the event is not durable, so the sweeper (`ExamSectionSweepService.sweep`) reads `AnswerGrader.current` for the
   attempt's answers still awaiting marks. Exam keeps only the mark: a COMPLETED grading's `overall` band
   becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
   report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
@@ -178,7 +178,7 @@ answers, and section results.
 - **Sweeper (D-EXAM-1 step 3, slice d2):** `worker.ExamAttemptSweeper` (every 30 seconds, `app.exam.attempt-sweep.*`, on
   unless disabled) reads up to 50 open attempts with a deadline that have something due - past the deadline, or with a
   section open past its own clock (`ExamAttemptRepository.findIdsDueForSweep`) - and up to 50 waiting on marks
-  (`findIdsAwaitingGrades`), oldest deadline first, and calls `ExamAttemptSectionService.sweep` for each: a failure is
+  (`findIdsAwaitingGrades`), oldest deadline first, and calls `ExamSectionSweepService.sweep` for each: a failure is
   logged and the next attempt goes on, and an attempt with nothing due is left as it is, so a sweep can repeat.
   - **A section whose clock ran out** (`AttemptSectionResult.isOverdue`) is handed in from the last draft in
     `exam_attempt_drafts`, its answers being those the draft holds for that section's questions (no draft: none), dated at
@@ -199,7 +199,7 @@ answers, and section results.
     sweep reads holds each section's answers as last saved while that section was open and on its clock. The
     whole-attempt `ExamAttemptDraftService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
 - **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
-  `ExamAttempt.settle`, which `ExamAttemptSectionService` calls through one private step, `settleAndAnnounce`, from
+  `ExamAttempt.settle`, which the section services call through one step, `ExamAttemptSettlementService.settleAndAnnounce`, from
   every path: a section's hand-in or skip, `markAnswer` and `sweep`. When that step moves the attempt
   to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
   being false for a practice - as `ExamAttemptScoringService.scoreAttempt` does for a single sitting, listeners running after
@@ -296,7 +296,7 @@ answers, and section results.
   above, the import validation and direct media upload (`ExamImportController`, `ExamMediaUploadService`), the
   attempt's `deadlineAt` on `ExamAttemptResult`/`ExamAttemptResponse`, and everything unrelated to Writing/Speaking.
   The other core of commit `0b534a5` is not here: no `ExamSectionController`/`ExamSectionService`/sweeper/listener
-  (`ExamAttemptSectionService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
+  (`ExamAttemptSectionService`, `ExamSectionHandInService`, `ExamAttemptSettlementService`, `ExamSectionSweepService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
   (`exam_answer_uploads`: V108 created it and V114 drops it; recordings use the deterministic keys of
   `ExamRecordingService`), and no `ProductiveGradingEngine`/`GradingReports`; `GET /api/exam-attempts/{id}/sections`, the
   per-section draft route, `/recordings` and `/recordings/{uploadId}/seal` are served by our engine ("Learner routes"). Columns

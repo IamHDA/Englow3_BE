@@ -57,6 +57,9 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
     private ExamAttemptSectionService sections;
 
     @Autowired
+    private ExamSectionSweepService sweeper;
+
+    @Autowired
     private AnswerGradingService grading;
 
     @Autowired
@@ -228,7 +231,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
                  {"questionId":"%s","selectedOptionIds":[],"textAnswer":"What I had typed"}]
                 """.formatted(taskOneQuestion, taskTwoQuestion)).update();
 
-        sections.sweep(started.id());
+        sweeper.sweep(started.id());
 
         assertThat(jdbc.sql("select status from attempt_section_results where exam_attempt_id = :id")
                 .param("id", started.id()).query(String.class).single()).isEqualTo("SUBMITTED");

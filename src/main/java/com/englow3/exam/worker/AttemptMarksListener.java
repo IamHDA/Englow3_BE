@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.exam.service.ExamAttemptSettlementService;
 import com.englow3.grading.api.AnswerGraded;
 
 import lombok.RequiredArgsConstructor;
@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AttemptMarksListener {
 
-    private final ExamAttemptSectionService sections;
+    private final ExamAttemptSettlementService sections;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAnswerGraded(AnswerGraded event) {

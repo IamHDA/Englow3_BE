@@ -9,12 +9,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.englow3.exam.service.ExamAttemptSectionService;
+import com.englow3.exam.service.ExamAttemptSettlementService;
 import com.englow3.grading.api.AnswerGraded;
 
 class AttemptMarksListenerTest {
 
-    private final ExamAttemptSectionService sections = mock(ExamAttemptSectionService.class);
+    private final ExamAttemptSettlementService sections = mock(ExamAttemptSettlementService.class);
     private final AttemptMarksListener listener = new AttemptMarksListener(sections);
 
     @Test
