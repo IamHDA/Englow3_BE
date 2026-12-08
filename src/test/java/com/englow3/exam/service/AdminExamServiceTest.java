@@ -1,5 +1,6 @@
 package com.englow3.exam.service;
 
+import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -50,7 +52,7 @@ class AdminExamServiceTest {
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final PresignedUrlResolver presignedUrls = mock(PresignedUrlResolver.class);
     private final AdminExamService service = new AdminExamService(examRepo, examPaperQuery, userDirectory,
-            presignedUrls, EXAM_BUCKET, mock(ExamContentService.class), Duration.ofHours(1));
+            presignedUrls, EXAM_BUCKET, mock(ExamContentService.class), Duration.ofHours(1), Clock.systemUTC());
     private final UUID adminId = UUID.randomUUID();
 
     @BeforeEach
@@ -224,7 +226,7 @@ class AdminExamServiceTest {
         CreateExamCommand command = command();
         return Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), UUID.randomUUID());
+                command.passScore(), UUID.randomUUID(), Instant.now());
     }
 
     private static CreateExamCommand command() {

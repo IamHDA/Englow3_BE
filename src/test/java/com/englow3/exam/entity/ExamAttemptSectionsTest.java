@@ -24,7 +24,7 @@ class ExamAttemptSectionsTest {
 
     private static Exam paper(Integer windowSeconds) {
         Exam exam = Exam.draft("IELTS Test", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("9.00"), null, UUID.randomUUID());
+                new BigDecimal("9.00"), null, UUID.randomUUID(), Instant.now());
         if (windowSeconds != null) {
             exam.allowSittingsOver(windowSeconds);
         }

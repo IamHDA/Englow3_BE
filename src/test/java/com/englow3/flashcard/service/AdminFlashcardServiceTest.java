@@ -61,7 +61,7 @@ class AdminFlashcardServiceTest {
 
     @BeforeEach
     void setUp() {
-        set = FlashcardSet.draft("toeic-unit-1", "TOEIC Unit 1", "", "TOEIC", "B1", authorId);
+        set = FlashcardSet.draft("toeic-unit-1", "TOEIC Unit 1", "", "TOEIC", "B1", authorId, Instant.now());
         when(userDirectory.requireCurrentUserId()).thenReturn(authorId);
         when(setRepo.findByIdForUpdate(set.getId())).thenReturn(Optional.of(set));
         when(setRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
