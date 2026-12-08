@@ -352,9 +352,9 @@ class FriendshipIntegrationTest extends PostgresIntegrationTest {
         SignedIn.as(jdbc, staff);
 
         assertThatThrownBy(() -> friendshipService.searchLearners("ab", PageRequest.of(0, 20))).isInstanceOfSatisfying(
-                ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
+                ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
         assertThatThrownBy(() -> sendAs(staff, learner)).isInstanceOfSatisfying(ForbiddenException.class,
-                e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
+                e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
     }
 
     @Test

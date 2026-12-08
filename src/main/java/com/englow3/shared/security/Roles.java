@@ -26,7 +26,7 @@ public final class Roles {
 
     public static void requireBackOffice(CurrentUser currentUser) {
         if (!currentUser.hasRole(ADMIN) && !currentUser.hasRole(STAFF)) {
-            throw new ForbiddenException("ACCESS_DENIED", "Back-office access required");
+            throw new ForbiddenException("Back-office access required");
         }
     }
 }

@@ -131,7 +131,7 @@ class FriendshipServiceTest {
             when(publicProfileReader.lockLearners(anyCollection())).thenReturn(Set.of(other));
 
             assertThatThrownBy(() -> service.sendRequest(new SendFriendRequestCommand(other))).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             verify(friendshipRepo, never()).lockPair(anyString());
         }
 
@@ -241,7 +241,7 @@ class FriendshipServiceTest {
             when(publicProfileReader.isLearner(me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.accept(requestId)).isInstanceOfSatisfying(ForbiddenException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
+                    e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             verifyNoInteractions(friendshipRepo);
         }
 
@@ -454,7 +454,7 @@ class FriendshipServiceTest {
             when(publicProfileReader.isLearner(me)).thenReturn(false);
 
             assertThatThrownBy(() -> service.searchLearners("an", PageRequest.of(0, 20))).isInstanceOfSatisfying(
-                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("FRIENDSHIP_LEARNERS_ONLY"));
+                    ForbiddenException.class, e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             verify(publicProfileReader, never()).searchLearners(anyString(), anyCollection(), any(Pageable.class));
         }
     }

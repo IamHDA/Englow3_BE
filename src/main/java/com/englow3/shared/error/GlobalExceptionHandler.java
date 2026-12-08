@@ -60,7 +60,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ApiErrorResponse> onConcurrentUpdate(OptimisticLockingFailureException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(error("CONCURRENT_UPDATE", "The resource was modified concurrently, please retry"));
+                .body(error("CONTENT_CHANGED", "The resource was modified concurrently, please retry"));
     }
 
     @ExceptionHandler(PropertyReferenceException.class)

@@ -137,8 +137,7 @@ public class DictationLesson {
             }
             case PUBLISHED -> {
                 if (!callerIsAdministrator) {
-                    throw new ForbiddenException("DICTATION_LESSON_LIVE_ADMIN_ONLY",
-                            "Only an administrator can add to a published lesson");
+                    throw new ForbiddenException("Only an administrator can add to a published lesson");
                 }
             }
             case PENDING_REVIEW, ARCHIVED -> throw new ConflictException("DICTATION_LESSON_NOT_EDITABLE",
@@ -178,7 +177,7 @@ public class DictationLesson {
 
     public void archive() {
         if (status == DictationLessonStatus.ARCHIVED) {
-            throw new ConflictException("DICTATION_LESSON_ALREADY_ARCHIVED", "This lesson is already archived");
+            throw new ConflictException("ALREADY_ARCHIVED", "This lesson is already archived");
         }
         this.status = DictationLessonStatus.ARCHIVED;
     }

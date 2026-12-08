@@ -41,7 +41,7 @@ public class ExamAttemptDraft {
 
     public void replace(long expected, String answers, Instant now) {
         if (expected != revision) {
-            throw new ConflictException("EXAM_DRAFT_CHANGED", "Another tab changed the answers. Reload the draft");
+            throw new ConflictException("CONTENT_CHANGED", "Another tab changed the answers. Reload the draft");
         }
         this.answers = answers;
         this.savedAt = now;

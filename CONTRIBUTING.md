@@ -132,6 +132,10 @@ Before adding a feature, identify the owning module and tables in
 - `GlobalExceptionHandler` is the only place that maps domain failures to HTTP.
 - Every missing resource is a `NotFoundException(message)`: the code is always `NOT_FOUND`
   and the message names what is missing.
+- Every refusal is a `ForbiddenException(message)`: the code is always `ACCESS_DENIED`
+  and the message says why. A record that changed since the caller read it is
+  `CONTENT_CHANGED`, whatever the record. Do not add a module-specific code for a failure
+  the client handles the same way everywhere.
 - Write role checks with `shared.security.Roles`: `@PreAuthorize(Roles.ADMIN_ONLY)` or
   `@PreAuthorize(Roles.BACK_OFFICE)`, `currentUser.hasRole(Roles.ADMIN)`, and
   `Roles.requireBackOffice(currentUser)` inside a service. Do not spell role names as strings.

@@ -149,7 +149,7 @@ public class AnswerGrading extends BasePersistedEntity {
 
     private void requireReviewer(UUID reviewerId, String note) {
         if (reviewerId.equals(submittedBy)) {
-            throw new ForbiddenException("REVIEW_OWN_SUBMISSION", "A reviewer cannot grade their own submission");
+            throw new ForbiddenException("A reviewer cannot grade their own submission");
         }
         if (note == null || note.isBlank()) {
             throw new BadRequestException("REVIEW_NOTE_REQUIRED", "Explain the assessment");

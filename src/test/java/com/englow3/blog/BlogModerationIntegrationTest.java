@@ -590,7 +590,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
 
         for (BlogModerationActionType action : BlogModerationActionType.values()) {
             assertThatThrownBy(() -> actOnPost(staff, post, action)).isInstanceOfSatisfying(ForbiddenException.class,
-                    e -> assertThat(e.getCode()).isEqualTo("BLOG_MODERATION_OWN_CONTENT"));
+                    e -> assertThat(e.getCode()).isEqualTo("ACCESS_DENIED"));
             assertThatThrownBy(() -> act(staff, BlogTargetType.COMMENT, comment, action, "Mine"))
                     .isInstanceOf(ForbiddenException.class);
         }
@@ -1246,7 +1246,7 @@ class BlogModerationIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> postService.update(post,
                 new com.englow3.blog.dto.command.SavePostCommand(marker + " edited", "new text", List.of(), openedAt)))
                         .isInstanceOfSatisfying(ConflictException.class,
-                                e -> assertThat(e.getCode()).isEqualTo("BLOG_POST_STALE"));
+                                e -> assertThat(e.getCode()).isEqualTo("CONTENT_CHANGED"));
         assertThat(statusOf("blog_posts", post)).isEqualTo("HIDDEN");
     }
 }

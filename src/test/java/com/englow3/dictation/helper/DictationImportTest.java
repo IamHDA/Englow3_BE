@@ -181,14 +181,14 @@ class DictationImportTest {
         void refusesSomethingThatIsNotAShadowingBatch() {
             assertThatThrownBy(() -> DictationImport.read(MAPPER, "[{\"clip_id\":\"x\"}]"))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("DICTATION_IMPORT_NOT_A_BATCH");
+                    .isEqualTo("IMPORT_WRONG_SHAPE");
         }
 
         @Test
         void refusesSomethingThatIsNotJson() {
             assertThatThrownBy(() -> DictationImport.read(MAPPER, "clip_id,text"))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("DICTATION_IMPORT_UNREADABLE");
+                    .isEqualTo("IMPORT_UNREADABLE");
         }
 
         @Test

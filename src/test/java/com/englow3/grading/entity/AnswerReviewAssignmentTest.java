@@ -88,7 +88,7 @@ class AnswerReviewAssignmentTest {
     void nobodyIsAssignedTheirOwnSubmission() {
         assertThatThrownBy(() -> AnswerReviewAssignment.assign(needsReview(), learner, administrator, "note", NOW))
                 .isInstanceOf(ForbiddenException.class)
-                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_OWN_SUBMISSION"));
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
     }
 
     @Test

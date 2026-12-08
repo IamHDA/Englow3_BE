@@ -348,7 +348,7 @@ class ExamTest {
             exam.archive();
 
             assertThatThrownBy(exam::archive).isInstanceOf(ConflictException.class)
-                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_ALREADY_ARCHIVED");
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ALREADY_ARCHIVED");
         }
 
         @Test
@@ -507,7 +507,7 @@ class ExamTest {
 
             assertThatThrownBy(() -> exam.reject(REVIEWER_ID, "   ", Instant.now()))
                     .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                    .isEqualTo("EXAM_REVIEW_NOTE_REQUIRED");
+                    .isEqualTo("REVIEW_NOTE_REQUIRED");
         }
 
         /** A refused rejection must not half-apply: the paper stays in the queue instead of landing in REJECTED. */

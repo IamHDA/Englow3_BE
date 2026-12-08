@@ -37,7 +37,7 @@ public class AnswerReviewAssignment extends BasePersistedEntity {
                     "Only a grading waiting for a person can be assigned, and it is " + grading.getStatus());
         }
         if (reviewerId.equals(grading.getSubmittedBy())) {
-            throw new ForbiddenException("REVIEW_OWN_SUBMISSION", "A learner cannot review their own submission");
+            throw new ForbiddenException("A learner cannot review their own submission");
         }
         if (note == null || note.isBlank() || note.strip().length() > MAX_NOTE_LENGTH) {
             throw new BadRequestException("REVIEW_NOTE_REQUIRED",

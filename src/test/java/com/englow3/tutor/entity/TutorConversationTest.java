@@ -119,8 +119,7 @@ class TutorConversationTest {
             conversation.archive(Instant.now());
 
             assertThatThrownBy(() -> conversation.archive(Instant.now())).isInstanceOf(ConflictException.class)
-                    .extracting(e -> ((ConflictException) e).getCode())
-                    .isEqualTo("TUTOR_CONVERSATION_ALREADY_ARCHIVED");
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ALREADY_ARCHIVED");
         }
     }
 }

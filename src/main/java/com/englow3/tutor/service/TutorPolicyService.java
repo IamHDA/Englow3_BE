@@ -39,7 +39,7 @@ public class TutorPolicyService {
 
     private void requireAdmin() {
         if (!currentUser.hasRole(Roles.ADMIN))
-            throw new ForbiddenException("ACCESS_DENIED", "Administrator access required");
+            throw new ForbiddenException("Administrator access required");
     }
 
     @Transactional(readOnly = true)
@@ -77,7 +77,7 @@ public class TutorPolicyService {
         policyRepo.ensure(scope);
         var before = policyRepo.read(scope, true);
         if (before.version() != command.version())
-            throw new ConflictException("TUTOR_POLICY_STALE", "Reload the latest policy before saving");
+            throw new ConflictException("CONTENT_CHANGED", "Reload the latest policy before saving");
         // ------------- [3]. Save and audit the change -------------
         policyRepo.save(scope, command.accepting(), command.allowedModes().stream().distinct().toList());
         auditRepo.save(TutorAudit.record(users.requireCurrentUserId(),

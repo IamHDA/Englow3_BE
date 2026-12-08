@@ -264,7 +264,7 @@ public class Exam extends BasePersistedEntity {
 
     public void archive() {
         if (status == ExamStatus.ARCHIVED) {
-            throw new ConflictException("EXAM_ALREADY_ARCHIVED", "This paper is already archived");
+            throw new ConflictException("ALREADY_ARCHIVED", "This paper is already archived");
         }
         this.status = ExamStatus.ARCHIVED;
     }

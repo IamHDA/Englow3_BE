@@ -55,7 +55,7 @@ public class Friendship extends BasePersistedEntity {
     public void accept(UUID actorId, Instant now) {
         requirePending();
         if (!actorId.equals(addresseeId)) {
-            throw new ForbiddenException("FRIEND_REQUEST_NOT_ADDRESSEE", "Only the person invited can accept");
+            throw new ForbiddenException("Only the person invited can accept");
         }
         status = FriendshipStatus.ACCEPTED;
         acceptedAt = now;
@@ -106,7 +106,7 @@ public class Friendship extends BasePersistedEntity {
 
     private void requireInvolved(UUID actorId) {
         if (!involves(actorId)) {
-            throw new ForbiddenException("FRIENDSHIP_NOT_INVOLVED", "This is not your friendship");
+            throw new ForbiddenException("This is not your friendship");
         }
     }
 }

@@ -48,7 +48,7 @@ class GlobalExceptionHandlerTest {
                     .onConcurrentUpdate(new OptimisticLockingFailureException("stale"));
 
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-            assertThat(response.getBody().code()).isEqualTo("CONCURRENT_UPDATE");
+            assertThat(response.getBody().code()).isEqualTo("CONTENT_CHANGED");
         }
 
         @Test

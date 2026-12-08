@@ -32,7 +32,7 @@ class ExamMediaUploadServiceTest {
 
     @Test
     void neverSignsForAnotherAuthorsOrLockedPaper() {
-        doThrow(new ForbiddenException("CONTENT_NOT_OWNED", "Not owned")).when(exams).requireMediaAccess(exam);
+        doThrow(new ForbiddenException("Not owned")).when(exams).requireMediaAccess(exam);
         assertThatThrownBy(() -> service.ticket(exam, "image/png", 100)).isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(storage);
     }
