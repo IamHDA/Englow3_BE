@@ -199,8 +199,7 @@ public class OnboardingService {
 
     private User lockCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
-        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
-                "No user is linked to auth provider id %s".formatted(authProviderId)));
+        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(UserNotFound::forSignIn);
     }
 
     private LearnerProfile profileOf(User user) {

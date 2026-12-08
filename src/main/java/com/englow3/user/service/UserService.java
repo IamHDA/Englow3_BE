@@ -13,7 +13,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.englow3.shared.error.BadRequestException;
-import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
 import com.englow3.shared.storage.ImageFileHeader;
 import com.englow3.shared.storage.ObjectStorageClient;
@@ -137,7 +136,6 @@ public class UserService {
 
     private User lockCurrentUser() {
         UUID authProviderId = currentUser.authProviderId();
-        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND",
-                "No user is linked to auth provider id %s".formatted(authProviderId)));
+        return userRepo.lockByAuthProviderId(authProviderId).orElseThrow(UserNotFound::forSignIn);
     }
 }

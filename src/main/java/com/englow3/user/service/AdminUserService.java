@@ -43,7 +43,7 @@ public class AdminUserService {
             throw new ConflictException("SELF_ROLE_CHANGE_NOT_ALLOWED",
                     "Ask another administrator to change your role");
         // ------------- [3]. Lock the user and change the role -------------
-        User user = userRepo.lockById(id).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = userRepo.lockById(id).orElseThrow(UserNotFound::byId);
         user.changeRole(expected, replacement);
         userRepo.flush();
         return AdminUserResult.of(user);
