@@ -141,6 +141,7 @@ public class DailyPathService {
     }
 
     static Optional<DailyPlan.Candidate> roadmapCandidate(RoadmapTodayReader.TodayItem item) {
+        // ------------- [1]. Map the roadmap item to a daily task kind -------------
         Integer percent = item.percentDone() == 0 ? null : item.percentDone();
         DailyTaskKind kind = switch (item.kind()) {
             case "FLASHCARD_SET" -> DailyTaskKind.FLASHCARD_REVIEW;
@@ -151,6 +152,7 @@ public class DailyPathService {
         if (kind == null || ("EXAM_PART".equals(item.kind()) && item.examId() == null)) {
             return Optional.empty();
         }
+        // ------------- [2]. Build the candidate; an exam part points at its exam -------------
         return Optional.of("EXAM_PART".equals(item.kind())
                 ? new DailyPlan.Candidate(kind, item.examId(), item.title(), 1, 0, percent, item.contentId())
                 : new DailyPlan.Candidate(kind, item.contentId(), item.title(), 1, 0, percent));

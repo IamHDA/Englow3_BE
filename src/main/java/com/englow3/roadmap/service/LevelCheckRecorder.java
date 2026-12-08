@@ -25,9 +25,11 @@ public class LevelCheckRecorder {
     private final Clock clock;
 
     public void record(UUID userId, UUID examAttemptId) {
+        // ------------- [1]. Only a scored, full sitting of a level-check paper counts -------------
         sittings.read(examAttemptId, userId)
                 .filter(sitting -> LEVEL_CHECK_PAPER.equals(sitting.examType()) && sitting.scored() && sitting.full())
                 .ifPresent(sitting -> {
+                    // ------------- [2]. Read the level from the section bands -------------
                     var level = LevelCheckReading
                             .of(sitting.sections(), true,
                                     bands.asOf(sitting.scoredAt() == null ? clock.instant() : sitting.scoredAt()))
@@ -35,6 +37,7 @@ public class LevelCheckRecorder {
                     if (level == null) {
                         return;
                     }
+                    // ------------- [3]. Record it on the learner profile and the roadmap -------------
                     placementRecorder.recordLevelCheck(userId, sitting.attemptId(), level.name(), sitting.startedAt());
                     progression.recordLevelCheck(userId, sitting.attemptId(), sitting.startedAt(), level);
                 });

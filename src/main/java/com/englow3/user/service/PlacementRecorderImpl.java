@@ -61,6 +61,7 @@ public class PlacementRecorderImpl implements PlacementRecorder {
     @Override
     @Transactional
     public void recordLevelCheck(UUID userId, UUID examAttemptId, String level, Instant measuredAt) {
+        // ------------- [1]. Lock the user and the learner profile; a deleted user is skipped -------------
         CertificateLevel measured = CertificateLevel.valueOf(level);
         User user = userRepo.lockById(userId).orElse(null);
         if (user == null) {
@@ -68,9 +69,11 @@ public class PlacementRecorderImpl implements PlacementRecorder {
         }
         LearnerProfile profile = learnerProfileRepo.lockByUserId(userId)
                 .orElseGet(() -> learnerProfileRepo.save(LearnerProfile.forUser(userId)));
+        // ------------- [2]. Record the level unless a newer measurement is already there -------------
         if (!profile.acceptMeasurement(examAttemptId, measuredAt, true))
             return;
         profile.recordLevelCheck(measured, examAttemptId);
+        // ------------- [3]. Move onboarding past the current-level step -------------
         if (user.getOnboardingStep() == OnboardingStep.CURRENT_LEVEL) {
             user.moveTo(OnboardingStep.LEARNING_GOAL);
         }

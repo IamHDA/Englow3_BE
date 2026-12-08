@@ -170,12 +170,14 @@ public class ExamAttemptSectionService {
     }
 
     private void requireMarkingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
+        // ------------- [1]. Only opening a Writing or Speaking section of a live attempt is checked -------------
         SectionType sectionType = section.getSectionType();
         if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS
                 || section.getStatus() != AttemptSectionStatus.NOT_STARTED
                 || (sectionType != SectionType.WRITING && sectionType != SectionType.SPEAKING)) {
             return;
         }
+        // ------------- [2]. Count the answers AI must mark and check today's allowance -------------
         long productive = gradingQuery.load(attempt).stream()
                 .filter(question -> question.sectionType() == sectionType && question.questionType().isProductive())
                 .count();

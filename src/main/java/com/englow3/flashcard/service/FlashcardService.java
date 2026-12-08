@@ -127,15 +127,18 @@ public class FlashcardService {
 
     @Transactional(readOnly = true)
     public List<FlashcardResult> studyQueue(UUID setId, int limit) {
+        // ------------- [1]. The caller must be able to see the set -------------
         UUID userId = userDirectory.requireCurrentUserId();
         requireVisibleSet(setId, userId);
         Instant now = clock.instant();
 
+        // ------------- [2]. Due cards first -------------
         List<FlashcardResult> due = reviewRepo.findDueCardsInSet(userId, setId, now, Limit.of(limit)).stream()
                 .map(row -> resultOf((Flashcard) row[0], (FlashcardReview) row[1])).toList();
         if (due.size() >= limit) {
             return due;
         }
+        // ------------- [3]. Fill the rest with cards never seen -------------
         List<FlashcardResult> unseen = cardRepo.findUnseenInSet(userId, setId, Limit.of(limit - due.size())).stream()
                 .map(card -> resultOf(card, null)).toList();
 

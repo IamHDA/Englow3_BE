@@ -31,8 +31,10 @@ public class AdminUserService {
 
     @Transactional
     public AdminUserResult changeRole(UUID id, Role expected, Role replacement) {
+        // ------------- [1]. Both roles must be given -------------
         if (expected == null || replacement == null)
             throw new BadRequestException("ROLE_CHANGE_INVALID", "Choose both roles");
+        // ------------- [2]. Serialise role changes; only an administrator, never on themselves -------------
         UUID actor = directory.requireCurrentUserId();
         userRepo.lockRoleChanges();
         if (userRepo.findById(actor).map(User::getRole).orElse(null) != Role.ADMIN)
@@ -40,6 +42,7 @@ public class AdminUserService {
         if (actor.equals(id))
             throw new ConflictException("SELF_ROLE_CHANGE_NOT_ALLOWED",
                     "Ask another administrator to change your role");
+        // ------------- [3]. Lock the user and change the role -------------
         User user = userRepo.lockById(id).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
         user.changeRole(expected, replacement);
         userRepo.flush();

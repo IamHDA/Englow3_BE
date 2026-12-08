@@ -80,16 +80,20 @@ public class TutorReplyHandler implements AiJobHandler {
     }
 
     private String generate(UUID messageId, JsonNode request) {
+        // ------------- [1]. Read the prompts from the job -------------
         String system = request.path("systemPrompt").asString("");
         String user = request.path("userPrompt").asString("");
+        // ------------- [2]. No turns: answer with one plain call -------------
         // Every job queued today carries "messages"; only jobs queued by an older build lack it.
         if (!request.path("messages").isArray()) {
             return llmClient.generate(system, user, TEMPERATURE, MAX_OUTPUT_TOKENS);
         }
+        // ------------- [3]. Rebuild the conversation turns -------------
         List<LlmClient.Turn> turns = new ArrayList<>();
         for (JsonNode turn : request.path("messages")) {
             turns.add(new LlmClient.Turn(turn.path("role").asString(""), turn.path("content").asString("")));
         }
+        // ------------- [4]. Send in one call, or stream when streaming is on -------------
         if (!streamingEnabled) {
             return llmClient.generateTurns(system, user, turns, TEMPERATURE, MAX_OUTPUT_TOKENS);
         }
