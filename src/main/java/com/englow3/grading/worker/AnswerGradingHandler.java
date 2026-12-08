@@ -16,6 +16,7 @@ import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.helper.GradingRubric;
 import com.englow3.grading.service.AnswerGradingService;
 import com.englow3.shared.error.DomainException;
+import com.englow3.shared.storage.AudioFileHeader;
 import com.englow3.shared.storage.ObjectStorageClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -54,8 +55,7 @@ public class AnswerGradingHandler implements AiJobHandler {
             // ------------- [2]. Speaking: transcribe and assess the recording -------------
             if (skill == GradingSkill.SPEAKING) {
                 byte[] audio = storage.download(bucket, input.path("objectKey").asString(""));
-                if (audio.length < 44 || audio[0] != 'R' || audio[1] != 'I' || audio[2] != 'F' || audio[3] != 'F'
-                        || audio[8] != 'W' || audio[9] != 'A' || audio[10] != 'V' || audio[11] != 'E') {
+                if (audio.length < 44 || !AudioFileHeader.matches(audio, "audio/wav")) {
                     return Outcome.permanentFailure("RECORDING_INVALID", "The file is not WAV audio");
                 }
                 acoustic = mapper.readTree(speech.assess(audio, "audio/wav", "en-US", null));
