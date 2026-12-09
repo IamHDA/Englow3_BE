@@ -172,6 +172,11 @@ app:
     cleanup-enabled: ${BLOG_CLEANUP_ENABLED:true}
     cleanup-delay: ${BLOG_CLEANUP_DELAY:1h}
 
+  authoring-draft:
+    # Removes editor autosave drafts nobody has written for 30 days.
+    cleanup-enabled: ${AUTHORING_DRAFT_CLEANUP_ENABLED:true}
+    cleanup-delay: ${AUTHORING_DRAFT_CLEANUP_DELAY:24h}
+
 server:
   port: ${PORT:${SERVER_PORT:8080}}
 
