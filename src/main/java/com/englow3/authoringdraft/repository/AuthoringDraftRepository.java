@@ -1,7 +1,6 @@
 package com.englow3.authoringdraft.repository;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.englow3.authoringdraft.api.DraftContentType;
-import com.englow3.authoringdraft.dto.projection.AuthoringDraftSummaryRow;
 import com.englow3.authoringdraft.entity.AuthoringDraft;
 
 /** A null {@code contentId} below is the author's not-yet-created content, which no other row can match. */
@@ -22,9 +20,6 @@ public interface AuthoringDraftRepository extends JpaRepository<AuthoringDraft, 
             UUID contentId);
 
     long countByAuthorUserId(UUID authorUserId);
-
-    /** Without the documents, which can be 2 MB each. */
-    List<AuthoringDraftSummaryRow> findByAuthorUserIdOrderBySavedAtDesc(UUID authorUserId);
 
     // Bulk deletes, not entity deletes: a draft written by another tab meanwhile must not fail the caller's save.
     @Modifying

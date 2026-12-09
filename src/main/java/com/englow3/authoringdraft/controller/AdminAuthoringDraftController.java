@@ -1,6 +1,5 @@
 package com.englow3.authoringdraft.controller;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.authoringdraft.dto.request.SaveAuthoringDraftRequest;
 import com.englow3.authoringdraft.dto.response.AuthoringDraftResponse;
-import com.englow3.authoringdraft.dto.response.AuthoringDraftSummaryResponse;
 import com.englow3.authoringdraft.dto.response.SavedAuthoringDraftResponse;
 import com.englow3.authoringdraft.service.AuthoringDraftService;
 import com.englow3.shared.error.BadRequestException;
@@ -37,12 +35,6 @@ class AdminAuthoringDraftController {
     private static final String NEW_CONTENT = "new";
 
     private final AuthoringDraftService draftService;
-
-    @GetMapping
-    @Operation(operationId = "listAuthoringDrafts")
-    ResponseEntity<List<AuthoringDraftSummaryResponse>> mine() {
-        return ResponseEntity.ok(draftService.listMine().stream().map(AuthoringDraftSummaryResponse::from).toList());
-    }
 
     @GetMapping("/{type}/{contentId}")
     @Operation(operationId = "getAuthoringDraft")

@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.authoringdraft.dto.result.AuthoringDraftResult;
-import com.englow3.authoringdraft.dto.result.AuthoringDraftSummaryResult;
 import com.englow3.authoringdraft.dto.result.SavedAuthoringDraftResult;
 import com.englow3.authoringdraft.service.AuthoringDraftService;
 import com.englow3.config.SecurityConfig;
@@ -92,7 +91,7 @@ class AdminAuthoringDraftControllerTest {
 
     @Test
     void aLearnerIsTurnedAwayFromEveryRouteWithAccessDenied() throws Exception {
-        for (MockHttpServletRequestBuilder request : List.of(get(BASE), get(BASE + "/EXAM/new"),
+        for (MockHttpServletRequestBuilder request : List.of(get(BASE + "/EXAM/new"),
                 json(put(BASE + "/EXAM/new"), "{\"document\":{}}"), delete(BASE + "/EXAM/new"))) {
             mockMvc.perform(as("LEARNER", request)).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -104,7 +103,7 @@ class AdminAuthoringDraftControllerTest {
     @ParameterizedTest
     @ValueSource(strings = { "STAFF", "ADMIN" })
     void staffAndAdminAreLetIn(String role) throws Exception {
-        mockMvc.perform(as(role, get(BASE))).andExpect(status().isOk());
+        mockMvc.perform(as(role, get(BASE + "/EXAM/new"))).andExpect(status().isNoContent());
     }
 
     // --- reading ---------------------------------------------------------------------------------------------------
@@ -136,20 +135,6 @@ class AdminAuthoringDraftControllerTest {
         mockMvc.perform(asStaff(get(BASE + "/DICTATION_LESSON/new"))).andExpect(status().isNoContent());
 
         verify(draftService).find(DraftContentType.DICTATION_LESSON, null);
-    }
-
-    @Test
-    void listingAnswersTheTypeContentIdAndSavedAtOfEachDraftWithNullForNewContent() throws Exception {
-        when(draftService.listMine())
-                .thenReturn(List.of(new AuthoringDraftSummaryResult(DraftContentType.EXAM, content, savedAt),
-                        new AuthoringDraftSummaryResult(DraftContentType.FLASHCARD_SET, null, savedAt)));
-
-        mockMvc.perform(asStaff(get(BASE))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].type").value("EXAM"))
-                .andExpect(jsonPath("$[0].contentId").value(content.toString()))
-                .andExpect(jsonPath("$[0].savedAt").value("2026-12-09T10:00:00Z"))
-                .andExpect(jsonPath("$[1].type").value("FLASHCARD_SET"))
-                .andExpect(jsonPath("$[1].contentId").doesNotExist());
     }
 
     // --- writing ---------------------------------------------------------------------------------------------------

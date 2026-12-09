@@ -21,7 +21,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.englow3.authoringdraft.api.DraftContentType;
-import com.englow3.authoringdraft.dto.result.AuthoringDraftSummaryResult;
 import com.englow3.authoringdraft.service.AuthoringDraftService;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.support.LearnerFixture;
@@ -199,23 +198,8 @@ class AuthoringDraftIntegrationTest extends PostgresIntegrationTest {
             signedInStaff();
 
             assertThat(service.find(DraftContentType.EXAM, content)).isEmpty();
-            assertThat(service.listMine()).isEmpty();
             assertThat(service.save(DraftContentType.EXAM, content, null, document("{\"title\":\"theirs\"}")).version())
                     .isZero();
-        }
-
-        @Test
-        void listsTheCallersDraftsNewestFirstIncludingNewContentAsNull() {
-            signedInStaff();
-            UUID content = UUID.randomUUID();
-            service.save(DraftContentType.EXAM, content, null, document("{}"));
-            service.save(DraftContentType.FLASHCARD_SET, null, null, document("{}"));
-
-            List<AuthoringDraftSummaryResult> mine = service.listMine();
-
-            assertThat(mine).extracting(AuthoringDraftSummaryResult::type, AuthoringDraftSummaryResult::contentId)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple(DraftContentType.FLASHCARD_SET, null),
-                            org.assertj.core.groups.Tuple.tuple(DraftContentType.EXAM, content));
         }
 
         @Test
