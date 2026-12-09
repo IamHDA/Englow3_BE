@@ -100,9 +100,9 @@ public class RoadmapPlanner {
     private void requirePlannable(LearningRoadmap roadmap) {
         String refusal = refusal(roadmap);
         if (refusal != null) {
-            throw new ConflictException(refusal, refusal.equals("ROADMAP_AI_DISABLED")
-                    ? "Roadmap planning is turned off right now"
-                    : "The target date has passed; choose a new date for your goal");
+            throw new ConflictException(refusal,
+                    refusal.equals("ROADMAP_AI_DISABLED") ? "Roadmap planning is turned off right now"
+                            : "The target date has passed; choose a new date for your goal");
         }
     }
 
