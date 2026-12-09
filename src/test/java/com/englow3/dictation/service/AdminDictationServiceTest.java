@@ -299,6 +299,15 @@ class AdminDictationServiceTest {
         }
 
         @Test
+        void dropsEveryAuthorsDraftOnceTheLessonIsPublishedStraightFromDraft() {
+            when(sentenceRepo.countByDictationLessonId(lesson.getId())).thenReturn(8L);
+
+            service.publish(lesson.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.DICTATION_LESSON, lesson.getId());
+        }
+
+        @Test
         void dropsEveryAuthorsDraftOnceTheLessonIsArchived() {
             service.archive(lesson.getId());
 

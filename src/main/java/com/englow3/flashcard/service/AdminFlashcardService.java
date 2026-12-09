@@ -127,6 +127,7 @@ public class AdminFlashcardService {
     public ContentReviewResult publish(UUID setId) {
         FlashcardSet set = requireSetForUpdate(setId);
         set.publish(cardRepo.countByFlashcardSetId(setId), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.FLASHCARD_SET, setId);
         return reviewStateOf(set);
     }
 

@@ -273,6 +273,21 @@ class ExamReviewServiceTest {
     }
 
     @Test
+    void dropsEveryAuthorsAutosaveDraftOnceThePaperIsPublishedStraightFromDraft() {
+        Exam exam = productiveDraft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
+
+        service.publish(new PublishExamCommand(exam.getId()));
+
+        verify(authoringDrafts).discardAll(DraftContentType.EXAM, exam.getId());
+    }
+
+    @Test
     void dropsEveryAuthorsAutosaveDraftOnceThePaperIsArchived() {
         Exam exam = AdminExamServiceTest.draft();
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));

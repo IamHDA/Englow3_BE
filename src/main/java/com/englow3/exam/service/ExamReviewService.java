@@ -47,6 +47,7 @@ public class ExamReviewService {
         exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
                 examRepo.countProductiveSections(exam.getId()), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.EXAM, exam.getId());
         return ExamResult.of(exam);
     }
 
