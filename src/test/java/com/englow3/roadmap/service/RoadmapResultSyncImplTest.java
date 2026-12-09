@@ -53,6 +53,21 @@ class RoadmapResultSyncImplTest {
         order.verify(progression).recordLatestMockSitting(roadmap);
     }
 
+    /** The sweep records results only: a behind-schedule replan waits for the learner to open the roadmap. */
+    @Test
+    void theSweepRecordsMockResultsWithoutCatchingUpTheSchedule() {
+        UUID token = UUID.randomUUID();
+        LearningRoadmap roadmap = LearningRoadmap.forCertificate(UUID.randomUUID(), learner, "IELTS",
+                new BigDecimal("6.5"), null, CefrLevel.B1, null, 60, token);
+        roadmap.activate(token, "stub", "v");
+        when(roadmapRepo.findById(roadmap.getId())).thenReturn(Optional.of(roadmap));
+
+        sync.refreshRoadmap(roadmap.getId());
+
+        verify(progression).recordLatestMockSitting(roadmap);
+        verify(progression, never()).catchUp(any());
+    }
+
     @Test
     void theSweepOnlyLooksAtLevelCheckSittingsScoredWithinItsWindow() {
         SittingRef ref = new SittingRef(attempt, learner);
