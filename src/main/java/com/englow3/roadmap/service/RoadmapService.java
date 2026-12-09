@@ -45,6 +45,7 @@ import com.englow3.user.api.LearnerGoalReader;
 import com.englow3.user.api.LearnerGoalReader.Goal;
 import com.englow3.user.api.UserDirectory;
 
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -65,6 +66,7 @@ public class RoadmapService {
     private final UserDirectory userDirectory;
     private final StudyCalendar calendar;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     @Transactional
     public Optional<RoadmapResult> current() {
@@ -92,17 +94,20 @@ public class RoadmapService {
         }
 
         // ------------- [2]. Keep or adjust an open roadmap of this kind; supersede another kind -------------
-        Optional<LearningRoadmap> open = roadmapRepo.findOpen(userId)
-                .flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()));
+        Optional<LearningRoadmap> open = lockOpen(userId);
         if (open.isPresent()) {
             LearningRoadmap roadmap = open.get();
             if (sameKind(roadmap, goal)) {
-                if (sameTarget(roadmap, goal, targetLevel)) {
+                // A goal already written in whose adjustment failed is asked for again, not kept on the old stages.
+                boolean failedChange = roadmap.getStatus() == RoadmapStatus.ACTIVE && !roadmap.isAdjusting()
+                        && roadmap.getFailureCode() != null;
+                if (sameTarget(roadmap, goal, targetLevel) && !failedChange) {
                     return assemble(roadmap);
                 }
                 if (roadmap.getStatus() == RoadmapStatus.GENERATING) {
                     throw new ConflictException("ROADMAP_GENERATING", "Your roadmap is still being made");
                 }
+                requireAboveReached(roadmap, targetLevel);
                 roadmap.changeGoal(goal.targetScore(), targetLevel, goal.targetDate(), goal.dailyStudyMinutes());
                 planner.requestAdjustment(roadmap, AdjustmentReason.GOAL_CHANGED);
                 return assemble(roadmap);
@@ -127,9 +132,7 @@ public class RoadmapService {
     @Transactional
     public void abandon() {
         UUID userId = userDirectory.requireCurrentUserId();
-        LearningRoadmap roadmap = roadmapRepo.findOpen(userId)
-                .flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()))
-                .orElseThrow(() -> new NotFoundException("You have no roadmap in progress"));
+        LearningRoadmap roadmap = lockOpen(userId).orElseThrow(() -> new NotFoundException("You have no roadmap in progress"));
         roadmap.abandon(clock.instant());
     }
 
@@ -154,6 +157,28 @@ public class RoadmapService {
                 sitting.convertedScore(), clock.instant());
         progression.settle(context);
         return assemble(context.roadmap());
+    }
+
+    /** The open roadmap, locked and re-read: the unlocked read may be stale, and the lock returns that same instance. */
+    private Optional<LearningRoadmap> lockOpen(UUID userId) {
+        return roadmapRepo.findOpen(userId).flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()))
+                .filter(roadmap -> {
+                    entityManager.refresh(roadmap);
+                    return roadmap.getStatus().isOpen();
+                });
+    }
+
+    /** A level the learner has already passed can never be planned towards. */
+    private void requireAboveReached(LearningRoadmap roadmap, CefrLevel targetLevel) {
+        if (roadmap.getGoalType() != RoadmapGoalType.LEVEL) {
+            return;
+        }
+        stageRepo.findByRoadmapIdOrderByOrderNoAscCreatedAtAsc(roadmap.getId()).stream()
+                .filter(stage -> stage.getStatus() == RoadmapStageStatus.PASSED).reduce((first, last) -> last)
+                .filter(passed -> !targetLevel.isAbove(passed.getToLevel())).ifPresent(passed -> {
+                    throw new BadRequestException("ROADMAP_TARGET_ALREADY_REACHED",
+                            "You have already reached %s; choose a higher target".formatted(passed.getToLevel()));
+                });
     }
 
     private static boolean sameKind(LearningRoadmap roadmap, Goal goal) {

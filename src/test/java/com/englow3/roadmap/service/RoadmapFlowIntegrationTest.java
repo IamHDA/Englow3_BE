@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.englow3.ai.api.AiJobHandler.Outcome;
 import com.englow3.ai.client.LlmClient;
@@ -54,6 +55,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private RoadmapPlanWriter writer;
     @Autowired
+    private RoadmapPlanner planner;
+    @Autowired
     private ObjectMapper mapper;
     @Autowired
     private StudyCalendar calendar;
@@ -74,6 +77,8 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     @BeforeEach
     void setUp() {
         handler = new RoadmapGenerationHandler(llm, writer, mapper);
+        // The suite turns the AI worker off; this test plays the worker itself, so planning must be on.
+        ReflectionTestUtils.setField(planner, "aiEnabled", true);
         fixture = new LearnerFixture(jdbc);
         learner = fixture.learner();
         lesson = fixture.publishedDictationLesson("Ở sân bay " + learner, learner);
@@ -95,6 +100,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
     @AfterEach
     void signOut() {
         SignedIn.out();
+        ReflectionTestUtils.setField(planner, "aiEnabled", false);
     }
 
     @Test
@@ -190,7 +196,7 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.retryable()).isTrue();
         assertThat(outcome.errorCode()).isEqualTo("ROADMAP_PLAN_INVALID");
-        handler.onGaveUp(requested.id(), outcome.errorCode());
+        handler.onGaveUp(requested.id(), payload(requested.id()), outcome.errorCode());
         assertThat(roadmapService.current().orElseThrow().status()).hasToString("FAILED");
         assertThat(roadmapService.create().status()).as("a failed plan can be asked for again")
                 .hasToString("GENERATING");

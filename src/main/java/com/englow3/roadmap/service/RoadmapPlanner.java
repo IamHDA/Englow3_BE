@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.englow3.ai.api.AiJobQueue;
@@ -50,11 +51,15 @@ public class RoadmapPlanner {
     private final AiJobQueue queue;
     private final StudyCalendar calendar;
     private final ObjectMapper mapper;
+    // Without it no worker runs the job, so the roadmap would wait forever.
+    @Value("${app.ai.enabled:false}")
+    private boolean aiEnabled;
 
     public void requestFirstPlan(LearningRoadmap roadmap) {
         if (roadmap.getStatus() != RoadmapStatus.GENERATING || roadmap.getPendingJobToken() == null) {
             throw new ConflictException("ROADMAP_NOT_GENERATING", "This roadmap is not waiting for a first plan");
         }
+        requirePlannable(roadmap);
         String payload = payload(roadmap, roadmap.getPendingJobToken(), null)
                 .orElseThrow(() -> new ConflictException("ROADMAP_NO_CONTENT",
                         "There is not enough published content to plan this goal yet"));
@@ -62,6 +67,7 @@ public class RoadmapPlanner {
     }
 
     public void requestAdjustment(LearningRoadmap roadmap, AdjustmentReason reason) {
+        requirePlannable(roadmap);
         UUID token = UUID.randomUUID();
         String payload = payload(roadmap, token, reason).orElseThrow(() -> new ConflictException("ROADMAP_NO_CONTENT",
                 "There is not enough published content to plan this goal yet"));
@@ -70,8 +76,15 @@ public class RoadmapPlanner {
     }
 
     public boolean tryRequestAdjustment(LearningRoadmap roadmap, AdjustmentReason reason) {
-        if (roadmap.getStatus() != RoadmapStatus.ACTIVE || roadmap.isAdjusting()
-                || !queue.hasRoadmapAllowance(roadmap.getUserId())) {
+        if (roadmap.getStatus() != RoadmapStatus.ACTIVE || roadmap.isAdjusting()) {
+            return false;
+        }
+        String refusal = refusal(roadmap);
+        if (refusal != null) {
+            roadmap.refuseAdjustment(refusal);
+            return false;
+        }
+        if (!queue.hasRoadmapAllowance(roadmap.getUserId())) {
             return false;
         }
         UUID token = UUID.randomUUID();
@@ -82,6 +95,26 @@ public class RoadmapPlanner {
         roadmap.requestAdjustment(reason, token);
         enqueue(roadmap, token, payload.get());
         return true;
+    }
+
+    private void requirePlannable(LearningRoadmap roadmap) {
+        String refusal = refusal(roadmap);
+        if (refusal != null) {
+            throw new ConflictException(refusal, refusal.equals("ROADMAP_AI_DISABLED")
+                    ? "Roadmap planning is turned off right now"
+                    : "The target date has passed; choose a new date for your goal");
+        }
+    }
+
+    /** Why no plan can be asked for now - no worker to make it, or no valid plan can end by the date - or null. */
+    private String refusal(LearningRoadmap roadmap) {
+        if (!aiEnabled) {
+            return "ROADMAP_AI_DISABLED";
+        }
+        if (roadmap.getTargetDate() != null && roadmap.getTargetDate().isBefore(calendar.today())) {
+            return "ROADMAP_TARGET_DATE_PASSED";
+        }
+        return null;
     }
 
     private void enqueue(LearningRoadmap roadmap, UUID token, String payload) {
