@@ -12,7 +12,7 @@ RUN mvn clean package -DskipTests
 RUN java -Djarmode=tools -jar target/*.jar extract --destination /app/extracted --application-filename app.jar
 
 # Stage 2: Runtime image
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 ARG RELEASE_SHA=unknown
 ARG AI_QUEUE_SCOPE=local
 ARG AI_WORKER_ENABLED=false
