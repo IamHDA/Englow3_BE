@@ -154,6 +154,11 @@ public class LearningRoadmap extends BasePersistedEntity {
         failureCode = null;
     }
 
+    /** An adjustment that cannot be asked for now; only noted, so it is not asked again the same day. */
+    public void refuseAdjustment(String code) {
+        failureCode = Objects.requireNonNull(code);
+    }
+
     public void cancelAdjustment() {
         if (isAdjusting()) {
             clearPending();

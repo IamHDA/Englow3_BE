@@ -21,7 +21,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.ai.enabled", havingValue = "true")
@@ -92,7 +94,15 @@ public class RoadmapGenerationHandler implements AiJobHandler {
     }
 
     @Override
-    public void onGaveUp(UUID targetId, String errorCode) {
-        writer.giveUp(targetId, errorCode);
+    public void onGaveUp(UUID targetId, String inputPayload, String errorCode) {
+        // Only this job's own request may be given up; a newer one must keep waiting.
+        UUID token;
+        try {
+            token = UUID.fromString(mapper.readTree(inputPayload).path("token").asString(""));
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            log.warn("Roadmap {} job gave up with an unreadable request; nothing changed", targetId);
+            return;
+        }
+        writer.giveUp(targetId, token, errorCode);
     }
 }
