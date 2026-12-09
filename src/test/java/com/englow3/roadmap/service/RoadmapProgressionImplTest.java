@@ -2,8 +2,10 @@ package com.englow3.roadmap.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -39,6 +41,8 @@ import com.englow3.roadmap.repository.RoadmapMilestoneRepository;
 import com.englow3.roadmap.repository.RoadmapStageRepository;
 import com.englow3.shared.time.StudyCalendar;
 
+import jakarta.persistence.EntityManager;
+
 /**
  * An IELTS mock milestone moves on like any certificate's: the latest scored full sitting's converted score. A
  * level-check milestone takes a level-check sitting begun since its stage opened, once.
@@ -53,8 +57,10 @@ class RoadmapProgressionImplTest {
     private final RoadmapAdjustmentRepository adjustmentRepo = mock(RoadmapAdjustmentRepository.class);
     private final RoadmapPlanner planner = mock(RoadmapPlanner.class);
     private final ScoredExamAttemptReader sittings = mock(ScoredExamAttemptReader.class);
+    private final EntityManager entityManager = mock(EntityManager.class);
     private final RoadmapProgression progression = new RoadmapProgression(roadmapRepo, stageRepo, milestoneRepo,
-            adjustmentRepo, planner, sittings, Clock.fixed(NOW, ZoneOffset.UTC), mock(StudyCalendar.class));
+            adjustmentRepo, planner, sittings, Clock.fixed(NOW, ZoneOffset.UTC), mock(StudyCalendar.class),
+            entityManager);
 
     private final UUID learner = UUID.randomUUID();
     private final UUID paper = UUID.randomUUID();
@@ -145,6 +151,26 @@ class RoadmapProgressionImplTest {
         assertThat(milestone.getStatus()).isEqualTo(MilestoneStatus.PENDING);
     }
 
+    /** Another transaction recorded the sitting while this one waited on the lock: the re-read row says so. */
+    @Test
+    void aSittingRecordedWhileWaitingOnTheLockIsNotRecordedAgain() {
+        RoadmapMilestone milestone = ieltsMilestone();
+        UUID attempt = UUID.randomUUID();
+        when(sittings.latestFullSitting(paper, learner, NOW.minusSeconds(3600)))
+                .thenReturn(Optional.of(scored(attempt, "6.0")));
+        doAnswer(refresh -> {
+            ReflectionTestUtils.setField(milestone, "resultExamAttemptId", attempt);
+            return null;
+        }).when(entityManager).refresh(milestone);
+
+        assertThat(progression.recordLatestMockSitting(roadmap)).isEmpty();
+
+        assertThat(milestone.getAttemptCount()).isZero();
+        verify(entityManager).refresh(roadmap);
+        verify(entityManager).refresh(stage);
+        verifyNoInteractions(planner);
+    }
+
     /** A pre-D-EXAM-1 row names a full test: no paper to look for, nothing to record, no failure. */
     @Test
     void skipsAMilestoneFromBeforeThePaperChange() {
@@ -218,6 +244,30 @@ class RoadmapProgressionImplTest {
 
         assertThat(milestone.getAttemptCount()).isEqualTo(1);
         verify(planner).tryRequestAdjustment(roadmap, AdjustmentReason.MILESTONE_FAILED);
+    }
+
+    /** The sweeper replays every recent sitting, oldest first: only one newer than the recorded result counts. */
+    @Test
+    void replayedLevelChecksAreNotRecordedAgain() {
+        RoadmapMilestone milestone = levelCheckMilestone();
+        UUID older = UUID.randomUUID();
+        UUID newer = UUID.randomUUID();
+        when(sittings.read(older, learner)).thenReturn(Optional.of(levelCheck(older, NOW.minusSeconds(120))));
+        when(sittings.read(newer, learner)).thenReturn(Optional.of(levelCheck(newer, NOW.minusSeconds(60))));
+
+        for (int sweep = 0; sweep < 2; sweep++) {
+            progression.recordLevelCheck(learner, older, NOW.minusSeconds(120), CefrLevel.A2);
+            progression.recordLevelCheck(learner, newer, NOW.minusSeconds(60), CefrLevel.A2);
+        }
+
+        assertThat(milestone.getAttemptCount()).isEqualTo(2);
+        assertThat(milestone.getResultExamAttemptId()).isEqualTo(newer);
+        verify(planner, times(2)).tryRequestAdjustment(roadmap, AdjustmentReason.MILESTONE_FAILED);
+    }
+
+    private Sitting levelCheck(UUID attempt, Instant startedAt) {
+        return new Sitting(attempt, paper, "LEVEL_CHECK", null, null, true, true, new BigDecimal("50"), null, NOW,
+                List.of(), startedAt, "SCORED");
     }
 
     @Test
