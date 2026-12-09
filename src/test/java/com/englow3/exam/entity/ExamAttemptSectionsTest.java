@@ -432,7 +432,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
 
-        attempt.skipSection(speaking, ExamType.LEVEL_CHECK);
+        attempt.skipSection(speaking, ExamType.LEVEL_CHECK, NOW);
 
         assertThat(speaking.getStatus()).isEqualTo(AttemptSectionStatus.SKIPPED);
     }
@@ -442,7 +442,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
 
-        assertRefused(() -> attempt.skipSection(listening, ExamType.LEVEL_CHECK), "SECTION_NOT_SKIPPABLE");
+        assertRefused(() -> attempt.skipSection(listening, ExamType.LEVEL_CHECK, NOW), "SECTION_NOT_SKIPPABLE");
     }
 
     @Test
@@ -450,7 +450,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
 
-        assertRefused(() -> attempt.skipSection(speaking, ExamType.MOCK), "SECTION_NOT_SKIPPABLE");
+        assertRefused(() -> attempt.skipSection(speaking, ExamType.MOCK, NOW), "SECTION_NOT_SKIPPABLE");
     }
 
     @Test
@@ -458,7 +458,46 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = opened(attempt, SectionType.SPEAKING, NOW);
 
-        assertRefused(() -> attempt.skipSection(speaking, ExamType.LEVEL_CHECK), "SECTION_NOT_SKIPPABLE");
+        assertRefused(() -> attempt.skipSection(speaking, ExamType.LEVEL_CHECK, NOW), "SECTION_NOT_SKIPPABLE");
+    }
+
+    @Test
+    void refusesToSkipOnceTheDeadlineHasPassed() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
+
+        assertRefused(() -> attempt.skipSection(speaking, ExamType.LEVEL_CHECK, DEADLINE), "ATTEMPT_DEADLINE_PASSED");
+        assertThat(speaking.getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
+    }
+
+    @Test
+    void takesAHandInWithinTheGraceAfterTheSectionsClockAndDatesItAtTheClocksEnd() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = opened(attempt, SectionType.WRITING, NOW);
+        Instant late = writing.getExpiresAt().plus(ExamAttempt.HAND_IN_GRACE).minusMillis(1);
+
+        attempt.requireHandInOpen(writing, late);
+
+        assertThat(writing.handedInAt(late)).isEqualTo(writing.getExpiresAt());
+        assertThat(writing.handedInAt(NOW.plusSeconds(60))).isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void refusesAHandInOnceTheGraceHasRunOutButStillRefusesDraftsAtTheClock() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult writing = opened(attempt, SectionType.WRITING, NOW);
+
+        assertRefused(() -> attempt.requireHandInOpen(writing, writing.getExpiresAt().plus(ExamAttempt.HAND_IN_GRACE)),
+                "SECTION_TIME_UP");
+        assertRefused(() -> attempt.requireSectionEditable(writing, writing.getExpiresAt()), "SECTION_EXPIRED");
+        assertRefused(() -> attempt.requireSectionOpen(writing, writing.getExpiresAt()), "SECTION_TIME_UP");
+    }
+
+    @Test
+    void refusesAHandInOfASectionNobodyOpened() {
+        ExamAttempt attempt = attemptWithWindow();
+
+        assertRefused(() -> attempt.requireHandInOpen(section(attempt, SectionType.WRITING), NOW), "SECTION_NOT_OPEN");
     }
 
     @Test
@@ -466,7 +505,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult reading = submitted(attempt, SectionType.READING, NOW);
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
-        attempt.skipSection(speaking, ExamType.LEVEL_CHECK);
+        attempt.skipSection(speaking, ExamType.LEVEL_CHECK, NOW);
 
         assertThat(attempt.allRequiredSectionsIn(List.of(reading, speaking))).isTrue();
     }
@@ -538,7 +577,7 @@ class ExamAttemptSectionsTest {
     void aSkippedSectionDoesNotHoldBackScoring() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult speaking = section(attempt, SectionType.SPEAKING);
-        attempt.skipSection(speaking, ExamType.LEVEL_CHECK);
+        attempt.skipSection(speaking, ExamType.LEVEL_CHECK, NOW);
 
         attempt.settle(List.of(marked(attempt, SectionType.READING), speaking), NOW.plusSeconds(60));
 
@@ -550,48 +589,65 @@ class ExamAttemptSectionsTest {
     void expiresWhenTheDeadlinePassesWithARequiredSectionMissing() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult reading = submitted(attempt, SectionType.READING, NOW);
+        AttemptSectionResult writing = section(attempt, SectionType.WRITING);
+
+        attempt.settle(List.of(reading, writing), DEADLINE);
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
+    }
+
+    @Test
+    void aSectionStillOpenPastItsClockKeepsTheAttemptOpenAfterTheDeadlineUntilItsDraftIsHandedIn() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult reading = submitted(attempt, SectionType.READING, NOW);
         AttemptSectionResult listening = opened(attempt, SectionType.LISTENING, NOW);
         AttemptSectionResult writing = section(attempt, SectionType.WRITING);
 
         attempt.settle(List.of(reading, listening, writing), DEADLINE);
 
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+
+        attempt.submitSection(listening, listening.getExpiresAt());
+        attempt.settle(List.of(reading, listening, writing), DEADLINE);
+
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
-        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.EXPIRED);
-        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
     }
 
     @Test
-    void staysAwaitingGradesUntilTheGradingWindowEnds() {
-        ExamAttempt attempt = attemptWithWindow();
-        List<AttemptSectionResult> sections = List.of(submitted(attempt, SectionType.WRITING, NOW));
-
-        attempt.settle(sections, GRADES_DUE.minusSeconds(1));
-
-        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
-    }
-
-    @Test
-    void expiresWhenTheGradingWindowEndsWithMarksMissingAndKeepsTheProvisionalResult() {
+    void staysAwaitingGradesLongAfterTheExpectedGradingDate() {
         ExamAttempt attempt = attemptWithWindow();
         AttemptSectionResult reading = marked(attempt, SectionType.READING);
         List<AttemptSectionResult> sections = List.of(reading, submitted(attempt, SectionType.WRITING, NOW));
-        attempt.settle(sections, NOW.plusSeconds(60));
 
-        attempt.settle(sections, GRADES_DUE);
+        attempt.settle(sections, GRADES_DUE.plusSeconds(30 * 24 * 3600));
 
-        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
-        assertThat(reading.getRawScore()).isEqualByComparingTo("8");
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(attempt.getSubmittedAt()).isEqualTo(NOW);
         assertThat(attempt.getScoredAt()).isNull();
     }
 
     @Test
+    void isScoredWhenAMarkArrivesAfterTheExpectedGradingDate() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult reading = marked(attempt, SectionType.READING);
+        attempt.settle(List.of(reading, submitted(attempt, SectionType.WRITING, NOW)), GRADES_DUE);
+
+        attempt.settle(List.of(reading, marked(attempt, SectionType.WRITING)), GRADES_DUE.plusSeconds(60));
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.SCORED);
+        assertThat(attempt.getScoredAt()).isEqualTo(GRADES_DUE.plusSeconds(60));
+    }
+
+    @Test
     void aMarkArrivingAfterExpiryDoesNotReviveTheAttempt() {
         ExamAttempt attempt = attemptWithWindow();
-        attempt.settle(List.of(submitted(attempt, SectionType.WRITING, NOW)), GRADES_DUE);
+        AttemptSectionResult reading = section(attempt, SectionType.READING);
+        attempt.settle(List.of(submitted(attempt, SectionType.WRITING, NOW), reading), DEADLINE);
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
 
-        attempt.settle(List.of(marked(attempt, SectionType.WRITING)), GRADES_DUE.plusSeconds(60));
+        attempt.settle(List.of(marked(attempt, SectionType.WRITING), reading), DEADLINE.plusSeconds(60));
 
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
     }
@@ -843,11 +899,11 @@ class ExamAttemptSectionsTest {
     @Test
     void aSectionedPracticeLeftPastItsDeadlineWithASectionMissingExpires() {
         ExamAttempt practice = sectionedPractice(900);
-        AttemptSectionResult writing = opened(practice, SectionType.WRITING, NOW);
+        AttemptSectionResult writing = section(practice, SectionType.WRITING);
 
         practice.settle(List.of(writing), NOW.plusSeconds(900));
 
         assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
-        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.EXPIRED);
+        assertThat(writing.getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
     }
 }

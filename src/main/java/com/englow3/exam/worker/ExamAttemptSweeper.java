@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.service.ExamSectionSweepService;
 
@@ -30,7 +31,8 @@ public class ExamAttemptSweeper {
 
     @Scheduled(fixedDelayString = "${app.exam.attempt-sweep.interval:30s}", initialDelayString = "${app.exam.attempt-sweep.initial-delay:1m}")
     public void sweep() {
-        List<UUID> attemptIds = new ArrayList<>(attemptRepo.findIdsDueForSweep(clock.instant(), PAGE));
+        List<UUID> attemptIds = new ArrayList<>(
+                attemptRepo.findIdsDueForSweep(clock.instant().minus(ExamAttempt.HAND_IN_GRACE), PAGE));
         attemptIds.addAll(attemptRepo.findIdsAwaitingGrades(PAGE));
         for (UUID attemptId : attemptIds) {
             try {

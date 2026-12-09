@@ -97,9 +97,12 @@ answers, and section results.
   `score_conversions`, `exam_attempts`, `attempt_section_results`,
   `attempt_answers`, `attempt_answer_options`, and `exam_attempt_drafts`.
 - **Deadline:** draft replacements lock the owning attempt and check the server
-  deadline plus draft revision. A scheduled, idempotent finalizer grades only
-  the last accepted snapshot when a browser is absent. Result reads also finalize
-  expired live attempts; late client answers never enter the graded snapshot.
+  deadline plus draft revision. A final submit up to `ExamAttempt.HAND_IN_GRACE`
+  (10 s, network latency at the end of the clock) past the deadline is still graded
+  on the answers it carries, dated at the deadline. Once the grace is over, a
+  scheduled, idempotent finalizer grades only the last accepted snapshot when a
+  browser is absent; result reads also finalize expired live attempts, and later
+  client answers never enter the graded snapshot.
 - **Sections of a windowed attempt (D-EXAM-1 step 3, in progress):** a paper whose draft carries
   `submission_window_seconds` (1 hour to 30 days, `Exam.allowSittingsOver`) gives its FULL attempts a `deadline_at`
   and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
@@ -176,28 +179,33 @@ answers, and section results.
   - **Overall:** `ExamAttempt.settle` sets `exam_attempts.converted_score` to the IELTS mean of the four section bands
     when all four sections have one (that is, when it reaches SCORED). A correction after SCORED recomputes the section,
     the totals and the overall band and keeps `scored_at`. No provisional band is stored: the lower of Listening and
-    Reading is read off the section bands. A mark arriving after the attempt is EXPIRED is recorded on the answer and
-    its section; the attempt stays EXPIRED.
+    Reading is read off the section bands. An attempt with every section in waits in AWAITING_GRADES however long
+    grading takes (`GRADING_WINDOW` is only the expected-by date shown to the learner). A mark arriving after the
+    attempt is EXPIRED (deadline passed with a section never handed in) is recorded on the answer and its section; the
+    attempt stays EXPIRED.
 - **Sweeper (D-EXAM-1 step 3, slice d2):** `worker.ExamAttemptSweeper` (every 30 seconds, `app.exam.attempt-sweep.*`, on
-  unless disabled) reads up to 50 open attempts with a deadline that have something due - past the deadline, or with a
-  section open past its own clock (`ExamAttemptRepository.findIdsDueForSweep`) - and up to 50 waiting on marks
+  unless disabled) works as of `ExamAttempt.HAND_IN_GRACE` (10 s) ago, so a learner's hand-in sent as the clock ran
+  out still beats the hand-in from the draft. It reads up to 50 open attempts with a deadline that have something due -
+  past the deadline, or with a section open past its own clock (`ExamAttemptRepository.findIdsDueForSweep`) - and up to
+  50 waiting on marks
   (`findIdsAwaitingGrades`), oldest deadline first, and calls `ExamSectionSweepService.sweep` for each: a failure is
   logged and the next attempt goes on, and an attempt with nothing due is left as it is, so a sweep can repeat.
   - **A section whose clock ran out** (`AttemptSectionResult.isOverdue`) is handed in from the last draft in
     `exam_attempt_drafts`, its answers being those the draft holds for that section's questions (no draft: none), dated at
     the section's `expires_at`. It goes through the code the learner's `submitSection` uses (`handInSection`: grading of
     Listening and Reading, answers stored and sent to `grading` for Writing and Speaking, an all-empty section scored at
-    once); only the learner's path refuses a hand-in after the clock (`SECTION_TIME_UP`), and the sweep acts as the
-    attempt's learner without a current user.
+    once); only the learner's path refuses a hand-in after the clock and its `HAND_IN_GRACE` (`SECTION_TIME_UP`,
+    `ExamAttempt.requireHandInOpen`; a hand-in within the grace is dated at the section's `expires_at`), and the sweep
+    acts as the attempt's learner without a current user. Draft saves and recording tickets stop at the clock itself.
   - **Speaking recordings** of the questions the draft lists are sealed before the transaction opens, as in the learner's
     hand-in; the sweep cannot refuse, so a recording that cannot be sealed (`RECORDING_MISSING`, `RECORDING_INVALID`)
     leaves its question unanswered (stored GRADED with 0, not sent). A storage failure fails that attempt's sweep and it
     is tried again. The client must list a spoken question in the draft once its recording is uploaded.
   - **Then, under the attempt's lock,** the marks `grading` holds for answers still awaiting them are taken in, and
-    `ExamAttempt.settle` runs at the time the sweep began: SCORED or AWAITING_GRADES once every section is in, EXPIRED
-    once the deadline has passed with a section missing (an open one having just been handed in from its draft) or
-    `GRADING_WINDOW` has passed with marks missing. An EXPIRED attempt is not swept again, so a late mark still reaches it
-    only through the announcement.
+    `ExamAttempt.settle` runs as of the sweep's time: SCORED or AWAITING_GRADES once every section is in, EXPIRED once
+    the deadline has passed with a section missing. `settle` never expires an attempt while a section is still open past
+    its clock: whoever settles first (a mark, a skip, a new start) leaves it for the sweep to hand in that draft. An
+    EXPIRED attempt is not swept again, so a late mark still reaches it only through the announcement.
   - **Draft saving** is per section (`PUT .../sections/{sectionType}/draft`, see "Learner routes"), so the draft the
     sweep reads holds each section's answers as last saved while that section was open and on its clock. The
     whole-attempt `ExamAttemptDraftService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
@@ -210,7 +218,9 @@ answers, and section results.
   percentage and start time (a practice never does). Only that move is
   announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
   after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
-  in `ExamAttemptService.start` for an open attempt past its deadline, can only expire it.
+  in `ExamAttemptService.start` for an open attempt past its deadline, first runs `ExamSectionSweepService.sweep` as of
+  now (no grace: the learner is starting over) outside the start's transaction, so the overdue sections' drafts are
+  handed in; an attempt the sweep could not close refuses the start (`ATTEMPT_STILL_CLOSING`).
   - **IELTS band into the profile (D-EXAM-1 step 6):** the same step also calls `PlacementRecorder.recordIeltsBand` for a
     full (not practice) attempt over the four skills, keyed by the
     attempt id and its start time: the provisional band (`ExamAttempt.provisionalBand`, the lower of the Listening and
@@ -244,7 +254,8 @@ answers, and section results.
   attempt (`NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
   attempt does not have `NOT_FOUND` (404).
   - `GET /api/exam-attempts/{id}/sections` -> `SectionSittingResponse` (`attemptId, examId, title, status, sectioned,
-    deadlineAt, gradingDeadlineAt` (= deadline + `GRADING_WINDOW`), `draftVersion, draftAnswers[]`, `sections[]` (`id`
+    deadlineAt, gradingDeadlineAt` (= deadline + `GRADING_WINDOW`, when marks are expected; nothing closes then),
+    `draftVersion, draftAnswers[]`, `sections[]` (`id`
     is the paper's `exam_sections.id`, `type, status, startedAt, expiresAt, submittedAt, rawScore, maxRawScore, band`
     (= the section's `converted_score`), `questionCount`), `answers[]` (`questionId, gradingStatus, textAnswer, audioUrl,
     report, rawScore`), `overallBand, estimated`). **Strictly a read** (`ExamAttemptSectionService.inspect`): no row
@@ -319,7 +330,7 @@ answers, and section results.
   Active-attempt previews are read-only and do not start or reset a clock.
 - **Level checks:** `exam_type = LEVEL_CHECK` papers (Reading for vocabulary and grammar, Listening, Speaking) are
   full-sitting only and stay out of the learner catalogue; the learner may skip Speaking
-  (`ExamAttempt.skipSection`). A level-check paper may be written for the learners of one purpose
+  (`ExamAttempt.skipSection`) until the deadline. A level-check paper may be written for the learners of one purpose
   (`exams.learning_purpose`, `ExamPurpose`: COMMUNICATION, WORK, STUDY_ABROAD, SCHOOL, TRAVEL; V127); null is the
   general paper. `Exam.meantFor` refuses a purpose on any other type (`EXAM_PURPOSE_NOT_APPLICABLE`), and the
   admin editor saves it with the paper's metadata. A purpose paper keeps the general paper's spread of questions
