@@ -8,6 +8,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -65,18 +66,23 @@ public class RoadmapTodayReaderImpl implements RoadmapTodayReader {
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         items.forEach(item -> byKind.computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>())
                 .add(item.getContentId()));
+        Set<UUID> existing = itemProgress.existing(byKind);
         Map<UUID, Integer> done = itemProgress.percentDone(userId, byKind);
         Map<UUID, UUID> examIds = catalogue
                 .examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
 
-        // ------------- [3]. Unfinished items due by this week of the stage, required first -------------
+        // ------------- [3]. Unfinished items due by this week (or the next one ahead), required first -------------
         LocalDate today = calendar.today();
         int week = today.isBefore(stage.getPlannedStart()) ? 1
                 : (int) (ChronoUnit.DAYS.between(stage.getPlannedStart(), today) / 7) + 1;
-        List<RoadmapItem> unfinished = items.stream()
+        // Items whose content was deleted are skipped: they could never be finished.
+        List<RoadmapItem> unfinished = items.stream().filter(item -> existing.contains(item.getContentId()))
                 .filter(item -> done.getOrDefault(item.getContentId(), 0) < item.getTargetPercent()).toList();
         boolean requiredDone = unfinished.stream().noneMatch(RoadmapItem::isRequired);
-        List<TodayItem> due = unfinished.stream().filter(item -> item.getPlannedWeek() <= week)
+        // A learner ahead of schedule gets the earliest later week instead of an empty list.
+        int upTo = unfinished.stream().anyMatch(item -> item.getPlannedWeek() <= week) ? week
+                : unfinished.stream().mapToInt(RoadmapItem::getPlannedWeek).min().orElse(week);
+        List<TodayItem> due = unfinished.stream().filter(item -> item.getPlannedWeek() <= upTo)
                 .sorted(Comparator.comparing((RoadmapItem item) -> !item.isRequired())
                         .thenComparingInt(RoadmapItem::getPlannedWeek).thenComparingInt(RoadmapItem::getOrderNo))
                 .filter(item -> item.getContentKind() != RoadmapContentKind.EXAM_PART

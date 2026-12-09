@@ -14,6 +14,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.time.StudyCalendar;
 import com.englow3.user.dto.command.SelectLearningPurposesCommand;
 import com.englow3.user.dto.command.SelectTargetSkillsCommand;
 import com.englow3.user.dto.command.SetCertificateTargetCommand;
@@ -41,6 +42,7 @@ public class OnboardingService {
     private final LearnerProfileRepository learnerProfileRepo;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final StudyCalendar calendar;
 
     @Transactional(readOnly = true)
     public OnboardingStateResult currentState() {
@@ -142,6 +144,10 @@ public class OnboardingService {
                 && command.targetScore().compareTo(currentScore) <= 0) {
             throw new BadRequestException("TARGET_SCORE_NOT_ABOVE_CURRENT",
                     "The target score must be higher than the current score");
+        }
+        // The study calendar's day, not the server's: a learner near midnight would otherwise be judged on another day.
+        if (command.targetDate() != null && !command.targetDate().isAfter(calendar.today())) {
+            throw new BadRequestException("GOAL_TARGET_DATE_NOT_FUTURE", "The target date must be in the future");
         }
 
         // ------------- [4]. Save the goal and move on -------------
