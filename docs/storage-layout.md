@@ -1,7 +1,8 @@
 # Bố cục lưu trữ trên đĩa
 
-Chưa dùng database. Dữ liệu nằm trên máy, chia thư mục sao cho lúc đưa vào Postgres
-(Phase 11) chỉ là đọc file và `INSERT`, không phải viết lại logic.
+Data pipeline không ghi trực tiếp vào database runtime. Dữ liệu trung gian nằm trên
+máy và được chia thư mục để bước ingest vào PostgreSQL chỉ cần đọc file và `INSERT`,
+không phải viết lại logic sinh dữ liệu.
 
 ---
 
@@ -9,7 +10,7 @@ Chưa dùng database. Dữ liệu nằm trên máy, chia thư mục sao cho lúc
 
 ```
 output/
-├── flashcards/  grammar/  exams/  speaking_writing/  prompts/
+├── flashcards/  grammar/  exams/  shadowing/
 │        ↑ TẦNG 1 — batch do generator sinh ra, có lồng nhau, con người đọc được
 │
 └── _db/    ← TẦNG 2 — phẳng, mỗi file = một bảng, máy đọc
@@ -39,14 +40,12 @@ Nạp đúng thứ tự dưới đây thì khoá ngoại không bao giờ trỏ 
 | File | Bảng | Khoá chính | Ghi chú |
 |---|---|---|---|
 | `concepts.jsonl` | `concepts` | `concept_id` | `parent_id` tự tham chiếu — nạp cả đợt rồi mới bật FK |
-| `rubrics.jsonl` | `rubrics` | `rubric_id` | |
 
 ### Đợt 2 — phụ thuộc đợt 1
 
 | File | Bảng | Khoá chính | FK |
 |---|---|---|---|
 | `concept_prerequisites.jsonl` | `concept_prerequisites` | (`concept_id`, `prerequisite_id`) | → `concepts` ×2 |
-| `rubric_dimensions.jsonl` | `rubric_dimensions` | (`rubric_id`, `name`) | → `rubrics` |
 | `flashcards.jsonl` | `flashcards` | `id` | |
 | `grammar_points.jsonl` | `grammar_points` | `id` | |
 | `exam_groups.jsonl` | `exam_groups` | `group_id` | |
@@ -59,8 +58,6 @@ Nạp đúng thứ tự dưới đây thì khoá ngoại không bao giờ trỏ 
 | `passages.jsonl` | `passages` | (`group_id`, `order`) | → `exam_groups` |
 | `audio_assets.jsonl` | `audio_assets` | `group_id` | → `exam_groups` |
 | `exam_items.jsonl` | `exam_items` | `item_id` | → `exam_groups` |
-| `speaking_tasks.jsonl` | `speaking_tasks` | `task_id` | → `rubrics` |
-| `writing_tasks.jsonl` | `writing_tasks` | `task_id` | → `rubrics` |
 
 ### Đợt 4 — bảng nối và bảng con
 
@@ -70,7 +67,6 @@ Nạp đúng thứ tự dưới đây thì khoá ngoại không bao giờ trỏ 
 | `flashcard_concepts.jsonl` | `flashcard_concepts` | (`flashcard_id`, `concept_id`) | → `flashcards`, `concepts` |
 | `exam_item_concepts.jsonl` | `exam_item_concepts` | (`item_id`, `concept_id`) | → `exam_items`, `concepts` |
 | `grammar_point_concepts.jsonl` | `grammar_point_concepts` | (`grammar_point_id`, `concept_id`) | → `grammar_points`, `concepts` |
-| `task_concepts.jsonl` | `task_concepts` | (`task_id`, `concept_id`) | → speaking/writing, `concepts` |
 | `flashcard_examples.jsonl` | `flashcard_examples` | (`flashcard_id`, `idx`) | → `flashcards` |
 | `flashcard_collocations.jsonl` | `flashcard_collocations` | (`flashcard_id`, `idx`) | → `flashcards` |
 | `exam_set_items.jsonl` | `exam_set_items` | (`set_id`, `section`, `position`) | → `exam_sets`, `exam_items` |

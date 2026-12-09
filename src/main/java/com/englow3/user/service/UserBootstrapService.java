@@ -1,0 +1,33 @@
+package com.englow3.user.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.englow3.shared.security.CurrentUser;
+import com.englow3.user.dto.result.OnboardingStateResult;
+import com.englow3.user.dto.result.UserBootstrapResult;
+import com.englow3.user.dto.result.UserInformationResult;
+import com.englow3.user.entity.LearnerProfile;
+import com.englow3.user.entity.Role;
+import com.englow3.user.repository.LearnerProfileRepository;
+import com.englow3.user.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class UserBootstrapService {
+    private final UserRepository userRepo;
+    private final LearnerProfileRepository learnerProfileRepo;
+    private final CurrentUser currentUser;
+
+    @Transactional(readOnly = true)
+    public UserBootstrapResult current() {
+        var user = userRepo.findBootstrapByAuthProviderId(currentUser.authProviderId())
+                .orElseThrow(UserNotFound::forSignIn);
+        var information = UserInformationResult.of(user);
+        if (user.getRole() != Role.LEARNER)
+            return new UserBootstrapResult(information, null);
+        var profile = learnerProfileRepo.findByUserId(user.getId())
+                .orElseGet(() -> LearnerProfile.forUser(user.getId()));
+        return new UserBootstrapResult(information, OnboardingStateResult.of(user, profile, user.aimsAtCertificate()));
+    }
+}

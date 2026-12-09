@@ -1,4 +1,5 @@
 target/
+target-bugfix/
 .idea/
 *.iml
 .vscode/
@@ -6,16 +7,23 @@ target/
 HELP.md
 .env
 .env.*
+deploy/vps/*.env
 env
 env.local
 .mcp.json
+
+# Local agent workspaces and recovery snapshots
+.codex-worktrees/
+.codex-backup*/
 
 # Python & Data Pipeline cache
 **/__pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .checkpoints/
 data_pipeline/output/audio/
+data_pipeline/output/ielts/
 
 # Data pipeline local/generated artifacts
 data_pipeline/.venv/

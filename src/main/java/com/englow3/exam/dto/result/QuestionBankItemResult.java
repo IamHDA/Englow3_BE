@@ -6,23 +6,39 @@ import java.util.UUID;
 
 import com.englow3.exam.entity.DifficultyLevel;
 import com.englow3.exam.entity.Question;
+import com.englow3.exam.entity.QuestionAcceptedAnswer;
 import com.englow3.exam.entity.QuestionOption;
+import com.englow3.exam.entity.QuestionSetOption;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
 import com.englow3.exam.entity.SkillType;
 
-/**
- * One row of a question-bank search, options included: the admin needs the correct answer and its rationale to copy
- * this question into a new paper's content tree. Reuses {@link QuestionOptionResult} rather than a second option shape
- * - the two carry the same fields for the same reason.
- */
 public record QuestionBankItemResult(UUID id, UUID questionSetId, QuestionType questionType, String content,
         DifficultyLevel difficultyLevel, SkillType skillType, String questionCategory, BigDecimal maxRawScore,
-        String explanation, List<QuestionOptionResult> options) {
+        String explanation, List<QuestionOptionResult> options, List<AcceptedAnswer> acceptedAnswers,
+        List<String> matchingLabels, List<SetOption> setOptions, String rubricNotes, String sampleAnswer,
+        Integer minimumWords, ResponseTaskType taskType) {
 
-    public static QuestionBankItemResult of(Question question, List<QuestionOption> options) {
+    public record AcceptedAnswer(String text, boolean caseSensitive, int orderNo) {
+    }
+
+    public record SetOption(String label, String content, int orderNo) {
+    }
+
+    public static QuestionBankItemResult of(Question question, List<QuestionOption> options,
+            List<QuestionAcceptedAnswer> acceptedAnswers, List<String> matchingLabels,
+            List<QuestionSetOption> setOptions) {
+        boolean matching = question.getQuestionType() == QuestionType.MATCHING;
         return new QuestionBankItemResult(question.getId(), question.getQuestionSetId(), question.getQuestionType(),
                 question.getContent(), question.getDifficultyLevel(), question.getSkillType(),
                 question.getQuestionCategory(), question.getMaxRawScore(), question.getExplanation(),
-                options.stream().map(QuestionOptionResult::of).toList());
+                options.stream().map(QuestionOptionResult::of).toList(),
+                acceptedAnswers.stream()
+                        .map(a -> new AcceptedAnswer(a.getAnswerText(), a.isCaseSensitive(), a.getOrderNo())).toList(),
+                matching ? matchingLabels : List.of(),
+                matching ? setOptions.stream().map(o -> new SetOption(o.getLabel(), o.getContent(), o.getOrderNo()))
+                        .toList() : List.of(),
+                question.getRubricNotes(), question.getSampleAnswer(), question.getMinimumWords(),
+                question.getTaskType());
     }
 }

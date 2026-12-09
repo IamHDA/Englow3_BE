@@ -1,12 +1,11 @@
 package com.englow3.exam.service;
 
-import java.io.IOException;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.ToIntFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -14,300 +13,214 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
-import com.englow3.exam.dto.command.ArchiveExamCommand;
 import com.englow3.exam.dto.command.CreateExamCommand;
-import com.englow3.exam.dto.command.ExamDetailCommand;
-import com.englow3.exam.dto.command.PublishExamCommand;
-import com.englow3.exam.dto.command.UpdateExamContentCommand;
+import com.englow3.exam.dto.command.SaveAuthoringCommand;
 import com.englow3.exam.dto.command.SearchExamCommand;
-import com.englow3.exam.dto.command.SearchQuestionBankCommand;
-import com.englow3.exam.dto.command.UpdateExamCommand;
-import com.englow3.exam.dto.result.ExamDetailResult;
+import com.englow3.exam.dto.command.UpdateExamContentCommand;
+import com.englow3.exam.dto.projection.AdminExamPaperProjection;
+import com.englow3.exam.dto.result.AuthoringResult;
 import com.englow3.exam.dto.result.ExamListItemResult;
-import com.englow3.exam.dto.result.ExamMediaResult;
 import com.englow3.exam.dto.result.ExamResult;
-import com.englow3.exam.dto.result.QuestionBankItemResult;
 import com.englow3.exam.entity.Exam;
-import com.englow3.exam.entity.ExamSection;
-import com.englow3.exam.entity.Question;
-import com.englow3.exam.entity.QuestionOption;
-import com.englow3.exam.entity.QuestionSet;
-import com.englow3.exam.entity.SectionPart;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
-import com.englow3.exam.repository.ExamSectionRepository;
-import com.englow3.exam.repository.QuestionOptionRepository;
-import com.englow3.exam.repository.QuestionRepository;
-import com.englow3.exam.repository.QuestionSetRepository;
-import com.englow3.exam.repository.SectionPartRepository;
 import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.NotFoundException;
-import com.englow3.shared.storage.ObjectStorageClient;
-import com.englow3.user.service.UserDirectory;
+import com.englow3.shared.storage.PresignedUrlResolver;
+import com.englow3.user.api.UserDirectory;
+import com.englow3.exam.entity.ExamStatus;
 
 @Service
 public class AdminExamService {
 
-    /** {@code audio/*} goes under "audios", everything else here is an image - see {@code uploadMedia}. */
-    private static final Map<String, String> ALLOWED_MEDIA_TYPES = Map.of("audio/mpeg", "mp3", "audio/wav", "wav",
-            "image/jpeg", "jpg", "image/png", "png");
-
     private final ExamRepository examRepo;
-    private final ExamSectionRepository examSectionRepo;
-    private final SectionPartRepository sectionPartRepo;
-    private final QuestionSetRepository questionSetRepo;
-    private final QuestionRepository questionRepo;
-    private final QuestionOptionRepository questionOptionRepo;
     private final AdminExamPaperQuery examPaperQuery;
     private final UserDirectory userDirectory;
-    private final ObjectStorageClient objectStorage;
+    private final PresignedUrlResolver presignedUrls;
+    private final ExamContentService contentService;
     private final String examBucket;
+    private final Duration mediaUrlTtl;
+    private final Clock clock;
 
-    AdminExamService(ExamRepository examRepo, ExamSectionRepository examSectionRepo,
-            SectionPartRepository sectionPartRepo, QuestionSetRepository questionSetRepo,
-            QuestionRepository questionRepo, QuestionOptionRepository questionOptionRepo,
-            AdminExamPaperQuery examPaperQuery, UserDirectory userDirectory, ObjectStorageClient objectStorage,
-            @Value("${app.storage.exam-bucket}") String examBucket) {
+    public AdminExamService(ExamRepository examRepo, AdminExamPaperQuery examPaperQuery, UserDirectory userDirectory,
+            PresignedUrlResolver presignedUrls, @Value("${app.storage.exam-bucket}") String examBucket,
+            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl,
+            Clock clock) {
         this.examRepo = examRepo;
-        this.examSectionRepo = examSectionRepo;
-        this.sectionPartRepo = sectionPartRepo;
-        this.questionSetRepo = questionSetRepo;
-        this.questionRepo = questionRepo;
-        this.questionOptionRepo = questionOptionRepo;
         this.examPaperQuery = examPaperQuery;
         this.userDirectory = userDirectory;
-        this.objectStorage = objectStorage;
+        this.presignedUrls = presignedUrls;
         this.examBucket = examBucket;
+        this.contentService = contentService;
+        this.mediaUrlTtl = mediaUrlTtl;
+        this.clock = clock;
     }
 
     @Transactional
     public ExamResult create(CreateExamCommand command) {
         Exam exam = Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
                 command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), userDirectory.requireCurrentUserId());
-
+                command.passScore(), userDirectory.requireCurrentUserId(), clock.instant());
+        setSubmissionWindow(exam, command.submissionWindowSeconds());
+        exam.meantFor(command.learningPurpose());
         return ExamResult.of(examRepo.save(exam));
     }
 
     @Transactional(readOnly = true)
     public Page<ExamListItemResult> search(SearchExamCommand command, Pageable pageable) {
-        return examRepo.search(command.status(), command.examType(), command.title(), pageable)
-                .map(ExamListItemResult::of);
-    }
-
-    /** The whole paper with answer keys - what the detail screen renders and what its printed form uses. */
-    @Transactional(readOnly = true)
-    public ExamDetailResult detail(ExamDetailCommand command) {
-        return examPaperQuery.loadForAdmin(command.examId()).orElseThrow(() -> examNotFound(command.examId()));
-    }
-
-    /** No {@code save()}: the entity is managed, so the change flushes at commit. */
-    @Transactional
-    public ExamResult update(UpdateExamCommand command) {
-        Exam exam = requireExam(command.examId());
-        exam.updateDraft(command.title(), command.description(), command.examType(), command.certificateType(),
-                command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore());
-
-        return ExamResult.of(exam);
-    }
-
-    @Transactional
-    public ExamResult publish(PublishExamCommand command) {
-        Exam exam = requireExam(command.examId());
-        exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
-                examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
-                Instant.now());
-
-        return ExamResult.of(exam);
-    }
-
-    @Transactional
-    public ExamResult archive(ArchiveExamCommand command) {
-        Exam exam = requireExam(command.examId());
-        exam.archive();
-
-        return ExamResult.of(exam);
-    }
-
-    /**
-     * Storage only - no row is written here. {@code examId} is a path segment, not a foreign key: the returned key is
-     * only real once the caller places it into a node of {@code PUT /content}'s payload. Follows
-     * {@code UserService.upload}'s shape (multipart through the backend, private bucket, content-type decides the
-     * extension), except the destination bucket is {@code exam-bucket}, not the public avatar one - a listening
-     * recording is the paper, and a stable public link to it is a leaked paper.
-     */
-    public ExamMediaResult uploadMedia(UUID examId, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new BadRequestException("MEDIA_REQUIRED", "No media file was uploaded");
-        }
-        String contentType = file.getContentType();
-        String extension = ALLOWED_MEDIA_TYPES.get(contentType);
-        if (extension == null) {
-            throw new BadRequestException("MEDIA_TYPE_NOT_SUPPORTED",
-                    "Only MP3, WAV, JPEG and PNG media are accepted, got %s".formatted(contentType));
-        }
-        String subfolder = contentType.startsWith("audio/") ? "audios" : "images";
-        String objectKey = "%s/%s/%s.%s".formatted(examId, subfolder, UUID.randomUUID(), extension);
-        try {
-            objectStorage.upload(examBucket, objectKey, file.getInputStream(), file.getSize(), contentType);
-        } catch (IOException e) {
-            throw new BadRequestException("MEDIA_UNREADABLE", "The uploaded media could not be read");
-        }
-        return new ExamMediaResult(objectKey);
-    }
-
-    /**
-     * Replaces the whole content tree below one paper - draft only, see {@code Exam.requireEditable()}. This is also
-     * the wizard's autosave, so only structure is checked here (media keys belong to this exam, no sibling shares an
-     * {@code order_no}); whether the tree is complete enough to publish is answered once, by {@code Exam.publish(...)}.
-     */
-    @Transactional
-    public ExamDetailResult replaceContent(UpdateExamContentCommand command) {
-        Exam exam = requireExam(command.examId());
-        exam.requireEditable();
-        validateContentTree(exam.getId(), command.sections());
-
-        deleteContent(exam.getId());
-        createContent(exam.getId(), command.sections());
-
-        return examPaperQuery.loadForAdmin(exam.getId()).orElseThrow(() -> examNotFound(exam.getId()));
-    }
-
-    /**
-     * Bottom-up, and that order is the whole point: every foreign key below {@code exams} is {@code on delete restrict}
-     * (V008-V013), so a parent deleted before its children fails. Five bulk statements rather than
-     * {@code deleteAll(findAll(...))}, which would load a whole TOEIC paper into memory to delete it row by row.
-     * Private, so it runs inside {@code replaceContent}'s transaction - the deletes roll back with the inserts below if
-     * anything fails, since {@code @Transactional} on a private method would never apply (Spring's proxy cannot
-     * intercept a self-invocation).
-     */
-    private void deleteContent(UUID examId) {
-        questionOptionRepo.deleteAllForExam(examId);
-        questionRepo.deleteAllForExam(examId);
-        questionSetRepo.deleteAllForExam(examId);
-        sectionPartRepo.deleteAllForExam(examId);
-        examSectionRepo.deleteAllForExam(examId);
-    }
-
-    /**
-     * The mirror image: build all five levels first, then save parent-first. The tree can be built before anything is
-     * written because each {@code create(...)} assigns its own id, so a child knows its parent's id without waiting for
-     * an insert - which is also what lets each level go in one {@code saveAll} rather than a save per row. The five
-     * entities extend {@code BasePersistedEntity}, so {@code saveAll} takes the {@code persist} branch directly instead
-     * of a {@code SELECT} per row to check whether the id already exists.
-     */
-    private void createContent(UUID examId, List<UpdateExamContentCommand.SectionCommand> sections) {
-        List<ExamSection> sectionRows = new ArrayList<>();
-        List<SectionPart> partRows = new ArrayList<>();
-        List<QuestionSet> questionSetRows = new ArrayList<>();
-        List<Question> questionRows = new ArrayList<>();
-        List<QuestionOption> optionRows = new ArrayList<>();
-
-        for (UpdateExamContentCommand.SectionCommand s : sections) {
-            ExamSection section = ExamSection.create(examId, s.sectionType(), s.orderNo(), s.maxRawScore(),
-                    s.scoredByCriteria(), s.timeLimitSeconds());
-            sectionRows.add(section);
-
-            for (UpdateExamContentCommand.PartCommand p : s.parts()) {
-                SectionPart part = SectionPart.create(section.getId(), p.orderNo(), p.title(), p.instruction(),
-                        p.content(), p.audioObjectKey(), p.imageObjectKey());
-                partRows.add(part);
-
-                for (UpdateExamContentCommand.QuestionSetCommand qs : p.questionSets()) {
-                    QuestionSet questionSet = QuestionSet.create(part.getId(), qs.title(), qs.instruction(),
-                            qs.orderNo(), qs.content(), qs.audioObjectKey(), qs.imageObjectKey(),
-                            qs.sourceQuestionSetId());
-                    questionSetRows.add(questionSet);
-
-                    for (UpdateExamContentCommand.QuestionCommand q : qs.questions()) {
-                        Question question = Question.create(questionSet.getId(), q.questionType(), q.content(),
-                                q.difficultyLevel(), q.skillType(), q.questionCategory(), q.orderNo(), q.maxRawScore(),
-                                q.explanation(), q.sourceQuestionId());
-                        questionRows.add(question);
-
-                        for (UpdateExamContentCommand.OptionCommand o : q.options()) {
-                            optionRows.add(QuestionOption.create(question.getId(), o.content(), o.orderNo(),
-                                    o.correct(), o.explanation()));
-                        }
-                    }
-                }
-            }
-        }
-
-        examSectionRepo.saveAll(sectionRows);
-        sectionPartRepo.saveAll(partRows);
-        questionSetRepo.saveAll(questionSetRows);
-        questionRepo.saveAll(questionRows);
-        questionOptionRepo.saveAll(optionRows);
+        UUID scope = userDirectory.authoringScope();
+        var page = scope == null ? examRepo.search(command.status(), command.examType(), command.title(), pageable)
+                : examRepo.searchVisibleForAuthoring(command.status(), command.examType(), command.title(), scope,
+                        pageable);
+        return page.map(ExamListItemResult::of);
     }
 
     @Transactional(readOnly = true)
-    public Page<QuestionBankItemResult> searchQuestionBank(SearchQuestionBankCommand command, Pageable pageable) {
-        Page<Question> page = questionRepo.search(command.skillType(), command.difficultyLevel(), command.keyword(),
-                pageable);
-        List<UUID> questionIds = page.getContent().stream().map(Question::getId).toList();
-        Map<UUID, List<QuestionOption>> optionsByQuestion = questionIds.isEmpty() ? Map.of()
-                : questionOptionRepo.findAllForQuestions(questionIds).stream()
-                        .collect(Collectors.groupingBy(QuestionOption::getQuestionId));
-
-        return page.map(q -> QuestionBankItemResult.of(q, optionsByQuestion.getOrDefault(q.getId(), List.of())));
+    public AuthoringResult authoringDetail(UUID id) {
+        // ------------- [1]. Load the paper and check the caller may author it -------------
+        var paper = examPaperQuery.loadForAdmin(id).orElseThrow(() -> examNotFound(id));
+        var exam = paper.exam();
+        checkAccess(exam);
+        // ------------- [2]. Rebuild the commands the editor saves, so it can round-trip them -------------
+        var metadata = new CreateExamCommand(exam.getTitle(), exam.getDescription(), exam.getExamType(),
+                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
+                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(),
+                exam.getSubmissionWindowSeconds(), exam.getLearningPurpose());
+        var sections = paper.sections().stream().map(s -> new UpdateExamContentCommand.SectionCommand(s.sectionType(),
+                s.orderNo(), s.maxRawScore(), s.scoredByCriteria(), s.timeLimitSeconds(),
+                s.parts().stream().map(p -> new UpdateExamContentCommand.PartCommand(p.orderNo(), p.title(),
+                        p.instruction(), p.content(), p.audioObjectKey(), p.imageObjectKey(),
+                        p.questionSets().stream().map(qs -> new UpdateExamContentCommand.QuestionSetCommand(qs.title(),
+                                qs.instruction(), qs.orderNo(), qs.content(), qs.audioObjectKey(), qs.imageObjectKey(),
+                                qs.sourceQuestionSetId(),
+                                qs.questions().stream().map(q -> new UpdateExamContentCommand.QuestionCommand(
+                                        q.questionType(), q.content(), q.difficultyLevel(), q.skillType(),
+                                        q.questionCategory(), q.orderNo(), q.maxRawScore(), q.explanation(),
+                                        q.sourceQuestionId(),
+                                        q.options().stream()
+                                                .map(o -> new UpdateExamContentCommand.OptionCommand(o.content(),
+                                                        o.orderNo(), o.correct(), o.explanation()))
+                                                .toList(),
+                                        q.acceptedAnswers().stream()
+                                                .map(a -> new UpdateExamContentCommand.AcceptedAnswerCommand(a.text(),
+                                                        a.caseSensitive(), a.orderNo()))
+                                                .toList(),
+                                        q.matchingLabels(), q.rubricNotes(), q.sampleAnswer(), q.minimumWords(),
+                                        q.taskType())).toList(),
+                                qs.setOptions().stream()
+                                        .map(o -> new UpdateExamContentCommand.SetOptionCommand(o.label(), o.content(),
+                                                o.orderNo()))
+                                        .toList()))
+                                .toList()))
+                        .toList()))
+                .toList();
+        // ------------- [3]. Hand back the version to save against and signed media links -------------
+        return new AuthoringResult(id, exam.getAuthoringVersion(), exam.getStatus().name(),
+                exam.getReview().getReviewNote(), metadata, new UpdateExamContentCommand(id, sections),
+                mediaUrls(paper));
     }
 
-    /**
-     * Structure only, per {@code replaceContent}'s own javadoc: a node the caller sends must belong to this exam and
-     * must not collide with a sibling's {@code order_no}. An empty list at any level is not checked here - that is a
-     * normal mid-draft shape, not a structural error.
-     */
-    private void validateContentTree(UUID examId, List<UpdateExamContentCommand.SectionCommand> sections) {
-        String prefix = examId + "/";
-        requireUniqueOrderNo("section", sections, UpdateExamContentCommand.SectionCommand::orderNo);
-        for (UpdateExamContentCommand.SectionCommand section : sections) {
-            requireUniqueOrderNo("part", section.parts(), UpdateExamContentCommand.PartCommand::orderNo);
-            for (UpdateExamContentCommand.PartCommand part : section.parts()) {
-                requireOwnedKey(prefix, part.audioObjectKey());
-                requireOwnedKey(prefix, part.imageObjectKey());
-                requireUniqueOrderNo("question set", part.questionSets(),
-                        UpdateExamContentCommand.QuestionSetCommand::orderNo);
-                for (UpdateExamContentCommand.QuestionSetCommand questionSet : part.questionSets()) {
-                    requireOwnedKey(prefix, questionSet.audioObjectKey());
-                    requireOwnedKey(prefix, questionSet.imageObjectKey());
-                    requireUniqueOrderNo("question", questionSet.questions(),
-                            UpdateExamContentCommand.QuestionCommand::orderNo);
-                    for (UpdateExamContentCommand.QuestionCommand question : questionSet.questions()) {
-                        requireUniqueOrderNo("option", question.options(),
-                                UpdateExamContentCommand.OptionCommand::orderNo);
+    private Map<String, String> mediaUrls(AdminExamPaperProjection paper) {
+        // ------------- [1]. Every media key on parts and question sets -------------
+        var keys = new HashSet<String>();
+        for (var s : paper.sections())
+            for (var p : s.parts()) {
+                if (p.audioObjectKey() != null) {
+                    keys.add(p.audioObjectKey());
+                }
+                if (p.imageObjectKey() != null) {
+                    keys.add(p.imageObjectKey());
+                }
+                for (var q : p.questionSets()) {
+                    if (q.audioObjectKey() != null) {
+                        keys.add(q.audioObjectKey());
+                    }
+                    if (q.imageObjectKey() != null) {
+                        keys.add(q.imageObjectKey());
                     }
                 }
             }
-        }
+        // ------------- [2]. A signed link for each -------------
+        return keys.stream().collect(
+                Collectors.toMap(Function.identity(), key -> presignedUrls.resolve(examBucket, key, mediaUrlTtl)));
     }
 
-    private static <T> void requireUniqueOrderNo(String level, List<T> items, ToIntFunction<T> orderNo) {
-        long distinctCount = items.stream().mapToInt(orderNo).distinct().count();
-        if (distinctCount != items.size()) {
-            throw new BadRequestException("DUPLICATE_ORDER_NO",
-                    "Two %ss under the same parent share an order_no".formatted(level));
+    @Transactional
+    public AuthoringResult saveAuthoring(SaveAuthoringCommand command) {
+        // ------------- [1]. Create a new paper, or update one at the version the editor loaded -------------
+        UUID id = command.id();
+        if (id == null) {
+            id = create(command.metadata()).id();
+        } else {
+            if (command.version() == null) {
+                throw new BadRequestException("CONTENT_VERSION_REQUIRED", "A version is required when editing");
+            }
+            var exam = requireExamForUpdate(id);
+            exam.requireAuthoringVersion(command.version());
+            // ------------- [2]. Overwrite its metadata -------------
+            var metadata = command.metadata();
+            exam.updateDraft(metadata.title(), metadata.description(), metadata.examType(), metadata.certificateType(),
+                    metadata.certificateVariant(), metadata.targetLevel(), metadata.durationSeconds(),
+                    metadata.maxRawScore(), metadata.passScore());
+            setSubmissionWindow(exam, metadata.submissionWindowSeconds());
+            exam.meantFor(metadata.learningPurpose());
         }
+        // ------------- [3]. Replace the whole content tree and return the fresh state -------------
+        contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
+        examRepo.flush();
+        return authoringDetail(id);
     }
 
-    /**
-     * {@code {examId}/audios|images/...} - see {@code uploadMedia}. Null is not owned by anything and is not an error.
-     */
-    private static void requireOwnedKey(String prefix, String objectKey) {
-        if (objectKey != null && !objectKey.startsWith(prefix)) {
-            throw new BadRequestException("MEDIA_KEY_NOT_IN_EXAM",
-                    "Media key %s does not belong to this exam".formatted(objectKey));
+    private static void setSubmissionWindow(Exam exam, Integer windowSeconds) {
+        if (windowSeconds == null) {
+            exam.clearSubmissionWindow();
+        } else {
+            exam.allowSittingsOver(windowSeconds);
         }
     }
 
     private Exam requireExam(UUID examId) {
-        return examRepo.findById(examId).orElseThrow(() -> examNotFound(examId));
+        Exam exam = examRepo.findById(examId).orElseThrow(() -> examNotFound(examId));
+        checkAccess(exam);
+        return exam;
+    }
+
+    private Exam requireExamForUpdate(UUID examId) {
+        Exam exam = examRepo.findByIdForUpdate(examId).orElseThrow(() -> examNotFound(examId));
+        checkAccess(exam);
+        return exam;
+    }
+
+    private void checkAccess(Exam exam) {
+        if (exam.getStatus() != ExamStatus.PUBLISHED)
+            userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
+    }
+
+    @Transactional(readOnly = true)
+    public void requireAuthoringAccess(UUID id) {
+        requireExam(id);
+    }
+
+    @Transactional(readOnly = true)
+    public void requireMediaAccess(UUID id) {
+        var exam = requireExam(id);
+        userDirectory.requireAuthorAccess(exam.getCreatedByUserId());
+        exam.requireEditable();
+    }
+
+    public void validateAuthoring(SaveAuthoringCommand command) {
+        var metadata = command.metadata();
+        Exam draft = Exam.draft(metadata.title(), metadata.description(), metadata.examType(),
+                metadata.certificateType(), metadata.certificateVariant(), metadata.targetLevel(),
+                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(),
+                userDirectory.requireCurrentUserId(), clock.instant());
+        setSubmissionWindow(draft, metadata.submissionWindowSeconds());
+        draft.meantFor(metadata.learningPurpose());
+        contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));
     }
 
     private static NotFoundException examNotFound(UUID examId) {
-        return new NotFoundException("EXAM_NOT_FOUND", "No exam with id %s".formatted(examId));
+        return new NotFoundException("No exam with id %s".formatted(examId));
     }
 }

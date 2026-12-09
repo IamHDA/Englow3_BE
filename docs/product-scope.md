@@ -1,5 +1,8 @@
 # Phạm vi chức năng ứng dụng học tiếng Anh
 
+> Đây là phạm vi sản phẩm mục tiêu, không phải danh sách chức năng đã triển khai.
+> Trạng thái thực tế được xác định từ source code, migration và test hiện tại.
+
 ## 1. Người dùng
 
 ### 1.1. Đăng ký và đăng nhập
@@ -7,8 +10,8 @@
 - Đăng ký bằng email hoặc tài khoản Google/Facebook.
 - Đăng nhập, đăng xuất và duy trì phiên đăng nhập.
 - Xác minh email, quên mật khẩu và đặt lại mật khẩu.
-- Clerk quản lý tài khoản, session và phát token; backend xác minh token trước khi xử lý request.
-- Hệ thống tạo hồ sơ người học nội bộ liên kết với `clerkUserId`.
+- Supabase quản lý tài khoản, session và phát token; backend xác minh token trước khi xử lý request.
+- Hệ thống tạo hồ sơ người học nội bộ liên kết với `authProviderId` từ Supabase.
 
 ### 1.2. Onboarding và hồ sơ học tập
 
@@ -18,7 +21,6 @@
   - Du lịch.
   - Học tập.
   - Luyện thi chứng chỉ.
-  - Cải thiện phát âm.
 - Người dùng chọn trình độ hiện tại hoặc chọn làm bài kiểm tra đầu vào.
 - Nếu mục tiêu là luyện thi, người dùng chọn:
   - Loại chứng chỉ: IELTS, TOEIC.
@@ -49,34 +51,24 @@
 ### 1.5. Học tập
 
 - Học bằng Flashcard theo chủ đề và trình độ.
-- Làm Quiz về từ vựng, ngữ pháp và đọc hiểu.
 - Luyện Dictation bằng audio và nhập nội dung nghe được.
 - Học ngữ pháp theo bài học và ví dụ.
 - Lưu từ vựng hoặc câu chưa thuộc vào danh sách ôn tập.
 - Đánh dấu hoàn thành bài học.
 - Ôn tập ngắt quãng (spaced repetition) cho Flashcard.
 
-### 1.6. Luyện nói và phân tích giọng nói
+### 1.6. Luyện nói
 
-- Người dùng chọn đoạn văn, câu mẫu hoặc chủ đề hội thoại.
-- Ghi âm trực tiếp trên web và tải audio lên Object Storage.
-- Chuyển giọng nói thành văn bản.
-- AI phân tích:
-  - Độ chính xác phát âm.
-  - Độ trôi chảy.
-  - Trọng âm và ngữ điệu.
-  - Ngữ pháp và từ vựng trong câu nói.
-- Hiển thị điểm tổng và lỗi theo từng từ/câu.
-- Cho phép nghe lại bản ghi của người dùng và audio mẫu.
-- Đề xuất bài luyện tiếp theo dựa trên lỗi phát âm thường gặp.
-- Lưu lịch sử luyện nói để so sánh tiến bộ.
+- Luyện nói qua các part Speaking của đề IELTS (mục 1.7): ghi âm trực tiếp trên web, tải audio lên Object Storage,
+  chuyển giọng nói thành văn bản và AI chấm theo tiêu chí IELTS.
+- Hỏi AI Tutor bằng giọng nói (mục 1.8).
+- Đã bỏ khỏi sản phẩm (2026-12-05): luyện phát âm theo câu mẫu với điểm từng từ, luyện dịch Việt - Anh, và gói trả
+  phí. Mọi người học dùng chung một hạn mức AI mỗi ngày.
 
 ### 1.7. Luyện đề
 
 - Người dùng chọn loại chứng chỉ, kỹ năng, trình độ và độ khó.
-- Có hai nguồn đề:
-  - Đề đã được nhân viên/admin kiểm duyệt.
-  - Đề cá nhân hóa do AI tạo.
+- Nguồn đề: đề đã được nhân viên/admin kiểm duyệt. Đề do AI tạo không còn nằm trong sản phẩm (xem 2.2).
 - Hỗ trợ làm từng phần hoặc mô phỏng bài thi đầy đủ.
 - Có đồng hồ đếm thời gian, lưu tạm đáp án và nộp bài.
 - Chấm điểm, hiển thị đáp án và giải thích.
@@ -118,20 +110,14 @@
 
 ### 1.11. Tin nhắn
 
-- Nhắn tin riêng giữa các người dùng.
-- Nhắn tin nhóm.
-- Xem trạng thái đã gửi/đã đọc.
-- Chặn và bỏ chặn người dùng.
-- Báo cáo tin nhắn hoặc tài khoản vi phạm.
-- Nhận tin nhắn hỗ trợ từ nhân viên hệ thống.
-
-> Tin nhắn và diễn đàn có thể để sau MVP vì thời gian phát triển và trình độ có hạn.
+- Đã bỏ khỏi sản phẩm (2026-12-06): nhắn tin giữa người dùng và chặn người dùng. Người học vẫn kết bạn được; bỏ kết
+  bạn là cách thôi chia sẻ bộ flashcard với một người. Hỗ trợ người dùng đi qua yêu cầu hỗ trợ (mục 2.4).
 
 ### 1.12. Thông báo
 
 - Thông báo kết quả xử lý bài luyện nói hoặc đề AI.
 - Nhắc lịch học và ôn tập.
-- Thông báo phản hồi mới trên blog/tin nhắn.
+- Thông báo phản hồi mới trên blog.
 
 ### 1.13. Tài khoản và quyền riêng tư
 
@@ -144,9 +130,9 @@
 
 ### 2.1. Quản lý nội dung học tập
 
-- Tạo, sửa, xóa và xuất bản Flashcard, Quiz, Dictation và bài học ngữ pháp.
+- Tạo, sửa, xóa và xuất bản Flashcard, Dictation và bài học ngữ pháp.
 - Gắn category, chứng chỉ, kỹ năng, level và độ khó.
-- Import Flashcard/Quiz từ XLSX hoặc CSV và hiển thị kết quả kiểm tra dữ liệu trước khi lưu.
+- Import Flashcard từ XLSX hoặc CSV và hiển thị kết quả kiểm tra dữ liệu trước khi lưu.
 - Tạo Dictation hoặc câu hỏi bằng AI dưới dạng bản nháp.
 - Nhân viên phải kiểm tra nội dung AI trước khi xuất bản chính thức.
 - Quản lý audio, transcript, đáp án và lời giải.
@@ -157,13 +143,16 @@
 - Gửi đề để admin/người có quyền duyệt.
 - Quản lý phiên bản của đề và trạng thái `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`, `ARCHIVED`.
 - Quản lý ngân hàng câu hỏi để tránh tạo trùng hoặc lộ đề.
+- Đã bỏ khỏi sản phẩm (2026-12-06): nút "Tạo đề bằng AI" trong trang quản trị (server viết cả bộ đề IELTS bằng
+  model rồi gửi duyệt). Đề AI đã tạo trước đó vẫn là đề bình thường của người yêu cầu. Bộ sinh đề offline trong
+  `data_pipeline` vẫn dùng được; đề của nó được nạp dưới dạng nháp và duyệt như mọi đề khác.
 
 ### 2.3. Quản lý blog và báo cáo vi phạm
 
 - Xem danh sách bài đăng và bình luận.
 - Duyệt, từ chối, ẩn hoặc xóa nội dung vi phạm.
 - Xử lý báo cáo từ người dùng.
-- Ghi lại lý do và lịch sử kiểm duyệt.
+- Ghi lại lý do kiểm duyệt: trên các báo cáo được đóng, và cho tác giả của bài bị ẩn hoặc gỡ.
 
 ### 2.4. Hỗ trợ người dùng
 
@@ -177,7 +166,7 @@
 
 - Xem, tìm kiếm, khóa/mở khóa tài khoản.
 - Quản lý role và permission cho admin/nhân viên.
-- Không tự sửa password của người dùng; các thao tác authentication thực hiện qua Clerk.
+- Không tự sửa password của người dùng; các thao tác authentication thực hiện qua Supabase.
 - Xem audit log đối với các thao tác quản trị quan trọng.
 
 ### 3.2. Quản lý nội dung toàn hệ thống
@@ -205,7 +194,7 @@
 
 ### 4.1. Xử lý tác vụ AI bất đồng bộ
 
-- Đưa tác vụ tạo đề, phân tích audio, Speech-to-Text và tạo feedback vào queue.
+- Đưa tác vụ phân tích audio, Speech-to-Text, chấm bài và tạo feedback vào queue.
 - Trạng thái nghiệp vụ: `PENDING`, `PROCESSING`, `SUCCEEDED`, `FAILED`.
 - Hỗ trợ retry, timeout và chống tạo job trùng.
 - Frontend nhận kết quả bằng polling, SSE hoặc WebSocket.
@@ -220,7 +209,7 @@
 
 ### 4.3. Bảo mật và giám sát
 
-- Backend xác minh Clerk token cho mọi API cần đăng nhập.
+- Backend xác minh Supabase token cho mọi API cần đăng nhập.
 - Authorization được kiểm tra tại backend theo chủ sở hữu, role và permission.
 - Audit log cho thao tác admin/nhân viên.
 - Logging, monitoring, cảnh báo lỗi và theo dõi hiệu năng.
@@ -230,14 +219,14 @@
 
 Để tránh làm hệ thống quá rộng ngay từ đầu, MVP nên tập trung vào:
 
-1. Clerk authentication và hồ sơ người học.
+1. Supabase authentication và hồ sơ người học.
 2. Onboarding: mục tiêu, level và chứng chỉ nếu cần.
 3. Kiểm tra đầu vào.
-4. Flashcard, Quiz và Dictation cơ bản.
-5. Luyện nói, lưu audio và AI phân tích giọng nói.
+4. Flashcard và Dictation cơ bản.
+5. Luyện nói qua part Speaking của đề IELTS, lưu audio và AI chấm.
 6. Luyện đề và lưu lịch sử kết quả.
 7. AI Tutor cơ bản.
 8. Dashboard tiến độ.
 9. Nhân viên quản lý nội dung và admin duyệt nội dung.
 
-Blog, tin nhắn nên triển khai ở giai đoạn sau nếu chưa phải yêu cầu bắt buộc.
+Blog nên triển khai ở giai đoạn sau nếu chưa phải yêu cầu bắt buộc.

@@ -9,11 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One answer choice. See {@link ExamSection} for why there is no association to its parent, no setter, and a
- * {@code create(...)} factory instead. Both {@code correct} and {@code explanation} are answer-key data: the admin tree
- * load returns them, the sitting's must not.
- */
 @Entity
 @Table(name = "question_options")
 @Getter

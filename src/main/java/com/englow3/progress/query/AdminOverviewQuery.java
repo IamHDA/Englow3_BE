@@ -1,0 +1,85 @@
+package com.englow3.progress.query;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.englow3.shared.persistence.SqlTime;
+
+import lombok.RequiredArgsConstructor;
+
+@Component
+@RequiredArgsConstructor
+public class AdminOverviewQuery {
+
+    private final JdbcClient jdbcClient;
+
+    public List<ContentCounts> contentCounts() {
+        return jdbcClient.sql("""
+                with prompts as (
+                    select q.question_type, e.status
+                      from questions q
+                      join question_sets qs on qs.id = q.question_set_id
+                      join section_parts p on p.id = qs.section_part_id
+                      join exam_sections s on s.id = p.exam_section_id
+                      join exams e on e.id = s.exam_id
+                     where q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE')
+                )
+                select 'FLASHCARD_SET' as kind,
+                       count(*) filter (where status = 'DRAFT') as drafts,
+                       count(*) filter (where status = 'PENDING_REVIEW') as pending,
+                       count(*) filter (where status = 'PUBLISHED') as published
+                  from flashcard_sets where kind = 'CATALOGUE'
+                union all
+                select 'DICTATION_LESSON', count(*) filter (where status = 'DRAFT'),
+                       count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
+                  from dictation_lessons
+                union all
+                select 'EXAM', count(*) filter (where status = 'DRAFT'),
+                       count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
+                  from exams
+                union all
+                select 'WRITING_ASSESSMENT', count(*) filter (where status = 'DRAFT'),
+                       count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
+                  from prompts where question_type = 'WRITTEN_RESPONSE'
+                union all
+                select 'SPEAKING_ASSESSMENT', count(*) filter (where status = 'DRAFT'),
+                       count(*) filter (where status = 'PENDING_REVIEW'), count(*) filter (where status = 'PUBLISHED')
+                  from prompts where question_type = 'SPOKEN_RESPONSE'
+                """).query((rs, rowNum) -> new ContentCounts(rs.getString("kind"), rs.getLong("drafts"),
+                rs.getLong("pending"), rs.getLong("published"))).list();
+    }
+
+    public Activity activitySince(Instant from) {
+        return jdbcClient.sql("""
+                select
+                  (select count(*) from users where role = 'LEARNER') as learners,
+                  (select count(*) from users where role = 'LEARNER' and created_at >= :from) as new_learners,
+                  (select count(distinct user_id) from (
+                      select user_id from flashcard_review_logs where reviewed_at >= :from
+                      union select user_id from dictation_attempts where attempted_at >= :from
+                      union select user_id from exam_attempts where submitted_at >= :from
+                      union select a.user_id from attempt_section_results r
+                        join exam_attempts a on a.id = r.exam_attempt_id
+                       where r.status = 'SUBMITTED' and r.submitted_at >= :from
+                   ) active) as active_learners,
+                  (select count(*) from flashcard_review_logs where reviewed_at >= :from) as card_reviews,
+                  (select count(*) from dictation_attempts where attempted_at >= :from) as dictation_sentences,
+                  (select count(*) from exam_attempts
+                    where submitted_at >= :from and status = 'SCORED') as exams_submitted
+                """).param("from", SqlTime.at(from))
+                .query((rs, rowNum) -> new Activity(rs.getLong("learners"), rs.getLong("new_learners"),
+                        rs.getLong("active_learners"), rs.getLong("card_reviews"), rs.getLong("dictation_sentences"),
+                        rs.getLong("exams_submitted")))
+                .single();
+    }
+
+    public record ContentCounts(String kind, long drafts, long pendingReview, long published) {
+    }
+
+    public record Activity(long learners, long newLearners, long activeLearners, long cardReviews,
+            long dictationSentences, long examsSubmitted) {
+    }
+}

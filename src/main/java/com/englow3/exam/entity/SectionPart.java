@@ -9,13 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * One numbered part of a section - Part 1 through Part 7 of a TOEIC L&R paper. See {@link ExamSection} for why there is
- * no association to its parent, no setter, and a {@code create(...)} factory instead. {@code metadata jsonb} is
- * deliberately not mapped: nothing reads it, and choosing how to map it (String, JsonNode, Map) is a decision for
- * whoever first needs its contents. An unmapped column is fine - {@code ddl-auto: validate} checks the columns an
- * entity claims, not that it claims every column.
- */
 @Entity
 @Table(name = "section_parts")
 @Getter

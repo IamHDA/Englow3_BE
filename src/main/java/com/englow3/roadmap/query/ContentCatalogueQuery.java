@@ -1,0 +1,142 @@
+package com.englow3.roadmap.query;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.englow3.roadmap.entity.CefrLevel;
+import com.englow3.roadmap.entity.RoadmapContentKind;
+import com.englow3.roadmap.helper.RoadmapPlan.Candidate;
+import com.englow3.roadmap.helper.RoadmapPlan.MockPaper;
+
+import lombok.RequiredArgsConstructor;
+import com.englow3.shared.error.ConflictException;
+
+@Component
+@RequiredArgsConstructor
+public class ContentCatalogueQuery {
+
+    private final JdbcClient jdbc;
+
+    public List<Candidate> candidates(CefrLevel from, CefrLevel to, String certificate, int perKind) {
+        return jdbc.sql("""
+                (select 'FLASHCARD_SET' as kind, s.id, s.name as title, s.target_level as level, 'VOCABULARY' as skill,
+                        least(30, greatest(5, (select count(*) from flashcards f where f.flashcard_set_id = s.id) / 2))
+                          as minutes
+                   from flashcard_sets s
+                  where s.status = 'PUBLISHED' and s.kind = 'CATALOGUE'
+                    and (s.target_level is null or s.target_level between :from and :to)
+                  order by s.target_level is null, s.target_level, s.published_at desc nulls last
+                  limit :perKind)
+                union all
+                (select 'DICTATION_LESSON', d.id, d.title, d.target_level, 'LISTENING',
+                        least(30, greatest(5, (select count(*) from dictation_sentences x
+                                                where x.dictation_lesson_id = d.id)))
+                   from dictation_lessons d
+                  where d.status = 'PUBLISHED' and (d.target_level is null or d.target_level between :from and :to)
+                    and (d.certificate_type is null or d.certificate_type = :certificate)
+                  order by d.target_level is null, d.target_level, d.published_at desc nulls last
+                  limit :perKind)
+                union all
+                (select 'EXAM_PART', p.id, e.title || ' - ' || p.title, e.target_level, s.section_type,
+                        least(60, greatest(10, coalesce(s.time_limit_seconds / 60
+                          / (select count(*) from section_parts x where x.exam_section_id = s.id), 20)))
+                   from section_parts p
+                   join exam_sections s on s.id = p.exam_section_id and s.section_type in ('WRITING', 'SPEAKING')
+                   join exams e on e.id = s.exam_id and e.status = 'PUBLISHED' and e.exam_type = 'MOCK'
+                        and e.certificate_type = 'IELTS'
+                  where :certificate = 'IELTS'
+                    and exists (select 1 from question_sets qs join questions q on q.question_set_id = qs.id
+                                 where qs.section_part_id = p.id
+                                   and q.question_type in ('WRITTEN_RESPONSE', 'SPOKEN_RESPONSE'))
+                  order by e.published_at desc nulls last, e.id, s.order_no,
+                           p.order_no
+                  limit :perKind)
+                """).param("from", from.name()).param("to", to.name()).param("certificate", certificate)
+                .param("perKind", perKind)
+                .query((rs, row) -> new Candidate(RoadmapContentKind.valueOf(rs.getString("kind")),
+                        rs.getObject("id", UUID.class), rs.getString("title"),
+                        CefrLevel.parse(rs.getString("level")).orElse(null), rs.getString("skill"),
+                        rs.getInt("minutes")))
+                .list();
+    }
+
+    public List<MockPaper> mockPapers(String certificate) {
+        // ------------- [1]. A TOEIC goal needs reviewed score tables for both skills -------------
+        if ("TOEIC".equals(certificate)) {
+            long skills = jdbc.sql("""
+                    select count(distinct section_type) from score_conversions
+                    where certificate_type='TOEIC' and section_type in ('LISTENING','READING')
+                      and certificate_variant is null and source_reference is not null
+                      and effective_from <= cast(current_timestamp at time zone 'UTC' as date)
+                    """).query(Long.class).single();
+            if (skills != 2)
+                throw new ConflictException("ROADMAP_SCORE_CONFIGURATION_REQUIRED",
+                        "A reviewed TOEIC score conversion must be configured before creating score-based milestones");
+        }
+        // ------------- [2]. The newest complete mock papers of that certificate -------------
+        return jdbc.sql("""
+                select e.id, e.title, e.certificate_variant from exams e
+                 where e.status = 'PUBLISHED' and e.exam_type = 'MOCK' and e.certificate_type = :certificate
+                   and (:certificate <> 'IELTS' or (select count(distinct s.section_type) from exam_sections s
+                                                     where s.exam_id = e.id) = 4)
+                 order by e.published_at desc nulls last
+                 limit 20
+                """).param("certificate", certificate).query((rs, row) -> new MockPaper(rs.getObject("id", UUID.class),
+                rs.getString("title"), rs.getString("certificate_variant"))).list();
+    }
+
+    public Map<UUID, UUID> examIdsOfParts(Collection<UUID> partIds) {
+        if (partIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> examIds = new HashMap<>();
+        jdbc.sql("""
+                select p.id as part_id, s.exam_id from section_parts p
+                  join exam_sections s on s.id = p.exam_section_id
+                 where p.id in (:ids)
+                """).param("ids", partIds).query((rs, row) -> {
+            examIds.put(rs.getObject("part_id", UUID.class), rs.getObject("exam_id", UUID.class));
+            return null;
+        }).list();
+        return examIds;
+    }
+
+    public Optional<UUID> levelCheckPaper(String purpose, Collection<UUID> alreadyUsed) {
+        // ------------- [1]. Split recent level tests into the learner's purpose, general, and others -------------
+        List<UUID> ownPurpose = new ArrayList<>();
+        List<UUID> general = new ArrayList<>();
+        List<UUID> others = new ArrayList<>();
+        jdbc.sql("""
+                select id, learning_purpose from exams where status = 'PUBLISHED' and exam_type = 'LEVEL_CHECK'
+                 order by published_at desc nulls last
+                 limit 50
+                """).query((rs, row) -> {
+            String paperPurpose = rs.getString("learning_purpose");
+            UUID id = rs.getObject("id", UUID.class);
+            if (paperPurpose == null) {
+                general.add(id);
+            } else if (paperPurpose.equals(purpose)) {
+                ownPurpose.add(id);
+            } else {
+                others.add(id);
+            }
+            return null;
+        }).list();
+        // ------------- [2]. Prefer the closest group, then a paper not taken before -------------
+        List<UUID> kind = !ownPurpose.isEmpty() ? ownPurpose : !general.isEmpty() ? general : others;
+        return freshest(kind, alreadyUsed);
+    }
+
+    private static Optional<UUID> freshest(List<UUID> newestFirst, Collection<UUID> alreadyUsed) {
+        return newestFirst.stream().filter(id -> !alreadyUsed.contains(id)).findFirst()
+                .or(() -> newestFirst.stream().findFirst());
+    }
+}

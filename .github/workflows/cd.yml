@@ -5,14 +5,37 @@ on:
     branches:
       - main
       - dev
+      # Its own images and VPS Compose project, so the testing
+      # frontend can run against the backend it was built with - without
+      # touching dev, which the rest of the team works against.
+      - testing
   pull_request:
     branches:
       - main
       - dev
 
+concurrency:
+  group: backend-cd-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  # A push to main, dev or testing deploys, so it must pass the same checks a
+  # pull request does first. Before this the two workflows ran side by side and
+  # a red build still went out. Pull requests run CI through its own trigger
+  # and only dry-run the image build here.
+  verify:
+    name: Verify
+    if: ${{ github.event_name == 'push' }}
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-and-push:
     name: Build & Push ${{ matrix.service }} Image
+    needs: verify
+    # `verify` is skipped on pull requests, which must still build; it must not
+    # have failed on a push.
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -23,14 +46,14 @@ jobs:
         include:
           - service: Backend
             context: .
-            image_suffix: ''
+            image_suffix: ""
           - service: AI Service
             context: ./ai_service
             image_suffix: -ai-service
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -56,22 +79,32 @@ jobs:
           tags: |
             type=raw,value=${{ github.ref_name }}
             type=sha,format=short
+            type=raw,value=sha-${{ github.sha }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
+          # Release images explicitly opt into their branch's queue. Local builds
+          # keep the Dockerfile's local/disabled defaults; Render env overrides
+          # remain authoritative when explicitly configured.
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            AI_QUEUE_SCOPE=${{ github.base_ref || github.ref_name }}
+            AI_WORKER_ENABLED=${{ github.event_name == 'push' }}
+            JVM_STARTUP_OPTIONS=${{ (github.base_ref || github.ref_name) == 'testing' && '-XX:TieredStopAtLevel=1' || '' }}
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image_suffix || 'backend' }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image_suffix || 'backend' }}
 
   deploy-render:
     name: Trigger Render Deploy Hook
     needs: build-and-push
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' }}
+    # testing has a hook of its own below; the shared one redeploys dev/main.
+    if: ${{ github.event_name == 'push' && github.ref_name != 'testing' }}
     steps:
       - name: Trigger backend deployment
         shell: bash
@@ -107,11 +140,37 @@ jobs:
           curl --fail-with-body --silent --show-error --retry 3 --request POST "$DEPLOY_HOOK"
           echo "AI service Render deployment triggered."
 
+  deploy-testing-vps:
+    name: Deploy Testing to VPS
+    needs: build-and-push
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/testing' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Deploy backend and AI service
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT || '26266' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash deploy/vps/upload.sh backend "$GITHUB_SHA" "${GITHUB_REPOSITORY,,}"
+      - name: Summary
+        run: echo "Testing backend and AI deployed on VPS at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   deploy-vps:
     name: Deploy to VPS via SSH
     needs: build-and-push
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' }}
+    # The VPS runs a single backend container. A testing push must never
+    # replace it.
+    if: ${{ github.event_name == 'push' && github.ref_name != 'testing' }}
     steps:
       - name: Check VPS deployment configuration
         id: vps
@@ -148,4 +207,3 @@ jobs:
               --env-file /etc/englow3/.env "$AI_IMAGE"
             docker run -d --name englow3-be --restart always --network englow3-private -p 8080:8080 \
               --env-file /etc/englow3/.env -e AI_SERVICE_BASE_URL=http://englow3-ai-service:8000 "$BACKEND_IMAGE"
-

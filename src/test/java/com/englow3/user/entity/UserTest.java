@@ -8,18 +8,48 @@ import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 
 class UserTest {
     @Nested
     class Success {
 
+        /** Each role has its own tour: a new role starts with its tour unseen, the same role keeps it seen. */
+        @Test
+        void aRoleChangeAsksForTheNewRolesTour() {
+            User user = new User();
+            user.changeRole(null, Role.LEARNER);
+            user.completeTour(java.time.Instant.parse("2026-12-06T08:00:00Z"));
+            user.completeTour(java.time.Instant.parse("2026-12-07T08:00:00Z"));
+            assertThat(user.getTourCompletedAt()).isEqualTo(java.time.Instant.parse("2026-12-06T08:00:00Z"));
+
+            user.changeRole(Role.LEARNER, Role.LEARNER);
+            assertThat(user.hasCompletedTour()).isTrue();
+
+            user.changeRole(Role.LEARNER, Role.STAFF);
+            assertThat(user.hasCompletedTour()).isFalse();
+        }
+
         @Test
         void completesWhenPurposeAndLevelArePresent() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1, 2));
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION),
+                    LearningPurpose.CERTIFICATE);
 
             user.completeOnboarding(CertificateLevel.B2, true, CertificateType.IELTS);
+
+            assertThat(user.getOnboardingStep()).isEqualTo(OnboardingStep.COMPLETED);
+        }
+
+        /** Editing a goal after onboarding is an edit, not a trip back through the flow and its popup. */
+        @Test
+        void staysCompletedWhenAStepIsAnsweredAgain() {
+            User user = new User();
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
+            user.completeOnboarding(CertificateLevel.B2, false, null);
+
+            user.moveTo(OnboardingStep.LEARNING_GOAL);
 
             assertThat(user.getOnboardingStep()).isEqualTo(OnboardingStep.COMPLETED);
         }
@@ -27,11 +57,32 @@ class UserTest {
         @Test
         void replacesTheWholeLearningPurposeSelectionOnEachCall() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1, 2));
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.COMMUNICATION),
+                    LearningPurpose.CERTIFICATE);
 
-            user.selectLearningPurposes(Set.of(3));
+            user.selectLearningPurposes(Set.of(LearningPurpose.WORK), null);
 
-            assertThat(user.getLearningPurposeIds()).containsExactly(3);
+            assertThat(user.getLearningPurposes()).containsExactly(LearningPurpose.WORK);
+        }
+
+        @Test
+        void aimsAtACertificateOnlyWhileThatPurposeIsSelected() {
+            User user = new User();
+            user.selectLearningPurposes(Set.of(LearningPurpose.CERTIFICATE, LearningPurpose.TRAVEL),
+                    LearningPurpose.CERTIFICATE);
+            assertThat(user.aimsAtCertificate()).isTrue();
+
+            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null);
+
+            assertThat(user.aimsAtCertificate()).isFalse();
+        }
+
+        @Test
+        void aSinglePurposeComesFirstWithoutBeingNamed() {
+            User user = new User();
+            user.selectLearningPurposes(Set.of(LearningPurpose.TRAVEL), null);
+
+            assertThat(user.primaryLearningPurpose()).contains(LearningPurpose.TRAVEL);
         }
 
         @Test
@@ -62,7 +113,7 @@ class UserTest {
         @Test
         void refusesToCompleteWithoutAKnownLevel() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1));
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
 
             assertThatThrownBy(() -> user.completeOnboarding(null, false, null)).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ONBOARDING_LEVEL_REQUIRED");
@@ -72,7 +123,7 @@ class UserTest {
         @Test
         void refusesToCompleteWhenACertificateLearnerPickedNoCertificate() {
             User user = new User();
-            user.selectLearningPurposes(Set.of(1));
+            user.selectLearningPurposes(Set.of(LearningPurpose.COMMUNICATION), null);
 
             assertThatThrownBy(() -> user.completeOnboarding(CertificateLevel.B1, true, null))
                     .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
@@ -81,10 +132,22 @@ class UserTest {
         }
 
         @Test
+        void wantsToKnowWhichOfSeveralPurposesComesFirst() {
+            User user = new User();
+            Set<LearningPurpose> two = Set.of(LearningPurpose.COMMUNICATION, LearningPurpose.TRAVEL);
+
+            assertThatThrownBy(() -> user.selectLearningPurposes(two, null)).isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("code", "PRIMARY_PURPOSE_REQUIRED");
+            assertThatThrownBy(() -> user.selectLearningPurposes(two, LearningPurpose.WORK))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("code", "PRIMARY_PURPOSE_NOT_SELECTED");
+        }
+
+        @Test
         void rejectsAnEmptyLearningPurposeSelection() {
             User user = new User();
 
-            assertThatThrownBy(() -> user.selectLearningPurposes(Set.of())).isInstanceOf(ConflictException.class)
+            assertThatThrownBy(() -> user.selectLearningPurposes(Set.of(), null)).isInstanceOf(ConflictException.class)
                     .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ONBOARDING_PURPOSE_REQUIRED");
         }
 

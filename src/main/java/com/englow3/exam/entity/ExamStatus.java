@@ -1,5 +1,14 @@
 package com.englow3.exam.entity;
 
 public enum ExamStatus {
-    DRAFT, PUBLISHED, ARCHIVED
+
+    DRAFT,
+
+    PENDING_REVIEW,
+
+    REJECTED,
+
+    PUBLISHED,
+
+    ARCHIVED
 }

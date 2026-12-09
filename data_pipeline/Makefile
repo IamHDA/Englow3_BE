@@ -52,14 +52,10 @@ gen-learning-data:
 	$(PY) generators/gen_grammar.py
 	$(PY) generators/gen_shadowing.py
 	$(PY) generators/synthesize_shadowing_audio.py
-	$(PY) generators/gen_assessment_prompts.py
 	$(PY) generators/synthesize_flashcard_audio.py
 	$(PY) generators/export_db_staging.py
 	$(PY) generators/build_qa_reports.py
 	$(PY) validators/audit_data.py
-
-gen-sw:
-	$(PY) generators/gen_speaking_writing.py
 
 gen-part5:
 	$(PY) generators/gen_reading_part5.py

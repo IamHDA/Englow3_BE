@@ -1,316 +1,1181 @@
-# Module map
+# Module Map
 
-Rules that hold at every depth level:
-- one module owns writes to a table
-- persistence types stay inside their module
-- cross-module references are IDs
-- transaction boundary at the use case
-- schema changes through migrations only
-- shared/ holds technical types only, never domain
-- query code is read-only; writes go through the owning module
+This file records current ownership boundaries in the backend. Coding conventions
+and package structure live in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
-Architecture: three layers - controller -> service -> repository, modules
-first and layers inside them. Business rules live in entities where an
-invalid business state is possible; everything else is plain CRUD.
-Decide rule placement per entity, not per module.
+State of the `testing` database (Supabase, schema `englow3`): migrations run through V129 and its structure
+matches [`docs/database`](database/data-dictionary.html). Check `flyway_schema_history` for what has actually run.
 
-There is no `admin` module. Admin and learner features for one capability live
-in the same module and differ only by controller (`/api/admin/**` with
-`@PreAuthorize`).
+## `user`
 
-## shared + config (technical packages, not business modules)
+Owns authentication-linked identity, learner profile, learning purposes, target
+skills, and onboarding.
 
-- **Subdomain:** n/a - infrastructure, not a business capability
-- **Owns writes to:** none
-- **Reads from:** none
-- **Contains:**
-  - `config`: `SecurityConfig` (SecurityFilterChain, Supabase JWT via `jwk-set-uri` + `jws-algorithms: ES256`, method security), `StorageConfig` (S3 client/presigner beans + nested `S3Properties`). Redis needs no config class - Spring Boot autoconfigures the connection factory and `StringRedisTemplate` from `spring.data.redis.*`.
-  - `shared/security`: `CurrentUser` - exposes only what the Supabase JWT carries (`authProviderId` = `sub`, `email`). Internal user id lives in the `users` table and is resolved by the `user` module (`UserDirectory.requireCurrentUserId()`) when a use case needs it, not here. **`shared` holds the role check itself, but knows no `Role` enum**: `SupabaseRoleConverter` turns the JWT's `app_metadata.role` claim into a Spring Security `GrantedAuthority` string, so `@PreAuthorize("hasRole('ADMIN')")` works with no import of `user.entity.Role` and no cycle. This *is* the Custom-Access-Token-Hook-adjacent design an earlier version of this file described as dropped "in favor of resolving per request" through a `user.Authorization` bean - that bean never shipped this way; what shipped (`V026`'s trigger + `SupabaseRoleConverter`, see the `user` module) puts the role claim back in the token, the opposite direction. A role change takes effect once the token refreshes, not immediately - that is the trade this design makes, and it is deliberate, not a gap.
-  - `shared/error`: `DomainException` (code + `HttpStatus`), typed bases `NotFoundException` / `ConflictException` / `BadRequestException` / `ForbiddenException`, `ApiErrorResponse`, `GlobalExceptionHandler` (also maps `OptimisticLockingFailureException` -> 409 `CONCURRENT_UPDATE`).
-  - `shared/storage`: `ObjectStorageClient` - generic `upload(bucket, key, stream)` / `presignGet(bucket, key, ttl)` / `delete`, no knowledge of what a key means.
-  - `shared/persistence`: `BasePersistedEntity` - a `@MappedSuperclass` implementing `Persistable<UUID>` for any entity that assigns its own id rather than letting the database generate one. Identity only (`@Id UUID id`, the `isNew` flag, nothing else) - the moment a shared column like `createdAt` lands on it, it stops being a technical type. Used by `Exam` and the five authored content entities (`exam`) and `LearnerProfile` (`user`).
-- **Explicitly does NOT contain:**
-  - business error codes (e.g. `ATTEMPT_ALREADY_SUBMITTED`) - live in the owning module, exception extends `DomainException`
-  - `@PreAuthorize` / "who can do what" rules - declared per module at the controller/service that owns the action
-  - business enums (e.g. `TargetSkill`) - they belong to the owning module
-  - Redis lock key naming, TTL, and lock semantics - owned by the module that needs the lock
-  - S3 object key/path conventions and bucket choice per file type - owned by the module that owns the file: `user` (avatar/banner), `exam` (question audio/image, speaking recordings)
-- **Why:** security/error/storage config are pure infrastructure - no business vocabulary, no business reason to change, and adding a field to them forces no module to change. Auth is delegated to Supabase (JWT issuance, no self-managed sessions), so this layer only verifies tokens.
-- **Revisit if:** any business-specific rule (lock semantics, key naming, authorization logic) starts leaking in - that is domain logic misplaced, move it into the owning module. Also revisit if the project stops relying on Supabase for auth.
+- **Tables:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`. V129 dropped
+  `user_role_changes` (role changes are not audited) and `user_tour_completions`. The purpose list itself is the `LearningPurpose`
+  enum (V121 dropped the `learning_purposes` lookup table); the API still numbers them 1-6.
+- **Primary purpose (V127):** each chosen purpose is a row of `user_learning_purposes` (the
+  `LearningPurposeChoice` embeddable of `User`), and exactly one row is `is_primary`: a learner with several purposes
+  names it (`primaryPurposeId`, `PRIMARY_PURPOSE_REQUIRED` otherwise), a single purpose is it. It decides which
+  level-check paper the learner sits. `User.selectLearningPurposes` holds the rule and replaces the whole set; a
+  partial unique index holds it in the database. Learners who chose before V127 got the first purpose in enum order.
+  No work field is asked yet: nothing would use it until there is practice content by field.
+- **Onboarding level step:** a learner either declares a level (`setCurrentLevel`) or takes a test whose result sets
+  it and moves them on to the goal step: certificate learners the placement paper (or the IELTS mock for IELTS),
+  everyone else a `LEVEL_CHECK` paper (see `roadmap`, "Level check"). A null level is refused with
+  `PLACEMENT_NOT_AVAILABLE` / `LEVEL_CHECK_NOT_AVAILABLE`; the apps never send it and open the test instead.
+- **Guided tour:** `users.tour_completed_at` records that the user saw the tour of their current role
+  (`User.completeTour`); `User.changeRole` clears it, since each role has its own tour.
+- **Entry points:** profile, onboarding, and role-specific website tour APIs, and
+  `GET /api/user/{userId}/public-profile` - display name, avatar, banner, whether the
+  account is staff, and join date for the wall; never email, goals or scores.
+- **Bootstrap read:** `/api/user/me/bootstrap` returns the caller's account and
+  learner onboarding snapshot in one transaction. It does not create missing
+  profiles, cache another account's data, or load learner state for Staff/Admin.
+- **Authentication:** Supabase issues JWTs. The backend maps the token subject to
+  `users.auth_provider_id`; application code does not manage passwords or sessions.
+- **Role administration:** `/api/admin/users` is Admin-only. Role changes require the
+  expected previous role; changing one's own role is refused. No history is kept.
+  Privileged HTTP requests compare JWT authorities with the current database role;
+  changed privileges are rejected with `ROLE_CHANGED` until sign-in refreshes the claim.
+  Learner requests make no additional role lookup. Every writer of a user row loads it locked
+  (`UserRepository.lockById` / `lockByAuthProviderId`, select ... for update) and dynamic updates write only the
+  changed columns, so profile/onboarding writes cannot overwrite a concurrent role change. The user row is locked
+  before the learner profile row everywhere. `users.version` was dropped in V129.
+- **Author scopes:** Staff see their private authored content and published shared
+  material; only their own editable content can be changed. Admin sees all authors.
+  The rule covers exams, flashcards and dictation.
+- **Goals and measurements:** certificate goals require a valid target score; general
+  goals require a higher CEFR level unless already C2. Completion and goal writes enforce
+  the same requirements. Scoreless goal edits preserve an existing measured score;
+  changing certificate clears scores from the previous scale. `PlacementRecorder` requires
+  the original measurement time and distinguishes provisional/final IELTS callbacks.
+  Older results cannot replace newer measurements, and provisional callbacks cannot
+  replace a final result of the same sitting. Every profile writer (onboarding answers,
+  `PlacementRecorder`) loads it with `LearnerProfileRepository.lockByUserId`, a row lock held to the end
+  of the transaction, so a measurement and an onboarding answer saved together run one after the other;
+  the optimistic `version` column was dropped in V128.
+- **Account export:** `user/query/AccountDataQuery` holds the read-only joins for export and the
+  file-key and AI-job reads for erasure. Declared read-only joins include roadmap
+  stages/items/milestones/adjustments, exam selections, the markings of the caller's Writing and Speaking answers
+  (`answer_gradings`) with their review assignments (`answer_review_assignments`; only reviewer ids),
+  friendships involving the caller (sent, received or accepted), and the caller's own blog
+  posts, comments, images, tags, likes and saves (never another member's comments or reports).
+  The export uses one repeatable-read snapshot and reports its
+  per-kind row limit and possibly truncated sections in `exportMetadata`.
+- **Cross-module reference:** `learner_profiles.placement_attempt_id` stores an exam
+  attempt UUID. It is not a JPA relationship to the exam module. So does
+  `learner_profiles.level_check_attempt_id` (no foreign key): it holds the
+  exam attempt of the level check the level was measured by (D-EXAM-1; V117 renamed it from `level_check_id`).
+- **Public API:** `user.api.UserDirectory` and `user.api.PlacementRecorder` are the
+  contracts for cross-module identity lookup and placement recording.
+  `user.api.PublicProfileReader` hands other modules what other learners may see of an
+  account - display name and avatar URL, never email - for a set of ids in one query,
+  whether an id is a learner, the learner search by display name, and `requireWallProfile` - an account's wall header
+  (display name, avatar, banner, staff flag, join date), the same answer as `GET /api/user/{userId}/public-profile`,
+  `NOT_FOUND` for an unknown id (`friendship`, `blog` and `flashcard` use it).
+  `lockLearners` takes shared user-row locks in id order inside the caller's write transaction,
+  protecting a social role check against a concurrent role change without exposing user entities.
+  `PlacementRecorder.recordLevelCheck` records a level measured by the roadmap's
+  level check, keyed by the level-check exam attempt (recording it again changes nothing); `user.api.LearnerGoalReader` hands the roadmap and `blog` (for recommendations) the goal,
+  level, certificate, target skills, daily study minutes, purposes and the primary purpose as plain values, as strings: the
+  reader maps them to its own enums. User entities,
+  repositories, and service implementations remain internal.
+- **Files:** profile images use the shared storage client, while object-key meaning
+  remains owned by this module.
 
-## user
+## `exam`
 
-Covers identity, learner profile, and the **onboarding flow**. Onboarding is a
-set of use cases inside this module, not a module of its own.
+> **Đã làm xong:** [D-EXAM-1](decisions.md) - đề và bài làm Writing/Speaking, IELTS bốn section và level check có Speaking nằm ở đây; lượt thi làm nhiều buổi và chờ chấm; module `assessment` và các bảng full test đã bỏ (V117, bước 7). Subdomain: core.
 
-- **Subdomain:** **core** for the personalised path - placement, goal, and the skill recommendations derived from results are one of the two things the product competes on. Supporting for the rest: identity, avatar/banner, and profile editing are plain CRUD and should stay that way. That is why the onboarding flow carries entity rules and nothing else in the module does.
-- **Owns writes to:** `users`, `learner_profiles`, `user_learning_purposes`, `user_target_skills`, `learning_purposes`
-- **Reads from:** nothing directly. Attempt data arrives through the `exam` module's service as records.
-- **Entities with rules:**
-  - `User` - `completeOnboarding(CertificateLevel currentLevel, boolean certificatePurposeSelected, CertificateType certificateType)` refuses when the learner has no learning purpose, no `current_level`, or is on the certificate branch without a certificate. Receives plain values only - no repository, no service, no `Clock`.
-  - `LearnerProfile` - `placement_attempt_id` can be assigned only once and only for the certificate branch; `current_level` is written from the attempt's `assessed_level`. **Needs `@Version`** - the request thread and the attempt-scored listener both write it - but no migration adds the column yet and no entity declares it. Until then the race is unguarded; conflict is meant to surface as 409 `CONCURRENT_UPDATE`, which `GlobalExceptionHandler` already maps.
-  - Plain CRUD: `LearningPurpose`, and the join rows in `user_learning_purposes` / `user_target_skills`.
-- **Module API it publishes:** `UserDirectory.requireCurrentUserId()` - identity only, "which internal user is
-  calling", resolved from `CurrentUser.authProviderId()` (the JWT subject) via `UserRepository.findByAuthProviderId`.
-  It carries **no role check** and answers no yes/no question; `exams.created_by_user_id` is why `exam` calls it. A
-  token whose subject matches no `users` row is a sync defect, surfaced as `USER_NOT_FOUND` rather than papered over.
-- **Role gating is not a call into this module at all.** `V026` adds a Postgres trigger on `englow3.users` that
-  mirrors `role` into `auth.users.raw_app_meta_data` on every update (plus a one-off backfill); Supabase mints that
-  into the JWT's `app_metadata.role` claim, and `shared/security/SupabaseRoleConverter` turns the claim into a Spring
-  Security `GrantedAuthority`. `@PreAuthorize("hasRole('ADMIN')")` at the controller is the entire gate - no bean
-  reference, no per-request lookup, no dependency on `user` for the check itself. This **superseded** an earlier
-  design this file used to describe here (`user.Authorization` as a bean, `isAdmin()` / `isStaff()` /
-  `requireAdminId()`, `shared/security/CurrentAuthorization`, `AiContentReviewController`) - none of those classes
-  exist now. The trade flipped with it: revoking a role takes effect only once the token refreshes, where the
-  per-request design would have seen it immediately, but the gate itself now costs no query.
-- **Talks to `exam` via:**
-  - module API - starts the placement attempt (`exam_type=PLACEMENT`) and stores the returned id in `placement_attempt_id`; reads a per-skill result record (`skillType`, `correctCount`, `questionCount`) to build target-skill recommendations
-  - domain event - `exam` publishes "attempt scored"; this module listens and, when the id matches `placement_attempt_id`, writes `assessed_level` into `current_level` and `converted_score` into `current_score`. A self-declared level leaves `current_score` empty.
-  - ID only - `placement_attempt_id` is a `UUID` field, never a `@ManyToOne`
-- **Read path:** repository projections. No `query/` package needed.
-- **Files it owns:** avatar and banner. They are served as a **stable public URL** (`app.storage.public-base-url` + object key), not a presigned one - they are shown openly in the app anyway, and a signed URL only adds an expiry to manage mid-session. Presigning stays for genuinely private files (submissions, speaking recordings) owned by other modules. This needs the bucket to allow anonymous reads, and object keys that cannot be guessed.
-- **`GET /api/me`** returns identity plus the nested onboarding state, so the frontend boots from one call.
-- **Onboarding flow** - `users.onboarding_step` records where the learner stands, as a named step (`OnboardingStep` enum in `user/entity/`, persisted as `@Enumerated(EnumType.STRING)`), not a number. The flow branches, so a number would mean different things to different learners, and inserting a step later would silently change what stored values mean.
-  1. `LEARNING_PURPOSES` - pick learning purposes (at least one)
-  2. `CERTIFICATE_TARGET` - a `CERTIFICATE` purpose makes `target_certificate_type` mandatory; other branches skip this step
-  3. `CURRENT_LEVEL` - self-declared, or "don't know" -> certificate branch takes the placement test (exactly once); non-certificate branch is meant to take a quiz, which does not exist yet, so it returns `QUIZ_NOT_AVAILABLE` and the learner must self-declare
-  4. `LEARNING_GOAL` - only reachable once `current_level` is known. Certificate branch sets `target_score` + `target_date`; other branches set `target_date` only (no score to aim at). **Skippable** - the learner can set it later in the profile.
-  5. `TARGET_SKILLS` - pick skills to improve, with a "don't know" option; after a test, recommendations are derived from the per-skill result
-  6. `COMPLETED` - the step is the only completion flag; there is no separate boolean column
-- **Why:** onboarding owns no table of its own; it only fills tables that this module must own anyway, because the same rows are edited outside onboarding (profile screen). A separate onboarding module would mean two writers on `learner_profiles` and `user_learning_purposes`. Role is not a boundary either, so admin catalog management is a controller here, not a module.
-- **Revisit if:** onboarding grows tables of its own (persisted recommendations, complex wizard state, flow variants for A/B) - that is the signal to split it out.
+Owns exam authoring, paper structure, questions, scoring configuration, attempts,
+answers, and section results.
 
-### Schema changes for this module
+- **Tables:** `exams`, `exam_sections`, `section_parts`, `question_sets`,
+  `question_set_options`, `questions`, `question_options`,
+  `question_matching_answers`, `question_accepted_answers`,
+  `score_conversions`, `exam_attempts`, `attempt_section_results`,
+  `attempt_answers`, `attempt_answer_options`, and `exam_attempt_drafts`.
+- **Deadline:** draft replacements lock the owning attempt and check the server
+  deadline plus draft revision. A final submit up to `ExamAttempt.HAND_IN_GRACE`
+  (10 s, network latency at the end of the clock) past the deadline is still graded
+  on the answers it carries, dated at the deadline. Once the grace is over, a
+  scheduled, idempotent finalizer grades only the last accepted snapshot when a
+  browser is absent; result reads also finalize expired live attempts, and later
+  client answers never enter the graded snapshot.
+- **Sections of a windowed attempt (D-EXAM-1 step 3, in progress):** a paper whose draft carries
+  `submission_window_seconds` (1 hour to 30 days, `Exam.allowSittingsOver`) gives its FULL attempts a `deadline_at`
+  and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
+  (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (a Listening or Reading section's
+  answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
+  the attempt's row lock (`ExamAttemptRepository.findByIdForUpdate`, which every attempt writer uses; the optimistic
+  `exam_attempts.version` was dropped in V129), then calls `ExamAttempt.settle`; endpoints are
+  `POST /api/exam-attempts/{id}/sections/{sectionType}/open|submit|skip`, each answering with the sitting (see
+  "Learner routes" below). Opening a section of a FULL attempt goes through `ExamAttempt.requireTurn`
+  (`SECTION_OUT_OF_ORDER`): one clock at a time, the non-Speaking sections in paper order, and Speaking before or
+  after all of them, as in IELTS; a practice opens its sections in any order. Such an attempt is not submitted whole and is
+  excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
+  there (below); a paper without a window is unchanged. `GET /api/exam-attempts/{id}/paper` of such an attempt gives the parts
+  of the sections the learner has opened only (any status but NOT_STARTED; an unopened section keeps its type and time
+  limit with no parts; numbering still counts the whole paper), so no
+  passage, prompt or audio link reaches the learner before that section's clock starts.
+- **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
+  SPOKEN_RESPONSE questions stores one `attempt_answers` row per question and, in the hand-in's transaction, asks
+  `grading.api.AnswerGrader` to mark each answered one (answer id = the row's id, submitted by the attempt's learner,
+  prompt author = the paper's `created_by_user_id`). A written answer is the submitted text (`textAnswer` up to 30000
+  characters on the request; TEXT_ENTRY stays at 200 in `SubmissionGrader.validate`); a text under `minimum_words` is
+  still marked, the grader being told the minimum. A spoken answer is a question listed in the submitted answers, whose
+  recording `ExamRecordingService.sealRecording` seals before the transaction opens: `submitSection` runs its
+  transaction through a `TransactionTemplate`, and a section no longer open is refused before anything is sealed. The
+  sealed key is stored as `audio_object_key` and sent to grading. A blank text or an unlisted question is unanswered:
+  stored GRADED with 0 and not sent. An answered row is `AWAITING_GRADE` with no score; the section is SUBMITTED with no
+  raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
+  every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
+  only); the sample answer is not sent. The AI's marking counts against the learner's daily AI allowance (one call per
+  answered question): `openSection` of a WRITING or SPEAKING section refuses with `GRADING_DAILY_LIMIT_REACHED` (409) when
+  `AnswerGrader.canAfford` says the remaining allowance is smaller than the productive questions the attempt covers in it
+  (`ExamGradingQuery.load(attempt)`, so a practice counts only its chosen parts), a local read before anything changes;
+  Listening/Reading are unaffected. The hand-in and the sweep are never refused for the allowance: `grading` sends an
+  answer that finds it spent to the teacher queue.
+  `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade`
+  is never reached with one.
+- **Practising Writing and Speaking (D-EXAM-1, slice practice):** a practice whose chosen parts include a WRITING or
+  SPEAKING part (`ExamAttempt.startSectionedPractice`, chosen in `ExamAttemptService.planPractice`) is handed in
+  section by section through the machinery above, not a second engine; a practice of Listening and Reading parts only is
+  unchanged (no section rows, no deadline, submitted whole and scored at once).
+  - **Sections:** one `attempt_section_results` row for each skill the chosen parts belong to, each totalled over the
+    chosen parts' questions only, waiting to be opened in any order. `deadline_at` is the practice's own expiry (the
+    learner's limit, or `UNTIMED_PRACTICE_WINDOW`), and it *is* every section's clock: `ExamAttempt.openSection` gives
+    a practice's section the practice's expiry, never the paper's per-section limit, so "no limit" shows no countdown
+    and a chosen hour covers all the chosen parts (2026-12-05); so settling, the sweeper, marks and the grading window need no change. Whether an attempt
+    is sectioned is still `deadline_at is not null`, and the start response lists `sections` as it does for a windowed
+    attempt (the parts named as for any practice); no new field or mode.
+  - **The part filter** lives in one place, `ExamGradingQuery.load(ExamAttempt)`: the whole paper, or a practice's chosen
+    parts. Section rows, hand-in, recording tickets, the sweep, taking in marks, draft validation, scoring and the review
+    all ask it for the attempt's questions, so a question of an unchosen part is `QUESTION_NOT_IN_EXAM` on a hand-in or a
+    ticket and is ignored in a draft the sweep reads.
+  - **Results:** each answer is marked by `grading` and keeps its points (`awarded_raw_score`); a practice gets no
+    section band and no overall band (`ExamAttempt.overallBand`, `listeningOrReadingBand`, `markResponses`), the band
+    and the criterion report staying in `grading`'s `current`. A scored practice is announced as
+    `ExamSittingScored(..., full = false)`, which the roadmap ignores, and never records a placement. `result` reads
+    like any scored attempt (sections, points, the chosen parts' review) and `ATTEMPT_RESULT_NOT_READY` until SCORED.
+  - **Replacing it:** starting another practice of the paper with `REPLACE` sets the open one aside
+    (`ExamAttempt.setAside`, 2026-12-05): sections not handed in are closed `EXPIRED` without sending their drafts for
+    marking, handed-in sections keep their marks, and the attempt ends `EXPIRED`. A FULL attempt with a submission window
+    still cannot be replaced (`ATTEMPT_NOT_REPLACEABLE`).
+- **Marks and bands (D-EXAM-1 step 3, slice d1):** `worker.AttemptGradesListener` hears `grading.api.AnswerGraded` after
+  commit and calls `ExamAttemptSettlementService.gradeAnswer`, which runs in a transaction of its own under the attempt's row
+  lock; the event is not durable, so the sweeper (`ExamSectionSweepService.sweep`) reads `AnswerGrader.current` for the
+  attempt's answers still awaiting marks. Exam keeps only the mark: a COMPLETED grading's `overall` band
+  becomes `attempt_answers.awarded_raw_score` = band / 9 x the question's `max_raw_score` (two decimals), with `graded_at`; the
+  report and per-criterion scores stay in `grading`, which `current` serves when a result screen needs them
+  (the old `grading_criteria` and `attempt_answer_criterion_scores` tables are dropped by V117). `AttemptAnswer.mark` is idempotent by the grading's
+  `revision`, kept in `attempt_answers.grading_revision` (0 until a grading is taken in): it takes a mark only while the
+  answer awaits marks or from a higher revision than the one held (an administrator's correction, also after SCORED); the
+  same or a lower revision changes nothing. `graded_at` is stored as data and no longer compared. `is_correct` stays false on a Writing or Speaking answer, so its
+  section's correct count is 0. `ExamAttempt.gradeSection` scores a section from its answers once every one is marked.
+  - **Bands** exist only for an IELTS paper (`exams.certificate_type`), none for any other windowed paper. Writing is
+    `IeltsBand.writing` of the one TASK_1 and one TASK_2 answer (any other composition has no band), Speaking the mean
+    of its parts, each answer's band being its stored points taken back to the 9-band scale (`IeltsBand.bandFor`); an
+    unanswered answer counts as band 0. A Listening or Reading section gets its band when handed in, by
+    `BandConversion` over `score_conversions` as a single sitting does.
+  - **Overall:** `ExamAttempt.settle` sets `exam_attempts.converted_score` to the IELTS mean of the four section bands
+    when all four sections have one (that is, when it reaches SCORED). A correction after SCORED recomputes the section,
+    the totals and the overall band and keeps `scored_at`. No provisional band is stored: the lower of Listening and
+    Reading is read off the section bands. An attempt with every section in waits in AWAITING_GRADES however long
+    grading takes (`GRADING_WINDOW` is only the expected-by date shown to the learner). A mark arriving after the
+    attempt is EXPIRED (deadline passed with a section never handed in) is recorded on the answer and its section; the
+    attempt stays EXPIRED.
+- **Sweeper (D-EXAM-1 step 3, slice d2):** `worker.ExamAttemptSweeper` (every 30 seconds, `app.exam.attempt-sweep.*`, on
+  unless disabled) works as of `ExamAttempt.HAND_IN_GRACE` (10 s) ago, so a learner's hand-in sent as the clock ran
+  out still beats the hand-in from the draft. It reads up to 50 open attempts with a deadline that have something due -
+  past the deadline, or with a section open past its own clock (`ExamAttemptRepository.findIdsDueForSweep`) - and up to
+  50 waiting on marks
+  (`findIdsAwaitingGrades`), oldest deadline first, and calls `ExamSectionSweepService.sweep` for each: a failure is
+  logged and the next attempt goes on, and an attempt with nothing due is left as it is, so a sweep can repeat.
+  - **A section whose clock ran out** (`AttemptSectionResult.isOverdue`) is handed in from the last draft in
+    `exam_attempt_drafts`, its answers being those the draft holds for that section's questions (no draft: none), dated at
+    the section's `expires_at`. It goes through the code the learner's `submitSection` uses (`handInSection`: grading of
+    Listening and Reading, answers stored and sent to `grading` for Writing and Speaking, an all-empty section scored at
+    once); only the learner's path refuses a hand-in after the clock and its `HAND_IN_GRACE` (`SECTION_TIME_UP`,
+    `ExamAttempt.requireHandInOpen`; a hand-in within the grace is dated at the section's `expires_at`), and the sweep
+    acts as the attempt's learner without a current user. Draft saves and recording tickets stop at the clock itself.
+  - **Speaking recordings** of the questions the draft lists are sealed before the transaction opens, as in the learner's
+    hand-in; the sweep cannot refuse, so a recording that cannot be sealed (`RECORDING_MISSING`, `RECORDING_INVALID`)
+    leaves its question unanswered (stored GRADED with 0, not sent). A storage failure fails that attempt's sweep and it
+    is tried again. The client must list a spoken question in the draft once its recording is uploaded.
+  - **Then, under the attempt's lock,** the marks `grading` holds for answers still awaiting them are taken in, and
+    `ExamAttempt.settle` runs as of the sweep's time: SCORED or AWAITING_GRADES once every section is in, EXPIRED once
+    the deadline has passed with a section missing. `settle` never expires an attempt while a section is still open past
+    its clock: whoever settles first (a mark, a skip, a new start) leaves it for the sweep to hand in that draft. An
+    EXPIRED attempt is not swept again, so a late mark still reaches it only through the announcement.
+  - **Draft saving** is per section (`PUT .../sections/{sectionType}/draft`, see "Learner routes"), so the draft the
+    sweep reads holds each section's answers as last saved while that section was open and on its clock. The
+    whole-attempt `ExamAttemptDraftService.saveDraft` refuses an attempt with a deadline (`DRAFT_SAVED_PER_SECTION`).
+- **Announcing a scoring (D-EXAM-1 step 3, slice 3b-3c):** an attempt with a submission window reaches SCORED only in
+  `ExamAttempt.settle`, which the section services call through one step, `ExamAttemptSettlementService.settleAndAnnounce`, from
+  every path: a section's hand-in or skip, `gradeAnswer` and `sweep`. When that step moves the attempt
+  to SCORED it publishes `exam.api.ExamSittingScored(attemptId, userId, examId, full)` in the same transaction - `full`
+  being false for a practice - as `ExamAttemptScoringService.scoreAttempt` does for a single sitting, listeners running after
+  commit - and for a PLACEMENT paper's full attempt calls `user.api.PlacementRecorder.record` with the attempt's
+  percentage and start time (a practice never does). Only that move is
+  announced: an administrator's correction of a SCORED attempt and an EXPIRED attempt are not, and settling again
+  after the move (the sweep takes in marks, then settles twice) announces nothing more. The one other `settle` call,
+  in `ExamAttemptService.start` for an open attempt past its deadline, first runs `ExamSectionSweepService.sweep` as of
+  now (no grace: the learner is starting over) outside the start's transaction, so the overdue sections' drafts are
+  handed in; an attempt the sweep could not close refuses the start (`ATTEMPT_STILL_CLOSING`).
+  - **IELTS band into the profile (D-EXAM-1 step 6):** the same step also calls `PlacementRecorder.recordIeltsBand` for a
+    full (not practice) attempt over the four skills, keyed by the
+    attempt id and its start time: the provisional band (`ExamAttempt.provisionalBand`, the lower of the Listening and
+    Reading bands) once, in the hand-in that gives the second of them a band (`finalResult = false`); the overall band
+    (`converted_score`) when the attempt moves to SCORED, and again when a correction of a SCORED attempt changes it
+    (`finalResult = true`). A paper without bands (not IELTS) or without all four sections records nothing here.
+  - **Listeners:** `RoadmapResultListener` takes it as it takes a single sitting's. A
+    windowed attempt has `scored_at`, `submitted_at`, section points and `scorePercentage` like any scored attempt,
+    and `converted_score` only as an IELTS overall band (all four sections banded), so a roadmap milestone, which
+    needs one, ignores a windowed paper that is not IELTS; an IELTS roadmap's milestones name such a paper and are
+    passed on that band like any certificate's (D-EXAM-1 step 5a). A level check is such an attempt of a `LEVEL_CHECK`
+    paper: the roadmap reads its three sections (D-EXAM-1 step 5b, see `roadmap`).
+- **Speaking recordings (D-EXAM-1 step 3, slice c1; routes in "Learner routes"):** `ExamRecordingService` issues the
+  upload ticket for a SPOKEN_RESPONSE question of the learner's own attempt while its section is open and on its clock
+  (`ExamAttempt.requireSectionOpen`), and seals the recording. No table: **the upload id is the question id**, and both
+  keys follow from the attempt and question in `app.storage.speaking-bucket`
+  (`exam-recordings/{attemptId}/{questionId}/upload.wav` is the only key a ticket signs, `.../answer.wav` is the sealed
+  one), so a second ticket replaces the earlier upload and storage cannot grow however many tickets are asked for (no
+  ticket rate limit, for that reason). The presigned PUT pins `audio/wav` and the declared length (32044 bytes to 10 MB);
+  its life is the configured `speaking-upload-url-ttl` or the section's time left, whichever is shorter.
+  `maximumSeconds` follows the question's task type (`ResponseTaskType.maximumRecordingSeconds`: 120 for PART_2, 180
+  otherwise). Sealing checks the copy at the sealed key, not the writable upload: `shared.storage.PcmWav` (RIFF/WAVE,
+  one PCM `fmt `, mono, 16 kHz, 16-bit, one `data` chunk of at least one second and at most `maximumSeconds` + 1) ->
+  `RECORDING_INVALID`; then the upload is removed. The learner's `seal` (`NOT_FOUND` when the question is no
+  spoken one of the attempt or nothing was uploaded or sealed) needs an open section only while an upload is waiting, and
+  answers again harmlessly once sealed; `sealRecording`, which the section hand-in and the sweep call, does the same
+  without state checks and is a no-op for a recording already sealed (`RECORDING_MISSING` when there is none). All
+  storage I/O is outside any transaction. `PcmWav` stays in `shared.storage` as a technical check on a WAV file.
+- **Learner routes (D-EXAM-1, slice learner-routes):** the routes the web and mobile section screens call
+  (`packages/contracts` `SectionSitting`, `RecordingTicket`), all on `ExamAttemptController`, all for the caller's own
+  attempt (`NOT_FOUND` otherwise); a section type that is no `SectionType` is `SECTION_INVALID` (400), one the
+  attempt does not have `NOT_FOUND` (404).
+  - `GET /api/exam-attempts/{id}/sections` -> `SectionSittingResponse` (`attemptId, examId, title, status, sectioned,
+    deadlineAt, gradingDeadlineAt` (= deadline + `GRADING_WINDOW`, when marks are expected; nothing closes then),
+    `draftVersion, draftAnswers[]`, `sections[]` (`id`
+    is the paper's `exam_sections.id`, `type, status, startedAt, expiresAt, submittedAt, rawScore, maxRawScore, band`
+    (= the section's `converted_score`), `questionCount`), `answers[]` (`questionId, gradingStatus, textAnswer, audioUrl,
+    report, rawScore`), `overallBand, estimated`). **Strictly a read** (`ExamAttemptSectionService.inspect`): no row
+    lock, no hand-in of a section whose clock ran out, no settle, no request to grading; a section stays IN_PROGRESS
+    until the sweep (30 s) hands it in. It serves a windowed attempt, a sectioned practice (only the sections the
+    practice covers) and a scored single sitting (its sections). `answers[].report` is read from `grading` through
+    `AnswerGrader.current` (exam stores only the mark) for answers that have text or a recording; `audioUrl` is a
+    10-minute presigned GET of the learner's own sealed recording; `rawScore` is 0 while an answer awaits marks.
+    `overallBand` is the attempt's `converted_score`, null before it has one; `estimated` is true while the attempt is
+    IN_PROGRESS or AWAITING_GRADES and has none (no provisional band is computed - the screen hides the band while it is
+    null).
+  - `POST .../sections/{sectionType}/open|skip` and `POST .../submit` (`{answers[{questionId, selectedOptionIds,
+    textAnswer (<= 30000), audioUploadId}]}`) answer with the same sitting. `audioUploadId` must be the question's own
+    id on a spoken question (`AUDIO_UPLOAD_INVALID` otherwise, also on a question that is not spoken); a spoken question
+    listed in the answers is answered, with or without it. A submit after the clock is still `SECTION_TIME_UP`; the
+    sweep hands in the draft. A submit of a section already SUBMITTED or SKIPPED is a retry: it answers 200 with the
+    sitting and changes nothing (checked before anything is validated or sealed, and again under the lock; a section
+    never opened is still `SECTION_NOT_OPEN`).
+  - `PUT .../sections/{sectionType}/draft` (`{version >= 0, answers <= 500}`): the section must be open and on its clock
+    (`SECTION_NOT_OPEN`, `SECTION_EXPIRED`, via `ExamAttempt.requireSectionEditable`); the answers are validated against
+    that section's questions only (`ExamGradingQuery.load(attempt)`, so a practice's unchosen parts are
+    `QUESTION_NOT_IN_EXAM`) and **replace only that section's answers in the attempt's single `exam_attempt_drafts` row,
+    keeping the other sections' answers**; `version` is the one revision of that row (`CONTENT_CHANGED` when stale),
+    which the client reads back as `draftVersion`. The whole-attempt `PUT .../draft` is for single sittings only.
+  - `POST .../recordings` (`{questionId, contentLength 32044..10485760}`) -> `{uploadId, uploadUrl, contentType,
+    contentLength, maximumSeconds, expiresAt}`; `POST .../recordings/{uploadId}/seal` -> 204 (see Speaking recordings).
+  - Removed: `POST .../questions/{questionId}/recording` (nothing called it).
+- **Entry points:** administrator authoring APIs, learner catalogue and safe paper
+  delivery, plus the start, submit, grade, and result lifecycle for exam attempts.
+- **Authoring contract:** admin editors create/read/update through `/api/admin/exams/authoring`
+  and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
+  metadata create/update, signed detail and content-only HTTP endpoints have been removed.
+  Media upload, catalogues and review actions remain separate operations.
+- **IELTS mock-test content (D-EXAM-1 step 4):** one `MOCK` IELTS paper holds all four skills, and its authoring JSON
+  is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
+  3600 s, Task 1 and Task 2 as one `WRITTEN_RESPONSE` question each, 10 and 20 marks) and Speaking (840 s, Part 1-3 as
+  one `SPOKEN_RESPONSE` question each, 10 marks), a seven-day `submissionWindowSeconds`, `durationSeconds` the sum of the
+  four section clocks. The offline loader (`scripts/load_ielts_trial.py`) takes that JSON as it is and attaches the
+  media afterwards: the Listening audio on the parts and the Writing Task 1 chart as `imageObjectKey` of the question set
+  holding the `TASK_1` question. The server no longer writes papers with AI (V125 dropped `generation_requests`), so the
+  offline generator is the only producer. The committed trial paper is
+  `src/test/resources/ielts/academic-trial-mock-test-1.json`.
+- **Prepared-folder import:** the web client converts the supplied Excel/CSV tables
+  and local media references into the same authoring contract, previews them, and
+  saves a draft only after explicit confirmation. `POST /api/admin/exams/authoring/validate`
+  runs metadata/content invariants without creating rows. Direct media tickets at
+  `/{id}/media/uploads` require an editable owned draft and bind size/type; completion
+  validates an immutable copy before returning its key. Temporary `incoming/` keys
+  cannot be attached to paper content. Large media bytes bypass the web/BFF process;
+  storage CORS/lifecycle configuration remains an operations responsibility.
+- **What of `testing`'s parallel implementation exists here (merged 2026-12-02, D-EXAM-1):** the authoring contract
+  above, the import validation and direct media upload (`ExamImportController`, `ExamMediaUploadService`), the
+  attempt's `deadlineAt` on `ExamAttemptResult`/`ExamAttemptResponse`, and everything unrelated to Writing/Speaking.
+  The other core of commit `0b534a5` is not here: no `ExamSectionController`/`ExamSectionService`/sweeper/listener
+  (`ExamAttemptSectionService`, `ExamSectionHandInService`, `ExamAttemptSettlementService`, `ExamSectionSweepService` and `worker.ExamAttemptSweeper` are the section engine), no recording ticket table
+  (`exam_answer_uploads`: V108 created it and V114 drops it; recordings use the deterministic keys of
+  `ExamRecordingService`), and no `ProductiveGradingEngine`/`GradingReports`; `GET /api/exam-attempts/{id}/sections`, the
+  per-section draft route, `/recordings` and `/recordings/{uploadId}/seal` are served by our engine ("Learner routes"). Columns
+  V108 added to `attempt_answers` and `exam_attempts` that this design does not use are dropped by V114:
+  `attempt_answers.grading_report`, `prompt_snapshot`, `audio_content_type`, `audio_content_length` and
+  `exam_attempts.last_reconciled_at` (with its index) - the report lives only in `answer_gradings.report`.
+  `attempt_answers.grading_revision` (V108) holds the revision of the grading whose marks the answer carries (see "Marks and
+  bands"). V117 dropped V108's `grading_criteria` (and its 24 seed rows) and `attempt_answer_criterion_scores`.
+  `attempt_answers.grading_status` is
+  `GRADED` or `AWAITING_GRADE` (CHECK from V114; V114 also turned `PENDING` rows into `AWAITING_GRADE` with nothing
+  awarded). The learner catalogue lists an IELTS paper only when it has all four section types (D-EXAM-1 step 6, one correlated count on
+  `exam_sections` in `ExamRepository.searchCatalogue` / `searchCatalogueByBestScore`); a Listening/Reading-only IELTS paper is not a
+  complete mock and stays hidden. Detail, outline and start of a published
+  paper never refused IELTS, so only the list changed.
+- **Modes:** one active attempt per learner, paper and mode. FULL and PRACTICE
+  may remain open independently; replacing one never finalizes the other.
+  Active-attempt previews are read-only and do not start or reset a clock.
+- **Level checks:** `exam_type = LEVEL_CHECK` papers (Reading for vocabulary and grammar, Listening, Speaking) are
+  full-sitting only and stay out of the learner catalogue; the learner may skip Speaking
+  (`ExamAttempt.skipSection`) until the deadline. A level-check paper may be written for the learners of one purpose
+  (`exams.learning_purpose`, `ExamPurpose`: COMMUNICATION, WORK, STUDY_ABROAD, SCHOOL, TRAVEL; V127); null is the
+  general paper. `Exam.meantFor` refuses a purpose on any other type (`EXAM_PURPOSE_NOT_APPLICABLE`), and the
+  admin editor saves it with the paper's metadata. A purpose paper keeps the general paper's spread of questions
+  over the levels, so the same conversions read every paper. `exam.api.ScoredExamAttemptReader` reports a learner's sitting as per-section
+  points and status for the roadmap's milestones and level check, without exposing exam entities: a section with
+  no marks yet (not handed in, skipped, or Speaking awaiting marks) has `awarded` null, and `latestFull` /
+  `examIdsOfFullSittings` / `scoredFullSince` give the roadmap the learner's latest attempt of a paper type, the
+  papers already sat, and a page of recently scored ones for its sweep. `exam.api.FullAttemptStarter` starts
+  (or returns the open) full attempt of a published paper for the signed-in learner on the roadmap's behalf.
+- **Answer shapes:** `SINGLE_CHOICE`, `MULTIPLE_CHOICE` ("choose N", a share per
+  correct option, never more than N chosen) and `TEXT_ENTRY` (typed, graded against
+  `question_accepted_answers`). The rules live in `helper.AnswerKey`. A case-sensitive accepted answer is compared
+  exactly after collapsing whitespace; any other is compared with `shared.text.AnswerMatcher`, which reads both into a
+  canonical form so another notation of the same thing is right: case, punctuation around the answer or a word, curly
+  quotes, hyphen against space, `1,000`/`1000`; number words (`thirteen` = `13`, `a hundred` = `100`) and word ordinals
+  (`eighteenth` = `18th`, never `18`); dates in either order with optional `the`/`of` and month abbreviations
+  (`15th May` = `May 15` = `the fifteenth of May`); times (`6.30` = `6:30` = `six thirty`, `p.m.`/`PM`/`pm`, `18:30` =
+  `6:30 pm`; an accepted time without a marker accepts either half of the day, one with a marker needs the same);
+  money (`£150` = `150 pounds` = `£150.00`, but a bare `150` is not `£150`); `%` = `percent` = `per cent`; simple
+  fractions (`one third` = `1/3`); ranges (`30-40` = `30 to 40`). An extra or missing word (`the library` against
+  `library`), spelling variants and plurals stay wrong and are still listed as accepted answers of their own. Only new
+  submissions are graded this way; stored attempts are not regraded, and the review shows the answers as authored. `MATCHING` picks one entry of the list its question set shares
+  (`question_set_options`, keyed by `question_matching_answers`); the learner's paper
+  carries the list but never the key, and the choice is stored in
+  `attempt_answer_options.question_set_option_id`.
+- **Written and spoken responses (D-EXAM-1 step 1):** `WRITTEN_RESPONSE` and `SPOKEN_RESPONSE`
+  questions live only in a WRITING or SPEAKING section, have no options or answer key, and carry
+  `rubric_notes`, `sample_answer`, (written only) `minimum_words` and a `task_type` (`ResponseTaskType`: TASK_1 or TASK_2
+  for a written response, PART_1, PART_2 or PART_3 for a spoken one);
+  `Question.create` requires the task type on a productive question and refuses it on any other, and CHECKs on
+  `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
+  image of the part or question set. A paper with a Writing or Speaking section is sent for review, approved and published
+  like any other, once it has a submission window (`Exam.requireSittable` refuses it without one: `EXAM_PRODUCTIVE_NEEDS_WINDOW`,
+  fed by `ExamRepository.countProductiveSections`), every Writing or Speaking section has a clock of its own (the author sets
+  `time_limit_seconds`, the system never fills it in: `EXAM_SECTION_TIME_REQUIRED` lists the section types, checked by
+  `ExamReviewService` from `ExamRepository.findProductiveSectionTypesWithoutClock`) and every written or spoken question has its task type
+  (`QuestionRepository.findIncompleteQuestionOrderNos` reports one without as `EXAM_HAS_INCOMPLETE_QUESTION`; such a
+  question has no options or answers to be incomplete in). TOEIC is Listening and Reading only: a TOEIC paper with a Writing or
+  Speaking section is refused (`EXAM_TOEIC_LISTENING_READING_ONLY`, in `Exam.requireSittable`). The IELTS Writing and Speaking rules
+  are in `ExamBlueprint` (see below). All of these are checked at send-for-review, approve and publish; `validateAuthoring`'s dry run
+  does not run the publish rules. Learner paper DTOs never carry the rubric or the sample answer; since the result screen labels the first Writing
+  criterion from it, `LearnerExamPaperResult.QuestionResult` / `LearnerExamPaperResponse.QuestionResponse` carry the nullable `taskType`
+  (TASK_1/TASK_2/PART_1/PART_2/PART_3; null on a non-productive question) and nothing else of the question's productive fields.
+- **Question numbers:** computed once by `helper.QuestionNumbering` over the whole
+  paper and sent with the paper and the review; screens do not count. IELTS restarts
+  at 1 in each section, TOEIC counts on.
+- **Bands:** each scored attempt writes one `attempt_section_results` row per section.
+  A full section whose points the certificate's `score_conversions` table covers gets
+  a band (`helper.BandConversion`); a practice never does. `score_conversions` is
+  reference data. Rows **without a certificate** (V115, `certificate_type` null) are the roadmap's
+  percentage-to-CEFR conversions for the level check and are never used for a certificate: `section_type` is
+  READING (vocabulary and grammar), LISTENING or SPEAKING, `raw_score_from..raw_score_to` are the whole
+  percentages of the section's points the band covers (lookup: the highest `raw_score_from` at or below the
+  percentage, in the newest `effective_from` set in force on the scoring date), `converted_score` is the band
+  as a number (A1 = 1 .. C2 = 6) and `cefr_level` the band. A Speaking section's points are its graded band over
+  9, so its rows are band / 9 * 100. A check constraint requires a
+  section and a band on such a row; `uq_score_conversions` (nulls not distinct) keeps them unique. `roadmap`
+  reads them through `LevelBandQuery`. IELTS is supplied by migration. Admin may append a complete TOEIC
+  Listening/Reading reference through `/api/admin/exam-score-conversions/toeic` with
+  source and effective date. Every correct count 0..100 must be covered exactly once
+  per skill, with monotonic scores 5..495 in steps of five. Rows are inserted in one
+  statement; existing dated tables and scored results are immutable. Full TOEIC papers
+  use correct counts rather than weighted raw points for conversion and persist the
+  L/R total in `exam_attempts.converted_score`; practice never receives a total.
+- **Read model:** ordinary reads belong in `ExamRepository`; complex paper assembly
+  may use the module's read-only `query/` package.
+- **Files:** question media and private attempt media are exam-owned even when the
+  shared storage client performs the I/O.
+- **IELTS full test:** a `MOCK` IELTS paper with all four sections (Listening, Reading, Writing, Speaking), taken as one
+  FULL attempt over several sittings (D-EXAM-1); there is no wrapper table. It is in the catalogue without a roadmap
+  (`/api/exams`), and a full attempt records the learner's IELTS band (see "IELTS band into the profile"). The old
+  `full_tests`, `full_test_sittings`, `full_test_component_attempts` and `full_test_band_revisions` tables, their services,
+  listeners and `/api/full-tests` routes were removed in step 7 (V117).
 
-Migrations V001-V027 have run; never edit them. The `target_skills` drop, the `onboarding_step varchar(30)` type and the `learning_purposes.purpose_code` unique constraint were folded back into V007 / V002 / V004 before those ran, so they have no migration of their own. Rewriting a migration in place stops here: from now on Flyway checksums turn an edited migration into a startup failure, so every change needs a new version. (An earlier version of this file also claimed a `target_certificate_type` check constraint in V003; there is none - the column is guarded by the `CertificateType` enum only.)
+Publication uses `ExamBlueprintQuery`/`ExamBlueprint` for complete IELTS/TOEIC mock
+structure, required audio/passage references and section times. Writing and Speaking parts are not counted among the
+seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks, which for a Listening +
+Reading paper is what it was. An IELTS mock may add one Writing and one Speaking section (`EXAM_BLUEPRINT_INVALID`, the
+message names the rule): Writing runs exactly 3600 s and holds exactly one `TASK_1` and one `TASK_2` question; Speaking runs
+660-840 s (11-14 minutes) and holds at least one `PART_1`, `PART_2` and `PART_3` question. Tasks and parts are told apart by
+`questions.task_type` (`ExamBlueprintQuery.Part.taskTypes`), never by title or order number. Uploaded asset bytes
+remain validated by their upload owner. Academic is the supported IELTS variant; General Training remains unavailable
+until its content and conversion references are supplied. Flexible seven-day completion is retained; the UI does not
+claim a continuous timed mock. Speaking Part 2 has a two-minute recording limit, and sealing a recording validates
+the PCM WAV's actual duration (see "Speaking recordings").
 
-- **`CertificateType` values** -> `IELTS`, `TOEIC`. **No migration for the column** - `target_certificate_type` is a plain `varchar(20)` with no check constraint, so it takes the new values as they are. Any row still holding `TOEIC_2_SKILLS` / `TOEIC_4_SKILLS` needs a one-off data update, now that the migrations have run. The enum names the certificate a learner is aiming at and nothing finer; every finer distinction is `exam.certificate_variant`'s job. That holds on both sides: IELTS Academic and General share one band scale, so the goal reads the same either way, and TOEIC L&R vs S&W could not be a goal here at all - `learner_profiles` has a single `target_score` and those are two scales. This is a **frontend-visible rename**, the picker drops from four options to two. **Revisit if** the Academic/General choice needs to filter which IELTS papers a learner is shown, or when an S&W paper makes `target_score` ambiguous - either adds a target-variant column here, not a value to this enum.
-- **V026** - `learner_profiles.placement_attempt_id uuid unique references exam_attempts (id) on delete restrict`. One row per learner already, so one column means at most one placement attempt - no partial index, and the constraint sits in a table this module owns. The `unique` is what makes placement-once a database guarantee rather than an application check, so `exam` relies on it instead of adding a second mechanism.
-- **V027** - `users.gender` and `users.birth_date`.
-- **V028** - drop `users.is_onboarding_completed`; `onboarding_step = COMPLETED` is the single source of truth, a boolean beside it could disagree with it.
-- **R__seed_learning_purposes.sql** - repeatable seed for the catalog (`CERTIFICATE`, `COMMUNICATION`, `WORK`, `STUDY_ABROAD`, `SCHOOL`, `TRAVEL`). Only `CERTIFICATE` is load-bearing (it drives the branch); the rest is placeholder content, edit the file and it re-applies.
+## `flashcard`
 
-## exam
+Owns flashcard authoring, vocabulary sets and cards, spaced repetition, review
+history, learner statistics, and flashcard batch import.
 
-Covers exam content and **taking an exam**: starting an attempt, answering, submitting, scoring,
-and reporting the per-skill breakdown the `user` module turns into recommendations. **Content and
-attempts are one module**, so `attempt_answers -> questions` is an internal join, not a
-cross-module read.
+- **Tables:** `flashcard_sets`, `flashcards`, `flashcard_reviews`, and
+  `flashcard_review_logs`. Only this module writes them.
+- **Entry points:** administrator authoring/review/import APIs, learner catalogue,
+  study/rating lifecycle, and flashcard statistics.
+- **Authoring contract:** staff content is saved through `/sets/authoring` and
+  `/sets/{id}/authoring`; the old create-set/add-cards HTTP endpoints have been removed.
+  The service methods remain shared by authoring, import and pipeline tooling.
+- **Import:** `flashcard.helper.FlashcardImport` validates generated batches and
+  `AdminFlashcardService` writes accepted cards into a draft set.
+- **Learner-authored (personal) sets:** `flashcard_sets.kind` is `CATALOGUE` (staff
+  content, reviewed) or `PERSONAL` (a learner's own). A personal set lives in the same
+  tables so study, rating, SRS and statistics work on it unchanged; it is created
+  `PUBLISHED`, never enters review (`FlashcardSet` refuses every lifecycle method), and
+  authoring, the admin overview and the roadmap catalogue read `kind = 'CATALOGUE'` only.
+  Editor: `/api/flashcards/my-sets` (create with cards in one batch, then add one card or
+  append a validated batch through `/my-sets/{id}/cards/import`; edits stay in place,
+  because review rows hang off the card id). Personal imports keep duplicates by default;
+  `SKIP_EXACT` skips matching term/meaning pairs after NFC, outer-trim and line-ending
+  normalization. Shelves:
+  `GET /api/flashcards/sets?scope=CATALOGUE|MINE|COMMUNITY`.
+- **Visibility of a personal set:** `PRIVATE`, `PUBLIC`, or `SELECTED_FRIENDS` with the
+  chosen readers in `flashcard_set_shares` (written only by this module). The rule is
+  `FlashcardSet.isVisibleTo(viewer, selectedFriend)`: the owner always; anyone for a public
+  set; a share row counts only while the reader is still the
+  owner's friend, so unfriending withdraws access without touching the row and
+  befriending again restores it. Every read path - detail, summary, study queue,
+  rating - goes through it and answers `NOT_FOUND` otherwise.
+  `FlashcardCatalogueQuery.VISIBLE` is the same rule in SQL for lists; keep the two in
+  step. A friend list must be non-empty for `SELECTED_FRIENDS`, empty otherwise, and
+  every id on it a current friend when saved (`FLASHCARD_SHARE_NOT_FRIEND`).
+- **Talks to:** `friendship` via `FriendshipReader` (`friendIdsOf`, `areFriends`) and `user`
+  via `PublicProfileReader` (owner
+  and shared-with names for a page in one call). It reads neither module's tables.
+- **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
+  progress on them, by cascade) are deleted by `AccountService` before the user row,
+  because `created_by_user_id` restricts; the export includes them.
 
-- **Subdomain:** **core**. Two things the product competes on land here: the sitting itself (time honoured, nothing lost) and the per-skill result that feeds the personalised path. Authoring is supporting, and deferred. AI feedback was explicitly *not* chosen as the differentiator, so it stays supporting when it arrives.
-- **Owns writes to:** `exams`, `exam_sections`, `section_parts`, `question_sets`, `question_set_options`, `questions`, `question_options`, `question_matching_answers`, `question_accepted_answers`, `grading_criteria`, `score_conversions`, `exam_attempts`, `attempt_section_parts`, `attempt_section_results`, `attempt_answers`, `attempt_answer_options`, `attempt_answer_criterion_scores`. **Not `ai_jobs`** - the `ai` module that owned that table was removed from the codebase entirely, so the table is currently ownerless (see *Deliberately left open*); `exam` still should not become a second writer on it.
-- **Written by two paths now.** `exams` through the admin create/update endpoints, and - since Phase 4/5 authoring, see *Admin exam management* - `exam_sections`, `section_parts`, `question_sets`, `questions`, `question_options` through `PUT /{id}/content`, which deletes and recreates the whole subtree in one transaction rather than editing rows in place. `question_set_options`, `question_matching_answers`, `question_accepted_answers` (matching/gap-fill, unused while the catalogue is TOEIC L&R) and the answer-key tables that authoring does not touch stay **read-only entities**: no setters, no factories, no rules. The five authored entities still have **no setters and no rule of their own** - only a `create(...)` static factory each, mirroring `Exam.draft(...)`, and still plain `UUID` foreign keys with no `@ManyToOne` (see the tree-loader bullet below).
-- **TOEIC L&R only in this phase.** `question_set_options`, `question_matching_answers` and `question_accepted_answers` serve matching and fill-in questions, which a TOEIC L&R paper (Parts 1-7, every question multiple choice) never has. The tables exist - V012 / V015 / V016 have run - but **no entity maps them and no read descends into them**, so the paper tree is five levels deep, not eight. The `CertificateType` / `CertificateVariant` / `SkillType` enums still carry their IELTS values; what is skipped is code that branches on them. Map them when a paper that needs them is authored.
-- **Reads from:** no table outside the module - `exam_attempts.user_id` and `exams.created_by_user_id` are plain `UUID`s. It does call one **module API**: `user.UserDirectory.requireCurrentUserId()`, to fill `exams.created_by_user_id` on create (see *Admin exam management*). That is a service call, not a read of `users`, so the "one module owns its tables" rule holds; what changed is that `exam` is no longer free of any dependency on `user`. The admin role gate itself is a separate concern - `@PreAuthorize("hasRole('ADMIN')")` reads the role straight off the JWT and never calls into `user` at all (see `shared + config`).
-- **Entities with rules:** `ExamAttempt` only.
-  - `ExamAttempt` - refuses answering after submit or past `expires_at`; refuses a second submit; refuses scoring before submit or twice; refuses a `PLACEMENT` paper sat in custom mode or untimed; the selected part set is fixed at start. `@Getter` only, `protected` no-arg constructor, named factories `startFull` / `startCustom` that assign the `UUID` themselves, and no setter for `status`, `submittedAt`, `scoredAt`, `expiresAt` or any score field. `examType` arrives as a plain enum value so `startCustom` can refuse a placement paper without the entity ever touching `Exam`.
-  - Near-plain: `AttemptAnswer`. "Can I still answer?" is `ExamAttempt`'s rule, and with synchronous grading an answer is never graded while answering is open. It keeps its own repository because answering is per-question and reloading the whole attempt each time is waste. Revisit if grading becomes async.
-  - Plain: `AttemptSectionResult` (derived), `GradingCriterion` and `ScoreConversion` (seeded reference data), and all read-only content entities.
-- **Two exam types, not three:** `exams.exam_type` is `PLACEMENT` or `MOCK`. They differ in configuration (duration, sections, whether a certificate is attached), in the step after scoring (placement writes back to `learner_profiles`; mock only records its own result), and in eligibility (placement once per learner; mock repeatable). They do **not** differ in scoring depth - both convert raw -> band/CEFR through `score_conversions` the same way.
-- **One paper = one reported score.** That, not the skill count, is what decides whether a certificate needs several papers. TOEIC L&R (10-990) and TOEIC S&W (0-400) are two scores, so two papers and two attempts - `exam_attempts.converted_score` is a single column and cannot hold both, `score_conversions` is keyed with `certificate_variant` so the two scales need two variants, and `is_scored_by_criteria` differs between them, which would split submit-and-grade down the middle of one paper. IELTS and VSTEP report one overall band across four skills, so each is one paper with four sections. `certificate_variant` values: `LR` / `SW` for TOEIC, `ACADEMIC` / `GENERAL` for IELTS - not `2_SKILLS`, because S&W is also two skills and the count stops distinguishing anything the moment it exists. **"2 kỹ năng / 4 kỹ năng" is a label derived** from the set of `exam_sections.section_type`, never a stored column - a `skill_coverage` column beside `certificate_variant` would be a second source of truth nothing keeps in step, and would allow `IELTS + 2_SKILLS`.
-- **Sitting mode belongs to the attempt, not the paper:** choosing which `section_parts` to do out of one full paper, with a freely chosen time limit, is a *way of sitting* a paper rather than a kind of paper. So `exam_attempts.attempt_mode` (`FULL` / `CUSTOM`) plus `attempt_section_parts` carries it, and `exams` stays untouched. `exam_attempts.max_raw_score` and `question_count` are already per-attempt columns, so a partial sitting needs nothing further - they are computed from the selected parts at start.
-- **Grading lives here, not in a module of its own.** It writes `attempt_answers`, `attempt_section_results` and `exam_attempts`, all exam-owned; splitting it would put a second module in charge of writing this module's tables and would cut submit-and-auto-grade, one consistency boundary, in half. In this phase only TOEIC 2-skills papers exist, so grading is objective-key comparison, synchronous, inside the submit transaction.
-- **Concurrency:** `@Version` on `ExamAttempt` (double submit; manual submit racing the expiry close) - 409 `CONCURRENT_UPDATE` is already mapped. `unique (exam_attempt_id, question_id)` on `attempt_answers` already stops concurrent answers to one question doubling up. A partial unique index gives one in-progress attempt per learner per paper. Placement-once is guaranteed by `learner_profiles.placement_attempt_id unique`, set-once, owned by `user` - this module adds no second mechanism.
-- **Expiry is closed lazily:** a timed attempt whose `expires_at` has passed is submitted and scored the next time it is touched. No scheduler. A scheduled sweep is the upgrade path if abandoned attempts blocking the in-progress index becomes a real complaint.
-- **`certificate_type` means something different here than in `user`.** `user.CertificateType` is a goal-level picker (`IELTS`, `TOEIC`); this module splits it into `certificate_type` + `certificate_variant`, and the split is load-bearing - `grading_criteria` is keyed on type *without* variant, `score_conversions` *with* it. Two enums and a translation at the call boundary, never a shared enum in `shared/` - same decision as `TargetSkill` vs `questions.skill_type`. The translation is deliberately not 1:1: `IELTS -> (IELTS, any variant)`, `TOEIC -> (TOEIC, any variant)`. The goal names the certificate; this module decides which papers that makes eligible - today `ACADEMIC` + `GENERAL` for IELTS, `LR` for TOEIC.
-- **Talks to `user` via:**
-  - module API - `user` calls in to start the placement attempt (`exam_type=PLACEMENT`) and to read the per-skill result record (`skillType`, `correctCount`, `questionCount`)
-  - domain event - this module publishes "attempt scored" after commit; `user` listens and, when the id matches `placement_attempt_id`, writes `assessed_level` -> `current_level` and `converted_score` -> `current_score`
-  - ID only, no `@ManyToOne` across the boundary. This module never calls `user`, so there is no cycle.
-- **Read path:** repository for lookups, plus `exam/query/` (read-only) for two reads that a repository cannot express - the per-skill breakdown (`attempt_answers` joined to `questions`, grouped by `skill_type`) and loading the paper tree for a sitting with answer keys excluded. Both join only exam-owned tables, so **no cross-module read exception is needed**. No jOOQ or QueryDSL on the classpath, so these are JPQL or native SQL with record projections; `open-in-view` is false, so the whole tree loads inside the transaction.
-- **Why:** the sitting is one consistency boundary - start, answer, submit, grade, convert - and every table it writes is this module's. Cutting authoring, grading, or scoring out would each hand another module a write on `attempt_*`, which is the definition of a wrong boundary here. Content and attempts stay together because grading needs the answer keys directly, not through a service call.
-- **Revisit if:** authoring grows enough of its own vocabulary and lifecycle to diverge (its own review workflow, versioning rules, contributor roles) - that is the line to split along, and writes were already owned by one path so the split stays tractable. Also revisit when AI grading needs a contract with the `ai` module, or when a question bank makes papers generated rather than authored.
+## `quiz` (removed)
 
-### Admin exam management
+Quizzes were taken out of the product on 2026-12-06: V126 dropped `quizzes`, `quiz_questions`,
+`quiz_question_options`, `quiz_question_tokens`, `quiz_question_pairs`, `quiz_attempts` and `quiz_attempt_answers`,
+the roadmap's `QUIZ` items and kind, and the tutor's quiz-question context (`tutor_conversations.quiz_attempt_id`,
+`quiz_question_id`). Daily practice is flashcards and dictation, plus Writing/Speaking parts for IELTS learners; every
+test is an exam paper - mock papers for a certificate goal, the `LEVEL_CHECK` paper closing each stage of a level
+goal (`roadmap`).
 
-The first admin feature. It is a controller in this module, not a module of its own - role is not
-a boundary. Shell CRUD (list, create, edit-while-draft, publish, archive) shipped first; **authoring
-the content inside a paper** - media upload, whole-tree content replace, and the question bank
-search - shipped in Phase 4/5, see below. Import from CSV/XLSX/DOCX and AI-generated questions are
-still not built.
+## `dictation`
 
-- **Authorization:** `@PreAuthorize("hasRole('ADMIN')")` on the controller class is the whole gate -
-  see `shared + config` for how the role gets from `englow3.users.role` into the JWT and into a
-  Spring Security `GrantedAuthority`. `exam` calls `user` for exactly one other thing:
-  `UserDirectory.requireCurrentUserId()`, to stamp `exams.created_by_user_id` on create - a plain
-  identity lookup with no role check of its own, not a second gate.
-- **Create makes a DRAFT shell only** - title, description, `exam_type`, `certificate_type` +
-  `certificate_variant`, `target_level`, `duration_seconds`, `max_raw_score`, `pass_score`. No
-  sections. `status` is `DRAFT` / `PUBLISHED` / `ARCHIVED`, `version_number` starts at 1,
-  `published_at` stays null. `max_raw_score` is entered rather than derived, because sections do
-  not exist yet at create time; `publish()` is what makes the two agree.
-- **`Exam` is the one content entity with rules.** `Exam.draft(...)` assigns its own `UUID`;
-  `publish(long sectionCount, long questionCount, BigDecimal sectionsRawTotal, Instant now)` refuses
-  a paper that is not `DRAFT`, has no section, has no question, or whose section scores do not sum to
-  `max_raw_score`, and is the only thing that sets `status` and `published_at`. `sectionCount` is a
-  parameter of its own rather than inferred from a null total: one input per rule beats encoding
-  "no rows" as a null, which would tie the entity to how the service happens to query. The sum is
-  compared with `compareTo`, because `BigDecimal.equals` also compares scale and a summed
-  `numeric(8,2)` need not come back with the scale the paper declared.
-  `archive()` refuses only a paper that is already `ARCHIVED`; it is the retire path, and there is no
-  delete because every foreign key into `exams` is `on delete restrict`.
-  Plain values in - the service runs the counts, the entity touches no repository. No setter for
-  `status`, `publishedAt`, `versionNumber`, and no Lombok `@Setter` / `@Data` on it, which would
-  regenerate exactly those. `ExamSection`, `SectionPart`, `QuestionSet`, `Question` stay plain
-  read-only entities - authoring is supporting, not core.
-- **Read path:** the admin list is a `@Query` on `ExamRepository`, **not** `exam/query/`. Three
-  optional filters (status, exam_type, title search) fit inline, and Spring Data derives the count
-  query and the `Page` for free - hand-rolling both in `query/` to hold three null-guards would be
-  strictly more code. It returns `Page<Exam>` rather than a projection: the row has no collection to
-  lazy-load and a page is a handful of rows, so a projection would only buy the hand-written count
-  query back. **Move it to `exam/query/`** when the filter set outgrows that - the trigger is a
-  second certificate making `certificate_type` / `certificate_variant` / `target_level` worth
-  filtering on, which TOEIC-only papers do not.
-  **The list carries no content counts at all** - it is one query, nothing more. A section or
-  question count beside each row reads as "is this ready to publish", and is a bad answer to that
-  question: a paper with two hundred questions still fails on a score that does not add up.
-  `publish()` answers it exactly, with a code naming the rule that broke, so the counts bought an
-  extra aggregate query per page in exchange for a misleading number. Attempt count is absent for a
-  different reason - `ExamAttempt` does not exist yet - and should be judged on the same test when it
-  can be built. The counts were designed here before anything needed them; that is the whole reason
-  they were cut.
-- **What `publish()` weighs is three plain scalars and one plain list** - `countSections`,
-  `countQuestions`, `sumSectionScores` on `ExamRepository`, and `findIncompleteQuestionOrderNos` on
-  `QuestionRepository` (Phase 4/5), and nothing else calls any of them. Each count is its own query
-  rather than one row of a join, because joining sections to questions multiplies the section rows,
-  so the score sum comes back too large - and `sum(distinct ...)` is no fix either, since it would
-  collapse a TOEIC paper's LISTENING 100 and READING 100 into 100. The question count is a
-  four-level descent (`exam_sections -> section_parts -> question_sets -> questions`) joined by id,
-  because the content entities hold plain UUID keys; every table is exam-owned, so no cross-module
-  read exception is needed. The incomplete-question list is a fifth query in the same shape,
-  correlated subqueries against `question_options` rather than a join, for the same fan-out reason;
-  it names every question with no option, no correct option, or - only for `SINGLE_CHOICE`, where
-  `MULTIPLE_CHOICE` is allowed more than one - more than one correct option, and `publish()` throws
-  `EXAM_HAS_INCOMPLETE_QUESTION` naming their `order_no` when the list is non-empty.
-  This was a native query, then one JPQL projection record, before it settled here. The record bought
-  one round trip instead of three, and cost a persistence type crossing into the service plus a
-  constructor expression naming the repository's own nested class - the most brittle line in the
-  module. Publishing is a rare admin action, so three round trips are the cheaper side of that trade.
-  **Revisit** if publishing ever gets slow: the fix is `publish()` writing the count onto `exams`,
-  which is safe because a published paper is frozen - not a join, and not a count kept for drafts,
-  where it would rot.
-- **The creator's name is not resolved server-side.** The list returns `createdByUserId` and the
-  frontend composes it against the admin user list. One extra call on an admin screen costs less
-  than the first `exam -> user` edge, and admins are few enough to cache.
-- **PDF of a paper is printed by the browser, not generated here.** The admin detail screen renders
-  the paper and a `@media print` stylesheet turns Ctrl+P into a PDF. No endpoint, no PDF
-  dependency, no embedded font - and no risk of losing Vietnamese diacritics, which is the usual
-  way server-side PDF goes wrong. What this module owes it is the paper-tree read below.
-  **Revisit if** batch export, emailing, watermarking, or a byte-identical file is needed; the
-  expensive parts (the tree loader, the layout) would already be done, only the renderer moves.
-- **`exam/query/` owes two tree loads, not one:** the sitting loads the paper with answer keys
-  **excluded**, the admin detail loads it with keys and `explanation` **included**. Same descent,
-  different projection - and the admin one is what both the detail screen and its printed form use.
-  `AdminExamPaperQuery.loadForAdmin(examId)` is the built half: **five flat queries assembled in
-  memory**, one per level, each filtered by its parent-id set and ordered by `order_no`. Not five
-  `join fetch`es - more than one collection level is either MultipleBagFetchException or a cartesian
-  product. The sitting's half must be **its own method, not a boolean on this one**: a flag is one
-  edit away from serving an answer key into a paper being sat.
-  The five content entities (`ExamSection`, `SectionPart`, `QuestionSet`, `Question`,
-  `QuestionOption`) hold **plain `UUID` foreign keys, no `@ManyToOne`** - nothing navigates the
-  graph even now that they are written, so an association would only add lazy loading nobody needs.
-  Authoring walks the same five levels the other direction, through **one repository per content
-  entity** (`ExamSectionRepository`, `SectionPartRepository`, `QuestionSetRepository`,
-  `QuestionRepository`, `QuestionOptionRepository` - the last two also carry the bank search and
-  the incomplete-question query, see below): `AdminExamService.replaceContent` deletes bottom-up by
-  one bulk `@Modifying` statement per repository (every FK below `exams` is `on delete restrict`, so
-  a parent cannot go before its children), then builds all five levels through the new
-  `create(...)` factories and saves parent-first with one `saveAll` per level. **Not a dedicated
-  writer class in `exam/query/`** - an earlier draft of this feature had one there, `query/` is
-  read-only by rule, and a delete-and-recreate path is exactly the second write path that rule
-  exists to keep out. The five entities extend `shared/persistence/BasePersistedEntity`
-  (`Persistable<UUID>` + `@PostPersist`/`@PostLoad`), the same as `Exam` and `user.LearnerProfile`:
-  every one of them assigns its own id in its factory rather than letting the database generate it,
-  which makes `save()`'s default "id is null means new" heuristic wrong and would otherwise cost one
-  `SELECT` per row before every `INSERT` - invisible on one row, real at ~1000 rows for a full TOEIC
-  paper's content.
-  `metadata jsonb` (three tables) is **deliberately unmapped**: nothing reads it, and how to map
-  `jsonb` is a decision for whoever first needs its contents. `validate` checks the columns an
-  entity claims, not that it claims every column. `question_sets.is_single_use` **no longer
-  exists** - it implied a question-bank concept nothing had decided yet, so it was dropped from
-  `V010` rather than left unmapped. The bank Phase 5 actually built is
-  `question_sets.source_question_set_id` and `questions.source_question_id` instead (both nullable,
-  `on delete set null`, folded into `V010`/`V012` since neither table had shipped data yet) - set
-  only when a row is a copy made from
-  `GET /api/admin/question-bank`, naming the original it was copied from.
-- **Media is presigned, not public.** `section_parts` / `question_sets` audio and image are returned
-  as presigned URLs from the private bucket (`ExamMediaUrls` in `exam/dto/response/`, one hour),
-  never as a stable public URL like a `user` avatar: a permanent link to a listening recording is a
-  leaked paper. The swap from object key to URL happens in the response layer, so `exam/query/` needs
-  no storage dependency.
-- **Authoring (Phase 4/5): media upload, whole-tree content replace, and the question bank.**
-  `POST /{id}/media` (multipart, following `UserService.upload`'s shape) writes no row - it stores a
-  file under bucket `exam-bucket` (`app.storage.exam-bucket`, separate from `user`'s
-  `avatar-bucket`) at `{examId}/audios|images/{uuid}.ext` and hands back the key; the audio/image
-  split comes from content-type, not a caller-supplied parameter, so there is nothing to declare
-  wrong. `PUT /{id}/content` then replaces the whole subtree in one call and is also the wizard's
-  autosave, so it only checks structure (media keys start with `{examId}/`, no sibling shares an
-  `order_no`) and accepts empty lists at any level - whether the tree is complete enough to publish
-  is `Exam.publish(...)`'s question alone, via `EXAM_HAS_INCOMPLETE_QUESTION` (see above).
-  `GET /api/admin/question-bank` (`QuestionBankController`, `QuestionRepository.search`) searches
-  every question ever authored by skill/difficulty/keyword and returns each with its options; there
-  is no copy endpoint; the frontend re-sends a result row's fields inside the same
-  `PUT /content` payload with `sourceQuestionId` (or `sourceQuestionSetId`) set, and the backend's
-  only job is storing that provenance column. Import from CSV/XLSX/DOCX is not built.
-- **Editing a paper after publish is refused** - `Exam.updateDraft(...)` accepts a `DRAFT` only. That
-  settles what this file previously left open: `exam_attempts.exam_version_number` snapshots the
-  paper, and refusing the edit is cheaper than bumping `version_number` or letting a sat paper change
-  under its own results. **Revisit** when authoring makes a post-publish correction worth the
-  versioning work; nothing recorded so far becomes invalid by relaxing it later.
+Owns dictation authoring, sentence/audio metadata, attempts, scoring, the mistake
+queue, learner statistics, and shadowing batch import.
 
-### Schema changes for this module (decided, not yet applied)
+- **Tables:** `dictation_lessons`, `dictation_sentences`, and
+  `dictation_attempts`. Only this module writes them.
+- **Entry points:** administrator authoring/review/import APIs plus learner
+  catalogue, practice/submission, mistake queue, and statistics APIs.
+- **Paged catalogue:** `/api/dictation/catalogue` filters topic, title, CEFR level and
+  owner progress before pagination; sort values are allowlisted. A single metadata
+  query returns the page, filtered total and the caller's latest published lesson.
+  It does not hydrate sentence transcripts or sign audio URLs. The older `/lessons`
+  contract remains available to existing mobile clients.
+- **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
+  replace the old create-lesson/add-sentences HTTP endpoints.
+- **Pass flag (V130, renamed in V131):** `dictation_attempts.passed` records whether an attempt reached the pass mark
+  (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
+  so the pass mark stays inside this module; a later change to it does not rewrite past attempts. The module has no
+  public API (V130 removed `DictationCompletionPolicy`); it uses `progress.api.StudyStreak`.
+- **Submission retries:** an optional client `submissionId` identifies one submission per learner
+  (`dictation_attempts.client_submission_id`, V110). Replaying the same sentence and answer returns
+  its stored score; reusing the id for different content is refused. Older clients without an id
+  retain one row per submission. Practice queues omit unpublished lessons while history is retained.
+- **Statistics:** sentence totals count distinct sentences; daily activity and history count submissions.
+  Audio seconds are estimated from clip durations per submission, not measured playback time.
+- **Import:** `dictation.helper.DictationImport` validates generated batches and
+  `AdminDictationService` writes accepted lessons as drafts.
 
-`V007`-`V026` created every table above and every column on it and **have already run** (check
-`flyway_schema_history`, not the migrations folder, for the true current version - this file has
-been wrong about that before). None of the changes below may be folded back into an applied
-migration - each needs a new one, next free number V027.
+## `progress`
 
-**One exception, already taken:** Phase 4/5 added `question_sets.source_question_set_id` and
-`questions.source_question_id` by rewriting `V010`/`V012` in place rather than adding V027/V028,
-because no production data existed yet in either table. This is exactly the checksum-breaking move
-that forced the revert at PR #39 when it was done for other reasons - it is only safe while the
-table is still empty in every environment, and it requires every environment (dev and production
-alike) to drop and re-migrate the `englow3` schema before the app will start. Do not repeat this
-pattern once either table holds real rows.
+Owns the read-only composition behind Daily Path, XP/level, streaks, daily quests,
+and the administrator overview. It owns no business write table and maps no other
+module's table as a JPA entity.
 
-- `exams.exam_type` values -> `PLACEMENT`, `MOCK`. The third value was never a kind of paper.
-- `exam_attempts.attempt_mode varchar(20) not null` - `FULL` / `CUSTOM`. Names proposed, not confirmed.
-- new `attempt_section_parts (exam_attempt_id, section_part_id)`, primary key on both - which parts a custom sitting covers. Nothing in the current schema can express this.
-- `exam_attempts.expires_at` -> **nullable**. An untimed sitting is allowed, and the expiry path skips those rows.
-- `exam_attempts.version bigint not null default 0` - the optimistic lock above.
-- partial unique index on `exam_attempts (user_id, exam_id) where status = 'IN_PROGRESS'`.
-- `exams.status` values -> `DRAFT` / `PUBLISHED` / `ARCHIVED`, `certificate_variant` values -> `LR` / `SW` / `ACADEMIC` / `GENERAL`. Both columns already exist as `varchar` with no check constraint, so neither needs a migration; the enums guard them.
-- There is no `V029` and never a separate migration for `question_sets.content` / `metadata` or
-  `question_options.explanation` - those three columns have been in `V010` / `V013` (the tables'
-  own creation migrations) from the start. An earlier version of this file described them as added
-  by a `V029` that "sat on disk unapplied", on top of table creation running `V008`-`V024`; neither
-  of those version numbers matches what is on disk (`V007`-`V026`, see above), and no gap like that
-  has existed. Whoever wrote that note was looking at a different checkout's history, not this
-  schema's.
+The lifetime XP and today's quest counters share one owner-scoped aggregate query;
+results are not globally cached. Other independent dashboard reads remain bounded
+by the existing connection pool through `ParallelReads`.
 
-## Deliberately left open
+- **Entry points:** `GET /api/daily-path` and `GET /api/admin/overview`.
+- **Public API:** `progress.api.ExperiencePointsPolicy` (XP rates) and `progress.api.StudyStreak` (the streak
+  rule), used by `flashcard` and `dictation`. `progress` calls no code of either: it reads their tables only, so the
+  dependency runs one way.
+- **Cross-module read:** `DailyPathQuery` reads activity from flashcard,
+  dictation and exam tables, and for Writing/Speaking suggestions the exam paper tree
+  (`exams`, `exam_sections`, `section_parts`, `question_sets`, `questions`), `exam_attempt_parts`,
+  `attempt_section_results` and the learner's `learner_profiles`/`user_learning_purposes`.
+  `AdminOverviewQuery` reads user, exam (including the paper tree for Writing/Speaking
+  questions), flashcard and dictation tables. Both are documented read-only
+  joins; no `progress` code writes those tables.
+- **Writing and Speaking suggestions (D-EXAM-1 step 5c):** `DailyPathQuery.productiveTasks` suggests parts of
+  published IELTS `MOCK` papers (certificate `IELTS`) whose questions are `WRITTEN_RESPONSE` or
+  `SPOKEN_RESPONSE`, and only to a learner with the certificate purpose and an IELTS target (the rule
+  `LearnerGoalReader` serves, applied in the same SQL); every other learner gets none. A part is practised once a `PRACTICE` attempt of the learner covers it (`exam_attempt_parts`) and that
+  attempt's `attempt_section_results` row for the part's skill is `SUBMITTED`; a chosen but unsubmitted section does
+  not count. Parts practised today show as done, parts never practised are suggested, parts practised on an earlier day
+  are not. Order: practised today first, then newest paper, then paper order. A node carries `targetId` = exam id
+  and `partId` = part to practise (`partId` is null for every other kind); the client starts a PRACTICE attempt over
+  that part. Handing in its section earns XP and a streak day (see Productive practice); a practice of other parts
+  adds neither.
+- **Admin overview:** `WRITING_ASSESSMENT` and `SPEAKING_ASSESSMENT` (keys kept for the clients) count the `WRITTEN_RESPONSE` / `SPOKEN_RESPONSE`
+  questions held by exam papers, split by the status of their paper (drafts, pending review, published).
+- **Study days and XP rates:** a day is a study day when the learner rated a flashcard, typed a dictation sentence,
+  had a FULL exam attempt SCORED or a Writing/Speaking practice section SUBMITTED (below), all in the study calendar's
+  zone. XP (`progress.helper.ExperiencePoints`): card review 2, dictation sentence 5, Writing/Speaking practice
+  section 20, scored FULL exam 100. The streak, the totals and today's finished
+  list apply the same rules; a roadmap candidate for the same target replaces a tick in today's finished list.
+  Pronunciation practice (10 XP per prompt-day) and translation practice (10 XP per sentence-day) paid here until V122
+  took both features out, and quiz attempts (20 XP each, plus the "pass a quiz" daily quest) until V126 took quizzes
+  out, so their past work no longer counts towards XP or the streak. The daily quests are clearing due cards, typing
+  dictation sentences and studying every day of the week.
+- **Productive practice:** a valid first submission on each attempt counts once for study activity and the existing practice-attempt XP rate. Regrading, retrying a grader and reading a report do not add another submission. Drafts count for neither XP nor streak.
+  Since D-EXAM-1 the same holds for a `SUBMITTED` WRITING or SPEAKING `attempt_section_results` row of a `PRACTICE`
+  `exam_attempts` row: each earns `PRODUCTIVE_ATTEMPT_XP` (20) and the day of its
+  `submitted_at` is a study day. `DailyPathQuery` counts them as `productive_attempts`. An opened but unsubmitted section, Listening/Reading practice and FULL attempts
+  add nothing of their own; a FULL attempt still counts once when SCORED. One section is paid once however many parts it
+  covers, which equals the node's advertised reward because a node practises one part per attempt.
+- **Roadmap:** with an active roadmap, the outstanding work is cards due, then the
+  current stage's unfinished content due by this week of the stage (from
+  `roadmap.api.RoadmapTodayReader`), then the stage's milestone once its required
+  content is done. Without one, the general rules above choose the work. Item kinds map to task kinds:
+  `FLASHCARD_SET` -> `FLASHCARD_REVIEW`, `DICTATION_LESSON` -> `DICTATION`, `EXAM_PART` ->
+  `WRITING`/`SPEAKING`; an item of a kind this does not know gives no node. A roadmap item of kind `EXAM_PART`
+  (D-EXAM-1 step 5d) is a WRITING/SPEAKING node with `targetId` = exam id and `partId` = part id, as the suggestions
+  above; node identity includes the part, so the two never list one part twice.
+- **Derived, not stored:** plans, experience, levels, streaks, and quests are
+  computed on every read. There is no points ledger or persisted daily path to
+  drift out of step with activity.
 
-- **Quiz** - tables not designed. It gets its own module when built (own tables, own admin CRUD); the `user` module calls into it. Not folded into `user`, not folded into `exam`.
-- **Exam authoring (tự soạn + question bank) shipped in Phase 4/5** - see *Admin exam management*
-  for the endpoints, and `shared + config` for how the admin gate actually works now
-  (`@PreAuthorize("hasRole('ADMIN')")` reading the JWT directly, not a bean call). What is still
-  open: **importing** questions from CSV/XLSX/DOCX (needs a parsing library, a column contract, and
-  per-row error reporting - its own unit of work), and **AI-generated** questions (the `ai` module
-  that would have owned this was removed from the codebase; nothing calls out to an LLM anywhere
-  now). `metadata jsonb` on the three content tables also stays unmapped - the authoring API does
-  not accept the field, and nothing yet needs to read it.
-- **AI grading** remains open, more so than when this was last written: the `ai` module (and its
-  planned call from `exam`) **no longer exists in the codebase**. `ai_jobs` is still a real table
-  (`V023`, currently empty) with **no owning module** - the entity that mapped it was deleted along
-  with the module. `grading_criteria`, `attempt_answer_criterion_scores` and
-  `exam_sections.is_scored_by_criteria` are exam-owned and unused for the current TOEIC
-  objective-key flow. **Revisit:** either drop `ai_jobs` in a migration or design its next owner
-  before anything maps it again.
-- **`spring.servlet.multipart.max-file-size`** is `12MB` as of Phase 4 (`12MB`/`12MB` for
-  file/request), raised from `2MB` specifically for exam listening audio (design allows up to
-  10MB). Still too small for speaking recordings if a 4-skills paper is ever authored; the choice
-  then is raising it further or a presigned direct-to-S3 upload.
-- **`@Version` columns** - the design calls for them on `LearnerProfile` and `ExamAttempt`; neither exists in a migration or an entity yet.
-- Concrete values of the `TargetSkill` enum vs `questions.skill_type`, especially values that exist on only one side (e.g. Pronunciation). The `skill_type -> TargetSkill` mapping lives in the `user` module; the enum is never shared between modules.
-- Unknown values in `user_target_skills.skill` once the FK is gone - decide between ignoring them on read or a cleanup migration, when a value is actually removed.
-- Snapshotting `skill_type` into `attempt_answers` - not done. The recommendation is consumed immediately during onboarding, so later reclassification is harmless. Revisit when per-skill progress over time becomes a feature and old results must keep their meaning.
+## `roadmap`
+
+> **Đã làm xong:** [D-EXAM-1](decisions.md) - level check là lượt thi đề `LEVEL_CHECK` ba section trong `exam`; `roadmap` không dùng `level_checks`, `level_check_conversions`, `level_check_weights` nữa và các bảng đó đã bị bỏ ở V117 (bước 7).
+
+Each sitting can pass at most one milestone of a roadmap, for every mock paper,
+IELTS included. Settlement checks consumed result IDs under the roadmap
+lock; timestamp equality never allows reuse. Explicit mock attachment also checks
+the sitting's start time, rather than its later grading time. Every roadmap writer
+takes that lock (`LearningRoadmapRepository.findByIdForUpdate`, roadmap before
+milestone); the optimistic `learning_roadmaps.version` was dropped in V129.
+
+Owns each learner's plan towards their goal: stages, the content scheduled in each,
+the milestone that closes each stage, the level check, and the history
+of how the plan changed.
+
+- **Tables:** `learning_roadmaps`, `roadmap_stages`, `roadmap_items`,
+  `roadmap_milestones`, `roadmap_adjustments`. Only this module writes them. A level-check milestone keeps its
+  result attempt in `result_exam_attempt_id`. The old `level_checks`, `level_check_conversions` and
+  `level_check_weights` tables and the columns `roadmap_milestones.result_level_check_id`, `full_test_id` and
+  `result_full_test_sitting_id` were dropped by V117.
+- **Entry points:** `GET/POST/DELETE /api/roadmap`,
+  `POST /api/roadmap/milestones/{id}/sittings`, and `/api/roadmap/level-checks`
+  (`POST` starts, or returns the open, attempt of the published `LEVEL_CHECK` paper and answers with the attempt
+  and exam ids; `GET /latest` is the learner's latest such attempt as a level-check view). Skipping Speaking is
+  the exam route `POST /api/exam-attempts/{id}/sections/SPEAKING/skip`.
+- **Generation:** `ROADMAP_GENERATION` jobs on the `ai` queue, outside the
+  learner's daily allowance but limited to five a day each. The payload carries the
+  goal and the candidate content; `RoadmapGenerationHandler` asks the LLM and
+  `helper.RoadmapPlanValidator` refuses any plan that schedules content not offered,
+  skips a level, misses the goal, runs past the target date or asks for more minutes
+  a week than the learner has. A refused plan is retried; the last failure marks a
+  first plan `FAILED` and leaves an adjusted plan as it was. A token on the roadmap
+  fences out results of requests that were replaced.
+- **Adjustment:** a failed milestone, falling a week behind a stage's planned end,
+  or a changed goal of the same kind replaces the stages not yet passed. Passed
+  stages are never replaced. A different goal supersedes the plan.
+- **Level check (D-EXAM-1 step 5b):** a level check is a full attempt of the published `LEVEL_CHECK` exam paper,
+  not a row of the roadmap: `LevelCheckService.start` opens it through `exam.api.FullAttemptStarter` (a paper the
+  learner has not sat where there is one, else the open attempt; `ContentCatalogueQuery.levelCheckPaper` keeps each
+  learner to one kind of paper: those written for their primary purpose where any is published, otherwise the general
+  papers, otherwise one for another purpose - never a second kind once theirs are all sat. The same start is the
+  onboarding entry test of a non-certificate learner at `CURRENT_LEVEL`, and its result moves them on to
+  `LEARNING_GOAL` through `PlacementRecorder.recordLevelCheck`; a certificate learner is refused with
+  `LEVEL_CHECK_NOT_FOR_CERTIFICATE`, since the level would overwrite their placement) and `latest` shows the learner's newest attempt:
+  its own status, each section's band so far, the written parts alone as a provisional level while Speaking
+  awaits marks, the final level once scored, and whether Speaking was skipped. `LevelCheckRecorder` runs when
+  the attempt is scored (`ExamSittingScored`, full) and in the sweep: each section's percentage of points
+  becomes a band through `LevelBandQuery` (certificate-less `score_conversions` rows, see `exam`), and
+  `helper.LevelCombiner` combines them as a weighted mean on A1 = 1 .. C2 = 6, rounded down, with **fixed
+  weights: vocabulary 40, listening 30, speaking 30**; without a Speaking section marked (skipped, or none on the
+  paper) the written weights are scaled up. The level goes to the learner profile through
+  `user.api.PlacementRecorder.recordLevelCheck` keyed by the attempt id, and, when the learner's active roadmap's
+  current stage has a `LEVEL_CHECK` milestone not yet passed and the attempt began at or after the stage opened
+  (`RoadmapProgression.openedAt`, as for a mock), `RoadmapProgression.recordLevelCheck` records level and
+  attempt on the milestone and settles it. A sitting counts once: the profile ignores a measurement it has
+  already taken or an older one, and the milestone refuses an attempt it already holds or one that passed a
+  milestone of the roadmap.
+- **IELTS mock milestones:** milestones point at exam papers for every certificate (`exam_id`). An IELTS
+  roadmap's mocks are published `MOCK` papers with all four sections, passed on the overall band
+  (`converted_score` of the latest scored full attempt since the stage opened; D-IELTS-6, D-EXAM-1 step 5a),
+  so the plan writer is never offered a Listening + Reading-only IELTS paper. A milestone row written before
+  D-EXAM-1 has no paper (`exam_id` null; V117 keeps the column nullable for it): progression ignores it and the
+  next replan replaces it.
+- **Writing/Speaking items (D-EXAM-1 step 5d):** a roadmap item of kind `EXAM_PART` is one part of a published IELTS
+  `MOCK` paper (`contentId` = `section_parts.id`, `skill` WRITING or SPEAKING, title = paper title + " - " + part
+  title); the paper is derived by join (`ContentCatalogueQuery.examIdsOfParts`) and returned as `examId` on the roadmap
+  item and on `RoadmapTodayReader.TodayItem`, never stored. `ContentCatalogueQuery.candidates` offers such parts, the
+  ones holding a `WRITTEN_RESPONSE` or `SPOKEN_RESPONSE` question, only when the roadmap's certificate is IELTS (a
+  roadmap has one only for a learner with the certificate purpose, the rule `DailyPathQuery.productiveTasks` applies);
+  a level-goal or TOEIC roadmap is offered no Writing or Speaking. Parts are not filtered by the stage's levels.
+  `RoadmapPlanValidator` accepts only offered content, of the offered kind. An `EXAM_PART` item is 100% once a `PRACTICE` attempt of the learner covers the part
+  (`exam_attempt_parts`) and that attempt's `attempt_section_results` row for the part's skill is `SUBMITTED` (the
+  daily path's rule), else 0. The daily path turns it into a WRITING/SPEAKING node with `targetId` = exam id and
+  `partId` = part id, so it is the same node as the suggestion of that part (listed once). `roadmap_items.content_kind`
+  allows `FLASHCARD_SET`, `DICTATION_LESSON` and `EXAM_PART`. V117 deleted the legacy `ASSESSMENT_TASK` rows
+  and the kind; V122 did the same for `SPEAKING_PROMPT` and `TRANSLATION_SET` when pronunciation and translation
+  practice were taken out, and V126 for `QUIZ` when quizzes were. A level-goal roadmap therefore schedules flashcards
+  and dictation, and each of its stages closes with the `LEVEL_CHECK` paper.
+- **Cross-module read:** `ContentCatalogueQuery` reads published
+  `flashcard_sets`, `dictation_lessons`, `exams`, `exam_sections`, `section_parts`, `question_sets` and `questions`; `LevelBandQuery`
+  reads the certificate-less rows of `score_conversions`; `ItemProgressQuery` reads `flashcards`,
+  `flashcard_reviews`, `dictation_sentences`, `dictation_attempts`, and for exam parts `section_parts`, `exam_sections`, `exam_attempt_parts`,
+  `exam_attempts` and `attempt_section_results`. Both are
+  documented read-only joins; no roadmap code writes those tables.
+- **Results without a page view:** `exam` publishes `exam.api.ExamSittingScored`
+  (when an attempt reaches SCORED). `RoadmapResultListener` hears it after commit and
+  records a level check and moves mock milestones on at once. `RoadmapResultSweeper` (every 10
+  minutes, `app.roadmap.sweep.*`) re-offers level-check attempts scored in the last 14 days
+  (`ScoredExamAttemptReader.scoredFullSince`) and re-checks active
+  roadmaps, catching lost announcements and roadmaps a week behind. Reading the
+  roadmap catches mock milestones up too. `exam` does not depend on `roadmap`.
+- **Derived, not stored:** item progress is computed from activity on every read.
+
+## `ai`
+
+Owns the durable job queue that every provider call goes through. It owns no
+business vocabulary of its own: it knows a job has a type, a target and a payload,
+and nothing about what any of those mean.
+
+- **Tables:** `ai_jobs`.
+- **Allowance:** every job counts against the requesting learner's daily allowance
+  except `ROADMAP_GENERATION`, which has its own per-learner daily limit. `ANSWER_GRADING` (marking an exam's Writing and Speaking answers) is counted, but `enqueueAnswerGrading`
+  never refuses: `grading` checks `remainingDailyAllowance` under `lockBudget` and routes the answer to a teacher when it
+  is spent, since a hand-in cannot be turned away. `remainingDailyAllowance(userId)` is the limit (`AI_DAILY_REQUEST_LIMIT`, the same for every
+  learner since paid plans were removed) less
+  the requests counted since the start of the learner's day, zero while the platform ceiling is reached;
+  `hasDailyAllowance` is whether it is above zero. The per-minute guard of the tutor counts the same set of jobs.
+- **Entry points:** none. Other modules enqueue; nothing outside the worker reads.
+- **Public API:** `ai.api.AiJobQueue` exposes enqueue/quota capabilities and
+  `ai.api.AiJobHandler` is the handler contract. `AiJob`, `AiJobType`, and
+  `AiJobStatus` are internal AI models; they do not cross module boundaries.
+- **Dispatch:** the worker maps internal `AiJobType` values to a handler's stable
+  job-type string; handlers do not see the internal enum.
+- **Latency:** a content-free `AiJobQueued` signal wakes the local worker only
+  after commit. Signals are coalesced on the bounded worker executor; completion
+  checks for the next job. The scheduled scan still recovers missed signals and
+  work from other instances. No provider I/O runs in an enqueue transaction.
+- **Retry:** the queue decides whether a failure is worth repeating; the handler
+  reports which kind it was. A transient failure is left pending rather than shown
+  to the learner as failed.
+- **Claiming:** `for update skip locked`, so two workers never take the same row.
+- **Daily budget:** owned here, because every provider call passes through this
+  table. Each job records who asked (`requested_by_user_id`), and grading and the
+  tutor both ask the queue rather than counting their own work - which is what they
+  used to do, each against the full limit, letting a learner spend it twice.
+- **Giving up:** when a job ends without a result - a refusal, the last retry, a
+  stall reclaimed once too often, or the handler throwing - the worker calls the
+  handler's `onGaveUp`, and that is the only place the learner is told. Telling
+  them from inside a handler's run covered one of those four and left the other
+  three waiting forever.
+
+## `grading`
+
+> **Đã làm xong ([D-EXAM-1](decisions.md), các bước 2-7):** dữ liệu, luật, hợp đồng `grading.api`, job chấm AI, phân công người chấm, việc chấm của giáo viên và hàng đợi giáo viên (`/api/admin/gradings`, xem dưới). Chưa có tìm kiếm/khối lượng việc (việc để sau); module `assessment` cũ và các bảng của nó đã bị bỏ ở bước 7 (V117); `exam` gọi `request` khi nộp section Writing/Speaking và nhận kết quả qua `AnswerGraded` và `current`.
+
+Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXAM-1](decisions.md).
+
+- **Subdomain:** core, cùng `exam` (xem phần "Phân loại" của D-EXAM-1).
+- **Owns writes to:** `answer_gradings` (mỗi lần chấm, chấm lại, admin sửa là một dòng),
+  `answer_review_assignments` (mỗi lần giao là một dòng; đổi người thì dòng cũ kết thúc và được
+  giữ lại).
+- **Reads from:** không đọc bảng của module khác; đề đến qua bản chụp trong yêu cầu chấm.
+- **Talks to:** `exam` gọi `grading.api.AnswerGrader` để yêu cầu chấm (`request`) và đọc lần
+  chấm mới nhất của nhiều câu trong một lần gọi (`current`); `grading` phát
+  `grading.api.AnswerGraded(answerId)` sau khi commit. Sự kiện không bền: `exam` hỏi lại bằng
+  `current`. `grading` không phụ thuộc `exam` trong code.
+- **Khóa ngoại sang `exam` (V133):** `answer_gradings.answer_id` tham chiếu `attempt_answers(id)` với `ON DELETE CASCADE`.
+  Mọi lần chấm đều chấm một câu trả lời bài thi, và `ExamSectionHandInService` lưu `attempt_answers` trước khi gọi
+  `request` trong cùng transaction. Xóa tài khoản xóa `attempt_answers` trước `users`, nên khóa này phải cascade (kéo theo
+  `answer_review_assignments`). Nếu sau này `grading` chấm loại bài khác ngoài bài thi thì phải gỡ khóa này.
+- **Chấm AI:** `request` xếp một job `ANSWER_GRADING` vào hàng đợi `ai` trong cùng transaction khi chấm tự động bật cho
+  kỹ năng đó (`app.ai.enabled` và `app.grading.automatic-writing|speaking`, mặc định bật; biến môi trường cũ `ASSESSMENT_AUTOMATIC_*` vẫn được đọc nếu `GRADING_AUTOMATIC_*` chưa đặt) **và** người học còn
+  hạn mức AI hằng ngày; tắt hoặc hết hạn mức thì dòng chấm vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING`
+  tính vào hạn mức chung (`ai` đếm nó như mọi job khác); `request` khóa ngân sách của người học (`lockBudget`) rồi hỏi
+  `hasDailyAllowance` trước khi xếp job, nên nộp section (kể cả job quét) không bao giờ bị từ chối vì hạn mức.
+  `AnswerGrader.canAfford(userId, skill, n)` là phép đọc cho `exam` (không giữ chỗ): đúng khi kỹ năng do người chấm
+  (chấm tự động tắt) hoặc hạn mức còn lại không ít hơn `n`; `exam` dùng nó để chặn mở section.
+  `worker.AnswerGradingHandler`: Writing gửi văn bản cho LLM; Speaking
+  tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
+  Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` chuyển dòng chấm sang `NEEDS_REVIEW` để
+  giáo viên chấm (an toàn khi gọi lặp); mã lỗi chỉ còn ở `ai_jobs`.
+- **Lịch sử chấm:** một dòng `answer_gradings` đã có kết quả thì không sửa. Admin sửa điểm là
+  dòng mới có `revision` kế tiếp. Trạng thái `QUEUED`, `NEEDS_REVIEW`, `COMPLETED`, `FAILED`
+  (chuyển trạng thái ghi ở Javadoc của `AnswerGrading`); `FAILED` không còn được vào vì AI bỏ cuộc thì sang
+  `NEEDS_REVIEW`, chỉ còn lại cho dòng đã lưu từ trước.
+- **Điểm:** bốn tiêu chí theo rubric của kỹ năng; điểm tổng do server tính (trung bình, làm
+  tròn nửa band) và gắn nhãn điểm luyện ước tính (`helper.GradingRubric`).
+- **Ai được chấm:** lần chấm `NEEDS_REVIEW` do người được giao chấm; chưa ai được giao thì tác
+  giả đề bài (`prompt_author_id`, `grading.api.AnswerGrader.Request.promptAuthorId`, có thể
+  trống) chấm; đã giao người khác thì tác giả mất quyền đó. Admin chấm được mọi bài. Không ai
+  chấm bài của chính mình. Admin giao người (cần `expectedRevision` và lý do), chỉ giao được lần
+  chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
+  người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
+  `AnswerGradingService` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
+- **Bảng `answer_review_assignments` (V112):** `testing` đã tạo bảng này ở V108 với dạng khác (`released_at`, khóa ngoại
+  `NOT NULL` không có `ON DELETE`); V112 đổi nó về dạng của ta: `ended_at`, `reviewer_id`/`assigned_by` được null và
+  `ON DELETE SET NULL` (xóa tài khoản staff không xóa lịch sử chấm), CHECK `ended_at >= created_at`, một phân công đang
+  hiệu lực trên mỗi lần chấm. Hai chỉ mục của V108 được giữ cho hàng đợi giáo viên: phân công đang hiệu lực theo người chấm
+  (`idx_answer_review_assignments_reviewer`) và `idx_answer_gradings_queue(status, created_at, id)`.
+- **Hàng đợi giáo viên (đã làm lại trên `grading`, thay bản SQL thô của `testing`):** `controller.GradingReviewController`
+  (`/api/admin/gradings`, STAFF hoặc ADMIN, đúng hợp đồng web/mobile) gọi `GradingReviewService`; lỗi trả phản hồi chuẩn có `code`.
+  - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
+    và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`NOT_FOUND`, `ACCESS_DENIED`),
+    `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `ACCESS_DENIED`).
+    Ghi đi qua `AnswerGradingService` (`assignReviewer`, `markByReviewer`, `correct`); `id` là id dòng chấm, `revision` trong
+    thân phải đúng revision của dòng đó và là revision mới nhất của câu (`CONTENT_CHANGED`).
+  - **Đọc:** `query.GradingReviewQuery` là câu truy vấn chỉ đọc duy nhất cho danh sách và chi tiết, chỉ đọc bảng của
+    `grading`: chỉ revision mới nhất của mỗi câu (`not exists` revision lớn hơn), người đang giữ bài lấy bằng `left join` phân công
+    đang hiệu lực, sắp theo `created_at, id`. Link tải ghi âm (presign 10 phút, bucket `app.storage.speaking-bucket`) chỉ
+    ký cho các dòng của trang, sau khi đọc xong, ngoài transaction.
+  - **Ai thấy gì:** admin thấy tất cả. Người khác không bao giờ thấy bài của chính mình; ngoài ra thấy bài mình đang giữ, bài
+    mình đã chấm, và bài `NEEDS_REVIEW` chưa ai giữ mà mình là tác giả đề bài (cùng luật với `markByReviewer`: tác giả là người chấm
+    mặc định, mất quyền khi đã giao người khác). Bài chưa ai giữ và không rõ tác giả chỉ admin thấy và giao. Luật này có hai bản
+    cùng nội dung, SQL ở `GradingReviewQuery` và `AnswerGradingService.inQueueOf`; sửa cùng lúc.
+  - Không có cờ `app.grading.automatic-enabled`.
+- **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
+  lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không
+  phải người nộp bài.
+- **Why:** "chấm" theo tiêu chí bằng AI hoặc giáo viên có vòng đời riêng (chờ, lỗi, chấm
+  lại, sửa điểm, phân công), khác hẳn chấm so đáp án của `exam`; đề và bài làm vẫn là của
+  bài thi.
+- **Revisit if:** `grading` cần đọc dữ liệu của `exam` ngoài bản chụp đề.
+
+## `tutor`
+
+Owns the AI tutor conversation.
+
+- **Tables:** `tutor_conversations`, `tutor_messages`, `tutor_requests`,
+  `tutor_reply_versions`, `tutor_resources`, `tutor_reports`, `tutor_audit`,
+  `tutor_recordings`, `tutor_deleted_requests`, `tutor_policy`, and `tutor_memories`.
+- **Entry points:** `/api/tutor`, every route scoped to the caller; `/api/admin/tutor`
+  for assigned report review and approved learning materials. Staff never receive
+  an unfiltered learner conversation list.
+- **Reports:** `tutor_reports` is the record of a report - the learner's note, the
+  question/answer snapshot, assignment and resolution. `tutor_messages` keeps only
+  `reported_at` (the "reported" flag for the current revision) and `report_status`
+  (a copy the tutor screen shows without a join, written back when staff resolve).
+  `tutor_messages.report_note` duplicated `learner_note` and was read by nothing;
+  V118 dropped it.
+- **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
+  active and archived threads. The old unpaged `GET /api/tutor/conversations` has been removed;
+  detail and message routes under `/conversations/{id}` remain.
+- **Asking is synchronous, answering is not:** the question is stored and queued,
+  and the screen polls the turn it created. A question is written before anything
+  is asked of a provider, so a provider outage never loses what the learner typed.
+- **Quota:** asks `ai` whether the learner has allowance left, and says no in its
+  own words if not. It does not count its own work: the budget is shared with
+  speaking, and only the queue sees both.
+- **AI:** enqueues through `ai`. It never calls a provider itself.
+- **Delivery:** durable account/request UUID receipts, revision and stream-epoch
+  fences, immutable original answers with attached review corrections, and short
+  database transactions. Explicitly edited questions create a new conversation.
+- **Learning context:** reads minimal level/goal data through `user.api` and a
+  scored exam question through `exam.api.SubmittedExamContextReader` (a conversation can carry at most that one study
+  context; the quiz-question context went with quizzes in V126); for a Writing or Speaking
+  question that context carries the learner's text (or the transcript) and the grading report from `grading.api.AnswerGrader`.
+  Each owner checks caller ownership and completion before exposing review data.
+  Exam context includes bounded related passage/instructions, not private media URLs;
+  the Writing/Speaking context never carries the recording, a storage key or reviewer-private fields.
+  Profile and document text stay in untrusted context, never system instructions.
+- **Knowledge:** Staff author/submit, Admin publish/withdraw; only published
+  resource versions are retrieved. Historical citations retain their version.
+- **Voice:** bounded private immutable WAV uploads; transcription uses the shared
+  queue. A transcript never becomes a question without learner confirmation.
+  Recordings expire after 24 hours. Cleanup and deletion intents run independently
+  of the AI provider flag and never make provider calls.
+- **Data:** owner-scoped paged JSON export; deleting Tutor data scrubs job content
+  through the AI API, erases reports/revisions, and queues file cleanup. Non-content
+  delivery tombstones last 30 days; daily allowance metadata is not refunded.
+- **Memory:** learner-requested summaries use ordinary receipt/quota/worker delivery,
+  bounded batches, versioned cursors and an epoch. Unverified notes stay in user
+  context. Clear/review corrections fence late writes through a conversation memory
+  advisory lock; correction races do not resurrect stale notes. Summaries are
+  excluded from ordinary history input to avoid recursive compression.
+- **Operations:** Admin metrics expose queue/end-to-end p95, terminal error codes
+  and known/missing token usage without returning raw prompts or answers.
+- **Release:** see `tutor-release-runbook.md`; memory, streaming and voice default off.
+
+## `friendship`
+
+Implemented: friend requests, friendships and the learner search, behind `/api/friends`. Owns
+who is connected to whom among learners. Blocking was removed from the product (V124 dropped
+`user_blocks`); unfriending is how a learner stops sharing with another.
+
+- **Subdomain:** supporting. It keeps learners coming back; the product wins on
+  practice and AI feedback, not on the social graph.
+- **Owns writes to:** `friendships` (`id`, `requester_id`, `addressee_id`, `status`
+  `PENDING` or `ACCEPTED`, the request/accept times). Declining, cancelling and unfriending
+  delete the row; no request history is kept. Columns are named for the roles rather than for a sorting trick.
+- **Who:** learners only. Staff and Admin neither send nor receive requests, checked
+  through `PublicProfileReader.isLearner` (a role of exactly `LEARNER`), not
+  `UserDirectory.isBackOfficeUser`. Sending, accepting and searching require the
+  caller and target to be current learners. Pending and accepted connections are suspended
+  while either account is Staff/Admin: lists, badges, counts and `FriendshipReader.areFriends`
+  all exclude them. The rows remain available for export and reactivate if both accounts
+  become learners again. Withdrawing and unfriending remain allowed after a
+  role change, so either owner can still remove a retained connection by id. The
+  relationship and friend-count reads never refuse on role: they answer `NOT_APPLICABLE`
+  or a count, so a wall can always ask.
+- **Entities with rules:** `Friendship` - nobody befriends themselves, only the
+  addressee accepts, only a pending request can be accepted. A request from B while
+  A's request to B is pending accepts it rather than creating a second row.
+- **Concurrency:** a unique index on
+  `(least(requester_id, addressee_id), greatest(requester_id, addressee_id))` makes a
+  second row for one pair impossible, whichever side asked.
+  Every write for a pair (request, accept, unfriend) takes a transaction
+  advisory lock on the pair, so crossed requests cannot both create a row.
+  Sending and accepting first take shared role locks through `user` in id order,
+  before the pair lock; role updates take an incompatible user-row write lock. Acceptance
+  rechecks both people after obtaining those locks, including a requester's later promotion.
+- **Talks to:** `user` via `user.api.PublicProfileReader` (name and picture for a whole
+  page of people in one call, whether an id is a learner, the learner search by
+  display name - never by email - and the wall header of one account) and `UserDirectory`
+  (the caller's id). Publishes
+  `friendship.api.FriendshipReader` - are two learners friends, who are a learner's
+  friends - for `flashcard` (sets shared with selected friends). It depends on none of them.
+- **Erasure:** `friendships` cascades from `users`.
+- **Read path:** repository only. Active list/count/relationship queries make a declared
+  read-only join to `users.role` for both participants; only `user` writes those roles.
+  Account export's declared read of `friendships` includes caller-involved rows, including
+  suspended relationships. The search itself runs in `user`, behind
+  `PublicProfileReader`, because it reads `users`.
+- **Entry points:** `/api/friends` (friends, requests, search, relationships,
+  `/users/{userId}/count` for a learner's friend count, and `/users/{userId}/wall` for the top of an
+  account's wall in one call).
+- **Relationship as seen by a viewer:** `NONE`, `FRIENDS`, `REQUEST_SENT`,
+  `REQUEST_RECEIVED`, `SELF`, and `NOT_APPLICABLE` (viewer or target is not a learner, so no
+  friend actions apply).
+- **Visibility:** anyone may read how many active friends a learner has; only the owner
+  reads the list itself. Private lists and badge totals contain only current learner pairs.
+- **Wall (a screen, not a module):** the top of each account's page - `GET /api/friends/users/{userId}/wall` -
+  answers `{ userId, relationship, friendCount, profile }` in one read: `relationship` is exactly what
+  `/relationships/{userId}` answers, `friendCount` is what `/users/{userId}/count` answers (null where the
+  relationship is `NOT_APPLICABLE`, so staff and Admin show no count), and `profile` is what
+  `/api/user/{userId}/public-profile` answers (read through `PublicProfileReader.requireWallProfile`, so the
+  URLs are built in `user`, once). The three separate endpoints stay. An id that names no account is
+  `NOT_FOUND` (404, "No such user"), as for the profile alone; the relationship endpoint alone would
+  answer `NOT_APPLICABLE` and the count endpoint `0`. Posts by author (`blog`) are still fetched separately.
+- **Why:** request and accept are a vocabulary and lifecycle of their own, which the sharing
+  rules of `flashcard` build on.
+- **Revisit if:** following without friendship arrives, or learners need a way to keep
+  someone away that unfriending does not give (blocking with a report trail).
+
+## `blog`
+
+Implemented: posts with Markdown, images and tags, flat comments, likes, saved posts, recommendations
+and the post list, behind `/api/blog`; reports of posts and comments (`/api/blog/.../reports`) and their
+moderation by Staff and Admin (`/api/admin/blog`). Owns knowledge-sharing posts, their comments, likes,
+saves, reports and moderation.
+
+- **Subdomain:** supporting.
+- **Owns writes to:** `blog_posts` (title, Markdown body, author, status, version, and the
+  `moderation_note` its author is shown while it is down), `blog_post_tags`, `blog_post_images`,
+  `blog_comments`, `blog_post_likes`, `blog_post_saves` and `blog_reports` (a reader's report of a
+  post or a comment, closed with the moderator's note). Comments are flat - no replies. A report
+  names its target by `(target_type, target_id)` with no foreign key, because the target is a post
+  or a comment and its author may delete it. There is no separate log of moderation: V122 dropped
+  `blog_moderation_actions`.
+- **Who:** every signed-in account posts, comments, likes and saves; nothing is readable
+  without signing in (no route under `/api/blog` is public). Staff and Admin moderate through
+  `/api/admin/blog`, a separate controller in this module - never content they wrote themselves.
+- **Publishing:** a post is visible as soon as it is posted; moderation follows
+  reports. Moderators hide (reversible) or remove (permanent) a post or comment, or
+  dismiss its reports, always with a reason (`helper.ModerationReason`, 1-500 characters). The
+  reason becomes the resolution note of every report the action closes and, for a post hidden or
+  removed, the post's `moderation_note`; a restore clears the note. A reason given where neither
+  applies (a restore, or hiding a comment nobody reported) is not kept. Only moderation sets
+  `HIDDEN` or `REMOVED`.
+- **What an author sees:** their own posts and comments in every status, with the
+  status shown, so a hidden or removed post is found in their own list rather than
+  only by its link. Everyone else sees published posts and visible comments. In the API this
+  is `GET /api/blog/posts?authorId=<the caller>`: the one list that includes every status
+  (the query decides it from `authorId == viewer`, so no other filter combination can reach
+  hidden posts), and the comment list returns the caller's own hidden or removed comments
+  with their `status`. A hidden or removed post is opened only by its author, and then
+  `canEdit` and `canInteract` are false.
+- **One read rule:** a post that does not exist or is hidden from the caller is the same
+  `NOT_FOUND`, so the moderation state is not revealed. It applies to reading, editing, deleting (someone else's post the caller
+  cannot read is `NOT_FOUND`, not a refusal that would show it exists), listing and writing
+  comments, editing a comment and liking; unliking, deleting one's own post and deleting one's own
+  comment are allowed in every status (an unlike of a post the caller cannot read reports a like count
+  of 0). Saving follows the like: it needs a readable, published post, and an unsave is allowed in every
+  status. One package-private collaborator, `BlogReadRule`, answers the question for every service.
+- **Tags:** skill, level and certificate, as blog's own enums - never `exam`'s or
+  `user`'s - used for filtering (a filter that is given must match; tags combine with AND).
+  Attaching a specific exam or deck is not in this version.
+- **Entities with rules:** `BlogPost` - only the author edits or deletes it; a hidden
+  or removed post cannot be edited or deleted by its author (`BLOG_POST_MODERATED`, so
+  moderation evidence stays) or commented on; title 1-200 characters,
+  body 1-20 000, at most 8 tags. `BlogComment` - the same author rule, 1-2000 characters, no
+  edit or delete once hidden or removed (`BLOG_COMMENT_MODERATED`). `BlogTag` is an immutable embeddable checked against the
+  kind's own enum. `BlogPost` and `BlogComment` also own the moves of moderation: hide (only
+  from published or visible), restore (only from hidden - a removed one stays removed) and remove
+  (from anything but removed), anything else `BLOG_MODERATION_INVALID_TRANSITION`; a post's move
+  sets `updated_at` and never `edited_at`, which is the author's. `BlogReport` - one open report
+  per reporter and target, closed once (resolved or dismissed); after it is closed the same
+  reader may report that content again, because an edit can make dismissed content a problem
+  later; the note is at most 500 characters. A post's `moderation_note` is set by its hide or
+  removal and cleared by its restore, and the database allows one only on a post that is down
+  (`ck_blog_posts_moderation_note`). Likes, saves and tags are plain rows; images are plain rows whose
+  `post_id` is written only by a conditional update.
+- **Concurrency:** `@Version` on `blog_posts`, so an author's edit cannot silently
+  undo a moderator's hide: the editor sends back the version it opened and a post that has
+  changed since is refused as `CONTENT_CHANGED`; Hibernate's check on the write turns two saves that
+  both passed it into `CONTENT_CHANGED`. A moderator's action locks the post or comment row
+  (`select ... for update`) and reads it fresh, so two moderators acting at once are serialised
+  and the second is told the content is already hidden. A comment has no version and Hibernate
+  writes every column of a row it updates, so the author's side of a comment takes the same lock:
+  an edit and a delete read the comment through `findByIdForUpdate` as their first and only read.
+  An edit after a hide reads `HIDDEN` and is refused (`BLOG_COMMENT_NOT_EDITABLE`), a hide after
+  an edit hides the text as edited, and a delete waits for an action in progress and is then
+  refused (`BLOG_COMMENT_MODERATED`) - an edit can never write `VISIBLE` back over a hide. A post is protected against an
+  author's edit by `@Version` and the moderator's lock together (a post changed since the editor
+  opened it is `CONTENT_CHANGED` or `CONTENT_CHANGED`); the author's delete reads it with the
+  lock too, so it waits for a hide in progress and is refused (`BLOG_POST_MODERATED`) as the post
+  then is, where the version check alone would have failed it. Writing a comment or a like while a post is being hidden
+  is a benign race and is not serialised. Like and save primary key `(post_id, user_id)` with
+  an `on conflict do nothing` insert. Like and comment counts are counted for each page of posts,
+  not stored: erasure removes likes by cascade, and a stored counter would drift. Unique
+  `(reporter_id, target_type, target_id)` among open reports only (a partial unique index),
+  filed with `on conflict ... where status = 'OPEN' do nothing`, so reporting twice is one report.
+- **Saved posts:** a reader's private shelf, `blog_post_saves (post_id, user_id, created_at)`, rows
+  made like likes (`insertIfAbsent`, primary key `(post_id, user_id)`, index `(user_id, created_at desc)`),
+  cascading from the post and from the account. `PUT` and `DELETE /api/blog/posts/{id}/save` answer
+  `{ saved }`; saving is rate limited (60 a minute), needs a post the caller may read
+  (`BlogReadRule`) and `ensureOpenForInteraction`, and unsaving needs only that the post exists.
+  `GET /api/blog/saved-posts` lists the caller's saves, latest save first, with the same summary as the
+  post list: a post hidden or removed since is left out and comes back if that is undone (the save is
+  not removed). Every summary carries `savedByMe`, and a
+  saved post is never recommended. Saves are the caller's alone: no count, no list of who saved a post.
+  They are part of the account export and go with the account by cascade.
+- **Recommendations:** `GET /api/blog/recommendations?limit=3` (3 by default, at most 10) answers
+  `[{ post, reason: { kind, matchedTags } }]`, the best first, the same for the same data - nothing is
+  rotated or drawn. The reader's declared learning is read through `user.api.LearnerGoalReader` as
+  strings and mapped to blog's own enums in `helper/BlogRecommendationScore` (a value blog has no tag
+  for, such as `PRONUNCIATION`, is dropped). A post is considered when it is published, readable by the
+  caller, not theirs, neither saved nor liked by them and posted in the last 90 days (at most the 500 newest are
+  weighed). Points: the target certificate +3, any target skill +2 (once), the current level +2 or the
+  level next to it +1; a post without a level tag neither gains nor loses for level. A post needs 2
+  points; of equal points the more liked comes first, then the newer. `matchedTags` are the post's tags
+  that equal what the reader declared (the neighbouring level scores but is not named). When fewer
+  posts reach the threshold than were asked for - or the caller declared nothing blog can use, which
+  is the case for Staff and Admin - the rest of the list is filled, without repeating a post, first
+  with the eligible posts most liked in the last 7 days (counted by `blog_post_likes.created_at`, index
+  `idx_blog_post_likes_created`, V103; a post with no like that week does not qualify), kind
+  `POPULAR_THIS_WEEK`, then with the newest eligible posts of any age, kind `LATEST`; both carry no
+  matched tags. The list is short of the limit only when no eligible post is left. `BlogRecommendationScore` is pure and has its own test;
+  `BlogRecommendationService` takes a `Clock` so the 90 and 7 day windows can be tested.
+- **Images:** the Markdown refers to an image as `blog-image:<id>`, never by URL, so the
+  `blog` bucket stays private, a link that expires cannot break a saved post, and moving the
+  storage domain changes no data. The read API returns the body as written plus
+  `images: [{id, url}]` with presigned GETs (`app.storage.blog-image-url-ttl`, 3 hours) and the
+  page swaps each reference for its URL. An upload is a presigned PUT
+  (`POST /api/blog/images`, bound to the declared type - JPEG, PNG, WebP - and size - at most
+  5 MB - and valid 10 minutes) into `app.storage.blog-bucket`, keyed `posts/{uploaderId}/{imageId}.{ext}`;
+  the row is written with `post_id` null. At most 10 images per post. Saving a post names
+  its images in the text: each must exist, be the caller's and be unattached or already this
+  post's; the object's existence is checked with a HEAD outside any transaction; and the write
+  attaches them with a conditional update whose row count must equal the number it expected, so a
+  post is never saved pointing at an image it did not get (another post took it, or the sweep
+  removed it) - that rolls the write back. An image taken out of the text on edit is deleted
+  (row, then object after commit). Deleting a post removes its image rows by cascade but not their
+  objects, so every path that deletes a post reads the keys first and deletes the objects after
+  the commit. A cleanup job (`app.blog.cleanup-enabled`, hourly) removes images no post took
+  within a day, with their objects, by conditional delete.
+- **Excerpt:** the list reads the first 1200 characters of each body and `BlogMarkdown.excerpt`
+  makes a plain-text excerpt of at most 200 characters (the ellipsis counts) at a word boundary.
+  Text that ends inside an image or a link never reaches the excerpt, so no truncated
+  `blog-image:` fragment leaks.
+- **Erasure:** posts and comments stay and show as by a deleted user (`author_id`
+  set to null) - confirmed by the product owner on 2026-11-16; likes and saves cascade; images stay with their post (an upload nobody used keeps a null
+  `uploader_id` and is swept after a day); the erased user's reports are deleted by cascade,
+  while what moderators decided stays on the content (its status and note). `resolved_by_user_id`
+  is `on delete restrict`: Staff accounts are removed by an Admin and cannot
+  erase themselves (`AccountService` refuses), so they never block a learner's erasure. The
+  privacy policy has to say so.
+- **Reports and moderation:** a reader reports a post they can read (published) or a visible
+  comment on one, with a reason and an optional note, at most 10 an hour; never their own, and
+  reporting again while their report is open returns that report (`200`, a new one is `201`).
+  The queue is grouped by content: a post reported by five people is one row, with the number of
+  open reports and their reasons, oldest first or most reported first. An action applies to the
+  content and closes every open report of it at once with one `update`: hide and remove resolve
+  them, dismiss dismisses them and leaves the content alone, restore leaves them. Dismissing
+  content with no open report is refused (`BLOG_NO_OPEN_REPORTS`). A moderator never acts on content they wrote -
+  `ACCESS_DENIED`, checked before anything is locked or written, for all four
+  actions - and another moderator does. Content its author deleted after it was reported stays in
+  the queue as `DELETED` until someone dismisses it. The author of a hidden or removed post is
+  given the reason of the last hide or removal as `moderationNote` on the post, read from
+  `blog_posts.moderation_note` (no one else is: Staff read content through the admin routes,
+  which show every status).
+- **Talks to:** `user` via `UserDirectory` (the caller's id),
+  `PublicProfileReader` (name and picture for a whole page of authors in one call) and
+  `LearnerGoalReader` (the declared level, certificate and skills, for recommendations).
+- **Entry points:** `/api/blog` - `posts` (list, create, one, edit, delete), `posts/{id}/like`,
+  `posts/{id}/save`, `saved-posts`, `recommendations`,
+  `posts/{id}/comments`, `comments/{id}`, `images`, `tags`, and the reports
+  `posts/{id}/reports` and `comments/{id}/reports`. `/api/admin/blog` (Staff and Admin, in
+  `AdminBlogModerationController`) - `queue`, `targets/{post|comment}/{id}` (the content in any
+  status with every report and its resolution note) and `targets/{post|comment}/{id}/actions`.
+- **Read path:** the post list - optional tag, title, author and sort filters with paging -
+  lives in `blog/query/BlogPostListQuery`, read-only, `JdbcClient`, every value bound and no empty
+  collection ever given to `in`; the same query reads the saved list and the rows of the posts
+  chosen for recommendations, so every list shares one summary row (`BlogPostSummaries` turns rows into
+  summaries for all of them, one call for the tags and one for the profiles of a page). The posts
+  that may be recommended, and the popular ones, come from `blog/query/BlogRecommendationQuery` on the same
+  terms; the moderation queue (open reports grouped by content, then the
+  start of each post and comment in one query each) lives in `blog/query/BlogModerationQueueQuery`
+  on the same terms; everything else is repository, the comment list included.
+- **Why:** posts, comments and moderation have their own lifecycle and reviewers;
+  nothing here shares tables or vocabulary with the learning modules.
+- **Revisit if:** learners need search beyond tags and title, attaching learning
+  content, pre-moderation for new accounts, or folders for saved posts. Sorting by likes is slow - it
+  counts the likes of every matching post on each call: store a reconciled counter or a
+  statistics table. The same holds for the recommendations: the candidates' like counts and the
+  week's likes are counted on each call, and up to 500 candidates are weighed in memory. Weighting
+  in the skill the learner scored lowest in a recent level check is a possible next step and is
+  not built.
+
+## `shared` and `config`
+
+These are technical packages, not business modules, and own no business tables.
+
+- `shared/error` owns the common error response and HTTP exception translation.
+- `shared/security` exposes authenticated token information without owning user
+  roles or profile data.
+- `shared/storage` provides generic object-storage operations without business key
+  conventions. `AuthoringAudioUploader` checks and stores a WAV/MP3 authoring upload for `flashcard` and
+  `dictation`; the caller supplies the bucket, the key prefix and the error-code prefix.
+- `shared/page` and `shared/logging` contain transport-level infrastructure.
+- `shared/text` reads English notation, with no business types or tables: `NumberWords` reads number words
+  (`two hundred and fifty`, `twenty-first`) for `dictation.helper.DictationTokenizer` and `AnswerMatcher`;
+  `AnswerMatcher` decides whether a typed answer is another notation of an accepted one, for `exam`'s `TEXT_ENTRY`
+  grading.
+- `config` wires security, OpenAPI and storage clients.
+
+Business enums, business DTOs, authorization decisions, and table writes do not
+belong in `shared`.
+
+## AI boundary
+
+`ai_service/` is a stateless FastAPI adapter for LLM, embedding, and speech
+providers. It owns provider credentials and provider-specific HTTP contracts. It
+does not own public APIs, users, business rules, or database tables.
+
+Migration `V023__create_ai_jobs_table.sql` created `ai_jobs`, and the `ai` module
+above now owns it. Speech assessment and tutor replies both ride that queue;
+neither module calls a provider directly, and no module outside `ai` writes the
+table.
+
+Provider parsing and failure handling have automated coverage. Real-provider
+acceptance requires separately configured credentials and is not implied by those
+tests. Writing/Speaking marking supports a teacher path when automatic grading is
+disabled; see `deploy-storage-and-grading.md` for setup.
+
+Frontend and mobile clients must call the Spring API, never FastAPI directly.
+
+## Data pipeline boundary
+
+`data_pipeline/` is an offline authoring and validation toolchain, not a runtime
+Spring module. It owns generators, schemas, validators, local output, and QA reports.
+Runtime ingestion must go through an explicitly owned backend use case; the pipeline
+does not become a second writer to application tables. The flashcard module owns
+`POST /api/admin/flashcards/import`; dictation owns
+`POST /api/admin/dictation/import`. Each offers a dry run first, because the check
+has to be visible before anything is saved, and each writes only into a draft -
+generated content is not reviewed content, and an import that could reach a
+published set would be a way around the review workflow. The cross-feature command
+line adapter lives in `tooling.pipeline` and calls those service contracts; it owns
+no business table.
+
+The importers read the generator's schema files directly in their tests. The two sides
+live in one repository and otherwise never meet until someone uploads a file; the
+flashcard importer was once written against a guessed shape, and its own tests agreed
+with it because both came from the same guess.
+
+## Adding ownership
+
+Before introducing a table or module:
+
+1. Confirm that an existing module does not already own the capability.
+2. Name exactly one writer for every new table.
+3. Record cross-module reads and IDs here.
+4. Add schema changes through a new Flyway migration. Never edit one that has run:
+   Flyway stores a checksum, and a rewritten migration stops every environment that
+   already applied it from starting. `V010`/`V012` were rewritten in place once,
+   while both tables were still empty everywhere - that is the only condition under
+   which it is survivable, and it forced a full schema drop and re-migrate in every
+   environment. Check `flyway_schema_history`, not the migrations folder, for what
+   has actually run.
+5. Keep runtime provider integration behind the AI boundary described above.
+
+## Still open
+
+- **Level-check paper 2 awaits review.** `level-check-v1.json` (general) and `level-check-work-v1.json` (`WORK`)
+  are published on the `testing` database with their Listening audio (2026-12-07). `level-check-v2.json`, a second
+  general paper with the same spread of questions over the levels, is loaded as a `DRAFT` and its audio is on the
+  `exams` bucket (2026-12-08); an admin still has to review and publish it, after which a learner who has sat paper 1
+  is given paper 2. Steps: `data_pipeline/level_check/README.md`.
+
+Carried from the longer version of this file. Entries it held that described the
+`ai` module as removed, `ai_jobs` as unowned, or quiz tables as undesigned are
+gone rather than kept: all three describe a state that no longer exists (quizzes have since been removed, V126).
+
+- **Unstructured DOCX exam import.** Prepared Excel/CSV folders now have an explicit
+  table/media contract and row-level checks in the web importer. DOCX conversion
+  remains separate from that structured import workflow.
+- **AI-generated exam questions.** Writing papers with AI from the back office was
+  taken out of the product on 2026-12-06 (V125). The offline generator in
+  `data_pipeline` still writes IELTS sets, which staff load as drafts and review.
+- **AI grading** of anything the objective answer key cannot mark, beyond Writing and
+  Speaking (done in `grading`). `exam_sections.is_scored_by_criteria` is exam-owned and unused by
+  the current flow.
+- **`spring.servlet.multipart.max-file-size`** is 12MB, raised for exam listening
+  audio. Speaking no longer needs it raised further - recordings go straight to
+  object storage through a presigned PUT and never pass through this application -
+  but a 4-skills paper authored through the admin API still would.
+- **`TargetSkill` against `questions.skill_type`**, where a value exists on only
+  one side. The mapping lives in `user`; the enum is never shared across modules.
+- **Unknown values in `user_target_skills.skill`** once the foreign key is gone:
+  ignore on read, or a cleanup migration. Decide when a value is actually removed.
+- **Snapshotting `skill_type` into `attempt_answers`** - not done. The
+  recommendation is consumed during onboarding, so later reclassification is
+  harmless today. Revisit when per-skill progress over time has to keep its
+  meaning.
+- **Notifications** for friend requests, comments on
+  one's posts, and what moderators decided about a blog report or a post (the author finds
+  the reason on the post, the reporter is not told). No module owns notifications yet; decide
+  when the first one is built.
+- **Privacy policy text** for erasure: blog posts and comments stay after an account is
+  erased, shown as by a deleted user. Decided; the
+  policy page still has to state it.
+
+## `support`
+
+Owns technical support tickets, screenshots, staff responses and their lifecycle.
+- **Account lifecycle:** the account export reads only the caller's tickets; account erasure reads screenshot keys for cleanup after commit and deletes rows through the reporter FK cascade.
+- **Table:** `support_tickets`; reporter and handler are user UUIDs, with no cross-module JPA relationships.
+- **Entry points:** `/api/support/tickets` creates and lists only the caller's tickets. `/api/admin/support/tickets` lists and updates tickets for Staff/Admin. Updates require the expected version.
+- **Files:** private `englow3-support` bucket (`app.storage.support-bucket`); uploads go to `incoming/<user>/<image>`, accepted images are copied to immutable ticket keys and validated before persistence. Signed read URLs last ten minutes. Configure a one-day lifecycle for `incoming/` and allow application-origin PUT CORS. Never make the bucket public.

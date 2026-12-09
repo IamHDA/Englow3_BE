@@ -1,6 +1,6 @@
 # Englow3 Backend (BE)
 
-Backend RESTful API service cho nền tảng học tiếng Anh **Englow3**, được xây dựng trên nền tảng **Java 21** và **Spring Boot 3**, triển khai tự động qua **Docker**, **GitHub Actions (CI/CD)** và **Render Cloud**.
+Backend RESTful API service cho nền tảng học tiếng Anh **Englow3**, được xây dựng trên nền tảng **Java 21** và **Spring Boot 4**, triển khai tự động qua **Docker**, **GitHub Actions (CI/CD)** và **Render Cloud**.
 
 Nền tảng hỗ trợ học tiếng Anh A1–C1 và luyện thi TOEIC. Pipeline sinh/kiểm định học liệu nằm tại [`data_pipeline/`](data_pipeline/); tài liệu kỹ thuật nằm tại [`docs/`](docs/).
 
@@ -12,15 +12,16 @@ Nền tảng hỗ trợ học tiếng Anh A1–C1 và luyện thi TOEIC. Pipelin
 | :--- | :--- | :--- | :--- | :--- |
 | **Production** | `main` | [englow3-backend-main.onrender.com](https://englow3-backend-main.onrender.com) | [/swagger-ui/index.html](https://englow3-backend-main.onrender.com/swagger-ui/index.html) | [/actuator/health](https://englow3-backend-main.onrender.com/actuator/health) |
 | **Development** | `dev` | [englow3-backend-dev.onrender.com](https://englow3-backend-dev.onrender.com) | [/swagger-ui/index.html](https://englow3-backend-dev.onrender.com/swagger-ui/index.html) | [/actuator/health](https://englow3-backend-dev.onrender.com/actuator/health) |
+| **Testing** | `testing` | `englow3-backend-testing.onrender.com` (cần tạo service trên Render) | `/swagger-ui/index.html` | `/actuator/health` |
 
 > [!NOTE]
-> Do chạy trên gói Render Free, các service sẽ tạm ngủ khi không có lượt truy cập trong 15 phút. Lần truy cập đầu tiên sau khi ngủ có thể mất khoảng 30–45 giây để server khởi động lại.
+> Do chạy trên gói Render Free, các service sẽ tạm ngủ khi không có lượt truy cập trong 15 phút. Lần truy cập đầu tiên sau khi ngủ phải chờ khởi động lạnh; với backend Java này, log ngày 01/12/2026 ghi nhận 165 giây khởi động ứng dụng, chưa kể thời gian đánh thức container. Không dùng mốc 30–45 giây làm giới hạn chờ.
 
 ---
 
 ## 🛠 Công nghệ sử dụng (Tech Stack)
 
-* **Core Backend:** Java 21, Spring Boot 3.x (Spring Web, Spring Security, Spring Data JPA).
+* **Core Backend:** Java 21, Spring Boot 4.x (Spring Web MVC, Spring Security, Spring Data JPA, Jackson 3).
 * **Xác thực (Authentication):** Supabase Auth (JWT Resource Server with ES256).
 * **Cơ sở dữ liệu (Database):** PostgreSQL (Supabase) + Schema Migration với **Flyway**.
 * **Lưu trữ tệp (Object Storage):** S3-compatible Storage (MinIO / Supabase Storage).
@@ -67,7 +68,7 @@ mvn spring-boot:run
 Ứng dụng sẽ khởi chạy tại: `http://localhost:8080`
 * **Swagger UI Local**: `http://localhost:8080/swagger-ui/index.html`
 * **Actuator Health**: `http://localhost:8080/actuator/health`
-* **AI production runbook**: [`docs/ai-production.md`](docs/ai-production.md)
+* **AI service contract**: [`ai_service/README.md`](ai_service/README.md)
 
 ---
 
@@ -80,12 +81,15 @@ Push code / Merge PR
        │
        ├──► Nhánh `dev` ──► Build Docker Image (:dev)  ──► Trigger Render Dev Hook  ──► Deploy https://englow3-backend-dev.onrender.com
        │
+       ├──► Nhánh `testing` ► CI ► Build Docker Images ► Deploy backend + AI lên VPS
+       │
        └──► Nhánh `main` ─► Build Docker Image (:main) ──► Trigger Render Prod Hook ──► Deploy https://englow3-backend-main.onrender.com
 ```
 
 ### GitHub Secrets cần thiết:
 * `RENDER_DEPLOY_HOOK_URL_DEV`: Webhook URL của Web Service Dev trên Render.
 * `RENDER_DEPLOY_HOOK_URL_PROD`: Webhook URL của Web Service Prod trên Render.
+* Nhánh `testing` dùng Repository secrets/variables với SSH secrets, không gọi Render hook. Xem [hướng dẫn VPS](deploy/vps/README.md) để cấu hình Supabase, secrets và lần deploy đầu tiên.
 
 ---
 
@@ -112,6 +116,9 @@ Englow3_BE/
 ---
 
 ## 👥 Đóng góp & Quy chuẩn phát triển (Git Flow)
+
+Toàn bộ quy chuẩn cấu trúc, cách viết code, migration và kiểm thử nằm tại
+[`CONTRIBUTING.md`](CONTRIBUTING.md). Đây là nguồn quy chuẩn duy nhất của repository.
 
 1. Mọi tính năng/sửa lỗi mới được tạo từ nhánh `dev`: `git checkout -b feat/<ten-tinh-nang>`
 2. Viết code, kiểm tra format (`mvn formatter:validate`) và chạy test (`mvn test`).

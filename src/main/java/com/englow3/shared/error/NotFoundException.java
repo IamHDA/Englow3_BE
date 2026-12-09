@@ -1,9 +1,11 @@
 package com.englow3.shared.error;
 
-/** Something the caller referred to does not exist. */
+/** Every missing resource answers the same code; the message says which one. */
 public final class NotFoundException extends DomainException {
 
-    public NotFoundException(String code, String message) {
-        super(code, message);
+    public static final String CODE = "NOT_FOUND";
+
+    public NotFoundException(String message) {
+        super(CODE, message);
     }
 }

@@ -12,13 +12,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
-/**
- * No rule of its own - the only rule about a section lives one level up, in {@code Exam.publish(...)}, which is where
- * the scores have to add up. {@code examId} is a plain UUID rather than a {@code @ManyToOne}: nothing navigates the
- * graph, the paper query descends by parent-id set instead, so an association would only buy lazy loading nobody asked
- * for. {@code create(...)} assigns its own id the same way {@code Exam.draft(...)} does. There is still no setter:
- * content authoring always replaces the whole tree ({@code AdminExamContentWriter}), never edits one row in place.
- */
 @Entity
 @Table(name = "exam_sections")
 @Getter
@@ -40,7 +33,6 @@ public class ExamSection extends BasePersistedEntity {
     @Column(name = "is_scored_by_criteria", nullable = false)
     private boolean scoredByCriteria;
 
-    /** Null means the section borrows the paper's own duration. */
     @Column(name = "time_limit_seconds")
     private Integer timeLimitSeconds;
 

@@ -9,10 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 import com.englow3.exam.entity.QuestionSet;
 
-/** See {@link ExamSectionRepository} for why the five content repositories exist. */
 public interface QuestionSetRepository extends JpaRepository<QuestionSet, UUID> {
 
-    /** Two levels up to the paper, joined by id in the subquery - see {@link SectionPartRepository}. */
     @Modifying
     @Query("""
             delete from QuestionSet qs where qs.sectionPartId in (
