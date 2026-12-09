@@ -95,7 +95,11 @@ public class ExamAttempt {
 
     public static final Duration UNTIMED_PRACTICE_WINDOW = Duration.ofHours(24);
 
+    /** When marks are expected by, counted from the deadline; shown to the learner, it closes nothing. */
     public static final Duration GRADING_WINDOW = Duration.ofDays(7);
+
+    // A final hand-in sent as the clock runs out reaches us a moment late over the network; it still counts.
+    public static final Duration HAND_IN_GRACE = Duration.ofSeconds(10);
 
     protected ExamAttempt() {
     }
@@ -225,6 +229,11 @@ public class ExamAttempt {
         convertedScore = Objects.requireNonNull(score);
     }
 
+    /** Whether a whole (unsectioned) hand-in sent now comes too late, even with the grace. */
+    public boolean isPastHandIn(Instant now) {
+        return !now.isBefore(expiresAt.plus(HAND_IN_GRACE));
+    }
+
     public void expire(Instant now) {
         if (status == ExamAttemptStatus.IN_PROGRESS && !now.isBefore(expiresAt)) {
             status = ExamAttemptStatus.EXPIRED;
@@ -301,6 +310,12 @@ public class ExamAttempt {
         section.requireOpen(now);
     }
 
+    /** A hand-in is taken a moment past the section's clock; drafts and uploads are not. */
+    public void requireHandInOpen(AttemptSectionResult section, Instant now) {
+        requireInProgress();
+        section.requireHandInOpen(now);
+    }
+
     public void requireSectionEditable(AttemptSectionResult section, Instant now) {
         requireInProgress();
         if (section.isOverdue(now)) {
@@ -314,8 +329,8 @@ public class ExamAttempt {
         section.expire(now);
     }
 
-    public void skipSection(AttemptSectionResult section, ExamType examType) {
-        requireInProgress();
+    public void skipSection(AttemptSectionResult section, ExamType examType, Instant now) {
+        requireBeforeDeadline(now);
         if (examType != ExamType.LEVEL_CHECK || section.getSectionType() != SectionType.SPEAKING) {
             throw new ConflictException("SECTION_NOT_SKIPPABLE",
                     "Only the Speaking section of a level check can be skipped");
@@ -354,10 +369,10 @@ public class ExamAttempt {
         if (status != ExamAttemptStatus.IN_PROGRESS && status != ExamAttemptStatus.AWAITING_GRADES) {
             return;
         }
-        // ------------- [4]. A section is missing: expire them once the deadline has passed -------------
+        // ------------- [4]. A section is missing: expire once the deadline has passed and no draft waits -------------
         if (!allRequiredSectionsIn(sections)) {
-            if (!now.isBefore(deadlineAt)) {
-                sections.forEach(section -> section.expire(now));
+            // A section still open past its clock waits for the sweep to hand in its draft before the attempt closes.
+            if (!now.isBefore(deadlineAt) && sections.stream().noneMatch(section -> section.isOverdue(now))) {
                 status = ExamAttemptStatus.EXPIRED;
             }
             return;
@@ -367,10 +382,9 @@ public class ExamAttempt {
             submittedAt = sections.stream().map(AttemptSectionResult::getSubmittedAt).filter(Objects::nonNull)
                     .max(Comparator.naturalOrder()).orElse(now);
         }
-        // ------------- [6]. Wait for grades, or expire once the grading window has closed -------------
+        // ------------- [6]. Everything is handed in: wait for the grades, however long they take -------------
         if (sections.stream().anyMatch(AttemptSectionResult::isAwaitingGrade)) {
-            status = now.isBefore(deadlineAt.plus(GRADING_WINDOW)) ? ExamAttemptStatus.AWAITING_GRADES
-                    : ExamAttemptStatus.EXPIRED;
+            status = ExamAttemptStatus.AWAITING_GRADES;
             return;
         }
         // ------------- [7]. Score it -------------

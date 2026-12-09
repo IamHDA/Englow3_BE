@@ -181,7 +181,7 @@ public class ExamAttemptSectionService {
         }
         AttemptSectionResult section = requireSection(sectionResultRepo.findByExamAttemptId(attempt.getId()),
                 sectionType);
-        attempt.requireSectionOpen(section, clock.instant());
+        attempt.requireHandInOpen(section, clock.instant());
         return spoken.stream().collect(Collectors.toMap(GradingQuestion::id,
                 question -> recordingService.sealRecording(attempt.getId(), question)));
     }
@@ -196,14 +196,13 @@ public class ExamAttemptSectionService {
         if (section.isComplete()) {
             return sitting(attempt, sections);
         }
-        // ------------- [2]. Too late for this section -------------
+        // ------------- [2]. Too late for this section, even with the hand-in grace -------------
         Instant now = clock.instant();
-        if (section.isOverdue(now)) {
-            throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
-        }
+        attempt.requireHandInOpen(section, now);
         // ------------- [3]. Hand it in, then settle the attempt and announce a band change -------------
         BigDecimal provisionalBefore = attempt.provisionalBand(sections);
-        handIn.handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys, now);
+        handIn.handInSection(attempt, section, sectionQuestions, command.answers(), sealedKeys,
+                section.handedInAt(now));
         settlement.settleAndAnnounce(attempt, sections, now, provisionalBefore);
         return sitting(attempt, sections);
     }
@@ -213,8 +212,9 @@ public class ExamAttemptSectionService {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
-        attempt.skipSection(section, requireExam(attempt).getExamType());
-        settlement.settleAndAnnounce(attempt, sections, clock.instant());
+        Instant now = clock.instant();
+        attempt.skipSection(section, requireExam(attempt).getExamType(), now);
+        settlement.settleAndAnnounce(attempt, sections, now);
         return sitting(attempt, sections);
     }
 
