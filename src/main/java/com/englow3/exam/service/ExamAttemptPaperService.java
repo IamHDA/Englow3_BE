@@ -41,7 +41,8 @@ import com.englow3.user.api.UserDirectory;
 
 /**
  * The paper of an attempt in progress, numbered as in the whole paper, with signed media links. A sectioned attempt
- * gets only the sections the learner has opened, so the per-section clocks and order cannot be read ahead of.
+ * gets the content of the sections the learner has opened only, so the per-section clocks and order cannot be read
+ * ahead of.
  */
 @Service
 public class ExamAttemptPaperService {
@@ -90,18 +91,25 @@ public class ExamAttemptPaperService {
                 : paperQuery.load(attempt.getExamId());
         LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<GradingQuestion> wholePaper = gradingQuery.load(attempt.getExamId());
-        // ------------- [3]. Only the sections the learner has opened, media signed for those alone -------------
-        List<Section> shown = attempt.isSectioned() ? openedSections(loaded.sections(), attemptId) : loaded.sections();
+        // ------------- [3]. Unopened sections keep their outline only; media signed for opened ones alone
+        // -------------
+        List<Section> shown = attempt.isSectioned() ? withoutUnopenedContent(loaded.sections(), attemptId)
+                : loaded.sections();
         return toResult(new LearnerExamPaperProjection(loaded.exam(), shown),
                 QuestionNumbering.forPaper(wholePaper, loaded.exam().getCertificateType() == CertificateType.IELTS),
                 wholePaper.stream().collect(Collectors.toMap(GradingQuestion::id, GradingQuestion::key)));
     }
 
-    private List<Section> openedSections(List<Section> sections, UUID attemptId) {
+    // An unopened section still shows its type and time limit in the section list, but none of its parts.
+    private List<Section> withoutUnopenedContent(List<Section> sections, UUID attemptId) {
         Set<SectionType> opened = sectionResultRepo.findByExamAttemptId(attemptId).stream()
                 .filter(result -> result.getStatus() != AttemptSectionStatus.NOT_STARTED)
                 .map(AttemptSectionResult::getSectionType).collect(Collectors.toSet());
-        return sections.stream().filter(section -> opened.contains(section.sectionType())).toList();
+        return sections.stream()
+                .map(section -> opened.contains(section.sectionType()) ? section
+                        : new Section(section.id(), section.sectionType(), section.orderNo(), section.maxRawScore(),
+                                section.scoredByCriteria(), section.timeLimitSeconds(), List.of()))
+                .toList();
     }
 
     private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {

@@ -403,7 +403,7 @@ class ExamAttemptServiceTest {
 
     /** Per-section clocks mean nothing if the paper hands over the sections nobody has opened yet. */
     @Test
-    void aSectionedPaperHoldsOnlyTheSectionsTheLearnerHasOpened() {
+    void aSectionedPaperHoldsTheContentOfOpenedSectionsOnly() {
         Exam exam = publishedWithWindow();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
         AttemptSectionResult listening = AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING,
@@ -419,7 +419,9 @@ class ExamAttemptServiceTest {
         var result = papers.paperForAttempt(attempt.getId());
 
         assertThat(result.sections()).extracting(section -> section.sectionType())
-                .containsExactly(SectionType.LISTENING);
+                .containsExactly(SectionType.LISTENING, SectionType.READING);
+        assertThat(result.sections().get(0).parts()).hasSize(1);
+        assertThat(result.sections().get(1).parts()).isEmpty();
         verify(presignedUrls, never()).resolve(any(), org.mockito.ArgumentMatchers.eq("READING.mp3"), any());
     }
 
