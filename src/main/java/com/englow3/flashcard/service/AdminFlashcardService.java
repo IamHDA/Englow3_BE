@@ -17,6 +17,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand;
 import com.englow3.flashcard.dto.command.CreateFlashcardSetCommand;
 import com.englow3.flashcard.dto.command.SaveAuthoringCommand;
@@ -49,6 +51,7 @@ public class AdminFlashcardService {
     private final FlashcardSetRepository setRepo;
     private final FlashcardRepository cardRepo;
     private final UserDirectory userDirectory;
+    private final AuthoringDrafts authoringDrafts;
     private final CurrentUser currentUser;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -131,6 +134,7 @@ public class AdminFlashcardService {
     public ContentReviewResult submitForReview(UUID setId) {
         FlashcardSet set = requireSetForUpdate(setId);
         set.submitForReview(cardRepo.countByFlashcardSetId(setId), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.FLASHCARD_SET, setId);
 
         return reviewStateOf(set);
     }
@@ -162,6 +166,7 @@ public class AdminFlashcardService {
     public ContentReviewResult archive(UUID setId) {
         FlashcardSet set = requireSetForUpdate(setId);
         set.archive();
+        authoringDrafts.discardAll(DraftContentType.FLASHCARD_SET, setId);
         return reviewStateOf(set);
     }
 
@@ -216,6 +221,9 @@ public class AdminFlashcardService {
         cardRepo.deleteAllInBatch(cardRepo.findByFlashcardSetIdOrderByOrderNo(id));
         addCards(new AddFlashcardsCommand(id, command.cards()));
         setRepo.flush();
+        // ------------- [3]. Drop the author's autosave draft, which this save has made obsolete -------------
+        authoringDrafts.discard(DraftContentType.FLASHCARD_SET, command.id(), userDirectory.requireCurrentUserId());
+        // ------------- [4]. Return the fresh state -------------
         return authoringDetail(id);
     }
 

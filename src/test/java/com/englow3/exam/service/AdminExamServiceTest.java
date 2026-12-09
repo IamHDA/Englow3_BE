@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.exam.dto.command.CreateExamCommand;
 import com.englow3.exam.dto.command.SaveAuthoringCommand;
 import com.englow3.exam.dto.command.UpdateExamContentCommand;
@@ -39,6 +42,7 @@ import com.englow3.exam.entity.TargetLevel;
 import com.englow3.exam.query.AdminExamPaperQuery;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.shared.error.BadRequestException;
+import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
@@ -51,8 +55,10 @@ class AdminExamServiceTest {
     private final AdminExamPaperQuery examPaperQuery = mock(AdminExamPaperQuery.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final PresignedUrlResolver presignedUrls = mock(PresignedUrlResolver.class);
+    private final AuthoringDrafts authoringDrafts = mock(AuthoringDrafts.class);
     private final AdminExamService service = new AdminExamService(examRepo, examPaperQuery, userDirectory,
-            presignedUrls, EXAM_BUCKET, mock(ExamContentService.class), Duration.ofHours(1), Clock.systemUTC());
+            authoringDrafts, presignedUrls, EXAM_BUCKET, mock(ExamContentService.class), Duration.ofHours(1),
+            Clock.systemUTC());
     private final UUID adminId = UUID.randomUUID();
 
     @BeforeEach
@@ -194,6 +200,42 @@ class AdminExamServiceTest {
         service.requireMediaAccess(exam.getId());
         verify(examRepo).findById(exam.getId());
         verify(examRepo, times(1)).findByIdForUpdate(exam.getId());
+    }
+
+    /** The save writes the paper, so the autosave of it the author was typing into is obsolete. */
+    @Test
+    void dropsTheAuthorsAutosaveDraftOfThePaperItSaved() {
+        Exam exam = draft();
+        stubPaper(exam);
+
+        service.saveAuthoring(save(exam, command()));
+
+        verify(authoringDrafts).discard(DraftContentType.EXAM, exam.getId(), adminId);
+    }
+
+    /** A new paper has no id when the editor autosaves it, so it is the author's "new" draft that goes. */
+    @Test
+    void dropsTheAuthorsNewPaperAutosaveDraftWhenItCreatesThePaper() {
+        Exam created = draft();
+        when(examRepo.save(any())).thenReturn(created);
+        stubPaper(created);
+
+        service.saveAuthoring(
+                new SaveAuthoringCommand(null, null, command(), new UpdateExamContentCommand(null, List.of())));
+
+        verify(authoringDrafts).discard(DraftContentType.EXAM, null, adminId);
+    }
+
+    @Test
+    void keepsTheAutosaveDraftWhenTheSaveIsRefused() {
+        Exam exam = draft();
+        stubPaper(exam);
+
+        assertThatThrownBy(() -> service.saveAuthoring(new SaveAuthoringCommand(exam.getId(), 7L, command(),
+                new UpdateExamContentCommand(exam.getId(), List.of())))).isInstanceOf(ConflictException.class)
+                        .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("CONTENT_CHANGED");
+
+        verifyNoInteractions(authoringDrafts);
     }
 
     private void stubPaper(Exam exam) {

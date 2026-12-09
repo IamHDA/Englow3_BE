@@ -14,6 +14,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.exam.dto.command.CreateExamCommand;
 import com.englow3.exam.dto.command.SaveAuthoringCommand;
 import com.englow3.exam.dto.command.SearchExamCommand;
@@ -37,6 +39,7 @@ public class AdminExamService {
     private final ExamRepository examRepo;
     private final AdminExamPaperQuery examPaperQuery;
     private final UserDirectory userDirectory;
+    private final AuthoringDrafts authoringDrafts;
     private final PresignedUrlResolver presignedUrls;
     private final ExamContentService contentService;
     private final String examBucket;
@@ -44,12 +47,13 @@ public class AdminExamService {
     private final Clock clock;
 
     public AdminExamService(ExamRepository examRepo, AdminExamPaperQuery examPaperQuery, UserDirectory userDirectory,
-            PresignedUrlResolver presignedUrls, @Value("${app.storage.exam-bucket}") String examBucket,
-            ExamContentService contentService, @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl,
-            Clock clock) {
+            AuthoringDrafts authoringDrafts, PresignedUrlResolver presignedUrls,
+            @Value("${app.storage.exam-bucket}") String examBucket, ExamContentService contentService,
+            @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl, Clock clock) {
         this.examRepo = examRepo;
         this.examPaperQuery = examPaperQuery;
         this.userDirectory = userDirectory;
+        this.authoringDrafts = authoringDrafts;
         this.presignedUrls = presignedUrls;
         this.examBucket = examBucket;
         this.contentService = contentService;
@@ -166,9 +170,12 @@ public class AdminExamService {
             setSubmissionWindow(exam, metadata.submissionWindowSeconds());
             exam.meantFor(metadata.learningPurpose());
         }
-        // ------------- [3]. Replace the whole content tree and return the fresh state -------------
+        // ------------- [3]. Replace the whole content tree -------------
         contentService.replaceContent(new UpdateExamContentCommand(id, command.content().sections()));
         examRepo.flush();
+        // ------------- [4]. Drop the author's autosave draft, which this save has made obsolete -------------
+        authoringDrafts.discard(DraftContentType.EXAM, command.id(), userDirectory.requireCurrentUserId());
+        // ------------- [5]. Return the fresh state -------------
         return authoringDetail(id);
     }
 
