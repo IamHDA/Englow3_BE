@@ -100,9 +100,8 @@ public class RoadmapPlanWriter {
     }
 
     @Transactional
-    public void giveUp(UUID roadmapId, String errorCode) {
-        roadmapRepo.findByIdForUpdate(roadmapId)
-                .ifPresent(roadmap -> roadmap.giveUp(roadmap.getPendingJobToken(), errorCode));
+    public void giveUp(UUID roadmapId, UUID token, String errorCode) {
+        roadmapRepo.findByIdForUpdate(roadmapId).ifPresent(roadmap -> roadmap.giveUp(token, errorCode));
     }
 
     private String summary(List<RoadmapStage> stages) {
