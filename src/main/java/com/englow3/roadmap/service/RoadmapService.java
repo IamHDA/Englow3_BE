@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -186,6 +187,7 @@ public class RoadmapService {
         Map<RoadmapContentKind, List<UUID>> byKind = new EnumMap<>(RoadmapContentKind.class);
         itemsByStage.values().stream().flatMap(List::stream).forEach(item -> byKind
                 .computeIfAbsent(item.getContentKind(), kind -> new ArrayList<>()).add(item.getContentId()));
+        Set<UUID> existing = itemProgress.existing(byKind);
         Map<UUID, Integer> done = itemProgress.percentDone(roadmap.getUserId(), byKind);
         Map<UUID, UUID> examIds = catalogue
                 .examIdsOfParts(byKind.getOrDefault(RoadmapContentKind.EXAM_PART, List.of()));
@@ -196,8 +198,9 @@ public class RoadmapService {
                 .anyMatch(stage -> stage.getPlannedEnd().isBefore(today)) ? RoadmapSchedule.BEHIND
                         : RoadmapSchedule.ON_TRACK;
         // ------------- [4]. Stage views and recent adjustments -------------
-        List<RoadmapResult.Stage> stageResults = stages.stream().map(stage -> stage(stage,
-                itemsByStage.getOrDefault(stage.getId(), List.of()), milestones.get(stage.getId()), done, examIds))
+        List<RoadmapResult.Stage> stageResults = stages.stream()
+                .map(stage -> stage(stage, itemsByStage.getOrDefault(stage.getId(), List.of()),
+                        milestones.get(stage.getId()), existing, done, examIds))
                 .toList();
         List<RoadmapResult.Adjustment> adjustments = adjustmentRepo
                 .findTop10ByRoadmapIdOrderByCreatedAtDesc(roadmap.getId()).stream()
@@ -211,15 +214,16 @@ public class RoadmapService {
     }
 
     private static RoadmapResult.Stage stage(RoadmapStage stage, List<RoadmapItem> items, RoadmapMilestone milestone,
-            Map<UUID, Integer> done, Map<UUID, UUID> examIds) {
-        // ------------- [1]. Each item with the learner's progress -------------
-        List<RoadmapResult.Item> itemResults = items.stream().map(item -> {
-            int percent = done.getOrDefault(item.getContentId(), 0);
-            return new RoadmapResult.Item(item.getId(), item.getContentKind(), item.getContentId(),
-                    examIds.get(item.getContentId()), item.getTitle(), item.getSkill(), item.isRequired(),
-                    item.getTargetPercent(), item.getPlannedWeek(), item.getEstimatedMinutes(), percent,
-                    percent >= item.getTargetPercent());
-        }).toList();
+            Set<UUID> existing, Map<UUID, Integer> done, Map<UUID, UUID> examIds) {
+        // ------------- [1]. Each item whose content still exists, with the learner's progress -------------
+        List<RoadmapResult.Item> itemResults = items.stream().filter(item -> existing.contains(item.getContentId()))
+                .map(item -> {
+                    int percent = done.getOrDefault(item.getContentId(), 0);
+                    return new RoadmapResult.Item(item.getId(), item.getContentKind(), item.getContentId(),
+                            examIds.get(item.getContentId()), item.getTitle(), item.getSkill(), item.isRequired(),
+                            item.getTargetPercent(), item.getPlannedWeek(), item.getEstimatedMinutes(), percent,
+                            percent >= item.getTargetPercent());
+                }).toList();
         // ------------- [2]. Progress counts required items; the milestone opens once all are done -------------
         List<RoadmapResult.Item> required = itemResults.stream().filter(RoadmapResult.Item::required).toList();
         int percentDone = required.isEmpty() ? 100

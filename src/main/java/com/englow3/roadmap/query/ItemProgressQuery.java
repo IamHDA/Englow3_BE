@@ -2,8 +2,10 @@ package com.englow3.roadmap.query;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,6 +29,26 @@ public class ItemProgressQuery {
             }
         });
         return done;
+    }
+
+    /** The content ids that still exist: roadmap_items.content_id has no foreign key, so content can vanish. */
+    public Set<UUID> existing(Map<RoadmapContentKind, ? extends Collection<UUID>> ids) {
+        Set<UUID> found = new HashSet<>();
+        ids.forEach((kind, contentIds) -> {
+            if (!contentIds.isEmpty()) {
+                found.addAll(jdbc.sql("select id from " + table(kind) + " where id in (:ids)").param("ids", contentIds)
+                        .query(UUID.class).list());
+            }
+        });
+        return found;
+    }
+
+    private static String table(RoadmapContentKind kind) {
+        return switch (kind) {
+            case FLASHCARD_SET -> "flashcard_sets";
+            case DICTATION_LESSON -> "dictation_lessons";
+            case EXAM_PART -> "section_parts";
+        };
     }
 
     private record Row(UUID id, int percent) {
