@@ -24,6 +24,7 @@ import com.englow3.shared.error.BadRequestException;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
+import com.englow3.shared.time.StudyCalendar;
 import com.englow3.user.dto.command.SelectLearningPurposesCommand;
 import com.englow3.user.dto.command.SetCertificateTargetCommand;
 import com.englow3.user.dto.command.SetCurrentLevelCommand;
@@ -53,7 +54,7 @@ class OnboardingServiceTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
     private final OnboardingService service = new OnboardingService(userRepo, learnerProfileRepo, currentUser,
-            java.time.Clock.systemUTC());
+            java.time.Clock.systemUTC(), new StudyCalendar(java.time.Clock.systemUTC(), "Asia/Ho_Chi_Minh"));
 
     private final UUID userId = UUID.randomUUID();
 
@@ -221,6 +222,26 @@ class OnboardingServiceTest {
 
             assertThat(profile.getCurrentScore()).isEqualByComparingTo("400");
             assertThat(profile.getTargetScore()).isEqualByComparingTo("800");
+        }
+
+        /** 00:30 in Ho Chi Minh City is still yesterday in UTC: the study calendar decides what today is. */
+        @Test
+        void refusesATargetDateThatIsTodayOnTheStudyCalendar() {
+            java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-09T17:30:00Z"),
+                    java.time.ZoneOffset.UTC);
+            OnboardingService onboarding = new OnboardingService(userRepo, learnerProfileRepo, currentUser, clock,
+                    new StudyCalendar(clock, "Asia/Ho_Chi_Minh"));
+            when(user.getLearningPurposes()).thenReturn(Set.of());
+            profile.declareCurrentLevel(CertificateLevel.A2);
+
+            assertThatThrownBy(() -> onboarding.setLearningGoal(new SetLearningGoalCommand(null, null, null,
+                    LocalDate.parse("2026-12-10"), CertificateLevel.B1, 45))).isInstanceOf(BadRequestException.class)
+                            .extracting(e -> ((BadRequestException) e).getCode())
+                            .isEqualTo("GOAL_TARGET_DATE_NOT_FUTURE");
+
+            onboarding.setLearningGoal(new SetLearningGoalCommand(null, null, null, LocalDate.parse("2026-12-11"),
+                    CertificateLevel.B1, 45));
+            assertThat(profile.getTargetDate()).isEqualTo(LocalDate.parse("2026-12-11"));
         }
 
         @Test
