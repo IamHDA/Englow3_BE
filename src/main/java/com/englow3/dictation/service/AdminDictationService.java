@@ -150,6 +150,7 @@ public class AdminDictationService {
     public ContentReviewResult publish(UUID lessonId) {
         DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.publish(sentenceRepo.countByDictationLessonId(lessonId), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.DICTATION_LESSON, lessonId);
         return reviewStateOf(lesson);
     }
 

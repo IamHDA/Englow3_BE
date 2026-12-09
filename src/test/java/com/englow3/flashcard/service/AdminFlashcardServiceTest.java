@@ -221,6 +221,15 @@ class AdminFlashcardServiceTest {
         }
 
         @Test
+        void dropsEveryAuthorsDraftOnceTheSetIsPublishedStraightFromDraft() {
+            when(cardRepo.countByFlashcardSetId(set.getId())).thenReturn(12L);
+
+            service.publish(set.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.FLASHCARD_SET, set.getId());
+        }
+
+        @Test
         void dropsEveryAuthorsDraftOnceTheSetIsArchived() {
             service.archive(set.getId());
 

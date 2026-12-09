@@ -294,7 +294,7 @@ answers, and section results.
   Media upload, catalogues and review actions remain separate operations.
 - **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
   `AdminExamService.saveAuthoring` drops the caller's autosave of the paper (`discard`, with the id the editor sent,
-  null when the save created the paper), and `ExamReviewService.submitForReview` and `archive` drop every author's
+  null when the save created the paper), and `ExamReviewService.submitForReview`, `publish` and `archive` drop every author's
   (`discardAll`).
 - **IELTS mock-test content (D-EXAM-1 step 4):** one `MOCK` IELTS paper holds all four skills, and its authoring JSON
   is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
@@ -464,7 +464,7 @@ history, learner statistics, and flashcard batch import.
   and shared-with names for a page in one call). It reads neither module's tables.
   `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
   `AdminFlashcardService.saveAuthoring` drops the caller's autosave of the set (`discard`, with the id the editor
-  sent, null when the save created the set), and `submitForReview` and `archive` drop every author's (`discardAll`).
+  sent, null when the save created the set), and `submitForReview`, `publish` and `archive` drop every author's (`discardAll`).
 - **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
   progress on them, by cascade) are deleted by `AccountService` before the user row,
   because `created_by_user_id` restricts; the export includes them.
@@ -496,7 +496,7 @@ queue, learner statistics, and shadowing batch import.
   replace the old create-lesson/add-sentences HTTP endpoints.
 - **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
   `AdminDictationService.saveAuthoring` drops the caller's autosave of the lesson (`discard`, with the id the editor
-  sent, null when the save created the lesson), and `submitForReview` and `archive` drop every author's
+  sent, null when the save created the lesson), and `submitForReview`, `publish` and `archive` drop every author's
   (`discardAll`).
 - **Pass flag (V130, renamed in V131):** `dictation_attempts.passed` records whether an attempt reached the pass mark
   (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
@@ -1102,7 +1102,7 @@ Not the content itself: a draft is a private, unvalidated scratch copy.
   the draft of content not created yet), and `discardAll(type, contentId)`, every author's draft once the content can
   no longer be edited. Both are bulk deletes that join the caller's transaction, and a draft another tab is writing
   does not fail them. `exam`, `flashcard` and `dictation` call `discard` from `saveAuthoring` (with the id the editor
-  sent) and `discardAll` from `submitForReview` and `archive`.
+  sent) and `discardAll` from `submitForReview`, `publish` (straight from draft) and `archive`.
 - **Entry points:** `GET /api/admin/authoring-drafts` (the caller's drafts, without their documents),
   `GET|PUT|DELETE /api/admin/authoring-drafts/{type}/{contentId}` where `{contentId}` is a UUID or `new`. `GET` of a
   missing draft is 204.
