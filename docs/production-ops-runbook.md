@@ -64,6 +64,8 @@ Tính năng nhắn tin giữa người học đã bỏ (V123 xóa các bảng `c
 
 Bucket `blog`: **bucket private**, tạo trên Supabase Storage **trước khi deploy** bản có tính năng blog, và đặt `STORAGE_BLOG_BUCKET` trên Render nếu tên khác `blog`. Bài viết chỉ ghi tham chiếu `blog-image:<id>`, không ghi URL; ảnh được đọc qua URL presigned ngắn hạn (`STORAGE_BLOG_IMAGE_URL_TTL`, mặc định 3 giờ) cấp cho người đã đăng nhập đọc được bài. Không bật quyền đọc công khai. Job dọn `BLOG_CLEANUP_ENABLED` (mặc định bật, mỗi giờ) xóa ảnh đã tải lên nhưng không bài nào dùng sau 24 giờ, kèm object. Xóa bài hoặc bỏ ảnh khỏi bài xóa object sau khi commit; nếu kho lỗi lúc đó, object còn lại chỉ là file thừa trong bucket, không làm hỏng bài nào. Xóa tài khoản giữ bài, bình luận và ảnh của bài (hiện "Người dùng đã xóa"); chỉ ảnh tải lên mà chưa dùng thì bị job dọn.
 
+Bản tự lưu của trình soạn nội dung (bảng `authoring_drafts`, V134): job dọn `AUTHORING_DRAFT_CLEANUP_ENABLED` (mặc định bật) chạy 5 phút sau khi khởi động rồi cứ mỗi `AUTHORING_DRAFT_CLEANUP_DELAY` (mặc định 24 giờ), xóa bản tự lưu không được ghi trong 30 ngày. Không cần bucket hay cấu hình gì thêm; tắt job thì bảng chỉ lớn dần, không ảnh hưởng nội dung chính thức.
+
 ### Bước 5 — Thử khôi phục (bắt buộc, mỗi quý một lần)
 Một bản sao lưu chưa từng khôi phục thử chưa phải là bản sao lưu.
 1. Dựng Postgres tạm: `docker run --rm -d -p 55432:5432 -e POSTGRES_PASSWORD=test --name restore-test postgres:16`
