@@ -1,5 +1,5 @@
 # Stage 1: Build application
-FROM maven:3.9.6-eclipse-temurin-21-alpine AS builder
+FROM maven:3.10.0-eclipse-temurin-27-alpine AS builder
 WORKDIR /app
 
 # Copy configuration and source code
