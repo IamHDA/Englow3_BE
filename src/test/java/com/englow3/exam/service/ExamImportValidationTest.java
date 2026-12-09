@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import com.englow3.authoringdraft.api.AuthoringDrafts;
 import com.englow3.exam.dto.command.*;
 import com.englow3.exam.entity.*;
 import com.englow3.exam.query.AdminExamPaperQuery;
@@ -35,8 +36,8 @@ class ExamImportValidationTest {
         var content = mock(ExamContentService.class);
         var users = mock(UserDirectory.class);
         when(users.requireCurrentUserId()).thenReturn(UUID.randomUUID());
-        var service = new AdminExamService(repo, query, users, urls, "exams", content, Duration.ofHours(1),
-                Clock.systemUTC());
+        var service = new AdminExamService(repo, query, users, mock(AuthoringDrafts.class), urls, "exams", content,
+                Duration.ofHours(1), Clock.systemUTC());
         var metadata = new CreateExamCommand("Import preview", "Description", ExamType.MOCK, null, null, TargetLevel.A1,
                 600, BigDecimal.ONE, null, null, null);
         service.validateAuthoring(
