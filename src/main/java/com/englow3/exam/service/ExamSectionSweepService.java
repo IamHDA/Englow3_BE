@@ -73,10 +73,15 @@ public class ExamSectionSweepService {
             Map<UUID, String> sealedKeys) {
     }
 
+    /** Sweeps as of the hand-in grace ago, so a learner's late hand-in still beats the hand-in from the draft. */
     public void sweep(UUID attemptId) {
-        Instant now = clock.instant();
-        Map<SectionType, OverdueSection> overdue = prepareOverdueSections(attemptId, now);
-        transactions.executeWithoutResult(status -> catchUp(attemptId, overdue, now));
+        sweep(attemptId, clock.instant().minus(ExamAttempt.HAND_IN_GRACE));
+    }
+
+    /** Hands in what is overdue as of {@code asOf} and settles; storage I/O first, so never inside a transaction. */
+    public void sweep(UUID attemptId, Instant asOf) {
+        Map<SectionType, OverdueSection> overdue = prepareOverdueSections(attemptId, asOf);
+        transactions.executeWithoutResult(status -> catchUp(attemptId, overdue, asOf));
     }
 
     private Map<SectionType, OverdueSection> prepareOverdueSections(UUID attemptId, Instant now) {

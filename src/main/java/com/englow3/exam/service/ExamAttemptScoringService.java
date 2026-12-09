@@ -113,7 +113,7 @@ public class ExamAttemptScoringService {
     public ExamAttemptResult result(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
-                && !clock.instant().isBefore(attempt.getExpiresAt())) {
+                && attempt.isPastHandIn(clock.instant())) {
             return scoreAttempt(attempt, storedAnswers(attemptId), attempt.getExpiresAt());
         }
         return scoredResult(attempt);
@@ -137,13 +137,15 @@ public class ExamAttemptScoringService {
             throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
         }
         // ------------- [3]. Late or abandoned attempts score their saved draft, others what was sent -------------
-        if (!now.isBefore(attempt.getExpiresAt())) {
+        if (attempt.isPastHandIn(now)) {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.getExpiresAt());
         }
         if (attempt.isAbandoned(now, fullAttemptGrace)) {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.lastSeen());
         }
-        return scoreAttempt(attempt, command.answers(), now);
+        // A hand-in within the grace counts as made when the clock ran out.
+        Instant handedInAt = now.isBefore(attempt.getExpiresAt()) ? now : attempt.getExpiresAt();
+        return scoreAttempt(attempt, command.answers(), handedInAt);
     }
 
     @Transactional
@@ -159,7 +161,7 @@ public class ExamAttemptScoringService {
         }
         var attempt = candidate.get();
         if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
-                && !clock.instant().isBefore(attempt.getExpiresAt())) {
+                && attempt.isPastHandIn(clock.instant())) {
             scoreAttempt(attempt, storedAnswers(id), attempt.getExpiresAt());
         }
     }

@@ -62,4 +62,13 @@ class ExamAttemptTest {
         assertThat(attempt.isAbandoned(NOW.plusSeconds(219), grace)).isFalse();
         assertThat(attempt.isAbandoned(NOW.plusSeconds(220), grace)).isTrue();
     }
+
+    @Test
+    void aWholeHandInIsTakenUntilTheGraceAfterTheClockHasPassed() {
+        ExamAttempt attempt = ExamAttempt.start(bandScaledPaper(), UUID.randomUUID(), 80, NOW);
+        Instant lastChance = attempt.getExpiresAt().plus(ExamAttempt.HAND_IN_GRACE).minusMillis(1);
+
+        assertThat(attempt.isPastHandIn(lastChance)).isFalse();
+        assertThat(attempt.isPastHandIn(lastChance.plusMillis(1))).isTrue();
+    }
 }

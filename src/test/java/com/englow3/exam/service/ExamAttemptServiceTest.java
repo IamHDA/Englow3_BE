@@ -21,6 +21,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
@@ -83,8 +86,10 @@ class ExamAttemptServiceTest {
             placementRecorder, mock(org.springframework.context.ApplicationEventPublisher.class),
             tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
             new com.englow3.shared.time.StudyCalendar(CLOCK, "Asia/Ho_Chi_Minh"), Duration.ofMinutes(2));
+    private final ExamSectionSweepService sweep = mock(ExamSectionSweepService.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, sectionResultRepo,
-            gradingQuery, outlineQuery, userDirectory, scoring, CLOCK, Duration.ofMinutes(2));
+            gradingQuery, outlineQuery, userDirectory, scoring, sweep, transactions, CLOCK, Duration.ofMinutes(2));
     private final ExamAttemptDraftService drafts = new ExamAttemptDraftService(attemptRepo, draftRepo, gradingQuery,
             userDirectory, scoring, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
             Duration.ofMinutes(2));
@@ -107,6 +112,8 @@ class ExamAttemptServiceTest {
     void identifyCaller() {
         when(userDirectory.requireCurrentUserId()).thenReturn(userId);
         when(attemptRepo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transactions.execute(any())).thenAnswer(invocation -> ((TransactionCallback<?>) invocation.getArgument(0))
+                .doInTransaction(mock(TransactionStatus.class)));
     }
 
     @Test
@@ -142,8 +149,9 @@ class ExamAttemptServiceTest {
         assertThat(result.mode()).isEqualTo(com.englow3.exam.entity.ExamAttemptMode.FULL);
         assertThat(result.id()).isNotEqualTo(practice.getId());
         assertThat(practice.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
-        verify(attemptRepo).findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
-                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS);
+        verify(attemptRepo, org.mockito.Mockito.atLeastOnce())
+                .findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                        com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS);
     }
 
     /**
@@ -510,7 +518,8 @@ class ExamAttemptServiceTest {
     @Test
     void ignoresLatePayloadAndFinalizesSavedAnswersExactlyOnce() throws Exception {
         Exam exam = publishedExam();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minusSeconds(7200));
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1,
+                CLOCK.instant().minusSeconds(7200).minus(ExamAttempt.HAND_IN_GRACE));
         UUID questionId = UUID.randomUUID(), correct = UUID.randomUUID(), wrong = UUID.randomUUID();
         var question = graded(questionId, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, null,
                 List.of(new GradingOption(correct, true, null), new GradingOption(wrong, false, null)));
@@ -533,10 +542,53 @@ class ExamAttemptServiceTest {
         verify(answerOptionRepo, org.mockito.Mockito.times(1)).saveAll(any());
     }
 
+    /** A sitting seen until its clock ran out 5 seconds ago, whose draft holds another answer than the one sent. */
+    private ExamAttempt lateByFiveSeconds(Exam exam, UUID questionId, UUID drafted) throws Exception {
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minusSeconds(7205));
+        attempt.touch(CLOCK.instant().minusSeconds(10));
+        var draft = ExamAttemptDraft.empty(attempt.getId(), CLOCK.instant().minusSeconds(10));
+        draft.replace(0, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
+                .writeValueAsString(List.of(new SubmittedAnswer(questionId, List.of(drafted)))),
+                CLOCK.instant().minusSeconds(10));
+        when(draftRepo.findById(attempt.getId())).thenReturn(Optional.of(draft));
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        return attempt;
+    }
+
+    @Test
+    void scoresTheAnswersSentWithinTheHandInGraceDatedAtTheClocksEnd() throws Exception {
+        Exam exam = publishedExam();
+        UUID questionId = UUID.randomUUID(), correct = UUID.randomUUID(), wrong = UUID.randomUUID();
+        ExamAttempt attempt = lateByFiveSeconds(exam, questionId, wrong);
+        paperHolds(exam, attempt, List.of(graded(questionId, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, null,
+                List.of(new GradingOption(correct, true, null), new GradingOption(wrong, false, null)))));
+
+        var result = scoring.submit(new SubmitExamAttemptCommand(attempt.getId(),
+                List.of(new SubmittedAnswer(questionId, List.of(correct)))));
+
+        assertThat(result.rawScore()).isEqualByComparingTo("1");
+        assertThat(result.submittedAt()).isEqualTo(attempt.getExpiresAt());
+    }
+
+    @Test
+    void neitherTheResultNorTheDeadlineWorkerScoresTheDraftWithinTheHandInGrace() throws Exception {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = lateByFiveSeconds(exam, UUID.randomUUID(), UUID.randomUUID());
+
+        scoring.finalizeExpired(attempt.getId());
+        assertThatThrownBy(() -> scoring.result(attempt.getId())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_RESULT_NOT_READY");
+
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(answerRepo, never()).saveAll(any());
+    }
+
     @Test
     void resultReadFinalizesAnExpiredAttemptEvenWithoutBrowserSubmission() {
         Exam exam = publishedExam();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minusSeconds(7200));
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1,
+                CLOCK.instant().minusSeconds(7200).minus(ExamAttempt.HAND_IN_GRACE));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(gradingQuery.load(exam.getId())).thenReturn(List.of());
@@ -932,6 +984,65 @@ class ExamAttemptServiceTest {
         assertThat(sections.get(1).getMaxRawScore()).isEqualByComparingTo("1");
         assertThat(sections).extracting(AttemptSectionResult::getExamAttemptId).containsOnly(result.id());
         assertThat(result.expiresAt()).isEqualTo(result.startedAt().plusSeconds(7 * 24 * 3600));
+    }
+
+    /** A sectioned attempt of the paper, started 8 days ago so its 7-day window is over. */
+    private ExamAttempt expiredSectionedAttempt(Exam exam) {
+        noActiveAttemptOn(exam);
+        ExamAttempt expired = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minus(Duration.ofDays(8)));
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.of(expired));
+        when(attemptRepo.findByIdForUpdate(expired.getId())).thenReturn(Optional.of(expired));
+        return expired;
+    }
+
+    @Test
+    void startingAgainAfterTheDeadlineHandsInTheOverdueSectionsBeforeClosingTheOldAttempt() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt expired = expiredSectionedAttempt(exam);
+        when(sectionResultRepo.findByExamAttemptId(expired.getId())).thenReturn(List.of());
+
+        ExamAttemptResult result = service.start(exam.getId());
+
+        var order = org.mockito.Mockito.inOrder(sweep, transactions);
+        order.verify(sweep).sweep(expired.getId(), CLOCK.instant());
+        order.verify(transactions).execute(any());
+        assertThat(expired.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(result.id()).isNotEqualTo(expired.getId());
+    }
+
+    @Test
+    void startingAgainIsRefusedWhileTheOldAttemptStillHasASectionToHandIn() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt expired = expiredSectionedAttempt(exam);
+        AttemptSectionResult listening = AttemptSectionResult.notStarted(expired.getId(), SectionType.LISTENING,
+                BigDecimal.ONE, 1);
+        expired.openSection(listening, 600, expired.getStartedAt());
+        when(sectionResultRepo.findByExamAttemptId(expired.getId())).thenReturn(List.of(listening));
+        org.mockito.Mockito.doThrow(new IllegalStateException("storage unavailable")).when(sweep).sweep(expired.getId(),
+                CLOCK.instant());
+
+        assertThatThrownBy(() -> service.start(exam.getId())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_STILL_CLOSING");
+
+        assertThat(expired.getStatus()).isEqualTo(ExamAttemptStatus.IN_PROGRESS);
+        verify(attemptRepo, never()).save(any());
+    }
+
+    @Test
+    void startingWhileAnAttemptIsStillOnItsClockSweepsNothing() {
+        Exam exam = publishedWithWindow();
+        noActiveAttemptOn(exam);
+        ExamAttempt open = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(60));
+        when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
+                com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
+                        .thenReturn(Optional.of(open));
+        when(sectionResultRepo.findByExamAttemptId(open.getId())).thenReturn(List.of());
+
+        assertThat(service.start(exam.getId()).id()).isEqualTo(open.getId());
+
+        verifyNoInteractions(sweep);
     }
 
     @Test
