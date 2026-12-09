@@ -132,7 +132,8 @@ public class RoadmapService {
     @Transactional
     public void abandon() {
         UUID userId = userDirectory.requireCurrentUserId();
-        LearningRoadmap roadmap = lockOpen(userId).orElseThrow(() -> new NotFoundException("You have no roadmap in progress"));
+        LearningRoadmap roadmap = lockOpen(userId)
+                .orElseThrow(() -> new NotFoundException("You have no roadmap in progress"));
         roadmap.abandon(clock.instant());
     }
 
@@ -159,7 +160,9 @@ public class RoadmapService {
         return assemble(context.roadmap());
     }
 
-    /** The open roadmap, locked and re-read: the unlocked read may be stale, and the lock returns that same instance. */
+    /**
+     * The open roadmap, locked and re-read: the unlocked read may be stale, and the lock returns that same instance.
+     */
     private Optional<LearningRoadmap> lockOpen(UUID userId) {
         return roadmapRepo.findOpen(userId).flatMap(found -> roadmapRepo.findByIdForUpdate(found.getId()))
                 .filter(roadmap -> {

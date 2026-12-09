@@ -52,12 +52,11 @@ class RoadmapServiceTest {
     private final LearnerGoalReader goalReader = mock(LearnerGoalReader.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final EntityManager entityManager = mock(EntityManager.class);
-    private final RoadmapService service = new RoadmapService(roadmapRepo, stageRepo,
-            mock(RoadmapItemRepository.class), mock(RoadmapMilestoneRepository.class),
-            mock(RoadmapAdjustmentRepository.class), planner, mock(RoadmapProgression.class),
-            mock(ItemProgressQuery.class), mock(ContentCatalogueQuery.class), goalReader,
-            mock(ScoredExamAttemptReader.class), userDirectory, mock(StudyCalendar.class), Clock.systemUTC(),
-            entityManager);
+    private final RoadmapService service = new RoadmapService(roadmapRepo, stageRepo, mock(RoadmapItemRepository.class),
+            mock(RoadmapMilestoneRepository.class), mock(RoadmapAdjustmentRepository.class), planner,
+            mock(RoadmapProgression.class), mock(ItemProgressQuery.class), mock(ContentCatalogueQuery.class),
+            goalReader, mock(ScoredExamAttemptReader.class), userDirectory, mock(StudyCalendar.class),
+            Clock.systemUTC(), entityManager);
 
     private final UUID learner = UUID.randomUUID();
     private LearningRoadmap roadmap;
