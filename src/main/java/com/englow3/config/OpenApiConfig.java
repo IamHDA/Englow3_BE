@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -34,12 +33,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 class OpenApiConfig {
 
-    private static final String ANY_JSON = com.fasterxml.jackson.databind.JsonNode.class.getName();
-
-    static {
-        SpringDocUtils.getConfig().replaceWithClass(tools.jackson.databind.JsonNode.class,
-                com.fasterxml.jackson.databind.JsonNode.class);
-    }
+    private static final String ANY_JSON = tools.jackson.databind.JsonNode.class.getName();
 
     @Bean
     OpenApiCustomizer anyJsonSchema() {

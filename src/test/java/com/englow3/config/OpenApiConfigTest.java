@@ -67,7 +67,7 @@ class OpenApiConfigTest {
     void describesAJsonNodeAsAnyJson() {
         Schema<?> node = new Schema<>().type("object");
         OpenAPI openApi = new OpenAPI()
-                .components(new Components().addSchemas(com.fasterxml.jackson.databind.JsonNode.class.getName(), node));
+                .components(new Components().addSchemas(tools.jackson.databind.JsonNode.class.getName(), node));
 
         new OpenApiConfig().anyJsonSchema().customise(openApi);
 
