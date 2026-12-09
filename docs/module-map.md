@@ -292,6 +292,10 @@ answers, and section results.
   and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
   metadata create/update, signed detail and content-only HTTP endpoints have been removed.
   Media upload, catalogues and review actions remain separate operations.
+- **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminExamService.saveAuthoring` drops the caller's autosave of the paper (`discard`, with the id the editor sent,
+  null when the save created the paper), and `ExamReviewService.submitForReview`, `publish` and `archive` drop every author's
+  (`discardAll`).
 - **IELTS mock-test content (D-EXAM-1 step 4):** one `MOCK` IELTS paper holds all four skills, and its authoring JSON
   is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
   3600 s, Task 1 and Task 2 as one `WRITTEN_RESPONSE` question each, 10 and 20 marks) and Speaking (840 s, Part 1-3 as
@@ -458,6 +462,9 @@ history, learner statistics, and flashcard batch import.
 - **Talks to:** `friendship` via `FriendshipReader` (`friendIdsOf`, `areFriends`) and `user`
   via `PublicProfileReader` (owner
   and shared-with names for a page in one call). It reads neither module's tables.
+  `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminFlashcardService.saveAuthoring` drops the caller's autosave of the set (`discard`, with the id the editor
+  sent, null when the save created the set), and `submitForReview`, `publish` and `archive` drop every author's (`discardAll`).
 - **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
   progress on them, by cascade) are deleted by `AccountService` before the user row,
   because `created_by_user_id` restricts; the export includes them.
@@ -487,6 +494,10 @@ queue, learner statistics, and shadowing batch import.
   contract remains available to existing mobile clients.
 - **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
   replace the old create-lesson/add-sentences HTTP endpoints.
+- **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminDictationService.saveAuthoring` drops the caller's autosave of the lesson (`discard`, with the id the editor
+  sent, null when the save created the lesson), and `submitForReview`, `publish` and `archive` drop every author's
+  (`discardAll`).
 - **Pass flag (V130, renamed in V131):** `dictation_attempts.passed` records whether an attempt reached the pass mark
   (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
   so the pass mark stays inside this module; a later change to it does not rewrite past attempts. The module has no
@@ -1084,12 +1095,14 @@ Not the content itself: a draft is a private, unvalidated scratch copy.
   an `OptimisticLockingFailureException`, which `GlobalExceptionHandler` also answers as `CONTENT_CHANGED`.
 - **Not checked (D7):** whether the content exists, or whether its status still allows editing. That needs the
   content modules, which call this one; "Save draft" still checks both.
-- **Talks to:** `user` via `UserDirectory.requireCurrentUserId`. It calls no other module.
+- **Talks to:** `user` via `UserDirectory.requireCurrentUserId`. It calls no other module, and it must not import
+  `exam`, `flashcard` or `dictation`: they call it, never the other way round.
 - **Published to other modules:** `authoringdraft.api.AuthoringDrafts` (`DraftContentType` belongs to the same
   package) - `discard(type, contentIdOrNull, userId)`, the author's own draft after their save (a null content id is
   the draft of content not created yet), and `discardAll(type, contentId)`, every author's draft once the content can
   no longer be edited. Both are bulk deletes that join the caller's transaction, and a draft another tab is writing
-  does not fail them. The `exam`, `flashcard` and `dictation` services are to call them; the wiring is a separate step.
+  does not fail them. `exam`, `flashcard` and `dictation` call `discard` from `saveAuthoring` (with the id the editor
+  sent) and `discardAll` from `submitForReview`, `publish` (straight from draft) and `archive`.
 - **Entry points:** `GET /api/admin/authoring-drafts` (the caller's drafts, without their documents),
   `GET|PUT|DELETE /api/admin/authoring-drafts/{type}/{contentId}` where `{contentId}` is a UUID or `new`. `GET` of a
   missing draft is 204.

@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.ArchiveExamCommand;
 import com.englow3.exam.dto.command.PublishExamCommand;
@@ -33,6 +35,7 @@ public class ExamReviewService {
     private final ExamRepository examRepo;
     private final QuestionRepository questionRepo;
     private final UserDirectory userDirectory;
+    private final AuthoringDrafts authoringDrafts;
     private final Clock clock;
     private final ExamBlueprintQuery blueprint;
 
@@ -44,6 +47,7 @@ public class ExamReviewService {
         exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
                 examRepo.countProductiveSections(exam.getId()), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.EXAM, exam.getId());
         return ExamResult.of(exam);
     }
 
@@ -55,6 +59,7 @@ public class ExamReviewService {
         exam.submitForReview(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
                 examRepo.countProductiveSections(exam.getId()), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.EXAM, exam.getId());
         return ExamResult.of(exam);
     }
 
@@ -106,6 +111,7 @@ public class ExamReviewService {
     public ExamResult archive(ArchiveExamCommand command) {
         Exam exam = requireExam(command.examId());
         exam.archive();
+        authoringDrafts.discardAll(DraftContentType.EXAM, exam.getId());
         return ExamResult.of(exam);
     }
 
