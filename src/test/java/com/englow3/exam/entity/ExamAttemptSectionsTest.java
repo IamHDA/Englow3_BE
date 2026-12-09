@@ -174,6 +174,16 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
+    void aSittingPastItsDeadlineSaysSoBeforeAnyTurn() {
+        ExamAttempt attempt = attemptWithWindow();
+        AttemptSectionResult listening = section(attempt, SectionType.LISTENING);
+        AttemptSectionResult reading = section(attempt, SectionType.READING);
+
+        assertRefused(() -> attempt.requireTurn(reading, List.of(listening, reading), DEADLINE),
+                "ATTEMPT_DEADLINE_PASSED");
+    }
+
+    @Test
     void aPracticeTakesItsSectionsInAnyOrder() {
         ExamAttempt practice = sectionedPractice(900);
         AttemptSectionResult listening = section(practice, SectionType.LISTENING);

@@ -232,10 +232,7 @@ public class ExamAttempt {
     }
 
     public void openSection(AttemptSectionResult section, int limitSeconds, Instant now) {
-        requireInProgress();
-        if (deadlineAt != null && !now.isBefore(deadlineAt)) {
-            throw new ConflictException("ATTEMPT_DEADLINE_PASSED", "The deadline to open a section has passed");
-        }
+        requireBeforeDeadline(now);
         Instant clockEnd = isPractice() ? expiresAt : now.plusSeconds(limitSeconds);
         section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
     }
@@ -245,7 +242,8 @@ public class ExamAttempt {
      * Speaking before them all or after them all, never between.
      */
     public void requireTurn(AttemptSectionResult section, List<AttemptSectionResult> inPaperOrder, Instant now) {
-        // ------------- [1]. A practice picks its own order -------------
+        // ------------- [1]. A closed attempt says so before any turn; a practice picks its own order -------------
+        requireBeforeDeadline(now);
         if (isPractice() || !isSectioned()) {
             return;
         }
@@ -410,6 +408,13 @@ public class ExamAttempt {
     private static BigDecimal bandOf(Collection<AttemptSectionResult> sections, SectionType sectionType) {
         return sections.stream().filter(section -> section.getSectionType() == sectionType)
                 .map(AttemptSectionResult::getConvertedScore).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private void requireBeforeDeadline(Instant now) {
+        requireInProgress();
+        if (deadlineAt != null && !now.isBefore(deadlineAt)) {
+            throw new ConflictException("ATTEMPT_DEADLINE_PASSED", "The deadline to open a section has passed");
+        }
     }
 
     private void requireInProgress() {
