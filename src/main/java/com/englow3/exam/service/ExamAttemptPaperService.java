@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -18,27 +19,36 @@ import com.englow3.exam.dto.projection.LearnerExamPaperProjection.QuestionSet;
 import com.englow3.exam.dto.projection.LearnerExamPaperProjection.Section;
 import com.englow3.exam.dto.projection.LearnerExamPaperProjection;
 import com.englow3.exam.dto.result.LearnerExamPaperResult;
+import com.englow3.exam.entity.AttemptSectionResult;
+import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
 import com.englow3.exam.helper.AttemptOwnership;
 import com.englow3.exam.helper.QuestionNumbering;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 import com.englow3.exam.query.ExamGradingQuery;
 import com.englow3.exam.query.LearnerExamPaperQuery;
+import com.englow3.exam.repository.AttemptSectionResultRepository;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
-/** The paper of an attempt in progress, numbered as in the whole paper, with signed media links. */
+/**
+ * The paper of an attempt in progress, numbered as in the whole paper, with signed media links. A sectioned attempt
+ * gets the content of the sections the learner has opened only, so the per-section clocks and order cannot be read
+ * ahead of.
+ */
 @Service
 public class ExamAttemptPaperService {
 
     private final ExamAttemptRepository attemptRepo;
+    private final AttemptSectionResultRepository sectionResultRepo;
     private final LearnerExamPaperQuery paperQuery;
     private final ExamGradingQuery gradingQuery;
     private final UserDirectory userDirectory;
@@ -48,12 +58,13 @@ public class ExamAttemptPaperService {
     private final Duration mediaUrlTtl;
     private final Duration fullAttemptGrace;
 
-    public ExamAttemptPaperService(ExamAttemptRepository attemptRepo, LearnerExamPaperQuery paperQuery,
-            ExamGradingQuery gradingQuery, UserDirectory userDirectory, PresignedUrlResolver presignedUrls, Clock clock,
-            @Value("${app.storage.exam-bucket}") String examBucket,
+    public ExamAttemptPaperService(ExamAttemptRepository attemptRepo, AttemptSectionResultRepository sectionResultRepo,
+            LearnerExamPaperQuery paperQuery, ExamGradingQuery gradingQuery, UserDirectory userDirectory,
+            PresignedUrlResolver presignedUrls, Clock clock, @Value("${app.storage.exam-bucket}") String examBucket,
             @Value("${app.storage.exam-media-url-ttl}") Duration mediaUrlTtl,
             @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.attemptRepo = attemptRepo;
+        this.sectionResultRepo = sectionResultRepo;
         this.paperQuery = paperQuery;
         this.gradingQuery = gradingQuery;
         this.userDirectory = userDirectory;
@@ -80,9 +91,25 @@ public class ExamAttemptPaperService {
                 : paperQuery.load(attempt.getExamId());
         LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<GradingQuestion> wholePaper = gradingQuery.load(attempt.getExamId());
-        return toResult(loaded,
+        // ------------- [3]. Unopened sections keep their outline only; media signed for opened ones alone
+        // -------------
+        List<Section> shown = attempt.isSectioned() ? withoutUnopenedContent(loaded.sections(), attemptId)
+                : loaded.sections();
+        return toResult(new LearnerExamPaperProjection(loaded.exam(), shown),
                 QuestionNumbering.forPaper(wholePaper, loaded.exam().getCertificateType() == CertificateType.IELTS),
                 wholePaper.stream().collect(Collectors.toMap(GradingQuestion::id, GradingQuestion::key)));
+    }
+
+    // An unopened section still shows its type and time limit in the section list, but none of its parts.
+    private List<Section> withoutUnopenedContent(List<Section> sections, UUID attemptId) {
+        Set<SectionType> opened = sectionResultRepo.findByExamAttemptId(attemptId).stream()
+                .filter(result -> result.getStatus() != AttemptSectionStatus.NOT_STARTED)
+                .map(AttemptSectionResult::getSectionType).collect(Collectors.toSet());
+        return sections.stream()
+                .map(section -> opened.contains(section.sectionType()) ? section
+                        : new Section(section.id(), section.sectionType(), section.orderNo(), section.maxRawScore(),
+                                section.scoredByCriteria(), section.timeLimitSeconds(), List.of()))
+                .toList();
     }
 
     private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
