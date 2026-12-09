@@ -13,11 +13,14 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.englow3.exam.dto.command.StartExamAttemptCommand.OpenAttempt;
 import com.englow3.exam.dto.command.StartExamAttemptCommand;
@@ -46,6 +49,8 @@ import com.englow3.user.api.UserDirectory;
 @Service
 public class ExamAttemptService {
 
+    private static final Logger log = LoggerFactory.getLogger(ExamAttemptService.class);
+
     static final int MAX_PRACTICE_MINUTES = 300;
 
     private final ExamRepository examRepo;
@@ -55,12 +60,15 @@ public class ExamAttemptService {
     private final ExamOutlineQuery outlineQuery;
     private final UserDirectory userDirectory;
     private final ExamAttemptScoringService scoring;
+    private final ExamSectionSweepService sweep;
+    private final TransactionTemplate transactions;
     private final Clock clock;
     private final Duration fullAttemptGrace;
 
     public ExamAttemptService(ExamRepository examRepo, ExamAttemptRepository attemptRepo,
             AttemptSectionResultRepository sectionResultRepo, ExamGradingQuery gradingQuery,
-            ExamOutlineQuery outlineQuery, UserDirectory userDirectory, ExamAttemptScoringService scoring, Clock clock,
+            ExamOutlineQuery outlineQuery, UserDirectory userDirectory, ExamAttemptScoringService scoring,
+            ExamSectionSweepService sweep, TransactionTemplate transactions, Clock clock,
             @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
         this.examRepo = examRepo;
         this.attemptRepo = attemptRepo;
@@ -69,6 +77,8 @@ public class ExamAttemptService {
         this.outlineQuery = outlineQuery;
         this.userDirectory = userDirectory;
         this.scoring = scoring;
+        this.sweep = sweep;
+        this.transactions = transactions;
         this.clock = clock;
         this.fullAttemptGrace = fullAttemptGrace;
     }
@@ -86,7 +96,6 @@ public class ExamAttemptService {
                 .map(attempt -> ExamAttemptResult.summary(attempt, titles.get(attempt.getExamId())).withParts(parts));
     }
 
-    @Transactional
     public ExamAttemptResult start(UUID examId) {
         return start(StartExamAttemptCommand.full(examId));
     }
@@ -102,8 +111,30 @@ public class ExamAttemptService {
                 .map(attempt -> startedResult(attempt, true));
     }
 
-    @Transactional
+    /** Starts, resumes or replaces an attempt; an expired sectioned one has its overdue sections handed in first. */
     public ExamAttemptResult start(StartExamAttemptCommand command) {
+        handInExpiredSections(command);
+        return transactions.execute(status -> startOrResume(command));
+    }
+
+    /** The sweep seals recordings in object storage, so it runs before the start's transaction, as of now. */
+    private void handInExpiredSections(StartExamAttemptCommand command) {
+        Instant now = clock.instant();
+        attemptRepo
+                .findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userDirectory.requireCurrentUserId(),
+                        command.examId(), command.mode(), ExamAttemptStatus.IN_PROGRESS)
+                .filter(open -> open.isSectioned() && !now.isBefore(open.getExpiresAt())).ifPresent(expired -> {
+                    try {
+                        sweep.sweep(expired.getId(), now);
+                    } catch (RuntimeException failure) {
+                        // closeExpired then finds it still open and refuses the start with ATTEMPT_STILL_CLOSING.
+                        log.warn("Expired exam attempt {} not swept before a new start: {}", expired.getId(),
+                                failure.toString());
+                    }
+                });
+    }
+
+    private ExamAttemptResult startOrResume(StartExamAttemptCommand command) {
         // ------------- [1]. The exam, and which parts a practice covers -------------
         Exam exam = requirePublishedExam(command.examId());
         UUID userId = userDirectory.requireCurrentUserId();
@@ -172,6 +203,11 @@ public class ExamAttemptService {
             locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
         } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
             scoring.scoreAttempt(locked, scoring.storedAnswers(locked.getId()), locked.getExpiresAt());
+        }
+        // A section the sweep could not hand in keeps the attempt open; a second one would break the unique index.
+        if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
+            throw new ConflictException("ATTEMPT_STILL_CLOSING",
+                    "The last attempt at this exam is still being handed in; try again in a minute");
         }
         attemptRepo.flush();
     }

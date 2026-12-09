@@ -2,6 +2,7 @@ package com.englow3.exam.worker;
 
 import java.time.Clock;
 import java.time.Duration;
+import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.service.ExamAttemptScoringService;
@@ -26,7 +27,7 @@ public class ExamDeadlineWorker {
     @Scheduled(fixedDelayString = "${app.exam.deadline-check-ms:10000}")
     public void finalizeDeadlines() {
         for (var attempt : attemptRepo.findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
-                ExamAttemptStatus.IN_PROGRESS, clock.instant())) {
+                ExamAttemptStatus.IN_PROGRESS, clock.instant().minus(ExamAttempt.HAND_IN_GRACE))) {
             try {
                 attempts.finalizeExpired(attempt.getId());
             } catch (RuntimeException failure) {

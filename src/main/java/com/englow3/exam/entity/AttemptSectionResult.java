@@ -114,6 +114,20 @@ public class AttemptSectionResult extends BasePersistedEntity {
         }
     }
 
+    void requireHandInOpen(Instant now) {
+        if (status != AttemptSectionStatus.IN_PROGRESS) {
+            throw new ConflictException("SECTION_NOT_OPEN", "This section is %s, not open".formatted(status));
+        }
+        if (!now.isBefore(expiresAt.plus(ExamAttempt.HAND_IN_GRACE))) {
+            throw new ConflictException("SECTION_TIME_UP", "The time for this section has run out");
+        }
+    }
+
+    /** When a hand-in sent now counts as made: a late one within the grace is dated at the section's end. */
+    public Instant handedInAt(Instant now) {
+        return now.isBefore(expiresAt) ? now : expiresAt;
+    }
+
     void recordScore(BigDecimal rawScore, int correctAnswerCount, BigDecimal convertedScore) {
         this.rawScore = rawScore;
         this.correctAnswerCount = correctAnswerCount;

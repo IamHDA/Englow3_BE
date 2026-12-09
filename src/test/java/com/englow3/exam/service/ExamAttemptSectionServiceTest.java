@@ -486,7 +486,7 @@ class ExamAttemptSectionServiceTest {
     @Test
     void submittingASkippedSectionReturnsTheSittingToo() {
         sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
-        attempt.skipSection(section(SectionType.SPEAKING), ExamType.LEVEL_CHECK);
+        attempt.skipSection(section(SectionType.SPEAKING), ExamType.LEVEL_CHECK, NOW);
 
         SectionSittingResult result = service.submitSection(handIn(), SectionType.SPEAKING);
 
@@ -546,12 +546,30 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void refusesASubmitOnceTheSectionsClockHasRunOutAndLeavesTheSectionToBeClosed() {
+    void takesASubmitArrivingWithinTheGraceAfterTheClockAndDatesItAtTheClocksEnd() {
         sitting(ExamType.MOCK, SectionType.LISTENING);
         UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
         GradingQuestion question = choice(SectionType.LISTENING, right, wrong);
         when(gradingQuery.load(attempt)).thenReturn(List.of(question));
-        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, NOW.minusSeconds(SECTION_SECONDS + 5));
+
+        service.submitSection(handIn(new SubmittedAnswer(question.id(), List.of(right))), SectionType.LISTENING);
+
+        AttemptSectionResult listening = section(SectionType.LISTENING);
+        assertThat(listening.getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
+        assertThat(listening.getSubmittedAt()).isEqualTo(NOW.minusSeconds(5));
+        assertThat(listening.getCorrectAnswerCount()).isEqualTo(1);
+        assertThat(storedAnswers()).singleElement().satisfies(answer -> assertThat(answer.isCorrect()).isTrue());
+    }
+
+    @Test
+    void refusesASubmitOnceTheSectionsClockAndTheGraceHaveRunOutAndLeavesTheSectionToBeClosed() {
+        sitting(ExamType.MOCK, SectionType.LISTENING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion question = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(question));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS,
+                NOW.minusSeconds(SECTION_SECONDS).minus(ExamAttempt.HAND_IN_GRACE));
 
         assertThat(
                 conflictOf(
@@ -1248,7 +1266,7 @@ class ExamAttemptSectionServiceTest {
 
     @Test
     void aMarkArrivingAfterTheAttemptExpiredIsRecordedButTheAttemptStaysExpired() {
-        ieltsSitting(SectionType.WRITING);
+        ieltsSitting(SectionType.WRITING, SectionType.SPEAKING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
@@ -1467,6 +1485,26 @@ class ExamAttemptSectionServiceTest {
         order.verify(attemptRepo).findByIdForUpdate(attempt.getId());
         order.verify(answerRepo).saveAll(any());
         verify(userDirectory, never()).requireCurrentUserId();
+    }
+
+    @Test
+    void sweepLeavesASectionWithinTheHandInGraceForTheLearnersLateHandIn() {
+        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
+        UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
+        GradingQuestion listening = choice(SectionType.LISTENING, right, wrong);
+        when(gradingQuery.load(attempt)).thenReturn(List.of(listening));
+        openedAndOverdue(SectionType.LISTENING, 5);
+        draftOf(new SubmittedAnswer(listening.id(), List.of(wrong)));
+
+        sweeper.sweep(attempt.getId());
+
+        assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
+        verify(answerRepo, never()).saveAll(any());
+
+        sweeper.sweep(attempt.getId(), NOW);
+
+        assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
+        assertThat(storedAnswers()).singleElement().satisfies(answer -> assertThat(answer.isCorrect()).isFalse());
     }
 
     @Test
@@ -1722,7 +1760,7 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void sweepExpiresAnAttemptStillWaitingOnMarksOnceTheGradingWindowIsOver() {
+    void sweepKeepsAnAttemptWaitingOnMarksAwaitingGradesPastTheExpectedGradingDate() {
         startedAt = NOW.minus(java.time.Duration.ofDays(15));
         ieltsSitting(SectionType.WRITING);
         List<AttemptAnswer> essays = handedInAt(startedAt.plusSeconds(60), startedAt.plusSeconds(3600),
@@ -1732,7 +1770,7 @@ class ExamAttemptSectionServiceTest {
 
         sweeper.sweep(attempt.getId());
 
-        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
+        assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(essays.get(0).isAwaitingGrade()).isTrue();
     }
 
@@ -1938,7 +1976,7 @@ class ExamAttemptSectionServiceTest {
 
     @Test
     void aMarkArrivingAfterTheAttemptExpiredIsNotAnnounced() {
-        sitting(ExamType.MOCK, SectionType.WRITING);
+        sitting(ExamType.MOCK, SectionType.WRITING, SectionType.LISTENING);
         List<AttemptAnswer> essays = handedIn(SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         attempt.settle(sections, NOW.plus(java.time.Duration.ofDays(15)));
         graded(essays.get(0), "6.0");
