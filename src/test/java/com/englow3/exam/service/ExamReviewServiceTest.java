@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.ArchiveExamCommand;
 import com.englow3.exam.dto.command.PublishExamCommand;
@@ -44,8 +47,9 @@ class ExamReviewServiceTest {
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
     private final com.englow3.exam.query.ExamBlueprintQuery blueprint = mock(
             com.englow3.exam.query.ExamBlueprintQuery.class);
+    private final AuthoringDrafts authoringDrafts = mock(AuthoringDrafts.class);
     private final ExamReviewService service = new ExamReviewService(examRepo, questionRepo, mock(UserDirectory.class),
-            CLOCK, blueprint);
+            authoringDrafts, CLOCK, blueprint);
 
     @BeforeEach
     void completeQuestions() {
@@ -225,6 +229,7 @@ class ExamReviewServiceTest {
                 .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
                 .isEqualTo("EXAM_HAS_INCOMPLETE_QUESTION");
         assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
+        verifyNoInteractions(authoringDrafts);
     }
 
     /** A section that declares 100 points over questions worth 20 would score every learner at a fifth of the truth. */
@@ -249,6 +254,44 @@ class ExamReviewServiceTest {
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
 
         assertThat(service.archive(new ArchiveExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.ARCHIVED);
+    }
+
+    /** Once the paper is frozen for review nobody can save into it, so no author's autosave of it is worth keeping. */
+    @Test
+    void dropsEveryAuthorsAutosaveDraftOnceThePaperIsSentForReview() {
+        Exam exam = productiveDraft();
+        exam.allowSittingsOver(7 * 24 * 3600);
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
+        when(examRepo.countSections(exam.getId())).thenReturn(2L);
+        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
+        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
+
+        service.submitForReview(new SubmitExamForReviewCommand(exam.getId()));
+
+        verify(authoringDrafts).discardAll(DraftContentType.EXAM, exam.getId());
+    }
+
+    @Test
+    void dropsEveryAuthorsAutosaveDraftOnceThePaperIsArchived() {
+        Exam exam = AdminExamServiceTest.draft();
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
+
+        service.archive(new ArchiveExamCommand(exam.getId()));
+
+        verify(authoringDrafts).discardAll(DraftContentType.EXAM, exam.getId());
+    }
+
+    @Test
+    void keepsTheAutosaveDraftsOfAPaperThatIsAlreadyArchived() {
+        Exam exam = AdminExamServiceTest.draft();
+        exam.archive();
+        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
+
+        assertThatThrownBy(() -> service.archive(new ArchiveExamCommand(exam.getId())))
+                .isInstanceOf(ConflictException.class);
+
+        verifyNoInteractions(authoringDrafts);
     }
 
     @Test

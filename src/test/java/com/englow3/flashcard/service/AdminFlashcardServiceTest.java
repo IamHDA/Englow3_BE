@@ -7,6 +7,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand.NewCard;
 import com.englow3.flashcard.dto.command.AddFlashcardsCommand;
 import com.englow3.flashcard.dto.command.CreateFlashcardSetCommand;
@@ -47,14 +50,19 @@ import tools.jackson.databind.json.JsonMapper;
 class AdminFlashcardServiceTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-26T10:00:00Z"), ZoneOffset.UTC);
+    private static final CreateFlashcardSetCommand METADATA = new CreateFlashcardSetCommand("toeic-unit-1",
+            "TOEIC Unit 1", "", "TOEIC", "B1");
 
     private final FlashcardSetRepository setRepo = mock(FlashcardSetRepository.class);
     private final FlashcardRepository cardRepo = mock(FlashcardRepository.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
+    private final AuthoringDrafts authoringDrafts = mock(AuthoringDrafts.class);
+
     private final AdminFlashcardService service = new AdminFlashcardService(setRepo, cardRepo, userDirectory,
-            currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK, mock(PresignedUrlResolver.class));
+            authoringDrafts, currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
+            mock(PresignedUrlResolver.class));
 
     private final UUID authorId = UUID.randomUUID();
     private FlashcardSet set;
@@ -198,6 +206,49 @@ class AdminFlashcardServiceTest {
     }
 
     @Nested
+    class DroppingAutosaveDrafts {
+
+        /**
+         * Once the set is frozen for review nobody can save into it, so no author's autosave of it is worth keeping.
+         */
+        @Test
+        void dropsEveryAuthorsDraftOnceTheSetIsSentForReview() {
+            when(cardRepo.countByFlashcardSetId(set.getId())).thenReturn(12L);
+
+            service.submitForReview(set.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.FLASHCARD_SET, set.getId());
+        }
+
+        @Test
+        void dropsEveryAuthorsDraftOnceTheSetIsArchived() {
+            service.archive(set.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.FLASHCARD_SET, set.getId());
+        }
+
+        @Test
+        void keepsTheDraftsWhenTheSetCannotBeSentForReview() {
+            when(cardRepo.countByFlashcardSetId(set.getId())).thenReturn(0L);
+
+            assertThatThrownBy(() -> service.submitForReview(set.getId())).isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("code", "FLASHCARD_SET_EMPTY");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+
+        @Test
+        void keepsTheDraftsWhenTheSetIsAlreadyArchived() {
+            set.archive();
+
+            assertThatThrownBy(() -> service.archive(set.getId())).isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("code", "ALREADY_ARCHIVED");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+    }
+
+    @Nested
     class Authoring {
 
         /** Two saves carrying the same version must queue on the row, not both pass the check and replace the cards. */
@@ -211,6 +262,39 @@ class AdminFlashcardServiceTest {
             InOrder order = inOrder(setRepo, cardRepo);
             order.verify(setRepo).findByIdForUpdate(set.getId());
             order.verify(cardRepo).deleteAllInBatch(any());
+        }
+
+        /** The save writes the set, so the autosave of it the author was typing into is obsolete. */
+        @Test
+        void dropsTheAuthorsAutosaveDraftOfTheSetItSaved() {
+            when(setRepo.findById(set.getId())).thenReturn(Optional.of(set));
+
+            service.saveAuthoring(saveAt(0L));
+
+            verify(authoringDrafts).discard(DraftContentType.FLASHCARD_SET, set.getId(), authorId);
+        }
+
+        /** A new set has no id when the editor autosaves it, so it is the author's "new" draft that goes. */
+        @Test
+        void dropsTheAuthorsNewSetAutosaveDraftWhenItCreatesTheSet() {
+            when(setRepo.findById(set.getId())).thenReturn(Optional.of(set));
+            when(setRepo.save(any())).thenReturn(set);
+
+            service.saveAuthoring(new SaveAuthoringCommand(null, null, METADATA, List.of()));
+
+            verify(authoringDrafts).discard(DraftContentType.FLASHCARD_SET, null, authorId);
+        }
+
+        @Test
+        void keepsTheAutosaveDraftWhenTheSaveIsRefused() {
+            assertThatThrownBy(() -> service.saveAuthoring(saveAt(7L))).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("CONTENT_CHANGED");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+
+        private SaveAuthoringCommand saveAt(long version) {
+            return new SaveAuthoringCommand(set.getId(), version, METADATA, List.of());
         }
 
         @Test

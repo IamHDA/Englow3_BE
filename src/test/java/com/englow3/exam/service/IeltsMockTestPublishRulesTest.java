@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
 import com.englow3.exam.dto.command.ApproveExamCommand;
 import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
 import com.englow3.exam.dto.request.CreateExamRequest;
@@ -65,7 +66,7 @@ class IeltsMockTestPublishRulesTest {
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
     private final ExamBlueprintQuery blueprint = mock(ExamBlueprintQuery.class);
     private final ExamReviewService service = new ExamReviewService(examRepo, questionRepo, mock(UserDirectory.class),
-            CLOCK, blueprint);
+            mock(AuthoringDrafts.class), CLOCK, blueprint);
 
     private SaveAuthoringRequest request;
 
