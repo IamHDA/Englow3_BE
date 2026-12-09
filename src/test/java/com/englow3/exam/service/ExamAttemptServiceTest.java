@@ -88,8 +88,9 @@ class ExamAttemptServiceTest {
     private final ExamAttemptDraftService drafts = new ExamAttemptDraftService(attemptRepo, draftRepo, gradingQuery,
             userDirectory, scoring, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
             Duration.ofMinutes(2));
-    private final ExamAttemptPaperService papers = new ExamAttemptPaperService(attemptRepo, paperQuery, gradingQuery,
-            userDirectory, presignedUrls, CLOCK, "exams", Duration.ofHours(1), Duration.ofMinutes(2));
+    private final ExamAttemptPaperService papers = new ExamAttemptPaperService(attemptRepo, sectionResultRepo,
+            paperQuery, gradingQuery, userDirectory, presignedUrls, CLOCK, "exams", Duration.ofHours(1),
+            Duration.ofMinutes(2));
 
     private static final UUID SECTION_ID = UUID.randomUUID();
 
@@ -398,6 +399,52 @@ class ExamAttemptServiceTest {
         assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).questions())
                 .extracting(question -> question.taskType())
                 .containsExactly(null, ResponseTaskType.TASK_2, ResponseTaskType.PART_2);
+    }
+
+    /** Per-section clocks mean nothing if the paper hands over the sections nobody has opened yet. */
+    @Test
+    void aSectionedPaperHoldsTheContentOfOpenedSectionsOnly() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
+        AttemptSectionResult listening = AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING,
+                BigDecimal.ONE, 1);
+        AttemptSectionResult reading = AttemptSectionResult.notStarted(attempt.getId(), SectionType.READING,
+                BigDecimal.ONE, 1);
+        attempt.openSection(listening, 1800, CLOCK.instant());
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(sectionResultRepo.findByExamAttemptId(attempt.getId())).thenReturn(List.of(listening, reading));
+        when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
+                List.of(sectionWithAudio(SectionType.LISTENING, 1), sectionWithAudio(SectionType.READING, 2)))));
+
+        var result = papers.paperForAttempt(attempt.getId());
+
+        assertThat(result.sections()).extracting(section -> section.sectionType())
+                .containsExactly(SectionType.LISTENING, SectionType.READING);
+        assertThat(result.sections().get(0).parts()).hasSize(1);
+        assertThat(result.sections().get(1).parts()).isEmpty();
+        verify(presignedUrls, never()).resolve(any(), org.mockito.ArgumentMatchers.eq("READING.mp3"), any());
+    }
+
+    @Test
+    void anUnsectionedPaperHoldsEverySection() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
+                List.of(sectionWithAudio(SectionType.LISTENING, 1), sectionWithAudio(SectionType.READING, 2)))));
+
+        var result = papers.paperForAttempt(attempt.getId());
+
+        assertThat(result.sections()).extracting(section -> section.sectionType())
+                .containsExactly(SectionType.LISTENING, SectionType.READING);
+        verifyNoInteractions(sectionResultRepo);
+    }
+
+    private static LearnerExamPaperProjection.Section sectionWithAudio(SectionType sectionType, int orderNo) {
+        var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, sectionType + ".mp3",
+                null, List.of());
+        return new LearnerExamPaperProjection.Section(UUID.randomUUID(), sectionType, orderNo, BigDecimal.ONE, false,
+                null, List.of(part));
     }
 
     @Test

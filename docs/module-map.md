@@ -112,7 +112,10 @@ answers, and section results.
   (`SECTION_OUT_OF_ORDER`): one clock at a time, the non-Speaking sections in paper order, and Speaking before or
   after all of them, as in IELTS; a practice opens its sections in any order. Such an attempt is not submitted whole and is
   excluded from the deadline worker and abandon queries, and `worker.ExamAttemptSweeper` moves it on when nobody is
-  there (below); a paper without a window is unchanged.
+  there (below); a paper without a window is unchanged. `GET /api/exam-attempts/{id}/paper` of such an attempt gives the parts
+  of the sections the learner has opened only (any status but NOT_STARTED; an unopened section keeps its type and time
+  limit with no parts; numbering still counts the whole paper), so no
+  passage, prompt or audio link reaches the learner before that section's clock starts.
 - **Writing and Speaking hand-in (D-EXAM-1 step 3, slice c2):** submitting a section of WRITTEN_RESPONSE or
   SPOKEN_RESPONSE questions stores one `attempt_answers` row per question and, in the hand-in's transaction, asks
   `grading.api.AnswerGrader` to mark each answered one (answer id = the row's id, submitted by the attempt's learner,
