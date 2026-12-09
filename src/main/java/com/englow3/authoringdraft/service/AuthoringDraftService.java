@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.englow3.authoringdraft.api.AuthoringDrafts;
 import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.authoringdraft.dto.result.AuthoringDraftResult;
-import com.englow3.authoringdraft.dto.result.AuthoringDraftSummaryResult;
 import com.englow3.authoringdraft.dto.result.SavedAuthoringDraftResult;
 import com.englow3.authoringdraft.entity.AuthoringDraft;
 import com.englow3.authoringdraft.repository.AuthoringDraftRepository;
@@ -100,13 +98,6 @@ public class AuthoringDraftService implements AuthoringDrafts {
     @Transactional
     public void delete(DraftContentType type, UUID contentId) {
         discard(type, contentId, userDirectory.requireCurrentUserId());
-    }
-
-    @Transactional(readOnly = true)
-    public List<AuthoringDraftSummaryResult> listMine() {
-        return draftRepo.findByAuthorUserIdOrderBySavedAtDesc(userDirectory.requireCurrentUserId()).stream()
-                .map(row -> new AuthoringDraftSummaryResult(row.contentType(), row.contentId(), row.savedAt()))
-                .toList();
     }
 
     @Override

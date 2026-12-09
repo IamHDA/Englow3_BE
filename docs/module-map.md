@@ -1103,8 +1103,7 @@ Not the content itself: a draft is a private, unvalidated scratch copy.
   no longer be edited. Both are bulk deletes that join the caller's transaction, and a draft another tab is writing
   does not fail them. `exam`, `flashcard` and `dictation` call `discard` from `saveAuthoring` (with the id the editor
   sent) and `discardAll` from `submitForReview`, `publish` (straight from draft) and `archive`.
-- **Entry points:** `GET /api/admin/authoring-drafts` (the caller's drafts, without their documents),
-  `GET|PUT|DELETE /api/admin/authoring-drafts/{type}/{contentId}` where `{contentId}` is a UUID or `new`. `GET` of a
+- **Entry points:** `GET|PUT|DELETE /api/admin/authoring-drafts/{type}/{contentId}` where `{contentId}` is a UUID or `new`. `GET` of a
   missing draft is 204.
 - **Cleanup:** `worker.AuthoringDraftCleanup` removes drafts not written for `RETENTION`, daily
   (`app.authoring-draft.cleanup-enabled`, `cleanup-delay`). It is also what removes the drafts of an account that was

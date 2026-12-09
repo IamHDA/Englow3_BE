@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,9 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.englow3.authoringdraft.api.DraftContentType;
-import com.englow3.authoringdraft.dto.projection.AuthoringDraftSummaryRow;
 import com.englow3.authoringdraft.dto.result.AuthoringDraftResult;
-import com.englow3.authoringdraft.dto.result.AuthoringDraftSummaryResult;
 import com.englow3.authoringdraft.dto.result.SavedAuthoringDraftResult;
 import com.englow3.authoringdraft.entity.AuthoringDraft;
 import com.englow3.authoringdraft.repository.AuthoringDraftRepository;
@@ -91,16 +88,6 @@ class AuthoringDraftServiceTest {
         @Test
         void isEmptyWhenTheCallerHasNoDraftOfThatContent() {
             assertThat(service.find(EXAM, content)).isEmpty();
-        }
-
-        @Test
-        void listsTheCallersDraftsWithoutTheirDocuments() {
-            when(draftRepo.findByAuthorUserIdOrderBySavedAtDesc(me))
-                    .thenReturn(List.of(new AuthoringDraftSummaryRow(EXAM, content, now),
-                            new AuthoringDraftSummaryRow(DraftContentType.FLASHCARD_SET, null, now.minusSeconds(5))));
-
-            assertThat(service.listMine()).containsExactly(new AuthoringDraftSummaryResult(EXAM, content, now),
-                    new AuthoringDraftSummaryResult(DraftContentType.FLASHCARD_SET, null, now.minusSeconds(5)));
         }
     }
 
