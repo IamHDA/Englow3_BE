@@ -8,6 +8,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand.NewSentence;
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand;
 import com.englow3.dictation.dto.command.CreateDictationLessonCommand;
@@ -51,14 +54,19 @@ import tools.jackson.databind.json.JsonMapper;
 class AdminDictationServiceTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-26T10:00:00Z"), ZoneOffset.UTC);
+    private static final CreateDictationLessonCommand METADATA = new CreateDictationLessonCommand("airport",
+            "At the airport", "travel", "A2");
 
     private final DictationLessonRepository lessonRepo = mock(DictationLessonRepository.class);
     private final DictationSentenceRepository sentenceRepo = mock(DictationSentenceRepository.class);
     private final UserDirectory userDirectory = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
 
+    private final AuthoringDrafts authoringDrafts = mock(AuthoringDrafts.class);
+
     private final AdminDictationService service = new AdminDictationService(lessonRepo, sentenceRepo, userDirectory,
-            currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK, mock(PresignedUrlResolver.class));
+            authoringDrafts, currentUser, JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
+            mock(PresignedUrlResolver.class));
 
     private final UUID adminId = UUID.randomUUID();
     private DictationLesson lesson;
@@ -278,6 +286,56 @@ class AdminDictationServiceTest {
     }
 
     @Nested
+    class DroppingAutosaveDrafts {
+
+        /** Once the lesson is frozen for review nobody can save into it, so no author's autosave is worth keeping. */
+        @Test
+        void dropsEveryAuthorsDraftOnceTheLessonIsSentForReview() {
+            when(sentenceRepo.countByDictationLessonId(lesson.getId())).thenReturn(8L);
+
+            service.submitForReview(lesson.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.DICTATION_LESSON, lesson.getId());
+        }
+
+        @Test
+        void dropsEveryAuthorsDraftOnceTheLessonIsPublishedStraightFromDraft() {
+            when(sentenceRepo.countByDictationLessonId(lesson.getId())).thenReturn(8L);
+
+            service.publish(lesson.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.DICTATION_LESSON, lesson.getId());
+        }
+
+        @Test
+        void dropsEveryAuthorsDraftOnceTheLessonIsArchived() {
+            service.archive(lesson.getId());
+
+            verify(authoringDrafts).discardAll(DraftContentType.DICTATION_LESSON, lesson.getId());
+        }
+
+        @Test
+        void keepsTheDraftsWhenTheLessonCannotBeSentForReview() {
+            when(sentenceRepo.countByDictationLessonId(lesson.getId())).thenReturn(0L);
+
+            assertThatThrownBy(() -> service.submitForReview(lesson.getId())).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("DICTATION_LESSON_EMPTY");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+
+        @Test
+        void keepsTheDraftsWhenTheLessonIsAlreadyArchived() {
+            lesson.archive();
+
+            assertThatThrownBy(() -> service.archive(lesson.getId())).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ALREADY_ARCHIVED");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+    }
+
+    @Nested
     class Authoring {
 
         /** A reviewer who cannot see a draft has no way to review one, so this list is not filtered to published. */
@@ -318,6 +376,39 @@ class AdminDictationServiceTest {
             InOrder order = inOrder(lessonRepo, sentenceRepo);
             order.verify(lessonRepo).findByIdForUpdate(lesson.getId());
             order.verify(sentenceRepo).deleteAllInBatch(any());
+        }
+
+        /** The save writes the lesson, so the autosave of it the author was typing into is obsolete. */
+        @Test
+        void dropsTheAuthorsAutosaveDraftOfTheLessonItSaved() {
+            when(lessonRepo.findById(lesson.getId())).thenReturn(Optional.of(lesson));
+
+            service.saveAuthoring(saveAt(0L));
+
+            verify(authoringDrafts).discard(DraftContentType.DICTATION_LESSON, lesson.getId(), adminId);
+        }
+
+        /** A new lesson has no id when the editor autosaves it, so it is the author's "new" draft that goes. */
+        @Test
+        void dropsTheAuthorsNewLessonAutosaveDraftWhenItCreatesTheLesson() {
+            when(lessonRepo.findById(lesson.getId())).thenReturn(Optional.of(lesson));
+            when(lessonRepo.save(any())).thenReturn(lesson);
+
+            service.saveAuthoring(new SaveAuthoringCommand(null, null, METADATA, List.of()));
+
+            verify(authoringDrafts).discard(DraftContentType.DICTATION_LESSON, null, adminId);
+        }
+
+        @Test
+        void keepsTheAutosaveDraftWhenTheSaveIsRefused() {
+            assertThatThrownBy(() -> service.saveAuthoring(saveAt(7L))).isInstanceOf(ConflictException.class)
+                    .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("CONTENT_CHANGED");
+
+            verifyNoInteractions(authoringDrafts);
+        }
+
+        private SaveAuthoringCommand saveAt(long version) {
+            return new SaveAuthoringCommand(lesson.getId(), version, METADATA, List.of());
         }
 
         @Test

@@ -25,6 +25,8 @@ import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.time.StudyCalendar;
 
+import jakarta.persistence.EntityManager;
+
 import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,20 +48,25 @@ public class RoadmapProgression {
     private final ScoredExamAttemptReader sittings;
     private final Clock clock;
     private final StudyCalendar calendar;
+    private final EntityManager entityManager;
 
     public MilestoneContext locate(UUID userId, UUID milestoneId) {
         RoadmapMilestone milestone = milestoneRepo.findById(milestoneId).orElseThrow(() -> notFound(milestoneId));
         RoadmapStage stage = stageRepo.findById(milestone.getStageId()).orElseThrow(() -> notFound(milestoneId));
         LearningRoadmap roadmap = roadmapRepo.findByIdForUpdate(stage.getRoadmapId())
                 .filter(found -> found.getUserId().equals(userId)).orElseThrow(() -> notFound(milestoneId));
+        // A lock query hands back the already-loaded instances unchanged: re-read them under the lock.
+        entityManager.refresh(roadmap);
+        entityManager.refresh(stage);
         if (roadmap.getStatus() != RoadmapStatus.ACTIVE) {
             throw new ConflictException("ROADMAP_NOT_ACTIVE", "This roadmap is not active");
         }
         if (stage.getStatus() != RoadmapStageStatus.CURRENT) {
             throw new ConflictException("MILESTONE_NOT_CURRENT", "Only the current stage's milestone can be taken");
         }
-        return new MilestoneContext(roadmap, stage,
-                milestoneRepo.findByIdForUpdate(milestoneId).orElseThrow(() -> notFound(milestoneId)));
+        RoadmapMilestone locked = milestoneRepo.findByIdForUpdate(milestoneId).orElseThrow(() -> notFound(milestoneId));
+        entityManager.refresh(locked);
+        return new MilestoneContext(roadmap, stage, locked);
     }
 
     public Optional<MilestoneContext> find(UUID userId, UUID milestoneId) {
@@ -74,6 +81,7 @@ public class RoadmapProgression {
         LearningRoadmap current = recordLatestMockSitting(roadmap).map(MilestoneContext::roadmap).orElse(roadmap);
         if (isFarBehind(current)) {
             LearningRoadmap locked = roadmapRepo.findByIdForUpdate(current.getId()).orElseThrow();
+            entityManager.refresh(locked);
             if (isFarBehind(locked)) {
                 planner.tryRequestAdjustment(locked, AdjustmentReason.BEHIND_SCHEDULE);
             }
@@ -145,6 +153,7 @@ public class RoadmapProgression {
         // ------------- [2]. Not already counted here or for an earlier milestone -------------
         Optional<MilestoneContext> located = find(userId, milestone.get().getId());
         if (located.isEmpty() || examAttemptId.equals(located.get().milestone().getResultExamAttemptId())
+                || !isNewerThanRecorded(located.get().milestone(), userId, startedAt)
                 || milestoneRepo.wasUsedInPassedMilestone(located.get().roadmap().getId(), examAttemptId)) {
             return Optional.empty();
         }
@@ -152,6 +161,12 @@ public class RoadmapProgression {
         located.get().milestone().recordLevelCheck(examAttemptId, level, clock.instant());
         settle(located.get());
         return located;
+    }
+
+    // The sweeper replays every recent sitting oldest first: an older one must not overwrite a newer result.
+    private boolean isNewerThanRecorded(RoadmapMilestone milestone, UUID userId, Instant startedAt) {
+        return milestone.getResultExamAttemptId() == null || sittings.read(milestone.getResultExamAttemptId(), userId)
+                .map(recorded -> startedAt.isAfter(recorded.startedAt())).orElse(true);
     }
 
     public Instant openedAt(RoadmapStage stage) {

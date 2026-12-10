@@ -44,7 +44,7 @@ public class RoadmapResultSync {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void refreshRoadmap(UUID roadmapId) {
         roadmapRepo.findById(roadmapId).filter(roadmap -> roadmap.getStatus() == RoadmapStatus.ACTIVE)
-                .ifPresent(progression::catchUp);
+                .ifPresent(progression::recordLatestMockSitting);
     }
 
     @Transactional(readOnly = true)

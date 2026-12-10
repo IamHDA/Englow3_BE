@@ -292,6 +292,10 @@ answers, and section results.
   and `/api/admin/exams/{id}/authoring`; updates require the authoring version. The old
   metadata create/update, signed detail and content-only HTTP endpoints have been removed.
   Media upload, catalogues and review actions remain separate operations.
+- **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminExamService.saveAuthoring` drops the caller's autosave of the paper (`discard`, with the id the editor sent,
+  null when the save created the paper), and `ExamReviewService.submitForReview`, `publish` and `archive` drop every author's
+  (`discardAll`).
 - **IELTS mock-test content (D-EXAM-1 step 4):** one `MOCK` IELTS paper holds all four skills, and its authoring JSON
   is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
   3600 s, Task 1 and Task 2 as one `WRITTEN_RESPONSE` question each, 10 and 20 marks) and Speaking (840 s, Part 1-3 as
@@ -458,6 +462,9 @@ history, learner statistics, and flashcard batch import.
 - **Talks to:** `friendship` via `FriendshipReader` (`friendIdsOf`, `areFriends`) and `user`
   via `PublicProfileReader` (owner
   and shared-with names for a page in one call). It reads neither module's tables.
+  `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminFlashcardService.saveAuthoring` drops the caller's autosave of the set (`discard`, with the id the editor
+  sent, null when the save created the set), and `submitForReview`, `publish` and `archive` drop every author's (`discardAll`).
 - **Erasure and export:** a learner's personal sets (with cards, shares and everyone's
   progress on them, by cascade) are deleted by `AccountService` before the user row,
   because `created_by_user_id` restricts; the export includes them.
@@ -487,6 +494,10 @@ queue, learner statistics, and shadowing batch import.
   contract remains available to existing mobile clients.
 - **Authoring contract:** `/lessons/authoring` and `/lessons/{id}/authoring`
   replace the old create-lesson/add-sentences HTTP endpoints.
+- **Talks to:** `authoringdraft` via `authoringdraft.api.AuthoringDrafts`, in the caller's transaction:
+  `AdminDictationService.saveAuthoring` drops the caller's autosave of the lesson (`discard`, with the id the editor
+  sent, null when the save created the lesson), and `submitForReview`, `publish` and `archive` drop every author's
+  (`discardAll`).
 - **Pass flag (V130, renamed in V131):** `dictation_attempts.passed` records whether an attempt reached the pass mark
   (`DictationScorer.cleared`, written with the attempt). `progress` and the lesson-completed statistic read the column,
   so the pass mark stays inside this module; a later change to it does not rewrite past attempts. The module has no
@@ -1057,6 +1068,50 @@ saves, reports and moderation.
   week's likes are counted on each call, and up to 500 candidates are weighed in memory. Weighting
   in the skill the learner scored lowest in a recent level check is a possible next step and is
   not built.
+
+## `authoringdraft`
+
+Implemented: the autosave of the content editors (exam, flashcard set, dictation lesson), behind
+`/api/admin/authoring-drafts`. Owns what a staff member has typed into an editor and not yet saved with "Save draft".
+Not the content itself: a draft is a private, unvalidated scratch copy.
+
+- **Subdomain:** supporting.
+- **Owns writes to:** `authoring_drafts` (`content_type`, `content_id`, `author_user_id`, `document` as `jsonb`,
+  `version`, `saved_at`). One row per author and content: `uq_authoring_draft_content`, and
+  `uq_authoring_draft_new` for the author's content not created yet (`content_id` null, at most one per type).
+  `content_id` and `author_user_id` are plain UUIDs with no foreign key, because the content lives in three other
+  modules.
+- **Who:** Staff and Admin (`Roles.BACK_OFFICE`), and only their own drafts: every lookup carries the caller's id,
+  so two people editing the same content never see or overwrite each other's draft.
+- **Entities with rules:** `AuthoringDraft` - `replace` refuses a stale version (`CONTENT_CHANGED`), and
+  `requireOwnedBy` refuses anyone but the author. `document` is stored as written and never validated: it is the body
+  of the content's own "save draft" call, whose validation still runs when that is pressed.
+- **Limits** (constants in `AuthoringDraftService`): `MAX_DOCUMENT_BYTES` (2 MB, `AUTHORING_DRAFT_TOO_LARGE`),
+  `MAX_DRAFTS_PER_AUTHOR` (50, `AUTHORING_DRAFT_LIMIT`, counted without a lock, so simultaneous first saves can
+  overshoot it by a few) and `RETENTION` (30 days).
+- **Concurrency:** `@Version` on `authoring_drafts`; the editor sends back the version it holds (null when it has
+  none) and a mismatch, a version for a draft that is gone, no version for one that exists, or two tabs creating the
+  same draft at once (the unique index) all answer `CONTENT_CHANGED`. A write that loses the race at the database is
+  an `OptimisticLockingFailureException`, which `GlobalExceptionHandler` also answers as `CONTENT_CHANGED`.
+- **Not checked (D7):** whether the content exists, or whether its status still allows editing. That needs the
+  content modules, which call this one; "Save draft" still checks both.
+- **Talks to:** `user` via `UserDirectory.requireCurrentUserId`. It calls no other module, and it must not import
+  `exam`, `flashcard` or `dictation`: they call it, never the other way round.
+- **Published to other modules:** `authoringdraft.api.AuthoringDrafts` (`DraftContentType` belongs to the same
+  package) - `discard(type, contentIdOrNull, userId)`, the author's own draft after their save (a null content id is
+  the draft of content not created yet), and `discardAll(type, contentId)`, every author's draft once the content can
+  no longer be edited. Both are bulk deletes that join the caller's transaction, and a draft another tab is writing
+  does not fail them. `exam`, `flashcard` and `dictation` call `discard` from `saveAuthoring` (with the id the editor
+  sent) and `discardAll` from `submitForReview`, `publish` (straight from draft) and `archive`.
+- **Entry points:** `GET|PUT|DELETE /api/admin/authoring-drafts/{type}/{contentId}` where `{contentId}` is a UUID or `new`. `GET` of a
+  missing draft is 204.
+- **Cleanup:** `worker.AuthoringDraftCleanup` removes drafts not written for `RETENTION`, daily
+  (`app.authoring-draft.cleanup-enabled`, `cleanup-delay`). It is also what removes the drafts of an account that was
+  deleted or lost its access: there is no foreign key to cascade, so they stay for at most `RETENTION`.
+- **Why:** autosave has a vocabulary, lifecycle and table of its own, shared by three content modules; keeping it out
+  of them is what lets all three call one module and none call back.
+- **Revisit if:** drafts must follow the content's status or owner (then the content modules have to answer for them),
+  or an editor needs more than one draft of the same content.
 
 ## `shared` and `config`
 

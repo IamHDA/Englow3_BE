@@ -16,6 +16,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.englow3.authoringdraft.api.AuthoringDrafts;
+import com.englow3.authoringdraft.api.DraftContentType;
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand.NewSentence;
 import com.englow3.dictation.dto.command.AddDictationSentencesCommand;
 import com.englow3.dictation.dto.command.CreateDictationLessonCommand;
@@ -50,6 +52,7 @@ public class AdminDictationService {
     private final DictationLessonRepository lessonRepo;
     private final DictationSentenceRepository sentenceRepo;
     private final UserDirectory userDirectory;
+    private final AuthoringDrafts authoringDrafts;
     private final CurrentUser currentUser;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -147,6 +150,7 @@ public class AdminDictationService {
     public ContentReviewResult publish(UUID lessonId) {
         DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.publish(sentenceRepo.countByDictationLessonId(lessonId), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.DICTATION_LESSON, lessonId);
         return reviewStateOf(lesson);
     }
 
@@ -154,6 +158,7 @@ public class AdminDictationService {
     public ContentReviewResult submitForReview(UUID lessonId) {
         DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.submitForReview(sentenceRepo.countByDictationLessonId(lessonId), clock.instant());
+        authoringDrafts.discardAll(DraftContentType.DICTATION_LESSON, lessonId);
 
         return reviewStateOf(lesson);
     }
@@ -186,6 +191,7 @@ public class AdminDictationService {
     public ContentReviewResult archive(UUID lessonId) {
         DictationLesson lesson = requireLessonForUpdate(lessonId);
         lesson.archive();
+        authoringDrafts.discardAll(DraftContentType.DICTATION_LESSON, lessonId);
         return reviewStateOf(lesson);
     }
 
@@ -248,6 +254,9 @@ public class AdminDictationService {
         }
         sentenceRepo.saveAll(rows);
         lessonRepo.flush();
+        // ------------- [3]. Drop the author's autosave draft, which this save has made obsolete -------------
+        authoringDrafts.discard(DraftContentType.DICTATION_LESSON, command.id(), userDirectory.requireCurrentUserId());
+        // ------------- [4]. Return the fresh state -------------
         return authoringDetail(id);
     }
 
