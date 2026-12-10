@@ -86,8 +86,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           # Release images explicitly opt into their branch's queue. Local builds
-          # keep the Dockerfile's local/disabled defaults; Render env overrides
-          # remain authoritative when explicitly configured.
+          # keep the Dockerfile's local/disabled defaults.
           build-args: |
             RELEASE_SHA=${{ github.sha }}
             AI_QUEUE_SCOPE=${{ github.base_ref || github.ref_name }}
@@ -98,47 +97,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image_suffix || 'backend' }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image_suffix || 'backend' }}
-
-  deploy-render:
-    name: Trigger Render Deploy Hook
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    # testing has a hook of its own below; the shared one redeploys dev/main.
-    if: ${{ github.event_name == 'push' && github.ref_name != 'testing' }}
-    steps:
-      - name: Trigger backend deployment
-        shell: bash
-        env:
-          RENDER_BACKEND_HOOK_SECRET: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
-          RENDER_BACKEND_HOOK_VAR: ${{ vars.RENDER_BACKEND_DEPLOY_HOOK_URL }}
-          RENDER_LEGACY_HOOK_SECRET: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          RENDER_LEGACY_HOOK_VAR: ${{ vars.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          DEPLOY_HOOK="$RENDER_BACKEND_HOOK_SECRET"
-          [ -n "$DEPLOY_HOOK" ] || DEPLOY_HOOK="$RENDER_BACKEND_HOOK_VAR"
-          [ -n "$DEPLOY_HOOK" ] || DEPLOY_HOOK="$RENDER_LEGACY_HOOK_SECRET"
-          [ -n "$DEPLOY_HOOK" ] || DEPLOY_HOOK="$RENDER_LEGACY_HOOK_VAR"
-          if [ -z "$DEPLOY_HOOK" ]; then
-            echo "No backend Render deploy hook configured; skipping."
-            exit 0
-          fi
-          curl --fail-with-body --silent --show-error --retry 3 --request POST "$DEPLOY_HOOK"
-          echo "Backend Render deployment triggered."
-
-      - name: Trigger AI service deployment
-        shell: bash
-        env:
-          RENDER_AI_HOOK_SECRET: ${{ secrets.RENDER_AI_DEPLOY_HOOK_URL }}
-          RENDER_AI_HOOK_VAR: ${{ vars.RENDER_AI_DEPLOY_HOOK_URL }}
-        run: |
-          DEPLOY_HOOK="$RENDER_AI_HOOK_SECRET"
-          [ -n "$DEPLOY_HOOK" ] || DEPLOY_HOOK="$RENDER_AI_HOOK_VAR"
-          if [ -z "$DEPLOY_HOOK" ]; then
-            echo "No AI service Render deploy hook configured; skipping."
-            exit 0
-          fi
-          curl --fail-with-body --silent --show-error --retry 3 --request POST "$DEPLOY_HOOK"
-          echo "AI service Render deployment triggered."
 
   deploy-testing-vps:
     name: Deploy Testing to VPS
