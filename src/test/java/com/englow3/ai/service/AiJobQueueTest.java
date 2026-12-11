@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -19,7 +20,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.englow3.ai.api.AiJobHandler;
 import com.englow3.ai.entity.AiJob;
+import com.englow3.ai.entity.AiJobStatus;
 import com.englow3.ai.entity.AiJobType;
 import com.englow3.ai.repository.AiJobRepository;
 import com.englow3.shared.time.StudyCalendar;
@@ -76,6 +79,35 @@ class AiJobQueueTest {
         when(jobRepo.countRequestedSince(eq(learner), any())).thenReturn(4L);
 
         assertThat(queue.remainingDailyAllowance(learner)).isEqualTo(6);
+    }
+
+    @Test
+    void aRateLimitedJobWaitsTheProvidersWholeMinuteBeforeItsNextTry() {
+        AiJob job = runningJob();
+
+        queue.recordAndCheckGaveUp(job.getId(), AiJobHandler.Outcome
+                .transientFailure("AI_PROVIDER_HTTP_429", "rate limited").retryAfter(Duration.ofSeconds(3)));
+
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+        assertThat(job.getNextRetryAt()).isAfterOrEqualTo(clock.instant().plus(Duration.ofMinutes(1)));
+    }
+
+    @Test
+    void anyOtherPassingFailureKeepsTheShortBackoff() {
+        AiJob job = runningJob();
+
+        queue.recordAndCheckGaveUp(job.getId(), AiJobHandler.Outcome.transientFailure("AI_PROVIDER_HTTP_503", "down"));
+
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+        assertThat(job.getNextRetryAt()).isBefore(clock.instant().plus(Duration.ofSeconds(10)));
+    }
+
+    private AiJob runningJob() {
+        AiJob job = AiJob.pending(AiJobType.ROADMAP_GENERATION, "LEARNING_ROADMAP", UUID.randomUUID(), "llm", "model",
+                "v1", "{}", "roadmap:" + UUID.randomUUID(), (short) 3, learner);
+        job.claim(clock.instant());
+        when(jobRepo.lockById(job.getId())).thenReturn(Optional.of(job));
+        return job;
     }
 
     @Test

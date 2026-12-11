@@ -311,6 +311,8 @@ public class AiJobWorkerQueue implements AiJobQueue {
                             .plusMillis(ThreadLocalRandom.current().nextLong(1000)));
                 if (outcome.retryAfter() != null)
                     job.deferRetry(now.plus(outcome.retryAfter()));
+                if (outcome.retryable())
+                    job.deferRetry(now.plus(RetryBackoff.floorFor(outcome.errorCode())));
             }
             return job.getStatus() == AiJobStatus.FAILED;
         }).orElse(false);
