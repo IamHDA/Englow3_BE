@@ -448,6 +448,32 @@ class ExamAttemptServiceTest {
         verifyNoInteractions(sectionResultRepo);
     }
 
+    /** A handed-in sitting is read back beside its result, long after its clocks and grace have run out. */
+    @Test
+    void aHandedInSectionedPaperIsReadBackWhole() {
+        Exam exam = publishedWithWindow();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minus(Duration.ofDays(3)));
+        attempt.score(BigDecimal.ONE, 1, CLOCK.instant().minus(Duration.ofDays(2)));
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
+                List.of(sectionWithAudio(SectionType.LISTENING, 1), sectionWithAudio(SectionType.READING, 2)))));
+
+        var result = papers.paperForAttempt(attempt.getId());
+
+        assertThat(result.sections()).allSatisfy(section -> assertThat(section.parts()).hasSize(1));
+        verifyNoInteractions(sectionResultRepo);
+    }
+
+    @Test
+    void theOpenPaperOfASittingPastItsDeadlineIsNotHandedOut() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, CLOCK.instant().minus(Duration.ofDays(3)));
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+
+        assertThatThrownBy(() -> papers.paperForAttempt(attempt.getId())).isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("ATTEMPT_EXPIRED");
+    }
+
     private static LearnerExamPaperProjection.Section sectionWithAudio(SectionType sectionType, int orderNo) {
         var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, sectionType + ".mp3",
                 null, List.of());
