@@ -27,11 +27,21 @@ public record AnswerKey(QuestionType type, BigDecimal maxRawScore, Set<UUID> cor
     }
 
     public int choiceLimit() {
-        return type == QuestionType.MULTIPLE_CHOICE ? correctOptionIds.size() : 1;
+        return choiceLimit(type, correctOptionIds.size());
     }
 
     public int numberSpan() {
-        return type == QuestionType.MULTIPLE_CHOICE ? Math.max(1, correctOptionIds.size()) : 1;
+        return numberSpan(type, correctOptionIds.size());
+    }
+
+    /** How many options a question may have chosen, from how many are correct; the paper shows it without the key. */
+    public static int choiceLimit(QuestionType type, int correctOptionCount) {
+        return type == QuestionType.MULTIPLE_CHOICE ? correctOptionCount : 1;
+    }
+
+    /** How many question numbers a question takes up, from how many options are correct. */
+    public static int numberSpan(QuestionType type, int correctOptionCount) {
+        return type == QuestionType.MULTIPLE_CHOICE ? Math.max(1, correctOptionCount) : 1;
     }
 
     public Grade grade(Set<UUID> selectedOptionIds, String textAnswer) {
