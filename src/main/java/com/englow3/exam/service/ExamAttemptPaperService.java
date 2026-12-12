@@ -29,7 +29,6 @@ import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.helper.AnswerKey;
 import com.englow3.exam.helper.AttemptOwnership;
 import com.englow3.exam.helper.QuestionNumbering;
-import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
 import com.englow3.exam.query.ExamGradingQuery;
 import com.englow3.exam.query.LearnerExamPaperQuery;
 import com.englow3.exam.repository.AttemptSectionResultRepository;
@@ -87,18 +86,32 @@ public class ExamAttemptPaperService {
         if (open) {
             attempt.requireNotAbandoned(clock.instant(), fullAttemptGrace);
         }
-        // ------------- [2]. The paper, or only the practised parts, numbered as in the whole paper -------------
+        // ------------- [2]. The paper, or only the practised parts -------------
         var paper = attempt.isPractice() ? paperQuery.load(attempt.getExamId(), attempt.getPartIds())
                 : paperQuery.load(attempt.getExamId());
         LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
-        List<GradingQuestion> wholePaper = gradingQuery.load(attempt.getExamId());
-        // ------------- [3]. While open, unopened sections keep their outline only; media signed for opened ones
+        // ------------- [3]. Numbered as in the whole paper -------------
+        // A full attempt's paper is the whole paper already, so its numbers come from what was just read; only a
+        // practice, which holds its parts alone, reads the whole paper again.
+        boolean restartEachSection = loaded.exam().getCertificateType() == CertificateType.IELTS;
+        Map<UUID, QuestionNumbering.Numbers> numbers = attempt.isPractice()
+                ? QuestionNumbering.forPaper(gradingQuery.load(attempt.getExamId()), restartEachSection)
+                : QuestionNumbering.assign(slotsOf(loaded.sections()), restartEachSection);
+        // ------------- [4]. While open, unopened sections keep their outline only; media signed for opened ones
         // alone -------------
         List<Section> shown = open && attempt.isSectioned() ? withoutUnopenedContent(loaded.sections(), attemptId)
                 : loaded.sections();
-        return toResult(new LearnerExamPaperProjection(loaded.exam(), shown),
-                QuestionNumbering.forPaper(wholePaper, loaded.exam().getCertificateType() == CertificateType.IELTS),
-                wholePaper.stream().collect(Collectors.toMap(GradingQuestion::id, GradingQuestion::key)));
+        return toResult(new LearnerExamPaperProjection(loaded.exam(), shown), numbers);
+    }
+
+    // The questions in paper order, each with the section it sits in and the numbers it takes up.
+    private static List<QuestionNumbering.Slot> slotsOf(List<Section> sections) {
+        return sections.stream()
+                .flatMap(section -> section.parts().stream().flatMap(part -> part.questionSets().stream())
+                        .flatMap(questionSet -> questionSet.questions().stream())
+                        .map(question -> new QuestionNumbering.Slot(question.id(), section.id(),
+                                AnswerKey.numberSpan(question.questionType(), question.correctOptionCount()))))
+                .toList();
     }
 
     // An unopened section still shows its type and time limit in the section list, but none of its parts.
@@ -113,12 +126,12 @@ public class ExamAttemptPaperService {
                 .toList();
     }
 
-    private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
+    private record PaperNumbers(Map<UUID, QuestionNumbering.Numbers> numbers) {
     }
 
     private LearnerExamPaperResult toResult(LearnerExamPaperProjection paper,
-            Map<UUID, QuestionNumbering.Numbers> numbers, Map<UUID, AnswerKey> keys) {
-        PaperNumbers extra = new PaperNumbers(numbers, keys);
+            Map<UUID, QuestionNumbering.Numbers> numbers) {
+        PaperNumbers extra = new PaperNumbers(numbers);
         return LearnerExamPaperResult.of(paper.exam(),
                 paper.sections().stream().map(section -> toSection(section, extra)).toList());
     }
@@ -149,8 +162,8 @@ public class ExamAttemptPaperService {
     private LearnerExamPaperResult.QuestionResult toQuestion(Question question, PaperNumbers extra) {
         QuestionNumbering.Numbers number = extra.numbers().getOrDefault(question.id(),
                 new QuestionNumbering.Numbers(question.orderNo(), question.orderNo()));
-        AnswerKey key = extra.keys().get(question.id());
-        int choiceLimit = question.questionType() == QuestionType.TEXT_ENTRY ? 0 : key == null ? 1 : key.choiceLimit();
+        int choiceLimit = question.questionType() == QuestionType.TEXT_ENTRY ? 0
+                : AnswerKey.choiceLimit(question.questionType(), question.correctOptionCount());
         return new LearnerExamPaperResult.QuestionResult(question.id(), question.questionType(), question.content(),
                 question.difficultyLevel(), question.skillType(), question.questionCategory(), question.orderNo(),
                 question.maxRawScore(),

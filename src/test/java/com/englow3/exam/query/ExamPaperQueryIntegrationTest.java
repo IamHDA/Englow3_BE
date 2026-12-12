@@ -100,6 +100,15 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
                     "A wrong one");
         }
 
+        /** The paper numbers and limits its questions from how many options are right, never which. */
+        @Test
+        void countsTheRightOptionsOfEachQuestion() {
+            var paper = learnerPaper.load(examId).orElseThrow();
+
+            assertThat(paper.sections().get(0).parts().get(0).questionSets().get(0).questions())
+                    .extracting(LearnerExamPaperProjection.Question::correctOptionCount).containsExactly(1, 0);
+        }
+
         /** The tree has to come back in the order it was authored, or question 2 is asked before question 1. */
         @Test
         void keepsEveryLevelOfTheTreeInOrder() {

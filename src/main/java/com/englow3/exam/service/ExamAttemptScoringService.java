@@ -208,8 +208,8 @@ public class ExamAttemptScoringService {
         }
 
         // ------------- [4]. Return the score with the review -------------
-        return named(ExamAttemptResult.scored(attempt, buildReview(exam, questions, storedAnswers, storedOptions),
-                sectionScores(sections)));
+        return named(ExamAttemptResult.scored(attempt,
+                buildReview(exam, attempt, questions, storedAnswers, storedOptions), sectionScores(sections)));
     }
 
     private List<AttemptSectionResult> sectionResults(Exam exam, ExamAttempt attempt, List<GradingQuestion> questions,
@@ -268,14 +268,18 @@ public class ExamAttemptScoringService {
                 .stream().sorted(Comparator.comparing(ExamAttemptResult.SectionScore::sectionType)).toList();
         // ------------- [3]. Build the reviewed result -------------
         return named(ExamAttemptResult.scored(attempt,
-                buildReview(exam, gradingQuery.load(attempt), answers, selectedOptions), sections));
+                buildReview(exam, attempt, gradingQuery.load(attempt), answers, selectedOptions), sections));
     }
 
-    private List<QuestionReviewResult> buildReview(Exam exam, List<GradingQuestion> questions,
+    private List<QuestionReviewResult> buildReview(Exam exam, ExamAttempt attempt, List<GradingQuestion> questions,
             List<AttemptAnswer> answers, List<AttemptAnswerOption> selectedOptions) {
         // ------------- [1]. Question numbers from the whole paper, chosen options by question -------------
-        Map<UUID, QuestionNumbering.Numbers> numbers = QuestionNumbering.forPaper(
-                questions.isEmpty() ? List.of() : gradingQuery.load(exam.getId()),
+        // A full attempt's questions already are the whole paper; only a practice, which holds its parts alone, reads
+        // the paper again to be numbered as the learner saw it. Each load costs several queries.
+        List<GradingQuestion> wholePaper = attempt.isPractice() && !questions.isEmpty()
+                ? gradingQuery.load(exam.getId())
+                : questions;
+        Map<UUID, QuestionNumbering.Numbers> numbers = QuestionNumbering.forPaper(wholePaper,
                 exam.getCertificateType() == CertificateType.IELTS);
         Map<UUID, AttemptAnswer> answerByQuestion = answers.stream()
                 .collect(Collectors.toMap(AttemptAnswer::getQuestionId, Function.identity()));

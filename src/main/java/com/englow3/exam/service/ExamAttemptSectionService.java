@@ -133,7 +133,8 @@ public class ExamAttemptSectionService {
         List<AttemptSectionResult> sections = sectionResultRepo.findByExamAttemptId(attemptId);
         AttemptSectionResult section = requireSection(sections, sectionType);
         Exam exam = requireExam(attempt);
-        attempt.requireTurn(section, inPaperOrder(exam, sections), clock.instant());
+        List<ExamSection> paperOrder = examSectionRepo.findByExamIdOrderByOrderNo(exam.getId());
+        attempt.requireTurn(section, inPaperOrder(paperOrder, sections), clock.instant());
         requireGradingAllowance(attempt, section);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
@@ -220,12 +221,14 @@ public class ExamAttemptSectionService {
 
     private SectionSittingResult sitting(ExamAttempt attempt, List<AttemptSectionResult> sections) {
         // ------------- [1]. Sections in paper order, with the paper's own section ids -------------
+        // The paper's sections are read once and give both the order and the ids.
         Exam exam = requireExam(attempt);
+        List<ExamSection> paperOrder = examSectionRepo.findByExamIdOrderByOrderNo(exam.getId());
         Map<SectionType, ExamSection> paperSections = new EnumMap<>(SectionType.class);
-        for (ExamSection paperSection : examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())) {
+        for (ExamSection paperSection : paperOrder) {
             paperSections.putIfAbsent(paperSection.getSectionType(), paperSection);
         }
-        List<SectionState> states = inPaperOrder(exam, sections).stream()
+        List<SectionState> states = inPaperOrder(paperOrder, sections).stream()
                 .map(section -> new SectionState(
                         Optional.ofNullable(paperSections.get(section.getSectionType())).map(ExamSection::getId)
                                 .orElse(null),
@@ -262,9 +265,9 @@ public class ExamAttemptSectionService {
                 attempt.getConvertedScore(), attempt.getConvertedScore() == null && open);
     }
 
-    private List<AttemptSectionResult> inPaperOrder(Exam exam, List<AttemptSectionResult> sections) {
+    private List<AttemptSectionResult> inPaperOrder(List<ExamSection> paperOrder, List<AttemptSectionResult> sections) {
         Map<SectionType, Integer> position = new EnumMap<>(SectionType.class);
-        for (ExamSection paperSection : examSectionRepo.findByExamIdOrderByOrderNo(exam.getId())) {
+        for (ExamSection paperSection : paperOrder) {
             position.putIfAbsent(paperSection.getSectionType(), position.size());
         }
         return sections.stream()

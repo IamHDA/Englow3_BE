@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -2266,6 +2267,17 @@ class ExamAttemptSectionServiceTest {
         assertThat(sitting.draftAnswers()).isEmpty();
         assertThat(sitting.overallBand()).isNull();
         assertThat(sitting.estimated()).isTrue();
+    }
+
+    @Test
+    void theSittingReadsThePapersSectionsOnceForTheirOrderAndTheirIds() {
+        sitting(ExamType.MOCK, SectionType.SPEAKING, SectionType.LISTENING);
+        when(examSectionRepo.findByExamIdOrderByOrderNo(exam.getId()))
+                .thenReturn(List.of(paperSection(SectionType.LISTENING, 1), paperSection(SectionType.SPEAKING, 2)));
+
+        service.inspect(attempt.getId());
+
+        verify(examSectionRepo, times(1)).findByExamIdOrderByOrderNo(exam.getId());
     }
 
     @Test

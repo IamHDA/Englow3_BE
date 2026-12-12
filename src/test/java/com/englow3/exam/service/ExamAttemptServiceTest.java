@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -155,8 +156,8 @@ class ExamAttemptServiceTest {
     }
 
     /**
-     * What the paper holds, as scoring reads it for the attempt and as the review reads it for the numbering. The query
-     * narrows a practice to its parts itself, so a test only says what the attempt gets.
+     * What the paper holds, as scoring reads it for the attempt and, for a practice only, as the review reads it again
+     * for the numbering. The query narrows a practice to its parts itself, so a test only says what the attempt gets.
      */
     private void paperHolds(Exam exam, ExamAttempt attempt, List<GradingQuestion> questions) {
         when(gradingQuery.load(exam.getId())).thenReturn(questions);
@@ -354,7 +355,8 @@ class ExamAttemptServiceTest {
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, Instant.now());
         var option = new LearnerExamPaperProjection.Option(UUID.randomUUID(), "option", 1);
         var question = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE,
-                "question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(option), null);
+                "question", DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(option), 1,
+                null);
         var questionSet = new LearnerExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null,
                 "sets/audio.mp3", "sets/image.png", List.of(question), List.of());
         var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, "parts/audio.mp3",
@@ -386,11 +388,12 @@ class ExamAttemptServiceTest {
         Exam exam = publishedExam();
         ExamAttempt attempt = ExamAttempt.start(exam, userId, 1, Instant.now());
         var choice = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, "choice",
-                DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(), null);
+                DifficultyLevel.MEDIUM, SkillType.READING, null, 1, BigDecimal.ONE, List.of(), 0, null);
         var writing = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.WRITTEN_RESPONSE, "essay",
-                DifficultyLevel.MEDIUM, SkillType.WRITING, null, 2, BigDecimal.ONE, List.of(), ResponseTaskType.TASK_2);
+                DifficultyLevel.MEDIUM, SkillType.WRITING, null, 2, BigDecimal.ONE, List.of(), 0,
+                ResponseTaskType.TASK_2);
         var speaking = new LearnerExamPaperProjection.Question(UUID.randomUUID(), QuestionType.SPOKEN_RESPONSE, "talk",
-                DifficultyLevel.MEDIUM, SkillType.SPEAKING, null, 3, BigDecimal.ONE, List.of(),
+                DifficultyLevel.MEDIUM, SkillType.SPEAKING, null, 3, BigDecimal.ONE, List.of(), 0,
                 ResponseTaskType.PART_2);
         var questionSet = new LearnerExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null, null,
                 null, List.of(choice, writing, speaking), List.of());
@@ -446,6 +449,100 @@ class ExamAttemptServiceTest {
         assertThat(result.sections()).extracting(section -> section.sectionType())
                 .containsExactly(SectionType.LISTENING, SectionType.READING);
         verifyNoInteractions(sectionResultRepo);
+    }
+
+    /** A section holding one question set with these questions, in the paper's own section id. */
+    private static LearnerExamPaperProjection.Section sectionOf(UUID sectionId, SectionType sectionType, int orderNo,
+            LearnerExamPaperProjection.Question... questions) {
+        var questionSet = new LearnerExamPaperProjection.QuestionSet(UUID.randomUUID(), "set", null, 1, null, null,
+                null, List.of(questions), List.of());
+        var part = new LearnerExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, null, null,
+                List.of(questionSet));
+        return new LearnerExamPaperProjection.Section(sectionId, sectionType, orderNo, BigDecimal.ONE, false, null,
+                List.of(part));
+    }
+
+    private static LearnerExamPaperProjection.Question learnerQuestion(UUID id, QuestionType type, int orderNo,
+            int correctOptionCount) {
+        return new LearnerExamPaperProjection.Question(id, type, "question", DifficultyLevel.MEDIUM, SkillType.READING,
+                null, orderNo, BigDecimal.ONE, List.of(), correctOptionCount, null);
+    }
+
+    /**
+     * The paper of a full attempt is the whole paper, so it is numbered from itself and the grading query stays shut.
+     */
+    @Test
+    void aFullAttemptsPaperIsNumberedAndLimitedFromWhatWasReadWithoutReadingItAgain() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        UUID single = UUID.randomUUID(), pickTwo = UUID.randomUUID(), entry = UUID.randomUUID();
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
+                List.of(sectionOf(UUID.randomUUID(), SectionType.READING, 1,
+                        learnerQuestion(single, QuestionType.SINGLE_CHOICE, 1, 1),
+                        learnerQuestion(pickTwo, QuestionType.MULTIPLE_CHOICE, 2, 2),
+                        learnerQuestion(entry, QuestionType.TEXT_ENTRY, 3, 0))))));
+
+        var result = papers.paperForAttempt(attempt.getId());
+
+        var questions = result.sections().get(0).parts().get(0).questionSets().get(0).questions();
+        assertThat(questions)
+                .extracting(question -> question.id(), question -> question.numberFrom(),
+                        question -> question.numberTo(), question -> question.choiceLimit())
+                .containsExactly(org.assertj.core.api.Assertions.tuple(single, 1, 1, 1),
+                        org.assertj.core.api.Assertions.tuple(pickTwo, 2, 3, 2),
+                        org.assertj.core.api.Assertions.tuple(entry, 4, 4, 0));
+        verifyNoInteractions(gradingQuery);
+    }
+
+    /** IELTS numbers each section from 1, which the paper read for the attempt shows by its section ids. */
+    @Test
+    void anIeltsPapersNumbersRestartInEachSection() {
+        Exam exam = publishedIelts(2);
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
+        UUID listening = UUID.randomUUID(), reading = UUID.randomUUID();
+        when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
+                List.of(sectionOf(listening, SectionType.LISTENING, 1,
+                        learnerQuestion(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, 1, 1)),
+                        sectionOf(reading, SectionType.READING, 2,
+                                learnerQuestion(UUID.randomUUID(), QuestionType.SINGLE_CHOICE, 1, 1))))));
+
+        var result = papers.paperForAttempt(attempt.getId());
+
+        assertThat(result.sections())
+                .extracting(section -> section.parts().get(0).questionSets().get(0).questions().get(0).numberFrom())
+                .containsExactly(1, 1);
+    }
+
+    /** A practice holds its parts alone, so it still reads the whole paper to be numbered as the learner saw it. */
+    @Test
+    void aPracticePaperHoldsItsPartsAloneButIsNumberedByTheWholePaper() {
+        Exam exam = publishedExam();
+        UUID partId = UUID.randomUUID();
+        ExamAttempt practice = ExamAttempt.startPractice(exam, userId, Set.of(partId), 1, BigDecimal.ONE, 600,
+                CLOCK.instant());
+        UUID skipped = UUID.randomUUID(), practised = UUID.randomUUID();
+        when(attemptRepo.findById(practice.getId())).thenReturn(Optional.of(practice));
+        when(paperQuery.load(exam.getId(), practice.getPartIds()))
+                .thenReturn(Optional.of(new LearnerExamPaperProjection(exam, List.of(sectionOf(SECTION_ID,
+                        SectionType.READING, 1, learnerQuestion(practised, QuestionType.MULTIPLE_CHOICE, 2, 2))))));
+        // The skipped question comes first in the paper and the practised one asks for two answers.
+        when(gradingQuery.load(exam.getId())).thenReturn(List.of(typed(skipped, "gallery"),
+                graded(practised, QuestionType.MULTIPLE_CHOICE, BigDecimal.ONE, null,
+                        List.of(new GradingOption(UUID.randomUUID(), true, null),
+                                new GradingOption(UUID.randomUUID(), true, null)))));
+
+        var result = papers.paperForAttempt(practice.getId());
+
+        assertThat(result.sections().get(0).parts().get(0).questionSets().get(0).questions()).singleElement()
+                .satisfies(question -> {
+                    assertThat(question.numberFrom()).isEqualTo(2);
+                    assertThat(question.numberTo()).isEqualTo(3);
+                    assertThat(question.choiceLimit()).isEqualTo(2);
+                });
+        verify(gradingQuery).load(exam.getId());
+        verifyNoMoreInteractions(gradingQuery);
     }
 
     /** A handed-in sitting is read back beside its result, long after its clocks and grace have run out. */
@@ -509,6 +606,55 @@ class ExamAttemptServiceTest {
         });
         verify(answerRepo).saveAll(any());
         verify(answerOptionRepo).saveAll(any());
+        // A full attempt's questions are the whole paper: the review is numbered from them, not from a second load.
+        verify(gradingQuery).load(attempt);
+        verifyNoMoreInteractions(gradingQuery);
+    }
+
+    @Test
+    void aScoredFullAttemptsResultReadsThePaperOnceAndNumbersItsQuestionsFromIt() {
+        Exam exam = publishedExam();
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(60));
+        attempt.score(BigDecimal.ONE, 1, CLOCK.instant());
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        // The second question asks for two answers, so it takes numbers 2 and 3.
+        GradingQuestion pickTwo = graded(second, QuestionType.MULTIPLE_CHOICE, BigDecimal.ONE, null, List.of(
+                new GradingOption(UUID.randomUUID(), true, null), new GradingOption(UUID.randomUUID(), true, null)));
+        when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(gradingQuery.load(attempt)).thenReturn(List.of(typed(first, "museum"), pickTwo));
+
+        ExamAttemptResult result = scoring.result(attempt.getId());
+
+        assertThat(result.questions())
+                .extracting(question -> question.questionId(), question -> question.numberFrom(),
+                        question -> question.numberTo())
+                .containsExactly(org.assertj.core.api.Assertions.tuple(first, 1, 1),
+                        org.assertj.core.api.Assertions.tuple(second, 2, 3));
+        verify(gradingQuery).load(attempt);
+        verifyNoMoreInteractions(gradingQuery);
+    }
+
+    @Test
+    void aScoredPracticesResultReviewsItsPartsAloneButNumbersThemFromTheWholePaper() {
+        Exam exam = publishedExam();
+        ExamAttempt practice = ExamAttempt.startPractice(exam, userId, Set.of(UUID.randomUUID()), 1, BigDecimal.ONE,
+                null, CLOCK.instant().minusSeconds(60));
+        practice.score(BigDecimal.ONE, 1, CLOCK.instant());
+        UUID skipped = UUID.randomUUID(), practised = UUID.randomUUID();
+        when(attemptRepo.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+        when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        when(gradingQuery.load(practice)).thenReturn(List.of(typed(practised, "museum")));
+        when(gradingQuery.load(exam.getId()))
+                .thenReturn(List.of(typed(skipped, "gallery"), typed(practised, "museum")));
+
+        ExamAttemptResult result = scoring.result(practice.getId());
+
+        assertThat(result.questions()).singleElement().satisfies(question -> {
+            assertThat(question.questionId()).isEqualTo(practised);
+            assertThat(question.numberFrom()).isEqualTo(2);
+            assertThat(question.numberTo()).isEqualTo(2);
+        });
     }
 
     @Test
