@@ -1,5 +1,6 @@
 package com.englow3.tutor.controller;
 
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.englow3.tutor.dto.result.TutorDataPageResult;
@@ -22,5 +23,11 @@ public class TutorDataController {
     public ResponseEntity<Void> purge() {
         service.purge();
         return ResponseEntity.accepted().build();
+    }
+
+    @DeleteMapping("/conversations/{id}")
+    public ResponseEntity<Void> purgeConversation(@PathVariable UUID id) {
+        service.purgeConversation(id);
+        return ResponseEntity.noContent().build();
     }
 }

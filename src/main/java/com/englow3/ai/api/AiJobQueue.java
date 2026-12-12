@@ -22,6 +22,8 @@ public interface AiJobQueue {
 
     void purgeTutorData(UUID userId);
 
+    void purgeTutorReplies(List<UUID> messageIds, UUID userId);
+
     Operations operations();
 
     record Operations(long pending, long running, long completedToday, long failedToday, Instant oldestPendingAt,

@@ -125,6 +125,14 @@ public class AiJobWorkerQueue implements AiJobQueue {
         jobRepo.lockTutorDataForUser(userId).forEach(job -> job.purgeContent(clock.instant()));
     }
 
+    @Override
+    @Transactional
+    public void purgeTutorReplies(List<UUID> messageIds, UUID userId) {
+        if (messageIds.isEmpty())
+            return;
+        jobRepo.lockOwnedTargets("TUTOR_MESSAGE", messageIds, userId).forEach(job -> job.purgeContent(clock.instant()));
+    }
+
     @Value("${app.ai.provider}")
     private String providerName;
 

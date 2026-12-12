@@ -793,6 +793,10 @@ Owns the AI tutor conversation.
 - **Conversation lists:** `/api/tutor/history` is the paged, searchable contract for
   active and archived threads. The old unpaged `GET /api/tutor/conversations` has been removed;
   detail and message routes under `/conversations/{id}` remain.
+- **Deleting:** `DELETE /api/tutor/conversations/{id}` only archives. Data is deleted under
+  `/api/tutor/data`: `DELETE /api/tutor/data` for everything, `DELETE /api/tutor/data/conversations/{id}`
+  for one conversation. Both scrub the `ai_jobs` payloads through `AiJobQueue` and keep the jobs
+  themselves, which count against the allowance.
 - **Asking is synchronous, answering is not:** the question is stored and queued,
   and the screen polls the turn it created. A question is written before anything
   is asked of a provider, so a provider outage never loses what the learner typed.
