@@ -40,9 +40,9 @@ import com.englow3.shared.storage.PresignedUrlResolver;
 import com.englow3.user.api.UserDirectory;
 
 /**
- * The paper of an attempt in progress, numbered as in the whole paper, with signed media links. A sectioned attempt
- * gets the content of the sections the learner has opened only, so the per-section clocks and order cannot be read
- * ahead of.
+ * The paper of an attempt, numbered as in the whole paper, with signed media links. While a sectioned attempt is in
+ * progress it gets the content of the sections the learner has opened only, so the per-section clocks and order cannot
+ * be read ahead of. Once handed in, the whole paper is read back beside its result.
  */
 @Service
 public class ExamAttemptPaperService {
@@ -77,23 +77,24 @@ public class ExamAttemptPaperService {
 
     @Transactional(readOnly = true)
     public LearnerExamPaperResult paperForAttempt(UUID attemptId) {
-        // ------------- [1]. The caller's attempt, still open and not abandoned -------------
+        // ------------- [1]. The caller's attempt: an open one must not be abandoned; a handed-in one is read back
+        // -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findById(attemptId), attemptId);
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
-            throw new ConflictException("ATTEMPT_NOT_IN_PROGRESS", "This exam attempt is no longer in progress");
-        }
-        if (!clock.instant().isBefore(attempt.getExpiresAt())) {
+        boolean open = attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS;
+        if (open && !clock.instant().isBefore(attempt.getExpiresAt())) {
             throw new ConflictException("ATTEMPT_EXPIRED", "This exam attempt has expired");
         }
-        attempt.requireNotAbandoned(clock.instant(), fullAttemptGrace);
+        if (open) {
+            attempt.requireNotAbandoned(clock.instant(), fullAttemptGrace);
+        }
         // ------------- [2]. The paper, or only the practised parts, numbered as in the whole paper -------------
         var paper = attempt.isPractice() ? paperQuery.load(attempt.getExamId(), attempt.getPartIds())
                 : paperQuery.load(attempt.getExamId());
         LearnerExamPaperProjection loaded = paper.orElseThrow(() -> examNotFound(attempt.getExamId()));
         List<GradingQuestion> wholePaper = gradingQuery.load(attempt.getExamId());
-        // ------------- [3]. Unopened sections keep their outline only; media signed for opened ones alone
-        // -------------
-        List<Section> shown = attempt.isSectioned() ? withoutUnopenedContent(loaded.sections(), attemptId)
+        // ------------- [3]. While open, unopened sections keep their outline only; media signed for opened ones
+        // alone -------------
+        List<Section> shown = open && attempt.isSectioned() ? withoutUnopenedContent(loaded.sections(), attemptId)
                 : loaded.sections();
         return toResult(new LearnerExamPaperProjection(loaded.exam(), shown),
                 QuestionNumbering.forPaper(wholePaper, loaded.exam().getCertificateType() == CertificateType.IELTS),
