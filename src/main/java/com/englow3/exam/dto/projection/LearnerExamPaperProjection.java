@@ -28,9 +28,13 @@ public record LearnerExamPaperProjection(Exam exam, List<Section> sections) {
     public record SetOption(UUID id, String label, String content, int orderNo) {
     }
 
+    /**
+     * {@code correctOptionCount} is how many of the options are right, never which: it gives the question its choice
+     * limit and its span of question numbers, which the paper shows anyway.
+     */
     public record Question(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
             SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, List<Option> options,
-            ResponseTaskType taskType) {
+            int correctOptionCount, ResponseTaskType taskType) {
     }
 
     public record Option(UUID id, String content, int orderNo) {

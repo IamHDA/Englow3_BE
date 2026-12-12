@@ -1,5 +1,6 @@
 package com.englow3.exam.query;
 
+import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
@@ -59,7 +60,8 @@ public class LearnerExamPaperQuery {
             Set<UUID> keptSections = parts.stream().map(SectionPart::getExamSectionId).collect(Collectors.toSet());
             sections = sections.stream().filter(section -> keptSections.contains(section.getId())).toList();
         }
-        // ------------- [3]. The rest of the tree, one query per level; no answer key ever leaves here -------------
+        // ------------- [3]. The rest of the tree, one query per level; no answer key ever leaves here, only how many
+        // options of a question are right -------------
         List<QuestionSet> sets = childrenOf(idsOf(parts, SectionPart::getId),
                 "select qs from QuestionSet qs where qs.sectionPartId in :parentIds order by qs.orderNo",
                 QuestionSet.class);
@@ -79,12 +81,14 @@ public class LearnerExamPaperQuery {
                                 o.getOrderNo()), toList())));
         Map<UUID, List<Option>> optionsByQuestion = options.stream().collect(groupingBy(QuestionOption::getQuestionId,
                 mapping(option -> new Option(option.getId(), option.getContent(), option.getOrderNo()), toList())));
+        Map<UUID, Long> correctCountByQuestion = options.stream().filter(QuestionOption::isCorrect)
+                .collect(groupingBy(QuestionOption::getQuestionId, counting()));
         Map<UUID, List<LearnerExamPaperProjection.Question>> questionsBySet = questions.stream().collect(groupingBy(
                 Question::getQuestionSetId,
                 mapping(q -> new LearnerExamPaperProjection.Question(q.getId(), q.getQuestionType(), q.getContent(),
                         q.getDifficultyLevel(), q.getSkillType(), q.getQuestionCategory(), q.getOrderNo(),
-                        q.getMaxRawScore(), optionsByQuestion.getOrDefault(q.getId(), List.of()), q.getTaskType()),
-                        toList())));
+                        q.getMaxRawScore(), optionsByQuestion.getOrDefault(q.getId(), List.of()),
+                        correctCountByQuestion.getOrDefault(q.getId(), 0L).intValue(), q.getTaskType()), toList())));
         Map<UUID, List<LearnerExamPaperProjection.QuestionSet>> setsByPart = sets.stream()
                 .collect(groupingBy(QuestionSet::getSectionPartId,
                         mapping(set -> new LearnerExamPaperProjection.QuestionSet(set.getId(), set.getTitle(),
