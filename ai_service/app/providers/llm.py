@@ -82,6 +82,14 @@ class OpenAiCompatibleProvider:
             )
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
+            if request.json_output and self._invalid_json_refusal(exc.response):
+                # Groq answers 400 when the reply failed its JSON check; a new try usually passes.
+                raise ProviderError(
+                    code="AI_INVALID_JSON",
+                    message="The model did not produce valid JSON",
+                    status_code=502,
+                    retryable=True,
+                ) from exc
             raise ProviderError(
                 code=f"AI_PROVIDER_HTTP_{status}",
                 message="The LLM provider rejected the request",
@@ -227,6 +235,16 @@ class OpenAiCompatibleProvider:
                 request.reasoning_effort or self._settings.llm_reasoning_effort
             )
             body["max_completion_tokens"] = body.pop("max_tokens")
+
+    @staticmethod
+    def _invalid_json_refusal(response: httpx.Response) -> bool:
+        if response.status_code != 400:
+            return False
+        try:
+            error = response.json().get("error")
+        except (ValueError, AttributeError):
+            return False
+        return isinstance(error, dict) and error.get("code") == "json_validate_failed"
 
     @staticmethod
     def _token_count(value: Any) -> int | None:

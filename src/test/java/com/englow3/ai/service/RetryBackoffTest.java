@@ -2,9 +2,18 @@ package com.englow3.ai.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 
 class RetryBackoffTest {
+
+    @Test
+    void onlyARateLimitHasAWaitFloor() {
+        assertThat(RetryBackoff.floorFor("AI_PROVIDER_HTTP_429")).isEqualTo(Duration.ofMinutes(1));
+        assertThat(RetryBackoff.floorFor("AI_PROVIDER_HTTP_503")).isEqualTo(Duration.ZERO);
+        assertThat(RetryBackoff.floorFor(null)).isEqualTo(Duration.ZERO);
+    }
 
     @Test
     void waitsTheFirstDelayAfterTheFirstFailure() {

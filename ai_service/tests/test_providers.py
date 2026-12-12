@@ -150,6 +150,37 @@ def test_llm_rate_limit_is_reported_as_retryable_without_leaking_body():
     assert "quota-account" not in captured.value.message
 
 
+def test_llm_json_check_refusal_is_retryable():
+    async def run():
+        transport = httpx.MockTransport(
+            lambda _: httpx.Response(
+                400,
+                json={"error": {"code": "json_validate_failed", "message": "Bad JSON"}},
+            )
+        )
+        async with httpx.AsyncClient(transport=transport) as client:
+            await OpenAiCompatibleProvider(client, configured()).generate(llm_request())
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(run())
+    assert captured.value.code == "AI_INVALID_JSON"
+    assert captured.value.retryable is True
+
+
+def test_llm_other_bad_request_stays_permanent():
+    async def run():
+        transport = httpx.MockTransport(
+            lambda _: httpx.Response(400, json={"error": {"code": "invalid_request_error"}})
+        )
+        async with httpx.AsyncClient(transport=transport) as client:
+            await OpenAiCompatibleProvider(client, configured()).generate(llm_request())
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(run())
+    assert captured.value.code == "AI_PROVIDER_HTTP_400"
+    assert captured.value.retryable is False
+
+
 @pytest.mark.parametrize(
     ("status", "retryable"),
     [(400, False), (408, True), (425, True), (500, True)],
