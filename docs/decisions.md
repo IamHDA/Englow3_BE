@@ -459,7 +459,8 @@ và trường của `assessment`/full test (xem bước 7).
   `EXAM_PRODUCTIVE_SECTION`. Ghi chú chấm, bài mẫu, số từ tối thiểu nằm trên câu hỏi; ảnh
   biểu đồ Task 1 dùng chỗ ảnh sẵn có của part hoặc question set.
 - **Bài làm Writing/Speaking nằm trong `attempt_answers`** (đã có sẵn `text_answer`,
-  `audio_object_key`, `grading_status`, `feedback`); `exam` chỉ lưu band của mỗi bài để tính band
+  `audio_object_key`, `grading_status`; cột `feedback` chưa từng được dùng nên V135 đã bỏ, nhận xét nằm ở
+  `answer_gradings.report`); `exam` chỉ lưu band của mỗi bài để tính band
   section và band tổng. File ghi âm là media riêng của lượt thi, nên `exam` cấp vé tải lên.
 - **Đề của người học (`GET /api/exam-attempts/{id}/paper`) mang `taskType`** của câu Writing/Speaking (null ở câu khác) để màn kết quả
   gọi đúng tên tiêu chí đầu ("Task Achievement" cho TASK_1, "Task Response" cho TASK_2); vẫn không có ghi chú chấm hay bài mẫu.
