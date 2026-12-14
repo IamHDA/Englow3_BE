@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 class ExamAttemptTest {
@@ -70,5 +71,28 @@ class ExamAttemptTest {
 
         assertThat(attempt.isPastHandIn(lastChance)).isFalse();
         assertThat(attempt.isPastHandIn(lastChance.plusMillis(1))).isTrue();
+    }
+
+    @Test
+    void takesAnswersOnlyWhileOpenAndBeforeItsClockRunsOut() {
+        ExamAttempt attempt = ExamAttempt.start(bandScaledPaper(), UUID.randomUUID(), 80, NOW);
+
+        assertThat(attempt.isAcceptingAnswers(NOW.plusSeconds(7199))).isTrue();
+        assertThat(attempt.isAcceptingAnswers(NOW.plusSeconds(7200))).isFalse();
+        assertThatThrownBy(() -> attempt.requireAcceptingAnswers(NOW.plusSeconds(7200)))
+                .hasFieldOrPropertyWithValue("code", "ATTEMPT_EXPIRED");
+    }
+
+    @Test
+    void aScoredAttemptTakesNoMoreAnswersAndIsFinal() {
+        ExamAttempt attempt = ExamAttempt.start(bandScaledPaper(), UUID.randomUUID(), 80, NOW);
+        attempt.requireNotFinalized();
+
+        attempt.score(new BigDecimal("40"), 40, NOW.plusSeconds(600));
+
+        assertThat(attempt.isScored()).isTrue();
+        assertThat(attempt.isAcceptingAnswers(NOW.plusSeconds(601))).isFalse();
+        assertThatThrownBy(attempt::requireNotFinalized).hasFieldOrPropertyWithValue("code",
+                "ATTEMPT_ALREADY_FINALIZED");
     }
 }

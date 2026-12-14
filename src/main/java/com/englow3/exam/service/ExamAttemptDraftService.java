@@ -18,7 +18,6 @@ import com.englow3.exam.dto.command.SaveExamDraftCommand;
 import com.englow3.exam.dto.result.ExamDraftResult;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptDraft;
-import com.englow3.exam.entity.ExamAttemptStatus;
 import com.englow3.exam.helper.AttemptOwnership;
 import com.englow3.exam.helper.SubmissionGrader;
 import com.englow3.exam.query.ExamGradingQuery.GradingQuestion;
@@ -73,9 +72,7 @@ public class ExamAttemptDraftService {
                     "Answers of this attempt are saved one section at a time");
         }
         Instant now = clock.instant();
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS || !now.isBefore(attempt.getExpiresAt())) {
-            throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");
-        }
+        attempt.requireAcceptingAnswers(now);
         attempt.requireNotAbandoned(now, fullAttemptGrace);
         // ------------- [2]. Validate the answers -------------
         Map<UUID, GradingQuestion> questions = gradingQuery.load(attempt).stream()
@@ -93,7 +90,7 @@ public class ExamAttemptDraftService {
     public boolean heartbeat(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
         Instant now = clock.instant();
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS || !now.isBefore(attempt.getExpiresAt())) {
+        if (!attempt.isAcceptingAnswers(now)) {
             return false;
         }
         if (attempt.isAbandoned(now, fullAttemptGrace)) {

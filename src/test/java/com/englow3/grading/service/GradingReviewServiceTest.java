@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -74,8 +75,19 @@ class GradingReviewServiceTest {
         AnswerGrading grading = mock(AnswerGrading.class);
         when(grading.getAnswerId()).thenReturn(answerId);
         when(grading.getRevision()).thenReturn(revision);
+        checksRevision(grading, revision);
         when(answerGradingRepo.findById(gradingId)).thenReturn(Optional.of(grading));
         return grading;
+    }
+
+    /** The mock keeps the entity's revision check, so the service is seen to stop on a stale revision. */
+    private static void checksRevision(AnswerGrading grading, int revision) {
+        doAnswer(call -> {
+            if ((int) call.getArgument(0) != revision) {
+                throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
+            }
+            return null;
+        }).when(grading).requireRevision(anyInt());
     }
 
     private static String codeOf(Throwable thrown) {

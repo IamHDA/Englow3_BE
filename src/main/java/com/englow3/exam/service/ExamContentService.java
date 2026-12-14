@@ -297,10 +297,7 @@ public class ExamContentService {
     private static void validateQuestion(SectionType sectionType, QuestionCommand question, Set<String> setLabels) {
         // ------------- [1]. Type fits the section; the entity checks its own fields -------------
         requireQuestionTypeFitsSection(sectionType, question.questionType());
-        // Built only to run the entity's invariants before any row is deleted; the real row is made in createContent.
-        Question.create(UUID.randomUUID(), question.questionType(), question.content(), question.difficultyLevel(),
-                question.skillType(), question.questionCategory(), question.orderNo(), question.maxRawScore(),
-                question.explanation(), question.sourceQuestionId(), question.rubricNotes(), question.sampleAnswer(),
+        Question.requireFieldsFit(question.questionType(), question.rubricNotes(), question.sampleAnswer(),
                 question.minimumWords(), question.taskType());
 
         // ------------- [2]. Answer key: order numbers and the shape its type allows -------------

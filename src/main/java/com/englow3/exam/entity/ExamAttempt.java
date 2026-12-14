@@ -175,6 +175,28 @@ public class ExamAttempt {
                 && !now.isBefore(lastSeen().plus(grace));
     }
 
+    /** Answers are taken while the attempt is open and its clock has not run out. */
+    public boolean isAcceptingAnswers(Instant now) {
+        return status == ExamAttemptStatus.IN_PROGRESS && now.isBefore(expiresAt);
+    }
+
+    public void requireAcceptingAnswers(Instant now) {
+        if (!isAcceptingAnswers(now)) {
+            throw new ConflictException("ATTEMPT_EXPIRED", "Answers can only be saved before the deadline");
+        }
+    }
+
+    public boolean isScored() {
+        return status == ExamAttemptStatus.SCORED;
+    }
+
+    /** A whole hand-in is taken only while the attempt is open; a scored or closed one is final. */
+    public void requireNotFinalized() {
+        if (status != ExamAttemptStatus.IN_PROGRESS) {
+            throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
+        }
+    }
+
     public void requireNotAbandoned(Instant now, Duration grace) {
         if (isAbandoned(now, grace)) {
             throw new ConflictException("ATTEMPT_EXPIRED", "This sitting ended when it was left");
