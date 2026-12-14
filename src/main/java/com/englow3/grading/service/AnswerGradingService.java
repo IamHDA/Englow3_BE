@@ -123,7 +123,7 @@ public class AnswerGradingService implements AnswerGrader {
     @Transactional
     public UUID correct(CorrectGradingCommand command) {
         AnswerGrading latest = lockLatest(command.answerId());
-        requireRevision(latest, command.expectedRevision());
+        latest.requireRevision(command.expectedRevision());
         GradingRubric.Scored scored = GradingRubric.parseScored(mapper, latest.getSkill(), command.report());
         AnswerGrading correction = latest.correct(command.correctedBy(), scored.report(), scored.overall(),
                 command.note(), clock.instant());
@@ -165,10 +165,7 @@ public class AnswerGradingService implements AnswerGrader {
         if (!admin && !inQueueOf(command.assignedBy(), grading, held.isPresent(), holder)) {
             throw new ForbiddenException("This grading is not yours to assign");
         }
-        if (grading.getRevision() != command.expectedRevision()
-                || grading.getStatus() != AnswerGradingStatus.NEEDS_REVIEW) {
-            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
-        }
+        grading.requireAssignableAt(command.expectedRevision());
         // ------------- [4]. Check the chosen reviewer -------------
         UUID reviewerId = command.reviewerId();
         if (reviewerId == null) {
@@ -211,7 +208,7 @@ public class AnswerGradingService implements AnswerGrader {
         boolean admin = currentUser.hasRole(Roles.ADMIN);
         // ------------- [2]. Lock the grading and check the caller is responsible for it -------------
         AnswerGrading grading = lockLatest(command.answerId());
-        requireRevision(grading, command.expectedRevision());
+        grading.requireRevision(command.expectedRevision());
         Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
                 .findByGradingIdAndEndedAtIsNull(grading.getId());
         UUID responsible = held.isPresent() ? held.get().getReviewerId() : grading.getPromptAuthorId();
@@ -230,12 +227,6 @@ public class AnswerGradingService implements AnswerGrader {
     private AnswerGrading lockLatest(UUID answerId) {
         return answerGradingRepo.lockLatestByAnswerId(answerId)
                 .orElseThrow(() -> new NotFoundException("The answer has no grading"));
-    }
-
-    private static void requireRevision(AnswerGrading grading, int expectedRevision) {
-        if (grading.getRevision() != expectedRevision) {
-            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
-        }
     }
 
     private Grading grading(AnswerGrading grading) {

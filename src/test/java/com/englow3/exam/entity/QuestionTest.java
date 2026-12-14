@@ -158,4 +158,14 @@ class QuestionTest {
                     .isEqualTo("QUESTION_TASK_TYPE_NOT_ALLOWED");
         }
     }
+
+    /** The content check runs this on its own before any row of the old paper is deleted. */
+    @Test
+    void checksTheFieldsWithoutBuildingAQuestion() {
+        Question.requireFieldsFit(QuestionType.WRITTEN_RESPONSE, "notes", "sample", 250, ResponseTaskType.TASK_2);
+
+        assertThatThrownBy(() -> Question.requireFieldsFit(QuestionType.SINGLE_CHOICE, "notes", null, null, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasFieldOrPropertyWithValue("code", "QUESTION_PRODUCTIVE_FIELDS_NOT_ALLOWED");
+    }
 }

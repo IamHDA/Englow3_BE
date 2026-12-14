@@ -56,9 +56,7 @@ public class RoadmapPlanner {
     private boolean aiEnabled;
 
     public void requestFirstPlan(LearningRoadmap roadmap) {
-        if (roadmap.getStatus() != RoadmapStatus.GENERATING || roadmap.getPendingJobToken() == null) {
-            throw new ConflictException("ROADMAP_NOT_GENERATING", "This roadmap is not waiting for a first plan");
-        }
+        roadmap.requireAwaitingFirstPlan();
         requirePlannable(roadmap);
         String payload = payload(roadmap, roadmap.getPendingJobToken(), null)
                 .orElseThrow(() -> new ConflictException("ROADMAP_NO_CONTENT",

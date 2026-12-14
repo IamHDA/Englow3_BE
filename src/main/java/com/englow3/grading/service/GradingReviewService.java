@@ -18,7 +18,6 @@ import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.grading.repository.AnswerGradingRepository;
 import com.englow3.shared.error.BadRequestException;
-import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.ForbiddenException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.shared.security.CurrentUser;
@@ -91,9 +90,7 @@ public class GradingReviewService {
     private AnswerGrading requireRevision(UUID id, int revision) {
         AnswerGrading grading = answerGradingRepo.findById(id)
                 .orElseThrow(() -> new NotFoundException("Grading not found"));
-        if (grading.getRevision() != revision) {
-            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
-        }
+        grading.requireRevision(revision);
         return grading;
     }
 

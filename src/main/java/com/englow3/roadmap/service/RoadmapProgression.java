@@ -58,12 +58,8 @@ public class RoadmapProgression {
         // A lock query hands back the already-loaded instances unchanged: re-read them under the lock.
         entityManager.refresh(roadmap);
         entityManager.refresh(stage);
-        if (roadmap.getStatus() != RoadmapStatus.ACTIVE) {
-            throw new ConflictException("ROADMAP_NOT_ACTIVE", "This roadmap is not active");
-        }
-        if (stage.getStatus() != RoadmapStageStatus.CURRENT) {
-            throw new ConflictException("MILESTONE_NOT_CURRENT", "Only the current stage's milestone can be taken");
-        }
+        roadmap.requireActive();
+        stage.requireCurrent();
         RoadmapMilestone locked = milestoneRepo.findByIdForUpdate(milestoneId).orElseThrow(() -> notFound(milestoneId));
         entityManager.refresh(locked);
         return new MilestoneContext(roadmap, stage, locked);

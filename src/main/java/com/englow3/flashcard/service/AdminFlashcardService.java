@@ -100,10 +100,7 @@ public class AdminFlashcardService {
     @Transactional
     public FlashcardImportResult importCards(UUID setId, String json) {
         FlashcardSet set = requireSetForUpdate(setId);
-        if (set.getStatus() != FlashcardSetStatus.DRAFT) {
-            throw new ConflictException("FLASHCARD_SET_NOT_DRAFT",
-                    "Cards can only be imported into a draft set; this one is %s".formatted(set.getStatus()));
-        }
+        set.requireImportable();
 
         FlashcardImport.Report report = FlashcardImport.read(objectMapper, json);
         if (!report.isEmpty()) {
