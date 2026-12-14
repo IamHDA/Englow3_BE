@@ -106,6 +106,18 @@ public class LearningRoadmap extends BasePersistedEntity {
         return token != null && token.equals(pendingJobToken);
     }
 
+    public void requireActive() {
+        if (status != RoadmapStatus.ACTIVE) {
+            throw new ConflictException("ROADMAP_NOT_ACTIVE", "This roadmap is not active");
+        }
+    }
+
+    public void requireAwaitingFirstPlan() {
+        if (status != RoadmapStatus.GENERATING || pendingJobToken == null) {
+            throw new ConflictException("ROADMAP_NOT_GENERATING", "This roadmap is not waiting for a first plan");
+        }
+    }
+
     public boolean isAdjusting() {
         return status == RoadmapStatus.ACTIVE && pendingJobToken != null;
     }

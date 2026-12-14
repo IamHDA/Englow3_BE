@@ -290,4 +290,23 @@ class AnswerGradingTest {
                 .isInstanceOf(BadRequestException.class)
                 .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("REVIEW_NOTE_REQUIRED"));
     }
+
+    @Test
+    void refusesAnActionTakenOnAnOlderRevision() {
+        AnswerGrading grading = needsReview();
+        grading.requireRevision(1);
+
+        assertThatThrownBy(() -> grading.requireRevision(2)).isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "CONTENT_CHANGED");
+    }
+
+    @Test
+    void isAssignedOnlyWhileWaitingForAPersonAtTheSeenRevision() {
+        needsReview().requireAssignableAt(1);
+
+        assertThatThrownBy(() -> queued().requireAssignableAt(1)).hasFieldOrPropertyWithValue("code",
+                "CONTENT_CHANGED");
+        assertThatThrownBy(() -> needsReview().requireAssignableAt(2)).hasFieldOrPropertyWithValue("code",
+                "CONTENT_CHANGED");
+    }
 }

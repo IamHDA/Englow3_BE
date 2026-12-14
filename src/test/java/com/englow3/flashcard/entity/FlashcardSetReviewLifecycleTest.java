@@ -141,4 +141,12 @@ class FlashcardSetReviewLifecycleTest {
         assertThatThrownBy(set::restore).isInstanceOf(ConflictException.class)
                 .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("FLASHCARD_SET_NOT_ARCHIVED");
     }
+
+    @Test
+    void takesAnImportOnlyWhileADraft() {
+        draftSet().requireImportable();
+
+        assertThatThrownBy(() -> pendingSet().requireImportable()).isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "FLASHCARD_SET_NOT_DRAFT");
+    }
 }

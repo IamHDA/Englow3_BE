@@ -77,6 +77,12 @@ public class RoadmapStage extends BasePersistedEntity {
         return status != RoadmapStageStatus.REPLACED;
     }
 
+    public void requireCurrent() {
+        if (status != RoadmapStageStatus.CURRENT) {
+            throw new ConflictException("MILESTONE_NOT_CURRENT", "Only the current stage's milestone can be taken");
+        }
+    }
+
     public void open() {
         if (status != RoadmapStageStatus.LOCKED) {
             throw new ConflictException("ROADMAP_STAGE_NOT_LOCKED", "Only a locked stage can be opened");
