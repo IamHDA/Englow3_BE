@@ -61,4 +61,13 @@ class RoadmapStageTest {
         later.replace();
         assertThat(later.isInForce()).isFalse();
     }
+
+    @Test
+    void onlyTheCurrentStageTakesItsMilestone() {
+        current().requireCurrent();
+        RoadmapStage replaced = current();
+        replaced.replace();
+
+        assertThatThrownBy(replaced::requireCurrent).hasFieldOrPropertyWithValue("code", "MILESTONE_NOT_CURRENT");
+    }
 }

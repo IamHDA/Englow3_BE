@@ -121,4 +121,20 @@ class LearningRoadmapTest {
         assertThatThrownBy(() -> roadmap.changeGoal(null, CefrLevel.C1, null, 30)).hasFieldOrPropertyWithValue("code",
                 "ROADMAP_CLOSED");
     }
+
+    @Test
+    void waitsForItsFirstPlanOnlyWhileGenerating() {
+        generating(UUID.randomUUID()).requireAwaitingFirstPlan();
+
+        assertThatThrownBy(() -> active().requireAwaitingFirstPlan()).isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "ROADMAP_NOT_GENERATING");
+    }
+
+    @Test
+    void onlyAnActiveRoadmapTakesAMilestone() {
+        active().requireActive();
+
+        assertThatThrownBy(() -> generating(UUID.randomUUID()).requireActive()).isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "ROADMAP_NOT_ACTIVE");
+    }
 }

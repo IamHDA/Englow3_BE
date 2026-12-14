@@ -130,12 +130,10 @@ public class ExamAttemptScoringService {
         }
         // ------------- [2]. Already scored: return the result again -------------
         Instant now = clock.instant();
-        if (attempt.getStatus() == ExamAttemptStatus.SCORED) {
+        if (attempt.isScored()) {
             return scoredResult(attempt);
         }
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS) {
-            throw new ConflictException("ATTEMPT_ALREADY_FINALIZED", "This exam attempt has already been finalized");
-        }
+        attempt.requireNotFinalized();
         // ------------- [3]. Late or abandoned attempts score their saved draft, others what was sent -------------
         if (attempt.isPastHandIn(now)) {
             return scoreAttempt(attempt, storedAnswers(attempt.getId()), attempt.getExpiresAt());

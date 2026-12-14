@@ -81,6 +81,21 @@ public class AnswerGrading extends BasePersistedEntity {
         return grading;
     }
 
+    /** The caller acted on the revision it saw; a newer one means someone changed the grading meanwhile. */
+    public void requireRevision(int expectedRevision) {
+        if (revision != expectedRevision) {
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
+        }
+    }
+
+    /** Only a grading still waiting for a person, at the revision the caller saw, is handed to a reviewer. */
+    public void requireAssignableAt(int expectedRevision) {
+        requireRevision(expectedRevision);
+        if (status != AnswerGradingStatus.NEEDS_REVIEW) {
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
+        }
+    }
+
     public boolean completeByAi(String report, BigDecimal overall, String transcript, Instant now) {
         if (status != AnswerGradingStatus.QUEUED) {
             return false;

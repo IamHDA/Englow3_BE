@@ -231,6 +231,15 @@ public class FlashcardSet {
         }
     }
 
+    /** Cards are imported in bulk only into a catalogue set that has not left its draft yet. */
+    public void requireImportable() {
+        requireCatalogue();
+        if (status != FlashcardSetStatus.DRAFT) {
+            throw new ConflictException("FLASHCARD_SET_NOT_DRAFT",
+                    "Cards can only be imported into a draft set; this one is %s".formatted(status));
+        }
+    }
+
     public void requireAppendable(boolean callerIsAdministrator) {
         requireCatalogue();
         switch (status) {
