@@ -35,12 +35,11 @@ class ExamAttemptSweepQueryIntegrationTest extends PostgresIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
-                                           deadline_at, max_raw_score, question_count, mode)
+                                           sectioned, max_raw_score, question_count, mode)
                 values (:id, :exam, :user, :status, now() - interval '10 days',
-                        now() - interval '10 days' + make_interval(days => coalesce(:days, 0)) + interval '1 hour',
-                        case when :days is null then null
+                        case when :days is null then now() - interval '10 days' + interval '1 hour'
                              else now() - interval '10 days' + make_interval(days => :days) end,
-                        100, 10, 'FULL')
+                        :days is not null, 100, 10, 'FULL')
                 """).param("id", id).param("exam", exam()).param("user", new LearnerFixture(jdbc).learner())
                 .param("status", status).param("days", deadlineDaysAfterStart, java.sql.Types.INTEGER).update();
         return id;

@@ -1,5 +1,7 @@
 package com.englow3.exam.entity;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.time.Duration;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -22,17 +25,17 @@ class ExamAttemptSectionsTest {
     private static final Instant GRADES_DUE = DEADLINE.plus(ExamAttempt.GRADING_WINDOW);
     private static final int SECTION_SECONDS = 3600;
 
-    private static Exam paper(Integer windowSeconds) {
-        Exam exam = Exam.draft("IELTS Test", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("9.00"), null, UUID.randomUUID(), Instant.now());
-        if (windowSeconds != null) {
-            exam.allowSittingsOver(windowSeconds);
-        }
+    /** A paper whose sections add up to three hours. */
+    private static Exam paper() {
+        Exam exam = TestExams.lasting(10_800, Exam.draft("IELTS Test", "Four skills", ExamType.MOCK, null, null,
+                TargetLevel.B2, new BigDecimal("9.00"), null, UUID.randomUUID(), Instant.now()));
         return exam;
     }
 
     private static ExamAttempt attemptWithWindow() {
-        return ExamAttempt.start(paper(WINDOW_SECONDS), UUID.randomUUID(), 40, NOW);
+        Exam exam = paper();
+        return ExamAttempt.start(exam, UUID.randomUUID(), 40, exam.getMaxRawScore(), Duration.ofSeconds(WINDOW_SECONDS),
+                NOW);
     }
 
     private static AttemptSectionResult section(ExamAttempt attempt, SectionType type) {
@@ -62,24 +65,26 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
-    void anAttemptOfAPaperWithAWindowHasItsDeadlineAtTheEndOfIt() {
+    void anAttemptGivenAWindowIsSectionedAndEndsWithIt() {
         ExamAttempt attempt = attemptWithWindow();
 
-        assertThat(attempt.getDeadlineAt()).isEqualTo(DEADLINE);
+        assertThat(attempt.isSectioned()).isTrue();
+        assertThat(attempt.deadline()).isEqualTo(DEADLINE);
         assertThat(attempt.getExpiresAt()).isEqualTo(DEADLINE);
     }
 
     @Test
-    void anAttemptOfAPaperWithoutAWindowKeepsItsSingleClock() {
-        ExamAttempt attempt = ExamAttempt.start(paper(null), UUID.randomUUID(), 40, NOW);
+    void anAttemptWithoutAWindowKeepsItsSingleClockOfTheSectionsTotal() {
+        ExamAttempt attempt = ExamAttempt.start(paper(), UUID.randomUUID(), 40, NOW);
 
-        assertThat(attempt.getDeadlineAt()).isNull();
+        assertThat(attempt.isSectioned()).isFalse();
+        assertThat(attempt.deadline()).isNull();
         assertThat(attempt.getExpiresAt()).isEqualTo(NOW.plusSeconds(10_800));
     }
 
     @Test
     void settleLeavesASingleSittingToScoreAndExpire() {
-        ExamAttempt attempt = ExamAttempt.start(paper(null), UUID.randomUUID(), 40, NOW);
+        ExamAttempt attempt = ExamAttempt.start(paper(), UUID.randomUUID(), 40, NOW);
         List<AttemptSectionResult> sections = List.of(marked(attempt, SectionType.LISTENING));
 
         attempt.settle(sections, NOW.plusSeconds(10_800 * 100L));
@@ -416,8 +421,8 @@ class ExamAttemptSectionsTest {
     }
 
     @Test
-    void onlyAnAttemptWithADeadlineIsSectioned() {
-        Exam exam = paper(null);
+    void onlyAnAttemptStartedSectionedIsSectioned() {
+        Exam exam = paper();
         ExamAttempt single = ExamAttempt.start(exam, java.util.UUID.randomUUID(), 1, NOW);
         ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, java.util.UUID.randomUUID(),
                 java.util.Set.of(java.util.UUID.randomUUID()), 1, BigDecimal.TEN, 30, NOW);
@@ -761,7 +766,7 @@ class ExamAttemptSectionsTest {
     // ---- a practice of Writing or Speaking parts: sectioned, with its own expiry as the deadline ----
 
     private static ExamAttempt sectionedPractice(Integer limitSeconds) {
-        return ExamAttempt.startSectionedPractice(paper(null), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
+        return ExamAttempt.startSectionedPractice(paper(), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
                 BigDecimal.TEN, limitSeconds, NOW);
     }
 
@@ -770,7 +775,7 @@ class ExamAttemptSectionsTest {
         ExamAttempt practice = sectionedPractice(null);
 
         assertThat(practice.isPractice()).isTrue();
-        assertThat(practice.getDeadlineAt()).isEqualTo(NOW.plus(ExamAttempt.UNTIMED_PRACTICE_WINDOW))
+        assertThat(practice.deadline()).isEqualTo(NOW.plus(ExamAttempt.UNTIMED_PRACTICE_WINDOW))
                 .isEqualTo(practice.getExpiresAt());
         assertThat(practice.isAbandoned(NOW.plusSeconds(86_000), java.time.Duration.ofMinutes(2))).isFalse();
     }
@@ -779,15 +784,15 @@ class ExamAttemptSectionsTest {
     void aTimedSectionedPracticeHasTheLearnersLimitAsDeadline() {
         ExamAttempt practice = sectionedPractice(900);
 
-        assertThat(practice.getDeadlineAt()).isEqualTo(NOW.plusSeconds(900)).isEqualTo(practice.getExpiresAt());
+        assertThat(practice.deadline()).isEqualTo(NOW.plusSeconds(900)).isEqualTo(practice.getExpiresAt());
     }
 
     @Test
     void aPracticeHandedInWholeKeepsNoDeadline() {
-        ExamAttempt practice = ExamAttempt.startPractice(paper(null), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
+        ExamAttempt practice = ExamAttempt.startPractice(paper(), UUID.randomUUID(), List.of(UUID.randomUUID()), 1,
                 BigDecimal.ONE, 900, NOW);
 
-        assertThat(practice.getDeadlineAt()).isNull();
+        assertThat(practice.deadline()).isNull();
         assertThat(practice.getExpiresAt()).isEqualTo(NOW.plusSeconds(900));
     }
 

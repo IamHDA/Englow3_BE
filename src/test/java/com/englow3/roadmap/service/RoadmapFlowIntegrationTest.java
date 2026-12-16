@@ -318,9 +318,9 @@ class RoadmapFlowIntegrationTest extends PostgresIntegrationTest {
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""
                 insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
-                                           deadline_at, submitted_at, max_raw_score, question_count, mode)
+                                           sectioned, submitted_at, max_raw_score, question_count, mode)
                 values (:id, :exam, :user, 'AWAITING_GRADES', now() - interval '1 hour', now() + interval '1 day',
-                        now() + interval '1 day', now(), 9, 1, 'PRACTICE')
+                        true, now(), 9, 1, 'PRACTICE')
                 """).param("id", attempt).param("exam", paper).param("user", learner).update();
         jdbc.sql("insert into exam_attempt_parts (exam_attempt_id, section_part_id) values (:attempt, :part)")
                 .param("attempt", attempt).param("part", task1).update();

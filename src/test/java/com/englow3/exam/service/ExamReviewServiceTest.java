@@ -1,5 +1,7 @@
 package com.englow3.exam.service;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,50 +99,19 @@ class ExamReviewServiceTest {
     }
 
     private static Exam productiveDraft() {
-        return Exam.draft("English Writing 1", "General English", ExamType.PLACEMENT, null, null, TargetLevel.B1, 3600,
-                new BigDecimal("200.00"), null, UUID.randomUUID(), Instant.now());
-    }
-
-    /** The author sets a Writing or Speaking clock; a section without one is refused at every step, never filled in. */
-    @Test
-    void refusesEveryStepWhileAWritingOrSpeakingSectionHasNoClockOfItsOwn() {
-        Exam draft = productiveDraft();
-        draft.allowSittingsOver(7 * 24 * 3600);
-        Exam pending = productiveDraft();
-        pending.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
-        for (Exam exam : List.of(draft, pending)) {
-            when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
-            when(examRepo.countSections(exam.getId())).thenReturn(2L);
-            when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
-            when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
-            when(examRepo.countProductiveSections(exam.getId())).thenReturn(2L);
-            when(examRepo.findProductiveSectionTypesWithoutClock(exam.getId()))
-                    .thenReturn(List.of(SectionType.WRITING, SectionType.SPEAKING));
-        }
-
-        for (var step : List.<org.junit.jupiter.api.function.Executable> of(
-                () -> service.submitForReview(new SubmitExamForReviewCommand(draft.getId())),
-                () -> service.publish(new PublishExamCommand(draft.getId())),
-                () -> service.approve(new ApproveExamCommand(pending.getId())))) {
-            assertThatThrownBy(step::execute).isInstanceOf(ConflictException.class)
-                    .hasMessageContaining("WRITING, SPEAKING").extracting(e -> ((ConflictException) e).getCode())
-                    .isEqualTo("EXAM_SECTION_TIME_REQUIRED");
-        }
-        assertThat(draft.getStatus()).isEqualTo(ExamStatus.DRAFT);
-        assertThat(pending.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
+        return TestExams.lasting(3600, Exam.draft("English Writing 1", "General English", ExamType.PLACEMENT, null,
+                null, TargetLevel.B1, new BigDecimal("200.00"), null, UUID.randomUUID(), Instant.now()));
     }
 
     /** No certificate, or not a mock: the section clocks are the author's, and the IELTS blueprint is not consulted. */
     @Test
     void aPaperOutsideTheIeltsBlueprintPublishesOnceItsProductiveSectionsHaveClocks() {
         Exam exam = productiveDraft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(1L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(2L);
         when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
         when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
-        when(examRepo.findProductiveSectionTypesWithoutClock(exam.getId())).thenReturn(List.of());
 
         assertThat(service.publish(new PublishExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.PUBLISHED);
         org.mockito.Mockito.verifyNoInteractions(blueprint);
@@ -150,7 +121,6 @@ class ExamReviewServiceTest {
     @Test
     void refusesAToeicPaperWithAWritingOrSpeakingSection() {
         Exam exam = AdminExamServiceTest.draft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(3L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
@@ -164,44 +134,8 @@ class ExamReviewServiceTest {
     }
 
     @Test
-    void refusesToSendForReviewOrPublishAPaperWithAWritingOrSpeakingSectionAndNoSubmissionWindow() {
-        Exam exam = productiveDraft();
-        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
-        when(examRepo.countSections(exam.getId())).thenReturn(2L);
-        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
-        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
-        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
-
-        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
-        assertThatThrownBy(() -> service.publish(new PublishExamCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
-        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
-    }
-
-    /** The sections are read again at approval; one added since the paper was sent without a window is refused. */
-    @Test
-    void refusesToApproveAPaperThatHasSinceGainedAWritingOrSpeakingSectionWithoutASubmissionWindow() {
-        Exam exam = productiveDraft();
-        exam.submitForReview(2, 200, new BigDecimal("200.00"), List.of(), 0, CLOCK.instant());
-        when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
-        when(examRepo.countSections(exam.getId())).thenReturn(2L);
-        when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
-        when(examRepo.sumSectionScores(exam.getId())).thenReturn(new BigDecimal("200.00"));
-        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
-
-        assertThatThrownBy(() -> service.approve(new ApproveExamCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
-        assertThat(exam.getStatus()).isEqualTo(ExamStatus.PENDING_REVIEW);
-    }
-
-    @Test
     void takesAPaperWithAWritingOrSpeakingSectionAndASubmissionWindowThroughReviewAndPublication() {
         Exam exam = productiveDraft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
@@ -217,7 +151,6 @@ class ExamReviewServiceTest {
     @Test
     void refusesAPaperWhoseProductiveQuestionHasNoTaskTypeEvenWithAWindow() {
         Exam exam = productiveDraft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
@@ -260,7 +193,6 @@ class ExamReviewServiceTest {
     @Test
     void dropsEveryAuthorsAutosaveDraftOnceThePaperIsSentForReview() {
         Exam exam = productiveDraft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);
@@ -275,7 +207,6 @@ class ExamReviewServiceTest {
     @Test
     void dropsEveryAuthorsAutosaveDraftOnceThePaperIsPublishedStraightFromDraft() {
         Exam exam = productiveDraft();
-        exam.allowSittingsOver(7 * 24 * 3600);
         when(examRepo.findByIdForUpdate(exam.getId())).thenReturn(Optional.of(exam));
         when(examRepo.countSections(exam.getId())).thenReturn(2L);
         when(examRepo.countQuestions(exam.getId())).thenReturn(200L);

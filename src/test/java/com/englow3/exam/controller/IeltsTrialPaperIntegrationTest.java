@@ -269,13 +269,14 @@ class IeltsTrialPaperIntegrationTest extends PostgresIntegrationTest {
 
         reviews.submitForReview(new SubmitExamForReviewCommand(examId));
         SignedIn.as(jdbc, admin, "ADMIN");
-        assertThat(reviews.approve(new ApproveExamCommand(examId)).status()).isEqualTo(ExamStatus.PUBLISHED);
+        var approved = reviews.approve(new ApproveExamCommand(examId));
+        assertThat(approved.status()).isEqualTo(ExamStatus.PUBLISHED);
+        // The paper runs as long as its four section clocks add up to.
+        assertThat(approved.durationSeconds()).isEqualTo(1920 + 3600 + 3600 + 840);
 
         var saved = exams.authoring(examId).getBody();
         assertThat(saved.content().sections().stream().map(s -> s.sectionType()).toList())
                 .containsExactly(SectionType.LISTENING, SectionType.READING, SectionType.WRITING, SectionType.SPEAKING);
-        assertThat(saved.metadata().submissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
-        assertThat(saved.metadata().durationSeconds()).isEqualTo(1920 + 3600 + 3600 + 840);
         var writing = saved.content().sections().get(2);
         assertThat(writing.parts().get(0).questionSets().get(0).imageObjectKey()).isEqualTo(chartKey);
         assertThat(writing.parts().get(1).questionSets().get(0).imageObjectKey()).isNull();

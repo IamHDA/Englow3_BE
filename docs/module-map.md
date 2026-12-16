@@ -103,10 +103,15 @@ answers, and section results.
   scheduled, idempotent finalizer grades only the last accepted snapshot when a
   browser is absent; result reads also finalize expired live attempts, and later
   client answers never enter the graded snapshot.
-- **Sections of a windowed attempt (D-EXAM-1 step 3, in progress):** a paper whose draft carries
-  `submission_window_seconds` (1 hour to 30 days, `Exam.allowSittingsOver`) gives its FULL attempts a `deadline_at`
-  and one waiting `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
-  (clock from `exam_sections.time_limit_seconds`, else the paper's duration), submits (a Listening or Reading section's
+- **Exam timing (V136):** an author sets one clock, `exam_sections.time_limit_seconds` (NOT NULL, above 0). A paper's
+  duration is not stored: `Exam.durationSeconds` is a `@Formula` summing its sections. A FULL attempt of a paper with a
+  Writing or Speaking section (`ExamRepository.countProductiveSections`) is sectioned (`exam_attempts.sectioned`) and
+  ends `app.exam.submission-window` (default `P7D`) after it starts; any other FULL attempt runs one clock of the
+  paper's duration. `expires_at` is the one end of every attempt; `ExamAttempt.deadline()` (the API's `deadlineAt`) is
+  `expires_at` for a sectioned attempt and null otherwise.
+- **Sections of a sectioned attempt (D-EXAM-1 step 3):** a sectioned FULL attempt gets one waiting
+  `attempt_section_results` row per section type from the start. `ExamAttemptSectionService` opens
+  (clock from `exam_sections.time_limit_seconds`), submits (a Listening or Reading section's
   answers, graded by `helper.SubmissionGrader` over `AnswerKey`; Writing and Speaking below) or skips a section under
   the attempt's row lock (`ExamAttemptRepository.findByIdForUpdate`, which every attempt writer uses; the optimistic
   `exam_attempts.version` was dropped in V129), then calls `ExamAttempt.settle`; endpoints are
@@ -144,11 +149,11 @@ answers, and section results.
   section by section through the machinery above, not a second engine; a practice of Listening and Reading parts only is
   unchanged (no section rows, no deadline, submitted whole and scored at once).
   - **Sections:** one `attempt_section_results` row for each skill the chosen parts belong to, each totalled over the
-    chosen parts' questions only, waiting to be opened in any order. `deadline_at` is the practice's own expiry (the
+    chosen parts' questions only, waiting to be opened in any order. `expires_at` is the practice's own expiry (the
     learner's limit, or `UNTIMED_PRACTICE_WINDOW`), and it *is* every section's clock: `ExamAttempt.openSection` gives
     a practice's section the practice's expiry, never the paper's per-section limit, so "no limit" shows no countdown
     and a chosen hour covers all the chosen parts (2026-12-05); so settling, the sweeper, marks and the grading window need no change. Whether an attempt
-    is sectioned is still `deadline_at is not null`, and the start response lists `sections` as it does for a windowed
+    is sectioned is `exam_attempts.sectioned`, and the start response lists `sections` as it does for a windowed
     attempt (the parts named as for any practice); no new field or mode.
   - **The part filter** lives in one place, `ExamGradingQuery.load(ExamAttempt)`: the whole paper, or a practice's chosen
     parts. Section rows, hand-in, recording tickets, the sweep, taking in marks, draft validation, scoring and the review
@@ -299,8 +304,7 @@ answers, and section results.
 - **IELTS mock-test content (D-EXAM-1 step 4):** one `MOCK` IELTS paper holds all four skills, and its authoring JSON
   is built in one place, `ai_service/app/generation/ielts/build.py`: Listening, Reading, Writing (`scoredByCriteria`,
   3600 s, Task 1 and Task 2 as one `WRITTEN_RESPONSE` question each, 10 and 20 marks) and Speaking (840 s, Part 1-3 as
-  one `SPOKEN_RESPONSE` question each, 10 marks), a seven-day `submissionWindowSeconds`, `durationSeconds` the sum of the
-  four section clocks. The offline loader (`scripts/load_ielts_trial.py`) takes that JSON as it is and attaches the
+  one `SPOKEN_RESPONSE` question each, 10 marks); the paper's duration and hand-in window come from the backend. The offline loader (`scripts/load_ielts_trial.py`) takes that JSON as it is and attaches the
   media afterwards: the Listening audio on the parts and the Writing Task 1 chart as `imageObjectKey` of the question set
   holding the `TASK_1` question. The server no longer writes papers with AI (V125 dropped `generation_requests`), so the
   offline generator is the only producer. The committed trial paper is
@@ -370,10 +374,8 @@ answers, and section results.
   `Question.create` requires the task type on a productive question and refuses it on any other, and CHECKs on
   `questions` back it up (V110 leaves the column nullable for drafts saved before it existed). The Task 1 chart is the
   image of the part or question set. A paper with a Writing or Speaking section is sent for review, approved and published
-  like any other, once it has a submission window (`Exam.requireSittable` refuses it without one: `EXAM_PRODUCTIVE_NEEDS_WINDOW`,
-  fed by `ExamRepository.countProductiveSections`), every Writing or Speaking section has a clock of its own (the author sets
-  `time_limit_seconds`, the system never fills it in: `EXAM_SECTION_TIME_REQUIRED` lists the section types, checked by
-  `ExamReviewService` from `ExamRepository.findProductiveSectionTypesWithoutClock`) and every written or spoken question has its task type
+  like any other (every section carries a clock since V136, and the submission window is configuration, not the
+  paper's) once every written or spoken question has its task type
   (`QuestionRepository.findIncompleteQuestionOrderNos` reports one without as `EXAM_HAS_INCOMPLETE_QUESTION`; such a
   question has no options or answers to be incomplete in). TOEIC is Listening and Reading only: a TOEIC paper with a Writing or
   Speaking section is refused (`EXAM_TOEIC_LISTENING_READING_ONLY`, in `Exam.requireSittable`). The IELTS Writing and Speaking rules
@@ -414,8 +416,7 @@ answers, and section results.
 
 Publication uses `ExamBlueprintQuery`/`ExamBlueprint` for complete IELTS/TOEIC mock
 structure, required audio/passage references and section times. Writing and Speaking parts are not counted among the
-seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks, which for a Listening +
-Reading paper is what it was. An IELTS mock may add one Writing and one Speaking section (`EXAM_BLUEPRINT_INVALID`, the
+seven Listening and Reading parts, and the paper's duration is the sum of its sections' clocks (no longer stored, so there is nothing to compare). An IELTS mock may add one Writing and one Speaking section (`EXAM_BLUEPRINT_INVALID`, the
 message names the rule): Writing runs exactly 3600 s and holds exactly one `TASK_1` and one `TASK_2` question; Speaking runs
 660-840 s (11-14 minutes) and holds at least one `PART_1`, `PART_2` and `PART_3` question. Tasks and parts are told apart by
 `questions.task_type` (`ExamBlueprintQuery.Part.taskTypes`), never by title or order number. Uploaded asset bytes

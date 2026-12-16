@@ -49,7 +49,7 @@ class WindowedAttemptRoadmapIntegrationTest extends PostgresIntegrationTest {
         ExamFixture exams = new ExamFixture(jdbc);
         paper = exams.publishedExam("Windowed level check " + learner, learner);
         jdbc.sql("""
-                update exams set exam_type = 'LEVEL_CHECK', published_at = now(), submission_window_seconds = 604800
+                update exams set exam_type = 'LEVEL_CHECK', published_at = now()
                  where id = :id
                 """).param("id", paper).update();
         choiceSection(exams, 1, "READING");

@@ -51,8 +51,10 @@ public class ExamAttempt {
     @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
 
-    @Column(name = "deadline_at", updatable = false)
-    private Instant deadlineAt;
+    // Handed in section by section, each on its own clock, until expiresAt; set when its parts hold Writing or
+    // Speaking.
+    @Column(nullable = false, updatable = false)
+    private boolean sectioned;
 
     @Column(name = "submitted_at")
     private Instant submittedAt;
@@ -105,10 +107,12 @@ public class ExamAttempt {
     }
 
     public static ExamAttempt start(Exam exam, UUID userId, int questionCount, Instant now) {
-        return start(exam, userId, questionCount, exam.getMaxRawScore(), now);
+        return start(exam, userId, questionCount, exam.getMaxRawScore(), null, now);
     }
 
-    public static ExamAttempt start(Exam exam, UUID userId, int questionCount, BigDecimal maxRawScore, Instant now) {
+    /** A null submission window is one sitting on the paper's clock; otherwise sections are handed in within it. */
+    public static ExamAttempt start(Exam exam, UUID userId, int questionCount, BigDecimal maxRawScore,
+            Duration submissionWindow, Instant now) {
         // ------------- [1]. A full attempt timed by the paper's duration -------------
         ExamAttempt attempt = new ExamAttempt();
         attempt.id = UUID.randomUUID();
@@ -122,10 +126,10 @@ public class ExamAttempt {
         attempt.mode = ExamAttemptMode.FULL;
         attempt.timeLimitSeconds = exam.getDurationSeconds();
         attempt.lastSeenAt = now;
-        // ------------- [2]. A paper with a submission window ends at that window instead -------------
-        if (exam.getSubmissionWindowSeconds() != null) {
-            attempt.deadlineAt = now.plusSeconds(exam.getSubmissionWindowSeconds());
-            attempt.expiresAt = attempt.deadlineAt;
+        // ------------- [2]. A sectioned sitting ends at its submission window instead -------------
+        if (submissionWindow != null) {
+            attempt.sectioned = true;
+            attempt.expiresAt = now.plus(submissionWindow);
         }
         return attempt;
     }
@@ -156,7 +160,7 @@ public class ExamAttempt {
     public static ExamAttempt startSectionedPractice(Exam exam, UUID userId, Collection<UUID> partIds,
             int questionCount, BigDecimal maxRawScore, Integer timeLimitSeconds, Instant now) {
         ExamAttempt attempt = startPractice(exam, userId, partIds, questionCount, maxRawScore, timeLimitSeconds, now);
-        attempt.deadlineAt = attempt.expiresAt;
+        attempt.sectioned = true;
         return attempt;
     }
 
@@ -207,9 +211,13 @@ public class ExamAttempt {
         return mode == ExamAttemptMode.PRACTICE;
     }
 
-    // Only a sectioned attempt gets a deadline, so the deadline is what marks it as sectioned.
     public boolean isSectioned() {
-        return deadlineAt != null;
+        return sectioned;
+    }
+
+    /** The time by which a sectioned attempt must have every section in; null for a single sitting. */
+    public Instant deadline() {
+        return sectioned ? expiresAt : null;
     }
 
     public boolean matches(ExamAttemptMode requestedMode, Set<UUID> requestedParts, Integer requestedLimitSeconds) {
@@ -265,7 +273,7 @@ public class ExamAttempt {
     public void openSection(AttemptSectionResult section, int limitSeconds, Instant now) {
         requireBeforeDeadline(now);
         Instant clockEnd = isPractice() ? expiresAt : now.plusSeconds(limitSeconds);
-        section.open(now, deadlineAt != null && deadlineAt.isBefore(clockEnd) ? deadlineAt : clockEnd);
+        section.open(now, expiresAt.isBefore(clockEnd) ? expiresAt : clockEnd);
     }
 
     /**
@@ -394,7 +402,7 @@ public class ExamAttempt {
         // ------------- [4]. A section is missing: expire once the deadline has passed and no draft waits -------------
         if (!allRequiredSectionsIn(sections)) {
             // A section still open past its clock waits for the sweep to hand in its draft before the attempt closes.
-            if (!now.isBefore(deadlineAt) && sections.stream().noneMatch(section -> section.isOverdue(now))) {
+            if (!now.isBefore(expiresAt) && sections.stream().noneMatch(section -> section.isOverdue(now))) {
                 status = ExamAttemptStatus.EXPIRED;
             }
             return;
@@ -448,7 +456,7 @@ public class ExamAttempt {
 
     private void requireBeforeDeadline(Instant now) {
         requireInProgress();
-        if (deadlineAt != null && !now.isBefore(deadlineAt)) {
+        if (sectioned && !now.isBefore(expiresAt)) {
             throw new ConflictException("ATTEMPT_DEADLINE_PASSED", "The deadline to open a section has passed");
         }
     }

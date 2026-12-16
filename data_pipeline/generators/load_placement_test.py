@@ -401,9 +401,9 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
         return False
     cur.execute(
         f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
-                        target_level, duration_seconds, max_raw_score, pass_score, status,
+                        target_level, max_raw_score, pass_score, status,
                         created_by_user_id, published_at)
-                    values (%s, %s, %s, 'PLACEMENT', null, null, null, 1500, %s, null, %s, ({author_sql}),
+                    values (%s, %s, %s, 'PLACEMENT', null, null, null, %s, null, %s, ({author_sql}),
                             case when %s = 'PUBLISHED' then now() end)""",
         (
             exam["id"],
@@ -416,8 +416,9 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
         ),
     )
     cur.execute(
-        """insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria)
-                   values (%(id)s, %(exam_id)s, 'READING', 1, %(max_raw_score)s, false)""",
+        """insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria,
+                                      time_limit_seconds)
+                   values (%(id)s, %(exam_id)s, 'READING', 1, %(max_raw_score)s, false, 1500)""",
         rows["section"],
     )
     for r in rows["parts"]:

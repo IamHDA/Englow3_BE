@@ -132,6 +132,8 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
                 .param("id", UUID.randomUUID()).param("u", learner).update();
         var papers = new ExamFixture(jdbc);
         UUID exam = papers.publishedExam("Placement " + learner, learner);
+        // A published paper has a section, and its clock is the paper's.
+        papers.section(exam, 1, "READING");
         SignedIn.as(jdbc, learner);
         UUID old = exams.start(exam).id();
         // Both callbacks can refer to one exam attempt; the measurement timestamp still fences the older one.

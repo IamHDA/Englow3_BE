@@ -545,9 +545,9 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
         UUID attempt = UUID.randomUUID();
         jdbc.sql("""
                 insert into exam_attempts (id, exam_id, user_id, status, started_at,
-                                           expires_at, deadline_at, submitted_at, max_raw_score, question_count,
+                                           expires_at, sectioned, submitted_at, max_raw_score, question_count,
                                            mode)
-                values (:id, :examId, :userId, 'AWAITING_GRADES', :startedAt, :deadline, :deadline,
+                values (:id, :examId, :userId, 'AWAITING_GRADES', :startedAt, :deadline, true,
                         :submittedAt, 9, 1, 'PRACTICE')
                 """).param("id", attempt).param("examId", exam).param("userId", user)
                 .param("startedAt", SqlTime.at(submittedAt.minusSeconds(600)))
@@ -578,9 +578,9 @@ class DailyPathQueryIntegrationTest extends PostgresIntegrationTest {
     private void examAttempt(UUID userId, String status, Instant submittedAt) {
         UUID examId = UUID.randomUUID();
         jdbc.sql("""
-                insert into exams (id, title, description, exam_type, target_level, duration_seconds,
+                insert into exams (id, title, description, exam_type, target_level,
                                    max_raw_score, pass_score, status, created_by_user_id)
-                values (:id, 'Mock paper', '', 'MOCK', 'B1', 3600, 200, 100, 'PUBLISHED', :authorId)
+                values (:id, 'Mock paper', '', 'MOCK', 'B1', 200, 100, 'PUBLISHED', :authorId)
                 """).param("id", examId).param("authorId", userId).update();
 
         jdbc.sql("""

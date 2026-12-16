@@ -11,8 +11,7 @@ public record SaveAuthoringCommand(UUID id, Long version, CreateExamCommand meta
         var m = r.metadata();
         return new SaveAuthoringCommand(id, r.version(),
                 new CreateExamCommand(m.title(), m.description(), m.examType(), m.certificateType(),
-                        m.certificateVariant(), m.targetLevel(), m.durationSeconds(), m.maxRawScore(), m.passScore(),
-                        m.submissionWindowSeconds(), m.learningPurpose()),
+                        m.certificateVariant(), m.targetLevel(), m.maxRawScore(), m.passScore(), m.learningPurpose()),
                 UpdateExamContentCommand.of(id, r.content()));
     }
 }

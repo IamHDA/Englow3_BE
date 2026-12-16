@@ -7,10 +7,8 @@
     "certificateVariant": "ACADEMIC",
     "targetLevel": "B2",
     "description": "AI-written IELTS Academic four-skill mock test. Review every answer and task before approving.",
-    "durationSeconds": 9960,
     "maxRawScore": 140,
-    "passScore": null,
-    "submissionWindowSeconds": 604800
+    "passScore": null
   },
   "content": {
     "sections": [

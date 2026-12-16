@@ -137,7 +137,7 @@ public class ExamAttemptSectionService {
         attempt.requireTurn(section, inPaperOrder(paperOrder, sections), clock.instant());
         requireGradingAllowance(attempt, section);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
-                .map(ExamSection::getTimeLimitSeconds).orElse(exam.getDurationSeconds());
+                .orElseThrow().getTimeLimitSeconds();
         attempt.openSection(section, limitSeconds, clock.instant());
         return sitting(attempt, sections);
     }
@@ -258,8 +258,8 @@ public class ExamAttemptSectionService {
         boolean open = attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS
                 || attempt.getStatus() == ExamAttemptStatus.AWAITING_GRADES;
         return new SectionSittingResult(attempt.getId(), exam.getId(), exam.getTitle(), attempt.getStatus(),
-                attempt.isSectioned(), attempt.getMode(), attempt.getTimeLimitSeconds(), attempt.getDeadlineAt(),
-                attempt.isSectioned() ? attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW) : null,
+                attempt.isSectioned(), attempt.getMode(), attempt.getTimeLimitSeconds(), attempt.deadline(),
+                attempt.isSectioned() ? attempt.getExpiresAt().plus(ExamAttempt.GRADING_WINDOW) : null,
                 draft.map(ExamAttemptDraft::getRevision).orElse(0L),
                 draft.map(found -> DraftAnswers.read(mapper, found.getAnswers())).orElse(List.of()), states, answers,
                 attempt.getConvertedScore(), attempt.getConvertedScore() == null && open);

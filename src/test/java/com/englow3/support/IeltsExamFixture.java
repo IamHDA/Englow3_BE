@@ -12,7 +12,7 @@ public final class IeltsExamFixture {
         var exams = new ExamFixture(jdbc);
         var questions = new ArrayList<UUID>();
         jdbc.sql(
-                "update exams set certificate_type='IELTS',certificate_variant='ACADEMIC',duration_seconds=5520,max_raw_score=80 where id=:id")
+                "update exams set certificate_type='IELTS',certificate_variant='ACADEMIC',max_raw_score=80 where id=:id")
                 .param("id", examId).update();
         for (String skill : List.of("LISTENING", "READING")) {
             boolean listening = skill.equals("LISTENING");

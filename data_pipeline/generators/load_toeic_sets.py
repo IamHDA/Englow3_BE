@@ -154,15 +154,17 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
     if cur.fetchone():
         return False
     cur.execute(f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
-                        target_level, duration_seconds, max_raw_score, pass_score, status,
+                        target_level, max_raw_score, pass_score, status,
                         created_by_user_id, published_at)
-                    values (%s, %s, %s, 'MOCK', 'TOEIC', 'LR', 'B1', 7200, %s, null, %s, ({author_sql}),
+                    values (%s, %s, %s, 'MOCK', 'TOEIC', 'LR', 'B1', %s, null, %s, ({author_sql}),
                             case when %s = 'PUBLISHED' then now() end)""",
                 (exam["id"], exam["title"], exam["description"], exam["max_raw_score"], status, status))
     for r in rows["sections"]:
+        # TOEIC runs 45 minutes of Listening and 75 of Reading; the paper's two hours are their sum.
         cur.execute("""insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score,
-                           is_scored_by_criteria) values (%(id)s, %(exam_id)s, %(section_type)s, %(order_no)s,
-                           %(max_raw_score)s, false)""", r)
+                           is_scored_by_criteria, time_limit_seconds) values (%(id)s, %(exam_id)s, %(section_type)s,
+                           %(order_no)s, %(max_raw_score)s, false, %(seconds)s)""",
+                    {**r, "seconds": 2700 if r["section_type"] == "LISTENING" else 4500})
     for r in rows["parts"]:
         cur.execute("""insert into section_parts (id, exam_section_id, order_no, title)
                        values (%(id)s, %(exam_section_id)s, %(order_no)s, %(title)s)""", r)

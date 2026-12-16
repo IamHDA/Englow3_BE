@@ -9,6 +9,6 @@ import com.englow3.exam.entity.ExamType;
 import com.englow3.exam.entity.TargetLevel;
 
 public record CreateExamCommand(String title, String description, ExamType examType, CertificateType certificateType,
-        CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
-        BigDecimal passScore, Integer submissionWindowSeconds, ExamPurpose learningPurpose) {
+        CertificateVariant certificateVariant, TargetLevel targetLevel, BigDecimal maxRawScore, BigDecimal passScore,
+        ExamPurpose learningPurpose) {
 }

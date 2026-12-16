@@ -22,7 +22,7 @@ class ExamImportValidationTest {
     void rejectsScoresThatWouldBeRoundedOrOverflowTheDatabase() {
         try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
             var request = new com.englow3.exam.dto.request.CreateExamRequest("Import", "Description", ExamType.MOCK,
-                    null, null, TargetLevel.A1, 600, new BigDecimal("1000000"), new BigDecimal("1.25"), null, null);
+                    null, null, TargetLevel.A1, new BigDecimal("1000000"), new BigDecimal("1.25"), null);
             assertThat(factory.getValidator().validate(request)).extracting(v -> v.getPropertyPath().toString())
                     .containsExactlyInAnyOrder("maxRawScore", "passScore");
         }
@@ -39,7 +39,7 @@ class ExamImportValidationTest {
         var service = new AdminExamService(repo, query, users, mock(AuthoringDrafts.class), urls, "exams", content,
                 Duration.ofHours(1), Clock.systemUTC());
         var metadata = new CreateExamCommand("Import preview", "Description", ExamType.MOCK, null, null, TargetLevel.A1,
-                600, BigDecimal.ONE, null, null, null);
+                BigDecimal.ONE, null, null);
         service.validateAuthoring(
                 new SaveAuthoringCommand(null, 0L, metadata, new UpdateExamContentCommand(null, List.of())));
         verify(content).validateContent(any(UpdateExamContentCommand.class));

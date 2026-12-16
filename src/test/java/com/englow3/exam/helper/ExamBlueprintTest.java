@@ -21,7 +21,7 @@ class ExamBlueprintTest {
 
     @Test
     void acceptsACompleteAcademicPaper() {
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, ielts())).doesNotThrowAnyException();
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, ielts())).doesNotThrowAnyException();
     }
 
     @Test
@@ -30,19 +30,14 @@ class ExamBlueprintTest {
         var p = parts.get(0);
         parts.set(0, new Part(p.sectionId(), p.skill(), p.timeLimitSeconds(), p.orderNo(), p.questionCount(),
                 p.maxRawScore(), false, true));
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, parts))
-                .hasMessageContaining("audio");
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, parts)).hasMessageContaining("audio");
     }
 
     @Test
-    void refusesMissingPartsAndWrongTime() {
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, ielts().subList(0, 6)))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 3600, ielts()))
+    void refusesMissingParts() {
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, ielts().subList(0, 6)))
                 .isInstanceOf(RuntimeException.class);
     }
-
-    private static final int FOUR_SKILL_DURATION = 5520 + 3600 + 840;
 
     /** An IELTS paper with all four skills: Writing's two tasks and Speaking's three parts follow the seven parts. */
     private List<Part> fourSkills(int writingSeconds, int speakingSeconds) {
@@ -58,8 +53,8 @@ class ExamBlueprintTest {
         return parts;
     }
 
-    private static void refused(int duration, List<Part> parts, String message) {
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, duration, parts))
+    private static void refused(List<Part> parts, String message) {
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, parts))
                 .isInstanceOf(ConflictException.class).hasMessageContaining(message)
                 .extracting(e -> ((ConflictException) e).getCode()).isEqualTo("EXAM_BLUEPRINT_INVALID");
     }
@@ -79,16 +74,16 @@ class ExamBlueprintTest {
     }
 
     @Test
-    void acceptsAnIeltsPaperWithWritingAndSpeakingSectionsWhoseClocksAddUpToItsDuration() {
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, FOUR_SKILL_DURATION, fourSkills(3600, 840)))
+    void acceptsAnIeltsPaperWithWritingAndSpeakingSections() {
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, fourSkills(3600, 840)))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void acceptsTheEdgesOfTheSpeakingClock() {
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520 + 3600 + 660, fourSkills(3600, 660)))
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, fourSkills(3600, 660)))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520 + 3600 + 840, fourSkills(3600, 840)))
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, fourSkills(3600, 840)))
                 .doesNotThrowAnyException();
     }
 
@@ -99,15 +94,14 @@ class ExamBlueprintTest {
                 List.of(List.of("PART_1", "PART_1"), List.of("PART_2"), List.of("PART_3")));
         var accepted = parts;
 
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, FOUR_SKILL_DURATION, accepted))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, accepted)).doesNotThrowAnyException();
     }
 
     @Test
     void refusesAWritingSectionThatIsNotSixtyMinutes() {
-        refused(5520 + 3000 + 840, fourSkills(3000, 840), "Writing section must run exactly 60 minutes");
-        refused(5520 + 3601 + 840, fourSkills(3601, 840), "Writing section must run exactly 60 minutes");
-        refused(5520 + 840, fourSkills(0, 840), "Writing section must run exactly 60 minutes");
+        refused(fourSkills(3000, 840), "Writing section must run exactly 60 minutes");
+        refused(fourSkills(3601, 840), "Writing section must run exactly 60 minutes");
+        refused(fourSkills(0, 840), "Writing section must run exactly 60 minutes");
     }
 
     @Test
@@ -116,15 +110,14 @@ class ExamBlueprintTest {
         var none = List.of(List.<String> of(), List.<String> of());
         var three = List.of(List.of("TASK_1", "TASK_2"), List.of("TASK_2"));
         for (var tasks : List.of(two, none, three))
-            refused(FOUR_SKILL_DURATION, withSection(fourSkills(3600, 840), "WRITING", 3600, tasks),
-                    "exactly one TASK_1 and one TASK_2");
+            refused(withSection(fourSkills(3600, 840), "WRITING", 3600, tasks), "exactly one TASK_1 and one TASK_2");
     }
 
     @Test
     void refusesASpeakingSectionOutsideElevenToFourteenMinutes() {
-        refused(5520 + 3600 + 659, fourSkills(3600, 659), "Speaking section must run 11 to 14 minutes");
-        refused(5520 + 3600 + 841, fourSkills(3600, 841), "Speaking section must run 11 to 14 minutes");
-        refused(5520 + 3600, fourSkills(3600, 0), "Speaking section must run 11 to 14 minutes");
+        refused(fourSkills(3600, 659), "Speaking section must run 11 to 14 minutes");
+        refused(fourSkills(3600, 841), "Speaking section must run 11 to 14 minutes");
+        refused(fourSkills(3600, 0), "Speaking section must run 11 to 14 minutes");
     }
 
     @Test
@@ -132,7 +125,7 @@ class ExamBlueprintTest {
         for (String missing : List.of("PART_1", "PART_2", "PART_3")) {
             var parts = fourSkills(3600, 840).stream()
                     .filter(p -> !(p.taskTypes().contains(missing) && "SPEAKING".equals(p.skill()))).toList();
-            refused(FOUR_SKILL_DURATION, parts, "PART_1, one PART_2 and one PART_3");
+            refused(parts, "PART_1, one PART_2 and one PART_3");
         }
     }
 
@@ -142,12 +135,12 @@ class ExamBlueprintTest {
         parts.add(new Part(UUID.randomUUID(), "WRITING", 3600, 1, 1, BigDecimal.valueOf(9), false, false, false,
                 List.of("TASK_1")));
 
-        refused(FOUR_SKILL_DURATION + 3600, parts, "at most one Writing and one Speaking section");
+        refused(parts, "at most one Writing and one Speaking section");
     }
 
     @Test
     void anIeltsPaperWithoutWritingOrSpeakingNeedsNoSuchSection() {
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, ielts())).doesNotThrowAnyException();
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.IELTS, ielts())).doesNotThrowAnyException();
     }
 
     @Test
@@ -155,9 +148,7 @@ class ExamBlueprintTest {
         var parts = fourSkills(3600, 840);
         parts.remove(6);
 
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, FOUR_SKILL_DURATION, parts))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, 5520, fourSkills(3600, 840)))
+        assertThatThrownBy(() -> ExamBlueprint.validate(CertificateType.IELTS, parts))
                 .isInstanceOf(RuntimeException.class);
     }
 
@@ -169,6 +160,6 @@ class ExamBlueprintTest {
         for (int i = 0; i < 7; i++)
             parts.add(new Part(i < 4 ? l : r, i < 4 ? "LISTENING" : "READING", i < 4 ? 2700 : 4500, i + 1, counts[i],
                     BigDecimal.valueOf(counts[i]).multiply(new BigDecimal("4.95")), true, i != 4));
-        assertThatCode(() -> ExamBlueprint.validate(CertificateType.TOEIC, 7200, parts)).doesNotThrowAnyException();
+        assertThatCode(() -> ExamBlueprint.validate(CertificateType.TOEIC, parts)).doesNotThrowAnyException();
     }
 }
