@@ -1,7 +1,6 @@
 package com.englow3.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
@@ -20,16 +19,15 @@ import com.englow3.exam.dto.command.SubmitExamAttemptCommand;
 import com.englow3.exam.dto.command.SubmitExamAttemptCommand.SubmittedAnswer;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.grading.api.AnswerGrader;
-import com.englow3.shared.error.DomainException;
 import com.englow3.support.ExamFixture;
 import com.englow3.support.LearnerFixture;
 import com.englow3.support.PostgresIntegrationTest;
 import com.englow3.support.SignedIn;
 
 /**
- * AI marking of Writing and Speaking spends the learner's daily AI allowance (D-EXAM-1): opening a section is refused
- * when the allowance cannot cover its answers, and a hand-in is never refused - an answer that finds the allowance
- * spent goes to a teacher instead of the AI queue. Real database, real {@code ai} and {@code grading}.
+ * AI marking of Writing and Speaking spends the learner's daily AI allowance (D-EXAM-1): neither opening a section nor
+ * handing it in is refused for the allowance - an answer that finds the allowance spent goes to a teacher instead of
+ * the AI queue. Real database, real {@code ai} and {@code grading}.
  */
 class ExamGradingAllowanceIntegrationTest extends PostgresIntegrationTest {
 
@@ -148,22 +146,18 @@ class ExamGradingAllowanceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void refusesToOpenASectionTheAllowanceCannotMarkAndChangesNothing() {
+    void aSectionOpensWithTheAllowanceSpentAndItsAnswersGoToATeacher() {
         limit(2);
-        spend(1);
+        spend(2);
 
-        assertThatThrownBy(() -> sections.openSection(attemptId, SectionType.WRITING)).satisfies(
-                failure -> assertThat(((DomainException) failure).getCode()).isEqualTo("GRADING_DAILY_LIMIT_REACHED"));
+        sections.openSection(attemptId, SectionType.WRITING);
+        assertThat(sectionStatus("WRITING")).isEqualTo("IN_PROGRESS");
 
-        assertThat(sectionStatus("WRITING")).isEqualTo("NOT_STARTED");
-        assertThat(jdbc
-                .sql("select started_at from attempt_section_results where exam_attempt_id = :id "
-                        + "and section_type = 'WRITING'")
-                .param("id", attemptId).query(java.time.Instant.class).optional()).isEmpty();
+        handInWriting("Chart summary", "My essay");
 
-        // One call left covers the Speaking section's single question.
-        sections.openSection(attemptId, SectionType.SPEAKING);
-        assertThat(sectionStatus("SPEAKING")).isEqualTo("IN_PROGRESS");
+        assertThat(sectionStatus("WRITING")).isEqualTo("SUBMITTED");
+        assertThat(gradingStatuses()).containsExactly("NEEDS_REVIEW", "NEEDS_REVIEW");
+        assertThat(gradingJobs()).isZero();
     }
 
     @Test

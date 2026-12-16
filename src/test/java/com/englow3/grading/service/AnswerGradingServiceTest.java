@@ -269,24 +269,6 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void canAffordIsTheRemainingAllowanceAgainstTheAnswersAsked() {
-        markAutomatically(true, true);
-        when(queue.remainingDailyAllowance(learner)).thenReturn(2);
-
-        assertThat(service.canAfford(learner, "WRITING", 2)).isTrue();
-        assertThat(service.canAfford(learner, "SPEAKING", 3)).isFalse();
-    }
-
-    @Test
-    void canAffordIsAlwaysTrueForASkillAPersonMarksAnyway() {
-        markAutomatically(false, true);
-        when(queue.remainingDailyAllowance(learner)).thenReturn(0);
-
-        assertThat(service.canAfford(learner, "WRITING", 5)).isTrue();
-        assertThat(service.canAfford(learner, "SPEAKING", 1)).isFalse();
-    }
-
-    @Test
     void requestingAnAnswerThatAlreadyHasAGradingChangesNothingAndSpendsNothing() {
         markAutomatically(true, true);
         when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId))
