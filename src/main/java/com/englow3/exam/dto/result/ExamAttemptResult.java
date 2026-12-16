@@ -66,7 +66,7 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
                 attempt.getMaxRawScore(), attempt.getScorePercentage(), attempt.getCorrectAnswerCount(),
                 attempt.getQuestionCount(), false, examTitle, List.of(), attempt.getMode(),
                 attempt.getTimeLimitSeconds(), unnamed(attempt), List.of(), attempt.getConvertedScore(),
-                attempt.getDeadlineAt());
+                attempt.deadline());
     }
 
     public static ExamAttemptResult started(ExamAttempt attempt, boolean resumed) {
@@ -90,7 +90,7 @@ public record ExamAttemptResult(UUID id, UUID examId, ExamAttemptStatus status, 
                 attempt.getExpiresAt(), attempt.getSubmittedAt(), attempt.getScoredAt(), attempt.getRawScore(),
                 attempt.getMaxRawScore(), attempt.getScorePercentage(), attempt.getCorrectAnswerCount(),
                 attempt.getQuestionCount(), resumed, null, questions, attempt.getMode(), attempt.getTimeLimitSeconds(),
-                unnamed(attempt), sections, attempt.getConvertedScore(), attempt.getDeadlineAt());
+                unnamed(attempt), sections, attempt.getConvertedScore(), attempt.deadline());
     }
 
     public record QuestionReviewResult(UUID questionId, List<UUID> selectedOptionIds, List<UUID> correctOptionIds,

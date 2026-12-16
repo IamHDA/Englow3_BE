@@ -143,9 +143,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
             assertThat(section.maxRawScore()).isEqualByComparingTo("10");
             assertThat(section.questionCount()).isEqualTo(1);
         });
-        assertThat(
-                count("select count(*) from exam_attempts where id = :id and deadline_at = expires_at", started.id()))
-                        .isEqualTo(1);
+        assertThat(count("select count(*) from exam_attempts where id = :id and sectioned", started.id())).isEqualTo(1);
         assertThat(count("select count(*) from attempt_section_results where exam_attempt_id = :id", started.id()))
                 .isEqualTo(1);
         assertThat(attempts.activeAttempt(examId, ExamAttemptMode.PRACTICE).orElseThrow().sections()).hasSize(1);
@@ -156,7 +154,7 @@ class ExamProductivePracticeIntegrationTest extends PostgresIntegrationTest {
         ExamAttemptResult started = practise(listeningPart);
 
         assertThat(started.sections()).isEmpty();
-        assertThat(count("select count(*) from exam_attempts where id = :id and deadline_at is null", started.id()))
+        assertThat(count("select count(*) from exam_attempts where id = :id and not sectioned", started.id()))
                 .isEqualTo(1);
         assertThat(count("select count(*) from attempt_section_results where exam_attempt_id = :id", started.id()))
                 .isZero();

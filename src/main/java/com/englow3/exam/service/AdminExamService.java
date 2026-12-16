@@ -64,9 +64,8 @@ public class AdminExamService {
     @Transactional
     public ExamResult create(CreateExamCommand command) {
         Exam exam = Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
-                command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), userDirectory.requireCurrentUserId(), clock.instant());
-        setSubmissionWindow(exam, command.submissionWindowSeconds());
+                command.certificateVariant(), command.targetLevel(), command.maxRawScore(), command.passScore(),
+                userDirectory.requireCurrentUserId(), clock.instant());
         exam.meantFor(command.learningPurpose());
         return ExamResult.of(examRepo.save(exam));
     }
@@ -88,9 +87,8 @@ public class AdminExamService {
         checkAccess(exam);
         // ------------- [2]. Rebuild the commands the editor saves, so it can round-trip them -------------
         var metadata = new CreateExamCommand(exam.getTitle(), exam.getDescription(), exam.getExamType(),
-                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
-                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(),
-                exam.getSubmissionWindowSeconds(), exam.getLearningPurpose());
+                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(), exam.getMaxRawScore(),
+                exam.getPassScore(), exam.getLearningPurpose());
         var sections = paper.sections().stream().map(s -> new UpdateExamContentCommand.SectionCommand(s.sectionType(),
                 s.orderNo(), s.maxRawScore(), s.scoredByCriteria(), s.timeLimitSeconds(),
                 s.parts().stream().map(p -> new UpdateExamContentCommand.PartCommand(p.orderNo(), p.title(),
@@ -165,9 +163,8 @@ public class AdminExamService {
             // ------------- [2]. Overwrite its metadata -------------
             var metadata = command.metadata();
             exam.updateDraft(metadata.title(), metadata.description(), metadata.examType(), metadata.certificateType(),
-                    metadata.certificateVariant(), metadata.targetLevel(), metadata.durationSeconds(),
-                    metadata.maxRawScore(), metadata.passScore());
-            setSubmissionWindow(exam, metadata.submissionWindowSeconds());
+                    metadata.certificateVariant(), metadata.targetLevel(), metadata.maxRawScore(),
+                    metadata.passScore());
             exam.meantFor(metadata.learningPurpose());
         }
         // ------------- [3]. Replace the whole content tree -------------
@@ -177,14 +174,6 @@ public class AdminExamService {
         authoringDrafts.discard(DraftContentType.EXAM, command.id(), userDirectory.requireCurrentUserId());
         // ------------- [5]. Return the fresh state -------------
         return authoringDetail(id);
-    }
-
-    private static void setSubmissionWindow(Exam exam, Integer windowSeconds) {
-        if (windowSeconds == null) {
-            exam.clearSubmissionWindow();
-        } else {
-            exam.allowSittingsOver(windowSeconds);
-        }
     }
 
     private Exam requireExam(UUID examId) {
@@ -220,9 +209,7 @@ public class AdminExamService {
         var metadata = command.metadata();
         Exam draft = Exam.draft(metadata.title(), metadata.description(), metadata.examType(),
                 metadata.certificateType(), metadata.certificateVariant(), metadata.targetLevel(),
-                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(),
-                userDirectory.requireCurrentUserId(), clock.instant());
-        setSubmissionWindow(draft, metadata.submissionWindowSeconds());
+                metadata.maxRawScore(), metadata.passScore(), userDirectory.requireCurrentUserId(), clock.instant());
         draft.meantFor(metadata.learningPurpose());
         contentService.validateContent(new UpdateExamContentCommand(UUID.randomUUID(), command.content().sections()));
     }

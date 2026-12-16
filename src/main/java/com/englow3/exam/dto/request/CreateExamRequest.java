@@ -18,9 +18,7 @@ import jakarta.validation.constraints.Size;
 
 public record CreateExamRequest(@NotBlank @Size(max = 100) String title, @NotBlank String description,
         @NotNull ExamType examType, CertificateType certificateType, CertificateVariant certificateVariant,
-        TargetLevel targetLevel, @Positive int durationSeconds,
-        @NotNull @Positive @Digits(integer = 6, fraction = 2) BigDecimal maxRawScore,
+        TargetLevel targetLevel, @NotNull @Positive @Digits(integer = 6, fraction = 2) BigDecimal maxRawScore,
         @PositiveOrZero @Digits(integer = 4, fraction = 1) BigDecimal passScore,
-        @Positive Integer submissionWindowSeconds,
         @Schema(nullable = true, description = "The learners a LEVEL_CHECK paper is written for; null is the general paper") ExamPurpose learningPurpose) {
 }

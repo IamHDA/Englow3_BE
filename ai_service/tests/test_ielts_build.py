@@ -98,12 +98,12 @@ def test_questions_are_numbered_across_the_whole_paper(paper):
     ]
 
 
-def test_metadata_sums_the_four_sections_and_opens_a_week_long_window(paper):
+def test_metadata_sums_the_four_sections_marks(paper):
     metadata = paper["metadata"]
 
-    assert metadata["durationSeconds"] == 1920 + 3600 + 3600 + 840
+    # The backend times the paper by its section clocks and sets the hand-in window itself.
+    assert "durationSeconds" not in metadata and "submissionWindowSeconds" not in metadata
     assert metadata["maxRawScore"] == 40 + 40 + 30 + 30
-    assert metadata["submissionWindowSeconds"] == 7 * 24 * 3600
     for section in sections(paper):
         assert section["maxRawScore"] == sum(q["maxRawScore"] for q in questions(section))
 
@@ -153,8 +153,7 @@ def test_the_committed_trial_has_the_shape_the_builder_makes(paper):
     trial = json.loads(text)
 
     assert shape(trial["metadata"]) == shape(paper["metadata"])
-    for key in ("durationSeconds", "maxRawScore", "submissionWindowSeconds"):
-        assert paper["metadata"][key] == trial["metadata"][key]
+    assert paper["metadata"]["maxRawScore"] == trial["metadata"]["maxRawScore"]
     for built, committed in zip(sections(paper)[2:], sections(trial)[2:], strict=True):
         assert shape(built) == shape(committed)
         assert [built[k] for k in CLOCK] == [committed[k] for k in CLOCK]

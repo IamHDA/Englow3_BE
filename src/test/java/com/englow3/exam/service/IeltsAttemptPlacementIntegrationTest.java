@@ -79,7 +79,6 @@ class IeltsAttemptPlacementIntegrationTest extends PostgresIntegrationTest {
         ExamFixture exams = new ExamFixture(jdbc);
         UUID examId = exams.publishedExam("IELTS four sections " + UUID.randomUUID(), author);
         listeningAndReading.addAll(IeltsExamFixture.populate(jdbc, examId));
-        jdbc.sql("update exams set submission_window_seconds = 604800 where id = :id").param("id", examId).update();
         UUID writing = exams.section(examId, 3, "WRITING");
         UUID speaking = exams.section(examId, 4, "SPEAKING");
         UUID writingSet = exams.questionSet(exams.part(writing, 1, "Writing"), 1);

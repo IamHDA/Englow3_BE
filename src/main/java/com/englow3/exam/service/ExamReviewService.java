@@ -16,7 +16,6 @@ import com.englow3.exam.dto.command.RejectExamCommand;
 import com.englow3.exam.dto.command.SubmitExamForReviewCommand;
 import com.englow3.exam.dto.result.ExamResult;
 import com.englow3.exam.entity.Exam;
-import com.englow3.exam.entity.SectionType;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.QuestionRepository;
 import com.englow3.shared.error.ConflictException;
@@ -42,7 +41,6 @@ public class ExamReviewService {
     @Transactional
     public ExamResult publish(PublishExamCommand command) {
         Exam exam = requireExam(command.examId());
-        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.publish(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -54,7 +52,6 @@ public class ExamReviewService {
     @Transactional
     public ExamResult submitForReview(SubmitExamForReviewCommand command) {
         Exam exam = requireExam(command.examId());
-        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.submitForReview(examRepo.countSections(exam.getId()), examRepo.countQuestions(exam.getId()),
                 examRepo.sumSectionScores(exam.getId()), questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
@@ -66,21 +63,12 @@ public class ExamReviewService {
     @Transactional
     public ExamResult approve(ApproveExamCommand command) {
         Exam exam = requireExam(command.examId());
-        requireProductiveSectionClocks(exam);
         requireQuestionsToMatchSections(exam);
         exam.approve(userDirectory.requireCurrentUserId(), examRepo.countSections(exam.getId()),
                 examRepo.countQuestions(exam.getId()), examRepo.sumSectionScores(exam.getId()),
                 questionRepo.findIncompleteQuestionOrderNos(exam.getId()),
                 examRepo.countProductiveSections(exam.getId()), clock.instant());
         return ExamResult.of(exam);
-    }
-
-    private void requireProductiveSectionClocks(Exam exam) {
-        List<SectionType> untimed = examRepo.findProductiveSectionTypesWithoutClock(exam.getId());
-        if (!untimed.isEmpty()) {
-            throw new ConflictException("EXAM_SECTION_TIME_REQUIRED",
-                    "Section(s) %s need a time limit of their own (time_limit_seconds above 0)".formatted(untimed));
-        }
     }
 
     private void requireQuestionsToMatchSections(Exam exam) {
@@ -90,7 +78,7 @@ public class ExamReviewService {
                     "The questions of section(s) %s do not add up to the points those sections declare".formatted(off));
         }
         if (exam.getExamType() == ExamType.MOCK && exam.getCertificateType() != null)
-            ExamBlueprint.validate(exam.getCertificateType(), exam.getDurationSeconds(), blueprint.load(exam.getId()));
+            ExamBlueprint.validate(exam.getCertificateType(), blueprint.load(exam.getId()));
     }
 
     @Transactional

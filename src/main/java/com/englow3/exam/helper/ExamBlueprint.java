@@ -2,7 +2,6 @@ package com.englow3.exam.helper;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.stream.Collectors;
 import com.englow3.exam.query.ExamBlueprintQuery.Part;
 import com.englow3.exam.entity.*;
 import com.englow3.shared.error.ConflictException;
@@ -20,7 +19,7 @@ public final class ExamBlueprint {
     private ExamBlueprint() {
     }
 
-    public static void validate(CertificateType certificate, int duration, List<Part> parts) {
+    public static void validate(CertificateType certificate, List<Part> parts) {
         // ------------- [1]. Only IELTS and TOEIC papers have a fixed shape -------------
         if (certificate != CertificateType.IELTS && certificate != CertificateType.TOEIC)
             return;
@@ -64,17 +63,14 @@ public final class ExamBlueprint {
         // ------------- [5]. IELTS Writing and Speaking sections, when present -------------
         if (certificate == CertificateType.IELTS)
             validateProductive(parts);
-        // ------------- [6]. Section times match the format and add up to the paper's duration -------------
+        // ------------- [6]. Section times match the format -------------
         int listeningSeconds = listening.get(0).timeLimitSeconds();
         int readingSeconds = reading.get(0).timeLimitSeconds();
-        int timed = parts.stream()
-                .collect(Collectors.toMap(Part::sectionId, Part::timeLimitSeconds, (first, again) -> first)).values()
-                .stream().mapToInt(Integer::intValue).sum();
         boolean listeningFits = certificate == CertificateType.IELTS
                 ? listeningSeconds >= IELTS_LISTENING_MIN_SECONDS && listeningSeconds <= IELTS_LISTENING_MAX_SECONDS
                 : listeningSeconds == TOEIC_LISTENING_SECONDS;
         int readingLimit = certificate == CertificateType.IELTS ? IELTS_READING_SECONDS : TOEIC_READING_SECONDS;
-        if (readingSeconds != readingLimit || !listeningFits || duration != timed)
+        if (readingSeconds != readingLimit || !listeningFits)
             invalid();
     }
 

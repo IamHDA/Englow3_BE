@@ -1,8 +1,8 @@
 """Load an IELTS Academic mock test, one paper with all four skills, into a running backend.
 
 The paper file is already the whole mock test: Listening, Reading, Writing (Task 1 and Task 2, 60 minutes) and
-Speaking (Part 1-3, 14 minutes) sections, a seven-day submission window, and a duration that is the sum of the four
-section clocks. The sets written by data_pipeline/generators/generate_ielts_set.py are built in that shape by
+Speaking (Part 1-3, 14 minutes) sections; the backend times the paper by the sum of the four section clocks and
+gives it its hand-in window. The sets written by data_pipeline/generators/generate_ielts_set.py are built in that shape by
 ai_service/app/generation/ielts/build.py (the server's "generate with AI" uses the same builder), and the trial paper
 src/test/resources/ielts/academic-trial-mock-test-1.json has it too. This script loads the paper as it is and attaches
 the media. Everything goes in through the admin API, exactly as the editor would save it, and is sent for review: an

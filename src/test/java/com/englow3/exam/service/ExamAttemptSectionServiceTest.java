@@ -1,5 +1,7 @@
 package com.englow3.exam.service;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -147,10 +149,9 @@ class ExamAttemptSectionServiceTest {
 
     private void sitting(ExamType examType, CertificateType certificate, CertificateVariant variant,
             SectionType... sectionTypes) {
-        exam = Exam.draft("Paper", "Sections", examType, certificate, variant, TargetLevel.B2, PAPER_SECONDS,
-                new BigDecimal("10"), null, authorId, Instant.now());
-        exam.allowSittingsOver(7 * 24 * 3600);
-        attempt = ExamAttempt.start(exam, userId, 4, startedAt);
+        exam = TestExams.lasting(PAPER_SECONDS, Exam.draft("Paper", "Sections", examType, certificate, variant,
+                TargetLevel.B2, new BigDecimal("10"), null, authorId, Instant.now()));
+        attempt = ExamAttempt.start(exam, userId, 4, exam.getMaxRawScore(), java.time.Duration.ofDays(7), startedAt);
         register(sectionTypes);
     }
 
@@ -160,9 +161,10 @@ class ExamAttemptSectionServiceTest {
      */
     private void practice(ExamType examType, CertificateType certificate, Integer limitSeconds,
             SectionType... sectionTypes) {
-        exam = Exam.draft("Paper", "Sections", examType, certificate,
-                certificate == null ? null : CertificateVariant.ACADEMIC, TargetLevel.B2, PAPER_SECONDS,
-                new BigDecimal("10"), null, authorId, Instant.now());
+        exam = TestExams.lasting(PAPER_SECONDS,
+                Exam.draft("Paper", "Sections", examType, certificate,
+                        certificate == null ? null : CertificateVariant.ACADEMIC, TargetLevel.B2, new BigDecimal("10"),
+                        null, authorId, Instant.now()));
         attempt = ExamAttempt.startSectionedPractice(exam, userId, java.util.Set.of(UUID.randomUUID()), 4,
                 new BigDecimal("20"), limitSeconds, startedAt);
         register(sectionTypes);
@@ -176,6 +178,11 @@ class ExamAttemptSectionServiceTest {
         when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
         when(sectionResultRepo.findByExamAttemptId(attempt.getId())).thenReturn(sections);
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
+        // Every section runs PAPER_SECONDS unless a test gives it a clock of its own.
+        org.mockito.Mockito.lenient()
+                .when(examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(eq(exam.getId()), any()))
+                .thenAnswer(call -> Optional.of(ExamSection.create(exam.getId(), call.getArgument(1), 1, BigDecimal.TEN,
+                        false, PAPER_SECONDS)));
     }
 
     /** The questions the attempt works on were read for the practice itself, never for the whole paper. */
@@ -256,19 +263,6 @@ class ExamAttemptSectionServiceTest {
                 .containsExactly(
                         org.assertj.core.api.Assertions.tuple(SectionType.LISTENING, AttemptSectionStatus.IN_PROGRESS),
                         org.assertj.core.api.Assertions.tuple(SectionType.READING, AttemptSectionStatus.NOT_STARTED));
-    }
-
-    @Test
-    void aSectionWithNoLimitOfItsOwnRunsOnThePapersDuration() {
-        sitting(ExamType.MOCK, SectionType.READING);
-        when(gradingQuery.load(attempt)).thenReturn(List.of());
-        when(examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), SectionType.READING))
-                .thenReturn(Optional
-                        .of(ExamSection.create(exam.getId(), SectionType.READING, 1, BigDecimal.TEN, false, null)));
-
-        service.openSection(attempt.getId(), SectionType.READING);
-
-        assertThat(section(SectionType.READING).getExpiresAt()).isEqualTo(NOW.plusSeconds(PAPER_SECONDS));
     }
 
     @Test
@@ -1704,13 +1698,13 @@ class ExamAttemptSectionServiceTest {
         UUID right = UUID.randomUUID(), wrong = UUID.randomUUID();
         GradingQuestion listening = choice(SectionType.LISTENING, right, wrong);
         when(gradingQuery.load(attempt)).thenReturn(List.of(listening));
-        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
+        attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, attempt.deadline().minusSeconds(600));
         draftOf(new SubmittedAnswer(listening.id(), List.of(right)));
 
         sweeper.sweep(attempt.getId());
 
         assertThat(section(SectionType.LISTENING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
-        assertThat(section(SectionType.LISTENING).getSubmittedAt()).isEqualTo(attempt.getDeadlineAt());
+        assertThat(section(SectionType.LISTENING).getSubmittedAt()).isEqualTo(attempt.deadline());
         assertThat(section(SectionType.LISTENING).getRawScore()).isEqualByComparingTo("1");
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.EXPIRED);
     }
@@ -1724,7 +1718,7 @@ class ExamAttemptSectionServiceTest {
         when(gradingQuery.load(attempt)).thenReturn(List.of(reading));
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
-        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.deadline().minusSeconds(600));
         draftOf(new SubmittedAnswer(reading.id(), List.of(right)));
 
         sweeper.sweep(attempt.getId());
@@ -1767,7 +1761,7 @@ class ExamAttemptSectionServiceTest {
         List<AttemptAnswer> essays = handedInAt(startedAt.plusSeconds(60), startedAt.plusSeconds(3600),
                 SectionType.WRITING, task(ResponseTaskType.TASK_2, "Essay"));
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
-        assertThat(NOW).isAfter(attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW));
+        assertThat(NOW).isAfter(attempt.deadline().plus(ExamAttempt.GRADING_WINDOW));
 
         sweeper.sweep(attempt.getId());
 
@@ -1911,7 +1905,7 @@ class ExamAttemptSectionServiceTest {
         when(gradingQuery.load(attempt)).thenReturn(List.of(reading));
         attempt.openSection(section(SectionType.LISTENING), SECTION_SECONDS, startedAt.plusSeconds(60));
         attempt.submitSection(section(SectionType.LISTENING), new BigDecimal("2"), 2, null, startedAt.plusSeconds(600));
-        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.getDeadlineAt().minusSeconds(600));
+        attempt.openSection(section(SectionType.READING), SECTION_SECONDS, attempt.deadline().minusSeconds(600));
         draftOf(new SubmittedAnswer(reading.id(), List.of(right)));
 
         sweeper.sweep(attempt.getId());
@@ -2261,8 +2255,8 @@ class ExamAttemptSectionServiceTest {
         assertThat(sitting.attemptId()).isEqualTo(attempt.getId());
         assertThat(sitting.title()).isEqualTo("Paper");
         assertThat(sitting.sectioned()).isTrue();
-        assertThat(sitting.deadlineAt()).isEqualTo(attempt.getDeadlineAt());
-        assertThat(sitting.gradingDeadlineAt()).isEqualTo(attempt.getDeadlineAt().plus(ExamAttempt.GRADING_WINDOW));
+        assertThat(sitting.deadlineAt()).isEqualTo(attempt.deadline());
+        assertThat(sitting.gradingDeadlineAt()).isEqualTo(attempt.deadline().plus(ExamAttempt.GRADING_WINDOW));
         assertThat(sitting.draftVersion()).isZero();
         assertThat(sitting.draftAnswers()).isEmpty();
         assertThat(sitting.overallBand()).isNull();
@@ -2581,8 +2575,6 @@ class ExamAttemptSectionServiceTest {
     @Test
     void theSittingAnswersOpenAndSkipToo() {
         sitting(ExamType.LEVEL_CHECK, SectionType.READING, SectionType.SPEAKING);
-        when(examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), SectionType.READING))
-                .thenReturn(Optional.empty());
 
         SectionSittingResult opened = service.openSection(attempt.getId(), SectionType.READING);
         SectionSittingResult skipped = service.skipSection(attempt.getId(), SectionType.SPEAKING);

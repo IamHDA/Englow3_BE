@@ -275,18 +275,5 @@ class ExamPaperQueryIntegrationTest extends PostgresIntegrationTest {
                     .satisfies(p -> assertThat(p.taskTypes()).isEmpty());
         }
 
-        /** Null and zero both mean no clock; a Listening or Reading section without one is not this rule's business. */
-        @Test
-        void listsTheWritingAndSpeakingSectionsWithoutAClockInPaperOrder() {
-            exams.section(examId, 3, "WRITING");
-            UUID timed = exams.section(examId, 4, "SPEAKING");
-            exams.section(examId, 5, "SPEAKING");
-            jdbc.sql("update exam_sections set time_limit_seconds = 840 where id = :id").param("id", timed).update();
-            jdbc.sql("update exam_sections set time_limit_seconds = 0 where exam_id = :id and order_no = 5")
-                    .param("id", examId).update();
-
-            assertThat(examRepo.findProductiveSectionTypesWithoutClock(examId)).containsExactly(SectionType.WRITING,
-                    SectionType.SPEAKING);
-        }
     }
 }

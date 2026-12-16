@@ -64,12 +64,14 @@ public class ExamAttemptService {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final Duration fullAttemptGrace;
+    private final Duration submissionWindow;
 
     public ExamAttemptService(ExamRepository examRepo, ExamAttemptRepository attemptRepo,
             AttemptSectionResultRepository sectionResultRepo, ExamGradingQuery gradingQuery,
             ExamOutlineQuery outlineQuery, UserDirectory userDirectory, ExamAttemptScoringService scoring,
             ExamSectionSweepService sweep, TransactionTemplate transactions, Clock clock,
-            @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace) {
+            @Value("${app.exam.full-attempt-grace}") Duration fullAttemptGrace,
+            @Value("${app.exam.submission-window}") Duration submissionWindow) {
         this.examRepo = examRepo;
         this.attemptRepo = attemptRepo;
         this.sectionResultRepo = sectionResultRepo;
@@ -81,6 +83,7 @@ public class ExamAttemptService {
         this.transactions = transactions;
         this.clock = clock;
         this.fullAttemptGrace = fullAttemptGrace;
+        this.submissionWindow = submissionWindow;
     }
 
     @Transactional(readOnly = true)
@@ -167,7 +170,7 @@ public class ExamAttemptService {
 
         // ------------- [4]. Start the new attempt; a sectioned one gets a row per section up front -------------
         ExamAttempt saved = attemptRepo.save(newAttempt(exam, userId, practice, now));
-        if (saved.getDeadlineAt() != null) {
+        if (saved.isSectioned()) {
             sectionResultRepo.saveAll(notStartedSections(saved));
         }
         return startedResult(saved, false);
@@ -199,7 +202,7 @@ public class ExamAttemptService {
     /** An attempt whose time ran out unsubmitted: a sectioned one is settled, a flat one scored as of its expiry. */
     private void closeExpired(ExamAttempt expired, Instant now) {
         ExamAttempt locked = attemptRepo.findByIdForUpdate(expired.getId()).orElseThrow();
-        if (locked.getDeadlineAt() != null) {
+        if (locked.isSectioned()) {
             locked.settle(sectionResultRepo.findByExamAttemptId(locked.getId()), now);
         } else if (locked.getStatus() == ExamAttemptStatus.IN_PROGRESS) {
             scoring.scoreAttempt(locked, scoring.storedAnswers(locked.getId()), locked.getExpiresAt());
@@ -220,7 +223,9 @@ public class ExamAttemptService {
             // An exam whose questions carry no scores yet falls back to the exam's own maximum.
             BigDecimal maxRawScore = questionsWorth != null && questionsWorth.signum() > 0 ? questionsWorth
                     : exam.getMaxRawScore();
-            return ExamAttempt.start(exam, userId, questionCount, maxRawScore, now);
+            // A Writing or Speaking answer is graded after it is handed in, so such a paper is sat section by section.
+            Duration window = examRepo.countProductiveSections(exam.getId()) > 0 ? submissionWindow : null;
+            return ExamAttempt.start(exam, userId, questionCount, maxRawScore, window, now);
         }
         // ------------- [2]. A practice sitting of the chosen parts, sectioned or not -------------
         return practice.sectioned()
@@ -242,7 +247,7 @@ public class ExamAttemptService {
     }
 
     private ExamAttemptResult startedResult(ExamAttempt attempt, boolean resumed) {
-        if (attempt.getDeadlineAt() != null) {
+        if (attempt.isSectioned()) {
             return scoring.named(ExamAttemptResult.sectioned(attempt, resumed,
                     sectionResultRepo.findByExamAttemptId(attempt.getId())));
         }
