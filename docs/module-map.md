@@ -137,11 +137,10 @@ answers, and section results.
   raw score while any row waits and scored 0 at once when none does, and the attempt settles to AWAITING_GRADES when
   every section is in. The prompt snapshot is `{prompt, taskType, rubricNotes, minimumWords}` (`minimumWords` for Writing
   only); the sample answer is not sent. The AI's marking counts against the learner's daily AI allowance (one call per
-  answered question): `openSection` of a WRITING or SPEAKING section refuses with `GRADING_DAILY_LIMIT_REACHED` (409) when
-  `AnswerGrader.canAfford` says the remaining allowance is smaller than the productive questions the attempt covers in it
-  (`ExamGradingQuery.load(attempt)`, so a practice counts only its chosen parts), a local read before anything changes;
-  Listening/Reading are unaffected. The hand-in and the sweep are never refused for the allowance: `grading` sends an
-  answer that finds it spent to the teacher queue.
+  answered question), but no step of a sitting is refused for it: `openSection` opens a WRITING or SPEAKING section
+  whatever the allowance (2026-12-16; it used to refuse with `GRADING_DAILY_LIMIT_REACHED`), and the hand-in and the
+  sweep send every answered question to `grading`, which routes an answer that finds the allowance spent to the
+  teacher queue.
   `SubmissionGrader.grade` refuses a written or spoken answer with `RESPONSE_NOT_ACCEPTED_HERE`, so `AnswerKey.grade`
   is never reached with one.
 - **Practising Writing and Speaking (D-EXAM-1, slice practice):** a practice whose chosen parts include a WRITING or
@@ -727,8 +726,8 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   hạn mức AI hằng ngày; tắt hoặc hết hạn mức thì dòng chấm vào thẳng `NEEDS_REVIEW`, không gọi AI. Job `ANSWER_GRADING`
   tính vào hạn mức chung (`ai` đếm nó như mọi job khác); `request` khóa ngân sách của người học (`lockBudget`) rồi hỏi
   `hasDailyAllowance` trước khi xếp job, nên nộp section (kể cả job quét) không bao giờ bị từ chối vì hạn mức.
-  `AnswerGrader.canAfford(userId, skill, n)` là phép đọc cho `exam` (không giữ chỗ): đúng khi kỹ năng do người chấm
-  (chấm tự động tắt) hoặc hạn mức còn lại không ít hơn `n`; `exam` dùng nó để chặn mở section.
+  Hết hạn mức không chặn người học làm bài: `exam` mở section Writing/Speaking bất kể hạn mức (bỏ
+  `AnswerGrader.canAfford` ngày 2026-12-16), bài hết lượt AI sang giáo viên chấm.
   `worker.AnswerGradingHandler`: Writing gửi văn bản cho LLM; Speaking
   tải file WAV theo khóa trong yêu cầu từ bucket `app.storage.speaking-bucket`, lấy bằng chứng âm học rồi mới gọi LLM.
   Kết quả đi qua `AnswerGradingService.recordResult`; job bỏ cuộc thì `fail` chuyển dòng chấm sang `NEEDS_REVIEW` để

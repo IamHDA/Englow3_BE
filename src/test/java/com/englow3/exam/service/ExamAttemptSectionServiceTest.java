@@ -5,8 +5,6 @@ import com.englow3.support.TestExams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -266,11 +264,10 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void opensAWritingSectionLikeAnyOtherWhenTheAllowanceCoversItsAnswers() {
+    void opensAWritingSectionLikeAnyOtherWhateverTheAllowance() {
         sitting(ExamType.MOCK, SectionType.WRITING);
         when(gradingQuery.load(attempt))
                 .thenReturn(List.of(task(ResponseTaskType.TASK_1, "Chart"), task(ResponseTaskType.TASK_2, "Essay")));
-        when(answerGrader.canAfford(userId, "WRITING", 2)).thenReturn(true);
 
         service.openSection(attempt.getId(), SectionType.WRITING);
 
@@ -279,84 +276,20 @@ class ExamAttemptSectionServiceTest {
     }
 
     @Test
-    void refusesToOpenAWritingSectionWhenTheAllowanceCannotMarkItsAnswersAndChangesNothing() {
-        sitting(ExamType.MOCK, SectionType.WRITING);
-        when(gradingQuery.load(attempt))
-                .thenReturn(List.of(task(ResponseTaskType.TASK_1, "Chart"), task(ResponseTaskType.TASK_2, "Essay")));
-        when(answerGrader.canAfford(userId, "WRITING", 2)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.WRITING))
-                .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("GRADING_DAILY_LIMIT_REACHED"));
-
-        assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
-        assertThat(section(SectionType.WRITING).getStartedAt()).isNull();
-        verify(answerRepo, never()).saveAll(any());
-    }
-
-    @Test
-    void refusesToOpenASpeakingSectionTheSameWay() {
-        sitting(ExamType.MOCK, SectionType.SPEAKING);
-        when(gradingQuery.load(attempt)).thenReturn(
-                List.of(talk("P1", ResponseTaskType.PART_1), talk("P2", ResponseTaskType.PART_2), talk("P3")));
-        when(answerGrader.canAfford(userId, "SPEAKING", 3)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.SPEAKING))
-                .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("GRADING_DAILY_LIMIT_REACHED"));
-
-        assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
-    }
-
-    @Test
-    void aPracticeIsAskedAboutOnlyTheQuestionsOfItsChosenParts() {
-        practice(ExamType.MOCK, CertificateType.IELTS, null, SectionType.SPEAKING);
-        // load(attempt) holds only the chosen parts of a practice; here one Speaking part of two questions.
-        when(gradingQuery.load(attempt)).thenReturn(List.of(talk("P1"), talk("P1b")));
-        when(answerGrader.canAfford(userId, "SPEAKING", 2)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.SPEAKING))
-                .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("GRADING_DAILY_LIMIT_REACHED"));
-
-        assertQuestionsWereReadForThePractice();
-        assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
-
-        when(answerGrader.canAfford(userId, "SPEAKING", 2)).thenReturn(true);
-
-        service.openSection(attempt.getId(), SectionType.SPEAKING);
-
-        assertThat(section(SectionType.SPEAKING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
-    }
-
-    @Test
-    void listeningAndReadingSectionsNeverAskAboutTheAllowance() {
-        sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING);
-        when(gradingQuery.load(attempt)).thenReturn(List.of());
-        when(answerGrader.canAfford(any(), anyString(), anyInt())).thenReturn(false);
-
-        service.openSection(attempt.getId(), SectionType.LISTENING);
-        attempt.submitSection(section(SectionType.LISTENING), NOW);
-        service.openSection(attempt.getId(), SectionType.READING);
-
-        assertThat(section(SectionType.READING).getStatus()).isEqualTo(AttemptSectionStatus.IN_PROGRESS);
-        verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
-    }
-
-    @Test
-    void refusesASectionOutOfTurnBeforeAskingAboutTheAllowance() {
+    void refusesASectionOutOfTurn() {
         sitting(ExamType.MOCK, SectionType.LISTENING, SectionType.READING, SectionType.WRITING);
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.WRITING))
                 .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("SECTION_OUT_OF_ORDER"));
 
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.NOT_STARTED);
-        verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
     }
 
     @Test
-    void aSectionAlreadyOpenKeepsItsOwnRefusalWhateverTheAllowance() {
+    void aSectionAlreadyOpenCannotBeOpenedAgain() {
         sitting(ExamType.MOCK, SectionType.WRITING);
         when(gradingQuery.load(attempt)).thenReturn(List.of(essay("Discuss", "Notes", 250)));
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
-        when(answerGrader.canAfford(any(), anyString(), anyInt())).thenReturn(false);
 
         assertThatThrownBy(() -> service.openSection(attempt.getId(), SectionType.WRITING))
                 .satisfies(thrown -> assertThat(conflictOf(thrown).getCode()).isEqualTo("SECTION_NOT_OPENABLE"));
@@ -619,14 +552,12 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.WRITING);
         GradingQuestion task = essay("Discuss both views", "Notes", 250);
         when(gradingQuery.load(attempt)).thenReturn(List.of(task));
-        when(answerGrader.canAfford(any(), anyString(), anyInt())).thenReturn(false);
         attempt.openSection(section(SectionType.WRITING), SECTION_SECONDS, NOW.minusSeconds(60));
 
         service.submitSection(handIn(new SubmittedAnswer(task.id(), List.of(), "My essay")), SectionType.WRITING);
 
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         gradingRequests(1);
-        verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
     }
 
     @Test
@@ -1507,7 +1438,6 @@ class ExamAttemptSectionServiceTest {
         sitting(ExamType.MOCK, SectionType.WRITING);
         GradingQuestion task = essay("Discuss both views", "Notes", 250);
         when(gradingQuery.load(attempt)).thenReturn(List.of(task));
-        when(answerGrader.canAfford(any(), anyString(), anyInt())).thenReturn(false);
         openedAndOverdue(SectionType.WRITING, 60);
         draftOf(new SubmittedAnswer(task.id(), List.of(), "What I had typed"));
 
@@ -1515,7 +1445,6 @@ class ExamAttemptSectionServiceTest {
 
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         gradingRequests(1);
-        verify(answerGrader, never()).canAfford(any(), anyString(), anyInt());
     }
 
     @Test

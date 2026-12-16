@@ -28,7 +28,6 @@ import com.englow3.exam.dto.result.SectionSittingResult.SectionState;
 import com.englow3.exam.dto.result.SectionSittingResult;
 import com.englow3.exam.entity.AttemptAnswer;
 import com.englow3.exam.entity.AttemptSectionResult;
-import com.englow3.exam.entity.AttemptSectionStatus;
 import com.englow3.exam.entity.Exam;
 import com.englow3.exam.entity.ExamAttempt;
 import com.englow3.exam.entity.ExamAttemptDraft;
@@ -47,7 +46,6 @@ import com.englow3.exam.repository.ExamAttemptRepository;
 import com.englow3.exam.repository.ExamRepository;
 import com.englow3.exam.repository.ExamSectionRepository;
 import com.englow3.grading.api.AnswerGrader;
-import com.englow3.shared.error.ConflictException;
 import com.englow3.shared.error.NotFoundException;
 import com.englow3.user.api.UserDirectory;
 
@@ -135,29 +133,10 @@ public class ExamAttemptSectionService {
         Exam exam = requireExam(attempt);
         List<ExamSection> paperOrder = examSectionRepo.findByExamIdOrderByOrderNo(exam.getId());
         attempt.requireTurn(section, inPaperOrder(paperOrder, sections), clock.instant());
-        requireGradingAllowance(attempt, section);
         int limitSeconds = examSectionRepo.findFirstByExamIdAndSectionTypeOrderByOrderNo(exam.getId(), sectionType)
                 .orElseThrow().getTimeLimitSeconds();
         attempt.openSection(section, limitSeconds, clock.instant());
         return sitting(attempt, sections);
-    }
-
-    private void requireGradingAllowance(ExamAttempt attempt, AttemptSectionResult section) {
-        // ------------- [1]. Only opening a Writing or Speaking section of a live attempt is checked -------------
-        SectionType sectionType = section.getSectionType();
-        if (attempt.getStatus() != ExamAttemptStatus.IN_PROGRESS
-                || section.getStatus() != AttemptSectionStatus.NOT_STARTED
-                || (sectionType != SectionType.WRITING && sectionType != SectionType.SPEAKING)) {
-            return;
-        }
-        // ------------- [2]. Count the answers AI must grade and check today's allowance -------------
-        long productive = gradingQuery.load(attempt).stream()
-                .filter(question -> question.sectionType() == sectionType && question.questionType().isProductive())
-                .count();
-        if (productive > 0 && !answerGrader.canAfford(attempt.getUserId(), sectionType.name(), (int) productive)) {
-            throw new ConflictException("GRADING_DAILY_LIMIT_REACHED",
-                    "Today's AI grading allowance is used up; come back tomorrow to open this section");
-        }
     }
 
     public SectionSittingResult submitSection(SubmitExamAttemptCommand command, SectionType sectionType) {
