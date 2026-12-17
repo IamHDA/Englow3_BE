@@ -14,13 +14,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 public record UpdateExamContentRequest(@NotNull List<@NotNull @Valid SectionRequest> sections) {
 
     public record SectionRequest(@NotNull SectionType sectionType, @PositiveOrZero int orderNo,
-            @NotNull BigDecimal maxRawScore, boolean scoredByCriteria, Integer timeLimitSeconds,
+            @NotNull BigDecimal maxRawScore, boolean scoredByCriteria, @NotNull @Positive Integer timeLimitSeconds,
             @NotNull List<@NotNull @Valid PartRequest> parts) {
     }
 

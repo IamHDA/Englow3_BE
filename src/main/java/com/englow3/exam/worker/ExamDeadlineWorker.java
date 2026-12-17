@@ -26,7 +26,7 @@ public class ExamDeadlineWorker {
 
     @Scheduled(fixedDelayString = "${app.exam.deadline-check-ms:10000}")
     public void finalizeDeadlines() {
-        for (var attempt : attemptRepo.findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
+        for (var attempt : attemptRepo.findTop50ByStatusAndExpiresAtBeforeAndSectionedFalseOrderByExpiresAtAsc(
                 ExamAttemptStatus.IN_PROGRESS, clock.instant().minus(ExamAttempt.HAND_IN_GRACE))) {
             try {
                 attempts.finalizeExpired(attempt.getId());

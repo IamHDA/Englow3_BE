@@ -47,9 +47,9 @@ class ExamAttemptSweepIntegrationTest extends PostgresIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 insert into exam_attempts (id, exam_id, user_id, status, started_at, expires_at,
-                                           deadline_at, max_raw_score, question_count, mode)
+                                           sectioned, max_raw_score, question_count, mode)
                 values (:id, :exam, :user, 'IN_PROGRESS', now() - cast(:started as interval),
-                        now() + cast(:deadline as interval), now() + cast(:deadline as interval), 10, 1, 'FULL')
+                        now() + cast(:deadline as interval), true, 10, 1, 'FULL')
                 """).param("id", id).param("exam", exam).param("user", learner).param("started", startedAgo)
                 .param("deadline", deadlineIn).update();
         return id;

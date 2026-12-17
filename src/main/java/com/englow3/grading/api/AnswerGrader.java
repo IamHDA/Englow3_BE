@@ -10,8 +10,6 @@ public interface AnswerGrader {
 
     void request(Request request);
 
-    boolean canAfford(UUID userId, String skill, int answers);
-
     List<Grading> current(Collection<UUID> answerIds);
 
     record Request(UUID answerId, UUID submittedBy, UUID promptAuthorId, String skill, String promptSnapshot,

@@ -18,7 +18,7 @@ public record UpdateExamContentCommand(UUID examId, List<SectionCommand> section
     }
 
     public record SectionCommand(SectionType sectionType, int orderNo, BigDecimal maxRawScore, boolean scoredByCriteria,
-            Integer timeLimitSeconds, List<PartCommand> parts) {
+            int timeLimitSeconds, List<PartCommand> parts) {
 
         public static SectionCommand of(UpdateExamContentRequest.SectionRequest r) {
             return new SectionCommand(r.sectionType(), r.orderNo(), r.maxRawScore(), r.scoredByCriteria(),

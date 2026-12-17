@@ -82,12 +82,6 @@ public class AnswerGradingService implements AnswerGrader {
         answerGradingRepo.save(grading);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public boolean canAfford(UUID userId, String skill, int answers) {
-        return !automatic(GradingSkill.valueOf(skill)) || queue.remainingDailyAllowance(userId) >= answers;
-    }
-
     private boolean allowanceLeft(UUID userId) {
         queue.lockBudget(userId);
         return queue.hasDailyAllowance(userId);

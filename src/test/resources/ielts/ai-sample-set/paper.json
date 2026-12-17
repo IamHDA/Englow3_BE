@@ -7,7 +7,6 @@
     "certificateVariant": "ACADEMIC",
     "targetLevel": "B2",
     "description": "AI-written IELTS Academic Listening and Reading paper. Review every answer before approving.",
-    "durationSeconds": 5520,
     "maxRawScore": 80,
     "passScore": null
   },

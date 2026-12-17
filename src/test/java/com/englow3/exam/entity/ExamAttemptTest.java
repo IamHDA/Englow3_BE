@@ -1,5 +1,7 @@
 package com.englow3.exam.entity;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
@@ -15,8 +17,9 @@ class ExamAttemptTest {
 
     /** A paper that declares 9 (a band scale) over questions worth 80 in all. */
     private static Exam bandScaledPaper() {
-        return Exam.draft("IELTS Test", "Band scale", ExamType.MOCK, null, null, TargetLevel.B2, 7200,
-                new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID(), Instant.now());
+        Exam exam = TestExams.lasting(7200, Exam.draft("IELTS Test", "Band scale", ExamType.MOCK, null, null,
+                TargetLevel.B2, new BigDecimal("9.00"), new BigDecimal("6.5"), UUID.randomUUID(), Instant.now()));
+        return exam;
     }
 
     /**
@@ -25,7 +28,8 @@ class ExamAttemptTest {
      */
     @Test
     void scoresAFullAttemptOutOfWhatTheQuestionsAreWorth() {
-        ExamAttempt attempt = ExamAttempt.start(bandScaledPaper(), UUID.randomUUID(), 80, new BigDecimal("80"), NOW);
+        ExamAttempt attempt = ExamAttempt.start(bandScaledPaper(), UUID.randomUUID(), 80, new BigDecimal("80"), null,
+                NOW);
 
         attempt.score(new BigDecimal("80"), 80, NOW.plusSeconds(600));
 

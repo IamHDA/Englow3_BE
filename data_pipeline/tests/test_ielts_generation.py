@@ -157,7 +157,6 @@ def test_a_whole_set_is_written_built_and_ready_to_record(places):
     assert [s["sectionType"] for s in sections] == ["LISTENING", "READING", "WRITING", "SPEAKING"]
     assert [s["maxRawScore"] for s in sections] == [40, 40, 30, 30]
     assert paper["metadata"]["maxRawScore"] == 140
-    assert paper["metadata"]["submissionWindowSeconds"] == 7 * 24 * 3600
     assert "Listening and Reading" not in paper["metadata"]["title"] + paper["metadata"]["description"]
     order = [q["orderNo"] for s in sections for p in s["parts"] for qs in p["questionSets"] for q in qs["questions"]]
     assert order == list(range(1, len(order) + 1))

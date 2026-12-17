@@ -22,19 +22,21 @@ public final class ExamFixture {
     public UUID publishedExam(String title, UUID authorId) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                insert into exams (id, title, description, exam_type, target_level, duration_seconds,
+                insert into exams (id, title, description, exam_type, target_level,
                                    max_raw_score, pass_score, status, created_by_user_id)
-                values (:id, :title, '', 'MOCK', 'B1', 3600, 200, 100, 'PUBLISHED', :authorId)
+                values (:id, :title, '', 'MOCK', 'B1', 200, 100, 'PUBLISHED', :authorId)
                 """).param("id", id).param("title", title).param("authorId", authorId).update();
 
         return id;
     }
 
+    /** A section on a one-hour clock; the paper runs as long as its sections add up to. */
     public UUID section(UUID examId, int orderNo, String sectionType) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria)
-                values (:id, :examId, :sectionType, :orderNo, 100, false)
+                insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria,
+                                           time_limit_seconds)
+                values (:id, :examId, :sectionType, :orderNo, 100, false, 3600)
                 """).param("id", id).param("examId", examId).param("sectionType", sectionType).param("orderNo", orderNo)
                 .update();
 

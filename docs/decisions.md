@@ -559,6 +559,10 @@ và trường của `assessment`/full test (xem bước 7).
   bản nháp) không bao giờ bị từ chối vì hạn mức: nếu lúc nộp đã hết lượt (dùng cho việc khác sau khi mở) thì bài sang hàng
   chờ giáo viên. Phần "không tính vào hạn mức" ở trên không còn hiệu lực.
   **Đã làm 2026-12-02:** job `ANSWER_GRADING` được `ai` đếm vào hạn mức chung (`remainingDailyAllowance`); `AnswerGrader.canAfford` cho `exam` đọc hạn mức còn lại; mở section Writing/Speaking (lượt thi và lượt luyện) trả 409 `GRADING_DAILY_LIMIT_REACHED` khi còn ít lượt hơn số câu viết/nói của section; `request` (nộp và job quét) hết lượt thì bài sang `NEEDS_REVIEW`, không xếp job AI.
+  **Đổi 2026-12-16: hết lượt AI không chặn người học làm bài.** Mở section Writing/Speaking không còn kiểm tra hạn mức
+  (bỏ `GRADING_DAILY_LIMIT_REACHED` và `AnswerGrader.canAfford`); bài nào lúc nộp không còn lượt AI thì sang hàng chờ
+  giáo viên như nhánh dự phòng sẵn có. Lý do: người học không phải bỏ dở đề chỉ vì đã dùng hết lượt AI trong ngày, và
+  hành vi khớp với mô tả trong đồ án ("không còn lượt AI thì chuyển cho giáo viên chấm").
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả

@@ -1,5 +1,7 @@
 package com.englow3.exam.service;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -66,6 +68,7 @@ import com.englow3.user.api.UserDirectory;
 class ExamAttemptServiceTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-26T10:00:00Z"), ZoneOffset.UTC);
+    private static final Duration WINDOW = Duration.ofDays(7);
 
     private final ExamRepository examRepo = mock(ExamRepository.class);
     private final ExamAttemptRepository attemptRepo = mock(ExamAttemptRepository.class);
@@ -90,7 +93,8 @@ class ExamAttemptServiceTest {
     private final ExamSectionSweepService sweep = mock(ExamSectionSweepService.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ExamAttemptService service = new ExamAttemptService(examRepo, attemptRepo, sectionResultRepo,
-            gradingQuery, outlineQuery, userDirectory, scoring, sweep, transactions, CLOCK, Duration.ofMinutes(2));
+            gradingQuery, outlineQuery, userDirectory, scoring, sweep, transactions, CLOCK, Duration.ofMinutes(2),
+            WINDOW);
     private final ExamAttemptDraftService drafts = new ExamAttemptDraftService(attemptRepo, draftRepo, gradingQuery,
             userDirectory, scoring, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), CLOCK,
             Duration.ofMinutes(2));
@@ -206,7 +210,7 @@ class ExamAttemptServiceTest {
         assertThat(practice.getPartIds()).containsExactly(writing);
         assertThat(practice.getQuestionCount()).isEqualTo(1);
         assertThat(practice.getMaxRawScore()).isEqualByComparingTo("10");
-        assertThat(practice.getDeadlineAt()).isEqualTo(practice.getExpiresAt())
+        assertThat(practice.deadline()).isEqualTo(practice.getExpiresAt())
                 .isEqualTo(CLOCK.instant().plus(ExamAttempt.UNTIMED_PRACTICE_WINDOW));
         assertThat(savedSections()).singleElement().satisfies(section -> {
             assertThat(section.getSectionType()).isEqualTo(SectionType.WRITING);
@@ -233,8 +237,7 @@ class ExamAttemptServiceTest {
         ExamAttempt practice = startedPractice(exam, 15, speaking);
 
         assertThat(practice.getTimeLimitSeconds()).isEqualTo(900);
-        assertThat(practice.getDeadlineAt()).isEqualTo(CLOCK.instant().plusSeconds(900))
-                .isEqualTo(practice.getExpiresAt());
+        assertThat(practice.deadline()).isEqualTo(CLOCK.instant().plusSeconds(900)).isEqualTo(practice.getExpiresAt());
         assertThat(savedSections()).extracting(AttemptSectionResult::getSectionType)
                 .containsExactly(SectionType.SPEAKING);
     }
@@ -272,7 +275,7 @@ class ExamAttemptServiceTest {
 
         ExamAttempt practice = startedPractice(exam, 10, listening, reading);
 
-        assertThat(practice.getDeadlineAt()).isNull();
+        assertThat(practice.deadline()).isNull();
         assertThat(practice.getExpiresAt()).isEqualTo(CLOCK.instant().plusSeconds(600));
         verifyNoInteractions(sectionResultRepo, gradingQuery);
     }
@@ -416,7 +419,7 @@ class ExamAttemptServiceTest {
     @Test
     void aSectionedPaperHoldsTheContentOfOpenedSectionsOnly() {
         Exam exam = publishedWithWindow();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant());
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, exam.getMaxRawScore(), WINDOW, CLOCK.instant());
         AttemptSectionResult listening = AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING,
                 BigDecimal.ONE, 1);
         AttemptSectionResult reading = AttemptSectionResult.notStarted(attempt.getId(), SectionType.READING,
@@ -549,7 +552,8 @@ class ExamAttemptServiceTest {
     @Test
     void aHandedInSectionedPaperIsReadBackWhole() {
         Exam exam = publishedWithWindow();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minus(Duration.ofDays(3)));
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minus(Duration.ofDays(3)));
         attempt.score(BigDecimal.ONE, 1, CLOCK.instant().minus(Duration.ofDays(2)));
         when(attemptRepo.findById(attempt.getId())).thenReturn(Optional.of(attempt));
         when(paperQuery.load(exam.getId())).thenReturn(Optional.of(new LearnerExamPaperProjection(exam,
@@ -782,7 +786,8 @@ class ExamAttemptServiceTest {
     @Test
     void refusesTheWholeAttemptDraftOfAnAttemptWithAWindowBecauseItsSectionsAreSavedOneAtATime() {
         Exam exam = publishedWithWindow();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, CLOCK.instant().minusSeconds(3600));
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 2, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minusSeconds(3600));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
         assertThatThrownBy(() -> drafts.saveDraft(new SaveExamDraftCommand(attempt.getId(), 0, List.of())))
@@ -822,9 +827,10 @@ class ExamAttemptServiceTest {
     }
 
     private static Exam publishedExam() {
-        Exam exam = Exam.draft("TOEIC Practice Test", "Listening and reading", ExamType.MOCK, CertificateType.TOEIC,
-                CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("2.00"), null, UUID.randomUUID(),
-                Instant.now());
+        Exam exam = TestExams.lasting(7200,
+                Exam.draft("TOEIC Practice Test", "Listening and reading", ExamType.MOCK, CertificateType.TOEIC,
+                        CertificateVariant.LR, TargetLevel.B1, new BigDecimal("2.00"), null, UUID.randomUUID(),
+                        Instant.now()));
         exam.publish(1, 2, new BigDecimal("2.00"), List.of(), 0, Instant.now());
         return exam;
     }
@@ -966,9 +972,10 @@ class ExamAttemptServiceTest {
     }
 
     private static Exam publishedIelts(int questions) {
-        Exam exam = Exam.draft("IELTS Academic Mock", "Listening", ExamType.MOCK, CertificateType.IELTS,
-                CertificateVariant.ACADEMIC, TargetLevel.B2, 1800, new BigDecimal(questions), null, UUID.randomUUID(),
-                Instant.now());
+        Exam exam = TestExams.lasting(1800,
+                Exam.draft("IELTS Academic Mock", "Listening", ExamType.MOCK, CertificateType.IELTS,
+                        CertificateVariant.ACADEMIC, TargetLevel.B2, new BigDecimal(questions), null, UUID.randomUUID(),
+                        Instant.now()));
         exam.publish(1, questions, new BigDecimal(questions), List.of(), 0, Instant.now());
         return exam;
     }
@@ -1113,12 +1120,14 @@ class ExamAttemptServiceTest {
         assertThat(result.sections()).singleElement().satisfies(section -> assertThat(section.band()).isNull());
     }
 
-    private static Exam publishedWithWindow() {
-        Exam exam = Exam.draft("IELTS Academic Mock", "Four skills", ExamType.MOCK, CertificateType.IELTS,
-                CertificateVariant.ACADEMIC, TargetLevel.B2, 10_800, new BigDecimal("3"), null, UUID.randomUUID(),
-                Instant.now());
-        exam.allowSittingsOver(7 * 24 * 3600);
+    /** A published paper with a Writing or Speaking section, so the service starts it section by section. */
+    private Exam publishedWithWindow() {
+        Exam exam = TestExams.lasting(10_800,
+                Exam.draft("IELTS Academic Mock", "Four skills", ExamType.MOCK, CertificateType.IELTS,
+                        CertificateVariant.ACADEMIC, TargetLevel.B2, new BigDecimal("3"), null, UUID.randomUUID(),
+                        Instant.now()));
         exam.publish(2, 3, new BigDecimal("3"), List.of(), 0, Instant.now());
+        when(examRepo.countProductiveSections(exam.getId())).thenReturn(1L);
         return exam;
     }
 
@@ -1161,7 +1170,8 @@ class ExamAttemptServiceTest {
     /** A sectioned attempt of the paper, started 8 days ago so its 7-day window is over. */
     private ExamAttempt expiredSectionedAttempt(Exam exam) {
         noActiveAttemptOn(exam);
-        ExamAttempt expired = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minus(Duration.ofDays(8)));
+        ExamAttempt expired = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minus(Duration.ofDays(8)));
         when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
                         .thenReturn(Optional.of(expired));
@@ -1206,7 +1216,8 @@ class ExamAttemptServiceTest {
     void startingWhileAnAttemptIsStillOnItsClockSweepsNothing() {
         Exam exam = publishedWithWindow();
         noActiveAttemptOn(exam);
-        ExamAttempt open = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(60));
+        ExamAttempt open = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minusSeconds(60));
         when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
                         .thenReturn(Optional.of(open));
@@ -1230,7 +1241,7 @@ class ExamAttemptServiceTest {
     @Test
     void resumingAnAttemptWithAWindowShowsEachSectionWithItsStatusAndClock() {
         Exam exam = publishedWithWindow();
-        ExamAttempt active = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        ExamAttempt active = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW, CLOCK.instant());
         AttemptSectionResult listening = AttemptSectionResult.notStarted(active.getId(), SectionType.LISTENING,
                 BigDecimal.ONE, 1);
         AttemptSectionResult reading = AttemptSectionResult.notStarted(active.getId(), SectionType.READING,
@@ -1329,7 +1340,7 @@ class ExamAttemptServiceTest {
     @Test
     void anAttemptWithAWindowIsNotSubmittedAsAWhole() {
         Exam exam = publishedWithWindow();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW, CLOCK.instant());
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
         assertThatThrownBy(() -> scoring.submit(new SubmitExamAttemptCommand(attempt.getId(), List.of())))
@@ -1342,7 +1353,8 @@ class ExamAttemptServiceTest {
     @Test
     void anAttemptWithAWindowPastItsDeadlineIsNotScoredAsASingleSitting() {
         Exam exam = publishedWithWindow();
-        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(8 * 24 * 3600));
+        ExamAttempt attempt = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minusSeconds(8 * 24 * 3600));
         when(attemptRepo.findByIdForUpdate(attempt.getId())).thenReturn(Optional.of(attempt));
 
         scoring.finalizeExpired(attempt.getId());
@@ -1357,7 +1369,8 @@ class ExamAttemptServiceTest {
     @Test
     void startingAgainSettlesAnExpiredAttemptWithAWindowFromItsSectionsInsteadOfScoringIt() {
         Exam exam = publishedWithWindow();
-        ExamAttempt old = ExamAttempt.start(exam, userId, 3, CLOCK.instant().minusSeconds(8 * 24 * 3600));
+        ExamAttempt old = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW,
+                CLOCK.instant().minusSeconds(8 * 24 * 3600));
         AttemptSectionResult waiting = AttemptSectionResult.notStarted(old.getId(), SectionType.LISTENING,
                 BigDecimal.ONE, 1);
         noActiveAttemptOn(exam);
@@ -1379,7 +1392,7 @@ class ExamAttemptServiceTest {
     @Test
     void anOpenAttemptWithAWindowCannotBeReplaced() {
         Exam exam = publishedWithWindow();
-        ExamAttempt active = ExamAttempt.start(exam, userId, 3, CLOCK.instant());
+        ExamAttempt active = ExamAttempt.start(exam, userId, 3, exam.getMaxRawScore(), WINDOW, CLOCK.instant());
         when(examRepo.findById(exam.getId())).thenReturn(Optional.of(exam));
         when(attemptRepo.findFirstByUserIdAndExamIdAndModeAndStatusOrderByStartedAtDesc(userId, exam.getId(),
                 com.englow3.exam.entity.ExamAttemptMode.FULL, ExamAttemptStatus.IN_PROGRESS))
