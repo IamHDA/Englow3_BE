@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <awssdk.version>2.60.0</awssdk.version>
-        <sentry.version>8.67.0</sentry.version>
+        <sentry.version>8.68.0</sentry.version>
         <poi.version>5.5.1</poi.version>
     </properties>
 
