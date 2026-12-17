@@ -107,7 +107,6 @@ class ExamSectionRoutesIntegrationTest extends PostgresIntegrationTest {
         learner = learners.learner();
         ExamFixture exams = new ExamFixture(jdbc);
         examId = exams.publishedExam("Sections " + UUID.randomUUID(), author);
-        jdbc.sql("update exams set submission_window_seconds = 604800 where id = :id").param("id", examId).update();
         UUID writing = exams.section(examId, 1, "WRITING");
         UUID speaking = exams.section(examId, 2, "SPEAKING");
         UUID task = exams.questionSet(exams.part(writing, 1, "Task 2"), 1);

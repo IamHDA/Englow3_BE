@@ -1,5 +1,7 @@
 package com.englow3.exam.service;
 
+import com.englow3.support.TestExams;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,10 +86,9 @@ class ExamRecordingServiceTest {
     @BeforeEach
     void aLearnerWithASpeakingSectionToSit() throws Exception {
         when(userDirectory.requireCurrentUserId()).thenReturn(userId);
-        Exam exam = Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("10"), null, UUID.randomUUID(), Instant.now());
-        exam.allowSittingsOver(7 * 24 * 3600);
-        attempt = ExamAttempt.start(exam, userId, 2, NOW);
+        Exam exam = TestExams.lasting(10_800, Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null,
+                TargetLevel.B2, new BigDecimal("10"), null, UUID.randomUUID(), Instant.now()));
+        attempt = ExamAttempt.start(exam, userId, 2, exam.getMaxRawScore(), Duration.ofDays(7), NOW);
         sections.add(AttemptSectionResult.notStarted(attempt.getId(), SectionType.LISTENING, BigDecimal.TEN, 1));
         sections.add(AttemptSectionResult.notStarted(attempt.getId(), SectionType.SPEAKING, BigDecimal.TEN, 1));
         spoken = question(SectionType.SPEAKING, QuestionType.SPOKEN_RESPONSE, ResponseTaskType.PART_1);
@@ -237,8 +238,8 @@ class ExamRecordingServiceTest {
      * A practice of one Speaking part: its section is on the practice's own clock, and only its part's questions count.
      */
     private ExamAttempt speakingPractice(Integer limitSeconds) {
-        Exam exam = Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null, TargetLevel.B2, 10_800,
-                new BigDecimal("10"), null, UUID.randomUUID(), Instant.now());
+        Exam exam = TestExams.lasting(10_800, Exam.draft("Paper", "Four skills", ExamType.MOCK, null, null,
+                TargetLevel.B2, new BigDecimal("10"), null, UUID.randomUUID(), Instant.now()));
         ExamAttempt practice = ExamAttempt.startSectionedPractice(exam, userId, java.util.Set.of(UUID.randomUUID()), 1,
                 BigDecimal.TEN, limitSeconds, NOW.minusSeconds(60));
         sections.clear();

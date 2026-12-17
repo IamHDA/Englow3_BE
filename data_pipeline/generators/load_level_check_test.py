@@ -94,6 +94,10 @@ def build(paper: dict) -> dict:
                     count += 1
         rows["sections"].append({"id": section_id, "exam_id": exam_id, "section_type": section["type"],
                                  "order_no": s_order, "max_raw_score": POINT * count})
+    # The paper's time is shared evenly by its sections (the last takes any odd seconds); the backend adds them back up.
+    share, extra = divmod(paper["durationSeconds"], len(rows["sections"]))
+    for i, s in enumerate(rows["sections"]):
+        s["time_limit_seconds"] = share + (extra if i == len(rows["sections"]) - 1 else 0)
     total = sum((s["max_raw_score"] for s in rows["sections"]), Decimal("0"))
     rows["exam"] = {"id": exam_id, "title": paper["title"], "description": paper["description"],
                     "learning_purpose": paper.get("learningPurpose"),
@@ -175,17 +179,19 @@ def insert(cur, rows: dict, status: str, author_sql: str) -> bool:
         return False
     cur.execute(
         f"""insert into exams (id, title, description, exam_type, certificate_type, certificate_variant,
-                        target_level, duration_seconds, max_raw_score, pass_score, status,
+                        target_level, max_raw_score, pass_score, status,
                         created_by_user_id, published_at, learning_purpose)
-                    values (%s, %s, %s, 'LEVEL_CHECK', null, null, null, %s, %s, null, %s, ({author_sql}),
+                    values (%s, %s, %s, 'LEVEL_CHECK', null, null, null, %s, null, %s, ({author_sql}),
                             case when %s = 'PUBLISHED' then now() end, %s)""",
-        (exam["id"], exam["title"], exam["description"], exam["duration_seconds"], exam["max_raw_score"], status,
+        (exam["id"], exam["title"], exam["description"], exam["max_raw_score"], status,
          status, exam["learning_purpose"]),
     )
     for r in rows["sections"]:
         cur.execute(
-            """insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria)
-                       values (%(id)s, %(exam_id)s, %(section_type)s, %(order_no)s, %(max_raw_score)s, false)""",
+            """insert into exam_sections (id, exam_id, section_type, order_no, max_raw_score, is_scored_by_criteria,
+                                          time_limit_seconds)
+                       values (%(id)s, %(exam_id)s, %(section_type)s, %(order_no)s, %(max_raw_score)s, false,
+                               %(time_limit_seconds)s)""",
             r,
         )
     for r in rows["parts"]:

@@ -16,8 +16,6 @@ LISTENING_SECONDS = 1920  # 30 minutes plus 2 to check answers (D-IELTS-7)
 READING_SECONDS = 3600
 WRITING_SECONDS = 3600  # one clock for both tasks (IELTS blueprint)
 SPEAKING_SECONDS = 840
-# Writing and Speaking are marked after hand-in, so the paper is handed in within a week.
-SUBMISSION_WINDOW_SECONDS = 7 * 24 * 3600
 TASK_MARKS = {"TASK_1": 10, "TASK_2": 20, "PART_1": 10, "PART_2": 10, "PART_3": 10}
 WORD_LIMITS = {1: "ONE WORD", 2: "NO MORE THAN TWO WORDS", 3: "NO MORE THAN THREE WORDS"}
 # What each part is written to be (prompts.LISTENING_BRIEF, READING_BRIEF). A prior, not a
@@ -388,10 +386,8 @@ def build_paper(
                 "AI-written IELTS Academic four-skill mock test. "
                 "Review every answer and task before approving."
             ),
-            "durationSeconds": sum(s["timeLimitSeconds"] for s in sections),
             "maxRawScore": sum(s["maxRawScore"] for s in sections),
             "passScore": None,
-            "submissionWindowSeconds": SUBMISSION_WINDOW_SECONDS,
         },
         "content": {"sections": sections},
     }

@@ -21,8 +21,8 @@ import jakarta.persistence.LockModeType;
 import com.englow3.exam.entity.ExamType;
 
 public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> {
-    List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeAndDeadlineAtIsNullOrderByExpiresAtAsc(
-            ExamAttemptStatus status, Instant now);
+    List<ExamAttempt> findTop50ByStatusAndExpiresAtBeforeAndSectionedFalseOrderByExpiresAtAsc(ExamAttemptStatus status,
+            Instant now);
 
     Optional<ExamAttempt> findFirstByUserIdAndExamIdAndModeAndStatusAndStartedAtGreaterThanEqualOrderByStartedAtDesc(
             UUID userId, UUID examId, ExamAttemptMode mode, ExamAttemptStatus status, Instant since);
@@ -51,7 +51,7 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
             select a from ExamAttempt a
              where a.mode = com.englow3.exam.entity.ExamAttemptMode.FULL
                and a.status = com.englow3.exam.entity.ExamAttemptStatus.IN_PROGRESS
-               and a.deadlineAt is null
+               and a.sectioned = false
                and coalesce(a.lastSeenAt, a.startedAt) < :cutoff
              order by coalesce(a.lastSeenAt, a.startedAt)
             """)
@@ -60,20 +60,20 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     @Query("""
             select a.id from ExamAttempt a
              where a.status = com.englow3.exam.entity.ExamAttemptStatus.IN_PROGRESS
-               and a.deadlineAt is not null
-               and (a.deadlineAt <= :now
+               and a.sectioned = true
+               and (a.expiresAt <= :now
                     or exists (select s.id from AttemptSectionResult s
                                 where s.examAttemptId = a.id
                                   and s.status = com.englow3.exam.entity.AttemptSectionStatus.IN_PROGRESS
                                   and s.expiresAt <= :now))
-             order by a.deadlineAt
+             order by a.expiresAt
             """)
     List<UUID> findIdsDueForSweep(@Param("now") Instant now, Pageable pageable);
 
     @Query("""
             select a.id from ExamAttempt a
              where a.status = com.englow3.exam.entity.ExamAttemptStatus.AWAITING_GRADES
-             order by a.deadlineAt
+             order by a.expiresAt
             """)
     List<UUID> findIdsAwaitingGrades(Pageable pageable);
 

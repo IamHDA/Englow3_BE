@@ -112,7 +112,7 @@ public class ExamAttemptScoringService {
     @Transactional
     public ExamAttemptResult result(UUID attemptId) {
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(attemptId), attemptId);
-        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
+        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !attempt.isSectioned()
                 && attempt.isPastHandIn(clock.instant())) {
             return scoreAttempt(attempt, storedAnswers(attemptId), attempt.getExpiresAt());
         }
@@ -124,7 +124,7 @@ public class ExamAttemptScoringService {
         // ------------- [1]. Lock the attempt; a sectioned one is handed in per section -------------
         ExamAttempt attempt = requireOwnedAttempt(attemptRepo.findByIdForUpdate(command.attemptId()),
                 command.attemptId());
-        if (attempt.getDeadlineAt() != null) {
+        if (attempt.isSectioned()) {
             throw new ConflictException("ATTEMPT_SUBMITTED_PER_SECTION",
                     "An attempt with a submission window is handed in section by section, not as a whole");
         }
@@ -158,7 +158,7 @@ public class ExamAttemptScoringService {
             return;
         }
         var attempt = candidate.get();
-        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && attempt.getDeadlineAt() == null
+        if (attempt.getStatus() == ExamAttemptStatus.IN_PROGRESS && !attempt.isSectioned()
                 && attempt.isPastHandIn(clock.instant())) {
             scoreAttempt(attempt, storedAnswers(id), attempt.getExpiresAt());
         }

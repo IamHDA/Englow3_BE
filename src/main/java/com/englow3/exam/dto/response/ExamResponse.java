@@ -21,7 +21,6 @@ public record ExamResponse(UUID id, String title, String description, ExamType e
         @Schema(nullable = true) Instant publishedAt, @Schema(nullable = true) Instant submittedForReviewAt,
         @Schema(nullable = true) UUID reviewedByUserId, @Schema(nullable = true) Instant reviewedAt,
         @Schema(nullable = true) String reviewNote,
-        @Schema(nullable = true, description = "Seconds a learner has, from starting, to hand in every section; null is a single sitting") Integer submissionWindowSeconds,
         @Schema(nullable = true, description = "The learners a LEVEL_CHECK paper is written for; null is the general paper") ExamPurpose learningPurpose) {
 
     public static ExamResponse from(ExamResult result) {
@@ -29,6 +28,6 @@ public record ExamResponse(UUID id, String title, String description, ExamType e
                 result.certificateType(), result.certificateVariant(), result.targetLevel(), result.durationSeconds(),
                 result.maxRawScore(), result.passScore(), result.status(), result.createdByUserId(),
                 result.publishedAt(), result.submittedForReviewAt(), result.reviewedByUserId(), result.reviewedAt(),
-                result.reviewNote(), result.submissionWindowSeconds(), result.learningPurpose());
+                result.reviewNote(), result.learningPurpose());
     }
 }

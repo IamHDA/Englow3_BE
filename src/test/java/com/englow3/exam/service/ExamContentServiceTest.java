@@ -233,7 +233,7 @@ class ExamContentServiceTest {
         var set = new UpdateExamContentCommand.QuestionSetCommand(null, null, 1, null, null, null, null,
                 List.of(question));
         var part = new UpdateExamContentCommand.PartCommand(1, "Part 1", null, null, null, null, List.of(set));
-        var section = new UpdateExamContentCommand.SectionCommand(sectionType, 1, java.math.BigDecimal.ONE, false, null,
+        var section = new UpdateExamContentCommand.SectionCommand(sectionType, 1, java.math.BigDecimal.ONE, false, 600,
                 List.of(part));
         return new UpdateExamContentCommand(examId, List.of(section));
     }
@@ -313,7 +313,7 @@ class ExamContentServiceTest {
         var part = new UpdateExamContentCommand.PartCommand(1, "Passage 1", null, null, null, null, List.of(set));
         return new UpdateExamContentCommand(examId,
                 List.of(new UpdateExamContentCommand.SectionCommand(SectionType.READING, 1, java.math.BigDecimal.ONE,
-                        false, null, List.of(part))));
+                        false, 600, List.of(part))));
     }
 
     @SuppressWarnings("unchecked")

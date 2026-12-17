@@ -14,7 +14,7 @@ import com.englow3.exam.entity.SkillType;
 public record AdminExamPaperProjection(Exam exam, List<Section> sections) {
 
     public record Section(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,
-            boolean scoredByCriteria, Integer timeLimitSeconds, List<Part> parts) {
+            boolean scoredByCriteria, int timeLimitSeconds, List<Part> parts) {
     }
 
     public record Part(UUID id, int orderNo, String title, String instruction, String content, String audioObjectKey,

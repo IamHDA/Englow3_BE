@@ -98,7 +98,7 @@ class AdminExamServiceTest {
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "part", null, null, "parts/audio.mp3",
                 "parts/image.png", List.of(questionSet));
         var section = new AdminExamPaperProjection.Section(UUID.randomUUID(), SectionType.LISTENING, 1, BigDecimal.ONE,
-                false, null, List.of(part));
+                false, 1920, List.of(part));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of(section))));
         when(presignedUrls.resolve(EXAM_BUCKET, "parts/audio.mp3", Duration.ofHours(1)))
@@ -134,7 +134,7 @@ class AdminExamServiceTest {
         var part = new AdminExamPaperProjection.Part(UUID.randomUUID(), 1, "Task 1", null, null, null, null,
                 List.of(questionSet));
         var section = new AdminExamPaperProjection.Section(UUID.randomUUID(), SectionType.WRITING, 1, BigDecimal.ONE,
-                true, null, List.of(part));
+                true, 3600, List.of(part));
         when(examPaperQuery.loadForAdmin(exam.getId()))
                 .thenReturn(Optional.of(new AdminExamPaperProjection(exam, List.of(section))));
 
@@ -145,45 +145,6 @@ class AdminExamServiceTest {
         assertThat(authored.sampleAnswer()).isEqualTo("The chart shows");
         assertThat(authored.minimumWords()).isEqualTo(150);
         assertThat(authored.taskType()).isEqualTo(ResponseTaskType.TASK_1);
-    }
-
-    @Test
-    void createsADraftWithItsSubmissionWindow() {
-        CreateExamCommand base = command();
-
-        ExamResult result = service.create(withWindow(base, 7 * 24 * 3600));
-
-        assertThat(result.submissionWindowSeconds()).isEqualTo(604_800);
-    }
-
-    @Test
-    void setsAndThenClearsTheSubmissionWindowWhenSavingADraftsAuthoring() {
-        Exam exam = draft();
-        stubPaper(exam);
-
-        var withWindow = service.saveAuthoring(save(exam, withWindow(command(), 7 * 24 * 3600)));
-        var cleared = service.saveAuthoring(save(exam, withWindow(command(), null)));
-
-        assertThat(withWindow.metadata().submissionWindowSeconds()).isEqualTo(604_800);
-        assertThat(cleared.metadata().submissionWindowSeconds()).isNull();
-    }
-
-    @Test
-    void refusesASubmissionWindowThePaperCannotTake() {
-        Exam exam = draft();
-        stubPaper(exam);
-
-        assertThatThrownBy(() -> service.saveAuthoring(save(exam, withWindow(command(), 60))))
-                .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
-    }
-
-    @Test
-    void refusesAnAuthoringValidationWhoseWindowThePaperCannotTake() {
-        assertThatThrownBy(() -> service.validateAuthoring(new SaveAuthoringCommand(null, null,
-                withWindow(command(), 60), new UpdateExamContentCommand(UUID.randomUUID(), List.of()))))
-                        .isInstanceOf(BadRequestException.class).extracting(e -> ((BadRequestException) e).getCode())
-                        .isEqualTo("EXAM_SUBMISSION_WINDOW_INVALID");
     }
 
     /** A save writes the paper, so it takes the row lock; a media check only reads it and must not queue behind one. */
@@ -249,12 +210,6 @@ class AdminExamServiceTest {
                 new UpdateExamContentCommand(exam.getId(), List.of()));
     }
 
-    private static CreateExamCommand withWindow(CreateExamCommand base, Integer windowSeconds) {
-        return new CreateExamCommand(base.title(), base.description(), base.examType(), base.certificateType(),
-                base.certificateVariant(), base.targetLevel(), base.durationSeconds(), base.maxRawScore(),
-                base.passScore(), windowSeconds, null);
-    }
-
     @Test
     void failsToLoadAPaperThatDoesNotExist() {
         UUID missing = UUID.randomUUID();
@@ -267,13 +222,13 @@ class AdminExamServiceTest {
     static Exam draft() {
         CreateExamCommand command = command();
         return Exam.draft(command.title(), command.description(), command.examType(), command.certificateType(),
-                command.certificateVariant(), command.targetLevel(), command.durationSeconds(), command.maxRawScore(),
-                command.passScore(), UUID.randomUUID(), Instant.now());
+                command.certificateVariant(), command.targetLevel(), command.maxRawScore(), command.passScore(),
+                UUID.randomUUID(), Instant.now());
     }
 
     private static CreateExamCommand command() {
         return new CreateExamCommand("TOEIC Practice Test 1", "Two skills, seven parts", ExamType.MOCK,
-                CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B1, 7200, new BigDecimal("200.00"),
-                new BigDecimal("600.0"), null, null);
+                CertificateType.TOEIC, CertificateVariant.LR, TargetLevel.B1, new BigDecimal("200.00"),
+                new BigDecimal("600.0"), null);
     }
 }

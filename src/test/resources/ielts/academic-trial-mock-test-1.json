@@ -7,10 +7,8 @@
     "certificateType": "IELTS",
     "certificateVariant": "ACADEMIC",
     "targetLevel": "B2",
-    "durationSeconds": 9960,
     "maxRawScore": 140,
-    "passScore": null,
-    "submissionWindowSeconds": 604800
+    "passScore": null
   },
   "content": {
     "sections": [

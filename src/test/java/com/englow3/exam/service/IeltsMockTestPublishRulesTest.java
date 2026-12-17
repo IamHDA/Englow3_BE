@@ -60,7 +60,6 @@ import tools.jackson.databind.json.JsonMapper;
 class IeltsMockTestPublishRulesTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-02T10:00:00Z"), ZoneOffset.UTC);
-    private static final int LISTENING_AND_READING = 1920 + 3600;
 
     private final ExamRepository examRepo = mock(ExamRepository.class);
     private final QuestionRepository questionRepo = mock(QuestionRepository.class);
@@ -119,11 +118,7 @@ class IeltsMockTestPublishRulesTest {
     private Exam draftHeldByTheRepositories(CreateExamRequest metadata) {
         Exam exam = Exam.draft(metadata.title(), metadata.description(), metadata.examType(),
                 metadata.certificateType(), metadata.certificateVariant(), metadata.targetLevel(),
-                metadata.durationSeconds(), metadata.maxRawScore(), metadata.passScore(), UUID.randomUUID(),
-                Instant.now());
-        if (metadata.submissionWindowSeconds() != null) {
-            exam.allowSittingsOver(metadata.submissionWindowSeconds());
-        }
+                metadata.maxRawScore(), metadata.passScore(), UUID.randomUUID(), Instant.now());
         UUID id = exam.getId();
         when(examRepo.findByIdForUpdate(id)).thenReturn(Optional.of(exam));
         when(examRepo.countSections(id)).thenReturn((long) sections().size());
@@ -134,9 +129,6 @@ class IeltsMockTestPublishRulesTest {
                 .filter(s -> s.sectionType() == SectionType.WRITING || s.sectionType() == SectionType.SPEAKING)
                 .toList();
         when(examRepo.countProductiveSections(id)).thenReturn((long) productive.size());
-        when(examRepo.findProductiveSectionTypesWithoutClock(id))
-                .thenReturn(productive.stream().filter(s -> s.timeLimitSeconds() == null || s.timeLimitSeconds() <= 0)
-                        .map(SectionRequest::sectionType).toList());
         when(examRepo.findSectionOrderNosOffTheirScale(id)).thenReturn(sections()
                 .stream().filter(
                         s -> s.maxRawScore()
@@ -158,7 +150,6 @@ class IeltsMockTestPublishRulesTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             assertThat(factory.getValidator().validate(request)).isEmpty();
         }
-        assertThat(request.metadata().submissionWindowSeconds()).isEqualTo(7 * 24 * 3600);
     }
 
     @Test
@@ -178,10 +169,8 @@ class IeltsMockTestPublishRulesTest {
         CreateExamRequest metadata = request.metadata();
 
         assertThat(metadata.certificateType()).isEqualTo(CertificateType.IELTS);
-        assertThat(metadata.durationSeconds()).isEqualTo(LISTENING_AND_READING + 3600 + 840);
-        assertThatCode(
-                () -> ExamBlueprint.validate(metadata.certificateType(), metadata.durationSeconds(), blueprintParts()))
-                        .doesNotThrowAnyException();
+        assertThatCode(() -> ExamBlueprint.validate(metadata.certificateType(), blueprintParts()))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -191,33 +180,6 @@ class IeltsMockTestPublishRulesTest {
         assertThat(service.submitForReview(new SubmitExamForReviewCommand(exam.getId())).status())
                 .isEqualTo(ExamStatus.PENDING_REVIEW);
         assertThat(service.approve(new ApproveExamCommand(exam.getId())).status()).isEqualTo(ExamStatus.PUBLISHED);
-    }
-
-    /** The duration is the sum of the distinct section clocks: the Listening and Reading figure alone is refused. */
-    @Test
-    void aDurationThatLeavesOutWritingAndSpeakingIsRefusedByTheBlueprint() {
-        CreateExamRequest m = request.metadata();
-        Exam exam = draftHeldByTheRepositories(new CreateExamRequest(m.title(), m.description(), m.examType(),
-                m.certificateType(), m.certificateVariant(), m.targetLevel(), LISTENING_AND_READING, m.maxRawScore(),
-                m.passScore(), m.submissionWindowSeconds(), null));
-
-        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_BLUEPRINT_INVALID");
-        assertThat(exam.getStatus()).isEqualTo(ExamStatus.DRAFT);
-    }
-
-    /** The submission window is what lets the loader's paper through: without it Writing and Speaking are refused. */
-    @Test
-    void thePaperWithoutItsSubmissionWindowIsRefused() {
-        CreateExamRequest m = request.metadata();
-        Exam exam = draftHeldByTheRepositories(new CreateExamRequest(m.title(), m.description(), m.examType(),
-                m.certificateType(), m.certificateVariant(), m.targetLevel(), m.durationSeconds(), m.maxRawScore(),
-                m.passScore(), null, null));
-
-        assertThatThrownBy(() -> service.submitForReview(new SubmitExamForReviewCommand(exam.getId())))
-                .isInstanceOf(ConflictException.class).extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("EXAM_PRODUCTIVE_NEEDS_WINDOW");
     }
 
     @Test

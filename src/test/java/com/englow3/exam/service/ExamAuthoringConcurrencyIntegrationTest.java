@@ -75,9 +75,9 @@ class ExamAuthoringConcurrencyIntegrationTest extends PostgresIntegrationTest {
             SignedIn.as(jdbc, author, "STAFF");
             try {
                 var metadata = new CreateExamCommand("Saved with " + sectionType, "", ExamType.MOCK, null, null,
-                        TargetLevel.B1, 3600, new BigDecimal("100"), new BigDecimal("50"), null, null);
+                        TargetLevel.B1, new BigDecimal("100"), new BigDecimal("50"), null);
                 var section = new UpdateExamContentCommand.SectionCommand(sectionType, 1, new BigDecimal("100"), false,
-                        null, new ArrayList<>());
+                        3600, new ArrayList<>());
                 together.await();
                 return adminExams.saveAuthoring(new SaveAuthoringCommand(examId, 0L, metadata,
                         new UpdateExamContentCommand(examId, List.of(section))));
@@ -92,9 +92,9 @@ class ExamAuthoringConcurrencyIntegrationTest extends PostgresIntegrationTest {
     private UUID draftExam(UUID authorId) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                insert into exams (id, title, description, exam_type, target_level, duration_seconds,
+                insert into exams (id, title, description, exam_type, target_level,
                                    max_raw_score, pass_score, status, created_by_user_id)
-                values (:id, 'Draft', '', 'MOCK', 'B1', 3600, 100, 50, 'DRAFT', :authorId)
+                values (:id, 'Draft', '', 'MOCK', 'B1', 100, 50, 'DRAFT', :authorId)
                 """).param("id", id).param("authorId", authorId).update();
         return id;
     }

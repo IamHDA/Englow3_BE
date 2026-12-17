@@ -15,6 +15,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Formula;
+
 import lombok.Getter;
 import jakarta.persistence.Version;
 
@@ -66,7 +68,8 @@ public class Exam extends BasePersistedEntity {
     @Column(name = "learning_purpose")
     private ExamPurpose learningPurpose;
 
-    @Column(name = "duration_seconds", nullable = false)
+    // Not stored: a paper runs as long as its sections add up to, so the two can never disagree.
+    @Formula("(select coalesce(sum(s.time_limit_seconds), 0) from exam_sections s where s.exam_id = id)")
     private int durationSeconds;
 
     @Column(name = "max_raw_score", nullable = false)
@@ -74,9 +77,6 @@ public class Exam extends BasePersistedEntity {
 
     @Column(name = "pass_score")
     private BigDecimal passScore;
-
-    @Column(name = "submission_window_seconds")
-    private Integer submissionWindowSeconds;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -105,7 +105,7 @@ public class Exam extends BasePersistedEntity {
     }
 
     public static Exam draft(String title, String description, ExamType examType, CertificateType certificateType,
-            CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
+            CertificateVariant certificateVariant, TargetLevel targetLevel, BigDecimal maxRawScore,
             BigDecimal passScore, UUID createdByUserId, Instant now) {
         // ------------- [1]. The certificate type and variant must agree -------------
         requireCoherentCertificate(certificateType, certificateVariant);
@@ -119,7 +119,6 @@ public class Exam extends BasePersistedEntity {
         exam.certificateType = certificateType;
         exam.certificateVariant = certificateVariant;
         exam.targetLevel = targetLevel;
-        exam.durationSeconds = durationSeconds;
         exam.maxRawScore = maxRawScore;
         exam.passScore = passScore;
         exam.status = ExamStatus.DRAFT;
@@ -136,7 +135,7 @@ public class Exam extends BasePersistedEntity {
     }
 
     public void updateDraft(String title, String description, ExamType examType, CertificateType certificateType,
-            CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
+            CertificateVariant certificateVariant, TargetLevel targetLevel, BigDecimal maxRawScore,
             BigDecimal passScore) {
         // ------------- [1]. Only an editable paper, with a coherent certificate -------------
         requireEditable();
@@ -149,7 +148,6 @@ public class Exam extends BasePersistedEntity {
         this.certificateType = certificateType;
         this.certificateVariant = certificateVariant;
         this.targetLevel = targetLevel;
-        this.durationSeconds = durationSeconds;
         this.maxRawScore = maxRawScore;
         this.passScore = passScore;
     }
@@ -161,24 +159,6 @@ public class Exam extends BasePersistedEntity {
                     "Only a level-check paper is written for a learning purpose");
         }
         this.learningPurpose = purpose;
-    }
-
-    public static final int MIN_SUBMISSION_WINDOW_SECONDS = 3600;
-    public static final int MAX_SUBMISSION_WINDOW_SECONDS = 30 * 24 * 3600;
-
-    public void allowSittingsOver(int windowSeconds) {
-        requireEditable();
-        if (windowSeconds < MIN_SUBMISSION_WINDOW_SECONDS || windowSeconds > MAX_SUBMISSION_WINDOW_SECONDS) {
-            throw new BadRequestException("EXAM_SUBMISSION_WINDOW_INVALID",
-                    "A submission window is between %d seconds (1 hour) and %d seconds (30 days)"
-                            .formatted(MIN_SUBMISSION_WINDOW_SECONDS, MAX_SUBMISSION_WINDOW_SECONDS));
-        }
-        this.submissionWindowSeconds = windowSeconds;
-    }
-
-    public void clearSubmissionWindow() {
-        requireEditable();
-        this.submissionWindowSeconds = null;
     }
 
     public void publish(long sectionCount, long questionCount, BigDecimal sectionsRawTotal,
@@ -243,10 +223,6 @@ public class Exam extends BasePersistedEntity {
         if (certificateType == CertificateType.TOEIC && productiveSectionCount > 0) {
             throw new ConflictException("EXAM_TOEIC_LISTENING_READING_ONLY",
                     "A TOEIC paper has Listening and Reading sections only: it cannot carry a Writing or Speaking section");
-        }
-        if (productiveSectionCount > 0 && submissionWindowSeconds == null) {
-            throw new ConflictException("EXAM_PRODUCTIVE_NEEDS_WINDOW",
-                    "A paper with a Writing or Speaking section needs a submission window: its answers are marked after they are handed in");
         }
         if (!incompleteQuestionOrderNos.isEmpty()) {
             throw new ConflictException("EXAM_HAS_INCOMPLETE_QUESTION",

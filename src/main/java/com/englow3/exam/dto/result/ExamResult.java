@@ -16,7 +16,7 @@ public record ExamResult(UUID id, String title, String description, ExamType exa
         CertificateVariant certificateVariant, TargetLevel targetLevel, int durationSeconds, BigDecimal maxRawScore,
         BigDecimal passScore, ExamStatus status, UUID createdByUserId, Instant publishedAt,
         Instant submittedForReviewAt, UUID reviewedByUserId, Instant reviewedAt, String reviewNote,
-        Integer submissionWindowSeconds, ExamPurpose learningPurpose) {
+        ExamPurpose learningPurpose) {
 
     public static ExamResult of(Exam exam) {
         return new ExamResult(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
@@ -24,6 +24,6 @@ public record ExamResult(UUID id, String title, String description, ExamType exa
                 exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), exam.getStatus(),
                 exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getReview().getSubmittedForReviewAt(),
                 exam.getReview().getReviewedByUserId(), exam.getReview().getReviewedAt(),
-                exam.getReview().getReviewNote(), exam.getSubmissionWindowSeconds(), exam.getLearningPurpose());
+                exam.getReview().getReviewNote(), exam.getLearningPurpose());
     }
 }
