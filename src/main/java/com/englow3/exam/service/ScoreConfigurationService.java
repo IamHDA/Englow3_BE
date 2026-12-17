@@ -7,10 +7,12 @@ import java.util.Comparator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.englow3.exam.dto.command.ConfigureToeicScoresCommand;
+import com.englow3.exam.dto.command.ImportToeicScoresCommand;
 import com.englow3.exam.dto.result.ScoreConversionResult;
 import com.englow3.exam.entity.CertificateType;
 import com.englow3.exam.repository.ScoreConversionRepository;
 import com.englow3.exam.helper.ToeicScoring;
+import com.englow3.exam.helper.ToeicTableFile;
 import com.englow3.shared.error.*;
 import com.englow3.user.api.UserDirectory;
 import tools.jackson.databind.ObjectMapper;
@@ -54,5 +56,12 @@ public class ScoreConfigurationService {
         conversionRepo.insertToeicTable(json, command.effectiveFrom(), command.sourceReference().strip(),
                 userDirectory.requireCurrentUserId());
         return toeic();
+    }
+
+    @Transactional
+    public List<ScoreConversionResult> importTable(ImportToeicScoresCommand command) {
+        // ------------- [1]. Read the file into rows, then publish them as if typed -------------
+        return configure(new ConfigureToeicScoresCommand(command.effectiveFrom(), command.sourceReference(),
+                ToeicTableFile.read(command.filename(), command.content())));
     }
 }
