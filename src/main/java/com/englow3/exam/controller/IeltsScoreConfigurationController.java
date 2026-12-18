@@ -28,12 +28,12 @@ public class IeltsScoreConfigurationController {
     private final ScoreConfigurationService service;
 
     @GetMapping
-    public ResponseEntity<List<ScoreConversionResponse>> read() {
+    public ResponseEntity<List<ScoreConversionResponse>> readIelts() {
         return ResponseEntity.ok(service.ielts().stream().map(ScoreConversionResponse::from).toList());
     }
 
     @PostMapping
-    public ResponseEntity<List<ScoreConversionResponse>> configure(
+    public ResponseEntity<List<ScoreConversionResponse>> configureIelts(
             @Valid @RequestBody ConfigureIeltsScoresRequest request) {
         return ResponseEntity.ok(service
                 .configureIelts(new ConfigureIeltsScoresCommand(request.effectiveFrom(), request.sourceReference(),
@@ -50,7 +50,7 @@ public class IeltsScoreConfigurationController {
      * IELTS_FILE_INVALID when a row cannot be read.
      */
     @PostMapping(path = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<List<ScoreConversionResponse>> importTable(@RequestPart("file") MultipartFile file,
+    public ResponseEntity<List<ScoreConversionResponse>> importIeltsTable(@RequestPart("file") MultipartFile file,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate effectiveFrom,
             @RequestParam String sourceReference) {
         byte[] content;
