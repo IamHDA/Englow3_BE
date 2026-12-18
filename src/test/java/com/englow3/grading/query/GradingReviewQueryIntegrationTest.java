@@ -223,28 +223,30 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void anAdministratorSeesGradingsStaffDoNot() {
-        UUID early = waiting(null, Instant.parse("2000-01-01T00:00:00Z"));
-        UUID held = waiting(other, Instant.parse("2000-01-01T00:00:01Z"));
+        // Newest first: these two are dated far ahead so they lead the page whatever else the suite left behind.
+        UUID early = waiting(null, Instant.parse("2100-01-01T00:00:00Z"));
+        UUID held = waiting(other, Instant.parse("2100-01-01T00:00:01Z"));
         assign(held, other, true);
 
         Page<Row> page = query.page(me, true, AnswerGradingStatus.NEEDS_REVIEW, 0, 100);
 
-        assertThat(page.getContent()).extracting(Row::id).startsWith(early, held);
-        assertThat(page.getContent().get(1).assignedTo()).isEqualTo(other);
+        assertThat(page.getContent()).extracting(Row::id).startsWith(held, early);
+        assertThat(page.getContent().get(0).assignedTo()).isEqualTo(other);
         assertThat(query.find(held, me, false)).get().extracting(Row::visible).isEqualTo(false);
         assertThat(query.find(held, me, true)).get().extracting(Row::visible).isEqualTo(true);
     }
 
     @Test
-    void pagesFollowCreationTimeThenIdAndCountEverythingTheCallerMaySee() {
+    void pagesListTheNewestFirstThenByIdAndCountEverythingTheCallerMaySee() {
         UUID oldest = waiting(me, BASE);
         UUID tieA = waiting(me, BASE.plusSeconds(60));
         UUID tieB = waiting(me, BASE.plusSeconds(60));
         UUID newer = waiting(me, BASE.plusSeconds(120));
         UUID newest = waiting(me, BASE.plusSeconds(180));
         var tied = java.util.stream.Stream.of(tieA, tieB)
-                // Postgres orders uuids as unsigned bytes, which is the order of their hex text, not UUID.compareTo.
-                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+                // Postgres orders uuids as unsigned bytes, which is the order of their hex text, not UUID.compareTo;
+                // the page lists them from the highest id down.
+                .sorted(java.util.Comparator.comparing(UUID::toString).reversed()).toList();
 
         Page<Row> first = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 2);
         Page<Row> second = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 1, 2);
@@ -252,9 +254,9 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
         assertThat(first.getTotalElements()).isEqualTo(5);
         assertThat(first.getTotalPages()).isEqualTo(3);
-        assertThat(first.getContent()).extracting(Row::id).containsExactly(oldest, tied.get(0));
-        assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(1), newer);
-        assertThat(third.getContent()).extracting(Row::id).containsExactly(newest);
+        assertThat(first.getContent()).extracting(Row::id).containsExactly(newest, newer);
+        assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(0), tied.get(1));
+        assertThat(third.getContent()).extracting(Row::id).containsExactly(oldest);
         assertThat(query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 3, 2).getContent()).isEmpty();
     }
 

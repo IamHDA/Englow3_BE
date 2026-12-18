@@ -54,7 +54,7 @@ public class GradingReviewQuery {
                 .param("seeAll", seeAll).query(Long.class).single();
         List<Row> rows = jdbc
                 .sql("select " + COLUMNS + " true as visible " + FROM + where
-                        + " order by g.created_at, g.id limit :size offset :offset")
+                        + " order by g.created_at desc, g.id desc limit :size offset :offset")
                 .param("status", status.name()).param("actor", actor).param("seeAll", seeAll).param("size", size)
                 .param("offset", (long) page * size).query(GradingReviewQuery::row).list();
         return new PageImpl<>(rows, PageRequest.of(page, size), total);
