@@ -1,6 +1,7 @@
 package com.englow3.grading.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -279,5 +281,37 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
         assertThat(row.createdAt()).isEqualTo(BASE);
         assertThat(row.gradedAt()).isEqualTo(BASE);
         assertThat(query.find(UUID.randomUUID(), me, false)).isEmpty();
+    }
+
+    @Test
+    void anAiDraftIsReadBackWithoutBecomingTheResult() {
+        UUID id = waiting(me, BASE);
+        jdbc.sql("""
+                update answer_gradings set ai_report = cast(:report as jsonb), ai_overall = 6.0, ai_drafted_at = now()
+                where id = :id
+                """).param("report", REPORT).param("id", id).update();
+
+        Row row = query.find(id, me, false).orElseThrow();
+
+        assertThat(row.aiReport()).contains("TASK_RESPONSE");
+        assertThat(row.aiOverall()).isEqualByComparingTo("6.0");
+        assertThat(row.aiDraftedAt()).isNotNull();
+        assertThat(row.report()).isNull();
+        assertThat(row.overall()).isNull();
+        assertThat(row.gradedAt()).isNull();
+    }
+
+    @Test
+    void theDraftColumnsAreAllOrNothingAndKeepTheMarkingScale() {
+        UUID half = waiting(me, BASE);
+        UUID partial = waiting(me, BASE.plusSeconds(1));
+
+        assertThatThrownBy(() -> jdbc.sql("update answer_gradings set ai_overall = 6.0 where id = :id")
+                .param("id", partial).update()).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.sql("""
+                update answer_gradings set ai_report = cast(:report as jsonb), ai_overall = 6.3, ai_drafted_at = now()
+                where id = :id
+                """).param("report", REPORT).param("id", half).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

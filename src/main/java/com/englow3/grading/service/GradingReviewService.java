@@ -119,6 +119,9 @@ public class GradingReviewService {
                 : storage.presignGet(speakingBucket, row.audioObjectKey(), AUDIO_LINK).toString();
         return new ReviewGradingResult(row.id(), row.answerId(), row.submittedBy(), row.skill(), row.revision(),
                 row.status(), row.promptSnapshot(), row.answerText(), audioUrl, row.report(), row.transcript(),
-                row.overall(), row.assignedTo(), row.reviewerId(), row.note(), row.createdAt(), row.gradedAt());
+                row.overall(), row.assignedTo(), row.reviewerId(), row.note(), row.createdAt(), row.gradedAt(),
+                row.aiReport() == null ? null
+                        : new ReviewGradingResult.AiDraft(row.aiReport(), row.aiOverall(), row.aiTranscript(),
+                                row.aiDraftedAt()));
     }
 }

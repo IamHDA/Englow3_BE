@@ -49,6 +49,14 @@ public class AnswerGrading extends BasePersistedEntity {
     private String note;
     private Instant createdAt;
     private Instant gradedAt;
+    /** What the AI would mark. A teacher still has to confirm or replace it, so it never reaches the learner. */
+    private BigDecimal aiOverall;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private String aiReport;
+    @Column(columnDefinition = "text")
+    private String aiTranscript;
+    private Instant aiDraftedAt;
 
     protected AnswerGrading() {
     }
@@ -101,6 +109,20 @@ public class AnswerGrading extends BasePersistedEntity {
             return false;
         }
         finish(report, overall, transcript, now);
+        return true;
+    }
+
+    /** The AI proposes a mark; the grading waits in the review queue until a teacher confirms or replaces it. */
+    public boolean draftByAi(String report, BigDecimal overall, String transcript, Instant now) {
+        if (status != AnswerGradingStatus.QUEUED) {
+            return false;
+        }
+        aiReport = report;
+        aiOverall = overall;
+        aiTranscript = transcript;
+        aiDraftedAt = now;
+        status = AnswerGradingStatus.NEEDS_REVIEW;
+        errorCode = null;
         return true;
     }
 

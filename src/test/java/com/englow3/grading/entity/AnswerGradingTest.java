@@ -124,6 +124,48 @@ class AnswerGradingTest {
     }
 
     @Test
+    void anAiDraftLeavesTheGradingWaitingForAPerson() {
+        AnswerGrading grading = queued();
+
+        boolean recorded = grading.draftByAi("{\"overall\":6.5}", SIX_AND_A_HALF, "heard", NOW.plusSeconds(60));
+
+        assertThat(recorded).isTrue();
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        assertThat(grading.getAiOverall()).isEqualByComparingTo(SIX_AND_A_HALF);
+        assertThat(grading.getAiReport()).isEqualTo("{\"overall\":6.5}");
+        assertThat(grading.getAiTranscript()).isEqualTo("heard");
+        assertThat(grading.getAiDraftedAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(grading.getReport()).isNull();
+        assertThat(grading.getOverall()).isNull();
+        assertThat(grading.getGradedAt()).isNull();
+        assertThat(grading.getReviewerId()).isNull();
+    }
+
+    @Test
+    void aTeacherConfirmingAnAiDraftKeepsTheDraftForComparison() {
+        AnswerGrading grading = queued();
+        grading.draftByAi("{\"overall\":6.5}", SIX_AND_A_HALF, "heard", NOW);
+
+        grading.completeByReviewer(reviewer, "{\"overall\":7}", new BigDecimal("7"), "heard", "Agree, slightly higher",
+                NOW.plusSeconds(60));
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
+        assertThat(grading.getOverall()).isEqualByComparingTo("7");
+        assertThat(grading.getReviewerId()).isEqualTo(reviewer);
+        assertThat(grading.getAiOverall()).isEqualByComparingTo(SIX_AND_A_HALF);
+    }
+
+    @Test
+    void anAiDraftIsIgnoredOnceTheGradingIsNoLongerQueued() {
+        AnswerGrading grading = needsReview();
+
+        assertThat(grading.draftByAi("{}", SIX_AND_A_HALF, null, NOW)).isFalse();
+
+        assertThat(grading.getAiReport()).isNull();
+        assertThat(grading.getAiOverall()).isNull();
+    }
+
+    @Test
     void aRepeatedAiResultChangesNothing() {
         AnswerGrading grading = completed();
 

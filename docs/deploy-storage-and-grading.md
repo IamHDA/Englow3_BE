@@ -70,6 +70,7 @@ Cần trên **Render** (backend) và một service **ai_service** chạy kèm (w
 |---|---|
 | `AI_ENABLED` | `true` |
 | `GRADING_AUTOMATIC_WRITING`, `GRADING_AUTOMATIC_SPEAKING` | `true` (mặc định; thay `ASSESSMENT_AUTOMATIC_*`, tên cũ vẫn được đọc) |
+| `GRADING_AI_REQUIRES_REVIEW` | `true` (mặc định): AI chỉ chấm nháp, giáo viên phải chốt; `false`: điểm AI là kết quả cuối |
 | `AI_SERVICE_BASE_URL` | địa chỉ ai_service |
 | `AI_SERVICE_INTERNAL_API_KEY` | khoá nội bộ, **cùng giá trị** ở ai_service (đặt là *secret*) |
 

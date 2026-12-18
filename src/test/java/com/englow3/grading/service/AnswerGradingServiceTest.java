@@ -295,6 +295,21 @@ class AnswerGradingServiceTest {
     }
 
     @Test
+    void anAiResultOnlyDraftsWhenATeacherMustConfirmIt() {
+        ReflectionTestUtils.setField(service, "aiRequiresReview", true);
+        AnswerGrading grading = waitingGrading();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+
+        service.recordResult(grading.getId(), REPORT, "heard");
+
+        ArgumentCaptor<BigDecimal> overall = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(grading).draftByAi(anyString(), overall.capture(), eq("heard"), eq(NOW));
+        assertThat(overall.getValue()).isEqualByComparingTo("6.5");
+        verify(grading, never()).completeByAi(any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
     void aResultTheGradingIgnoredIsNotAnnouncedAgain() {
         AnswerGrading grading = waitingGrading();
         when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));

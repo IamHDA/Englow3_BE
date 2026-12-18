@@ -59,6 +59,8 @@ public class AnswerGradingService implements AnswerGrader {
     private boolean automaticWriting;
     @Value("${app.grading.automatic-speaking}")
     private boolean automaticSpeaking;
+    @Value("${app.grading.ai-requires-review}")
+    private boolean aiRequiresReview;
 
     @Override
     @Transactional
@@ -103,7 +105,11 @@ public class AnswerGradingService implements AnswerGrader {
     public void recordResult(UUID gradingId, String report, String transcript) {
         answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
             GradingRubric.Scored scored = GradingRubric.parseScored(mapper, grading.getSkill(), report);
-            if (grading.completeByAi(scored.report(), scored.overall(), transcript, clock.instant())) {
+            if (aiRequiresReview) {
+                // ------------- The AI only proposes: a teacher confirms it before the learner sees a mark
+                // -------------
+                grading.draftByAi(scored.report(), scored.overall(), transcript, clock.instant());
+            } else if (grading.completeByAi(scored.report(), scored.overall(), transcript, clock.instant())) {
                 events.publishEvent(new AnswerGraded(grading.getAnswerId()));
             }
         });
