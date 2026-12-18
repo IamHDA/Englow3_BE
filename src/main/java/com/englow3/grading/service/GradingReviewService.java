@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
+import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
@@ -74,6 +75,13 @@ public class GradingReviewService {
         AnswerGrading grading = requireRevision(id, revision);
         gradingService.markByReviewer(new MarkGradingCommand(grading.getAnswerId(), revision,
                 users.requireCurrentUserId(), report, transcript, note));
+        return afterWrite(id);
+    }
+
+    public ReviewGradingResult requestAiDraft(UUID id, int revision) {
+        AnswerGrading grading = requireRevision(id, revision);
+        gradingService.requestAiDraft(
+                new RequestAiDraftCommand(grading.getAnswerId(), revision, users.requireCurrentUserId()));
         return afterWrite(id);
     }
 

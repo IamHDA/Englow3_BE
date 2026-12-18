@@ -114,7 +114,9 @@ public class AnswerGrading extends BasePersistedEntity {
 
     /** The AI proposes a mark; the grading waits in the review queue until a teacher confirms or replaces it. */
     public boolean draftByAi(String report, BigDecimal overall, String transcript, Instant now) {
-        if (status != AnswerGradingStatus.QUEUED) {
+        boolean waitingForTheAi = status == AnswerGradingStatus.QUEUED;
+        boolean askedByAPerson = status == AnswerGradingStatus.NEEDS_REVIEW && aiReport == null;
+        if (!waitingForTheAi && !askedByAPerson) {
             return false;
         }
         aiReport = report;
@@ -124,6 +126,16 @@ public class AnswerGrading extends BasePersistedEntity {
         status = AnswerGradingStatus.NEEDS_REVIEW;
         errorCode = null;
         return true;
+    }
+
+    /** A teacher may ask the AI for a draft only while the grading waits for a person and has none yet. */
+    public void requireAiDraftable() {
+        if (status != AnswerGradingStatus.NEEDS_REVIEW) {
+            throw new ConflictException("CONTENT_CHANGED", "The grading changed. Reload and try again");
+        }
+        if (aiReport != null) {
+            throw new ConflictException("AI_DRAFT_EXISTS", "The AI already drafted a mark for this grading");
+        }
     }
 
     public void fail() {

@@ -39,6 +39,9 @@ public interface AiJobQueue {
 
     boolean hasDailyAllowance(UUID userId);
 
+    /** Whether a job for this target is still waiting or running. */
+    boolean hasOpenJob(String targetType, UUID targetId);
+
     int remainingDailyAllowance(UUID userId);
 
     int dailyRequestLimit();

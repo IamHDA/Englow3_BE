@@ -149,6 +149,13 @@ public class AiJobWorkerQueue implements AiJobQueue {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean hasOpenJob(String targetType, UUID targetId) {
+        return jobRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDesc(targetType, targetId).stream()
+                .anyMatch(job -> job.getStatus() == AiJobStatus.PENDING || job.getStatus() == AiJobStatus.RUNNING);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean hasDailyAllowance(UUID userId) {
         return remainingDailyAllowance(userId) > 0;
     }

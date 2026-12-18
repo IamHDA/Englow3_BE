@@ -156,13 +156,36 @@ class AnswerGradingTest {
     }
 
     @Test
-    void anAiDraftIsIgnoredOnceTheGradingIsNoLongerQueued() {
-        AnswerGrading grading = needsReview();
+    void anAiDraftIsIgnoredOnceTheGradingIsCompleted() {
+        AnswerGrading grading = completed();
 
-        assertThat(grading.draftByAi("{}", SIX_AND_A_HALF, null, NOW)).isFalse();
+        assertThat(grading.draftByAi("{}", new BigDecimal("9"), null, NOW)).isFalse();
 
         assertThat(grading.getAiReport()).isNull();
         assertThat(grading.getAiOverall()).isNull();
+    }
+
+    @Test
+    void aGradingWaitingForAPersonTakesOneAiDraftAskedForByThatPerson() {
+        AnswerGrading grading = needsReview();
+        grading.requireAiDraftable();
+
+        assertThat(grading.draftByAi("{\"overall\":6.5}", SIX_AND_A_HALF, "heard", NOW)).isTrue();
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.NEEDS_REVIEW);
+        assertThat(grading.getAiOverall()).isEqualByComparingTo(SIX_AND_A_HALF);
+        assertThat(grading.draftByAi("{\"overall\":9}", new BigDecimal("9"), null, NOW)).isFalse();
+        assertThat(grading.getAiOverall()).isEqualByComparingTo(SIX_AND_A_HALF);
+        assertThatThrownBy(grading::requireAiDraftable)
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("AI_DRAFT_EXISTS"));
+    }
+
+    @Test
+    void anAiDraftCanOnlyBeAskedForWhileTheGradingWaitsForAPerson() {
+        assertThatThrownBy(completed()::requireAiDraftable)
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
+        assertThatThrownBy(queued()::requireAiDraftable)
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("CONTENT_CHANGED"));
     }
 
     @Test

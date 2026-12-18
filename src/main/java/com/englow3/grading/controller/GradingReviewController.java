@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.englow3.grading.dto.request.AssignGradingRequest;
+import com.englow3.grading.dto.request.RequestAiDraftRequest;
 import com.englow3.grading.dto.request.ReviewGradingRequest;
 import com.englow3.grading.dto.response.ReviewGradingResponse;
 import com.englow3.grading.dto.response.ReviewerResponse;
@@ -60,6 +61,14 @@ public class GradingReviewController {
             @Valid @RequestBody ReviewGradingRequest request) {
         return ResponseEntity.ok(ReviewGradingResponse.from(gradingReviewService.review(id, request.revision(),
                 request.report(), request.transcript(), request.note())));
+    }
+
+    /** Asks the AI to draft a mark for a grading that waits for a person; the draft arrives as `aiDraft` once ready. */
+    @PostMapping("/{id}/ai-draft")
+    public ResponseEntity<ReviewGradingResponse> requestAiDraft(@PathVariable UUID id,
+            @Valid @RequestBody RequestAiDraftRequest request) {
+        return ResponseEntity
+                .ok(ReviewGradingResponse.from(gradingReviewService.requestAiDraft(id, request.revision())));
     }
 
     @PostMapping("/{id}/correct")

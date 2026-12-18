@@ -569,6 +569,9 @@ và trường của `assessment`/full test (xem bước 7).
   trang chấm của giáo viên điền sẵn điểm và nhận xét từ bản nháp (trường `aiDraft` của `/api/admin/gradings`), lý do vẫn do giáo viên
   nhập. Bản nháp được giữ lại sau khi chốt để đo độ lệch giữa AI và giáo viên. Đặt `false` thì AI hoàn tất lần chấm như trước.
   Lý do: khớp use case "Chấm bài Writing/Speaking thủ công" của đồ án và điểm AI chưa được hiệu chỉnh với giám khảo.
+  **Nút "Nhờ AI chấm nháp" (2026-12-18):** `POST /api/admin/gradings/{id}/ai-draft` cho giáo viên chịu trách nhiệm (hoặc quản trị) xếp
+  một việc `ANSWER_GRADING` cho bài đang `NEEDS_REVIEW` chưa có bản nháp, kể cả bài nộp trước khi bật chấm tự động. Lượt AI trừ vào
+  hạn mức của người bấm; không xếp trùng khi đang có việc mở. Kết quả về thành `aiDraft`, lần chấm vẫn `NEEDS_REVIEW`.
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả

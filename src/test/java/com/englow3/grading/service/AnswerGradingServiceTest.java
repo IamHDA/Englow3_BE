@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -38,6 +39,7 @@ import com.englow3.grading.api.AnswerGrader;
 import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
+import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.entity.AnswerReviewAssignment;
@@ -307,6 +309,67 @@ class AnswerGradingServiceTest {
         assertThat(overall.getValue()).isEqualByComparingTo("6.5");
         verify(grading, never()).completeByAi(any(), any(), any(), any());
         verifyNoInteractions(events);
+    }
+
+    @Test
+    void aDraftAskedForByAPersonStaysADraftEvenWhenTheAiMayOtherwiseDecide() {
+        AnswerGrading grading = waitingGrading();
+        when(grading.getStatus()).thenReturn(AnswerGradingStatus.NEEDS_REVIEW);
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+
+        service.recordResult(grading.getId(), REPORT, null);
+
+        verify(grading).draftByAi(anyString(), any(), any(), eq(NOW));
+        verify(grading, never()).completeByAi(any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void theResponsibleReviewerCanAskTheAiForADraftPaidFromTheirOwnAllowance() {
+        signedInAs("STAFF");
+        ReflectionTestUtils.setField(service, "aiEnabled", true);
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        when(queue.hasDailyAllowance(author)).thenReturn(true);
+
+        service.requestAiDraft(new RequestAiDraftCommand(answerId, 1, author));
+
+        verify(queue).lockBudget(author);
+        verify(queue).enqueueAnswerGrading(eq(grading.getId()), anyString(),
+                startsWith("grading:" + grading.getId() + ":draft:"), eq("productive-v1"), eq(author));
+    }
+
+    @Test
+    void anAiDraftIsRefusedForSomeoneElsesGradingWithNoJobQueued() {
+        signedInAs("STAFF");
+        ReflectionTestUtils.setField(service, "aiEnabled", true);
+        gradingWaitingForAPerson(author);
+
+        assertThatThrownBy(() -> service.requestAiDraft(new RequestAiDraftCommand(answerId, 1, reviewer)))
+                .isInstanceOf(ForbiddenException.class);
+
+        verify(queue, never()).enqueueAnswerGrading(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void anAiDraftIsRefusedWhenTheAiIsOffTheAllowanceIsSpentOrAJobIsAlreadyOpen() {
+        signedInAs("STAFF");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+
+        ReflectionTestUtils.setField(service, "aiEnabled", false);
+        assertThatThrownBy(() -> service.requestAiDraft(new RequestAiDraftCommand(answerId, 1, author)))
+                .satisfies(thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("AI_UNAVAILABLE"));
+
+        ReflectionTestUtils.setField(service, "aiEnabled", true);
+        when(queue.hasOpenJob("ANSWER_GRADING", grading.getId())).thenReturn(true);
+        assertThatThrownBy(() -> service.requestAiDraft(new RequestAiDraftCommand(answerId, 1, author))).satisfies(
+                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("AI_DRAFT_IN_PROGRESS"));
+
+        when(queue.hasOpenJob("ANSWER_GRADING", grading.getId())).thenReturn(false);
+        when(queue.hasDailyAllowance(author)).thenReturn(false);
+        assertThatThrownBy(() -> service.requestAiDraft(new RequestAiDraftCommand(answerId, 1, author))).satisfies(
+                thrown -> assertThat(((DomainException) thrown).getCode()).isEqualTo("AI_DAILY_LIMIT_REACHED"));
+
+        verify(queue, never()).enqueueAnswerGrading(any(), any(), any(), any(), any());
     }
 
     @Test

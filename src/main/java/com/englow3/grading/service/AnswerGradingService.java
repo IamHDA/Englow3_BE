@@ -23,6 +23,7 @@ import com.englow3.grading.api.AnswerGrader;
 import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
+import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.entity.AnswerReviewAssignment;
@@ -105,9 +106,8 @@ public class AnswerGradingService implements AnswerGrader {
     public void recordResult(UUID gradingId, String report, String transcript) {
         answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
             GradingRubric.Scored scored = GradingRubric.parseScored(mapper, grading.getSkill(), report);
-            if (aiRequiresReview) {
-                // ------------- The AI only proposes: a teacher confirms it before the learner sees a mark
-                // -------------
+            if (aiRequiresReview || grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW) {
+                // The AI only proposes: a teacher confirms it before the learner sees a mark.
                 grading.draftByAi(scored.report(), scored.overall(), transcript, clock.instant());
             } else if (grading.completeByAi(scored.report(), scored.overall(), transcript, clock.instant())) {
                 events.publishEvent(new AnswerGraded(grading.getAnswerId()));
@@ -222,6 +222,37 @@ public class AnswerGradingService implements AnswerGrader {
                 command.note(), now);
         held.ifPresent(assignment -> assignment.end(now));
         events.publishEvent(new AnswerGraded(grading.getAnswerId()));
+    }
+
+    @Transactional
+    public void requestAiDraft(RequestAiDraftCommand command) {
+        // ------------- [1]. Back office only, and only for a grading the caller is responsible for -------------
+        Roles.requireBackOffice(currentUser);
+        boolean admin = currentUser.hasRole(Roles.ADMIN);
+        AnswerGrading grading = lockLatest(command.answerId());
+        grading.requireRevision(command.expectedRevision());
+        Optional<AnswerReviewAssignment> held = answerReviewAssignmentRepo
+                .findByGradingIdAndEndedAtIsNull(grading.getId());
+        UUID responsible = held.isPresent() ? held.get().getReviewerId() : grading.getPromptAuthorId();
+        if (!admin && !command.requestedBy().equals(responsible)) {
+            throw new ForbiddenException("This grading is not yours to mark");
+        }
+        // ------------- [2]. The grading waits for a person and has no draft yet; the AI must be on -------------
+        grading.requireAiDraftable();
+        if (!aiEnabled) {
+            throw new ConflictException("AI_UNAVAILABLE", "The AI is not available");
+        }
+        // ------------- [3]. One job at a time, paid from the requester's own daily allowance -------------
+        queue.lockBudget(command.requestedBy());
+        if (queue.hasOpenJob("ANSWER_GRADING", grading.getId())) {
+            throw new ConflictException("AI_DRAFT_IN_PROGRESS", "The AI is already drafting this grading");
+        }
+        if (!queue.hasDailyAllowance(command.requestedBy())) {
+            throw new ConflictException("AI_DAILY_LIMIT_REACHED", "Today's AI allowance is used up");
+        }
+        queue.enqueueAnswerGrading(grading.getId(), payload(grading),
+                "grading:" + grading.getId() + ":draft:" + clock.instant().toEpochMilli(), "productive-v1",
+                command.requestedBy());
     }
 
     private AnswerGrading lockLatest(UUID answerId) {
