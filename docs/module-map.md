@@ -396,7 +396,13 @@ answers, and section results.
   as a number (A1 = 1 .. C2 = 6) and `cefr_level` the band. A Speaking section's points are its graded band over
   9, so its rows are band / 9 * 100. A check constraint requires a
   section and a band on such a row; `uq_score_conversions` (nulls not distinct) keeps them unique. `roadmap`
-  reads them through `LevelBandQuery`. IELTS is supplied by migration. Admin may append a complete TOEIC
+  reads them through `LevelBandQuery`. The first IELTS table is supplied by migration (V081); admin may append
+  IELTS tables through `/api/admin/exam-score-conversions/ielts` with source and effective date. A table holds
+  one or more tracks (Listening without a variant, Reading `ACADEMIC`, Reading `GENERAL`); each track it holds
+  must cover every correct count 0..40 exactly once with nondecreasing bands 0..9 in halves, one table per
+  track and date, and each row gets the CEFR level Cambridge aligns its band with (`IeltsScoring.cefrOf`).
+  `BandConversion` looks each track up on its own, so a later table for one track leaves the others in
+  force. Admin may append a complete TOEIC
   Listening/Reading reference through `/api/admin/exam-score-conversions/toeic` with
   source and effective date. Every correct count 0..100 must be covered exactly once
   per skill, with monotonic scores 5..495 in steps of five. Rows are inserted in one

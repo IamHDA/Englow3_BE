@@ -16,6 +16,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
 import com.englow3.exam.dto.command.ConfigureToeicScoresCommand;
+import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.shared.error.BadRequestException;
 
@@ -94,5 +95,21 @@ class ToeicTableFileTest {
                 .hasMessageStartingWith("The workbook could not be read");
         assertThatThrownBy(() -> ToeicTableFile.read("t.csv", new byte[] { (byte) 0xC3, 0x28 }))
                 .hasMessageStartingWith("The CSV is not UTF-8");
+    }
+
+    @Test
+    void readsAnIeltsFileWithAnOptionalVariantColumn() {
+        List<ScoreTableFile.Line> lines = ScoreTableFile.read("ielts.csv",
+                csv("sectionType,certificateVariant,rawScoreFrom,rawScoreTo,convertedScore\nLISTENING,,0,40,6.5\n"
+                        + "READING,Academic,0,40,7\nĐọc,General Training,0,40,7.5\n"),
+                "IELTS_FILE_INVALID", true);
+        assertThat(lines).containsExactly(
+                new ScoreTableFile.Line(SectionType.LISTENING, null, 0, 40, new BigDecimal("6.5")),
+                new ScoreTableFile.Line(SectionType.READING, CertificateVariant.ACADEMIC, 0, 40, new BigDecimal("7")),
+                new ScoreTableFile.Line(SectionType.READING, CertificateVariant.GENERAL, 0, 40, new BigDecimal("7.5")));
+        assertThatThrownBy(() -> ScoreTableFile.read("ielts.csv",
+                csv("sectionType,variant,from,to,band\nREADING,Business,0,40,7\n"), "IELTS_FILE_INVALID", true))
+                        .isInstanceOf(BadRequestException.class).hasMessageContaining("Row 2: variant \"Business\"")
+                        .hasFieldOrPropertyWithValue("code", "IELTS_FILE_INVALID");
     }
 }
