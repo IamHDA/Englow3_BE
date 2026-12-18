@@ -241,7 +241,10 @@ Log của Render và Vercel được giữ ngắn. Tạo log drain tới một d
   Tự luyện nội dung đã xuất bản không phụ thuộc popup onboarding.
 - IELTS giữ full test đầu vào và band tạm theo D-IELTS-10. Kết quả cũ chấm về muộn
   không được ghi đè phép đo mới hơn; callback tạm không được thay band cuối của cùng lượt.
-- Admin → `/admin/exam-score-conversions`: nhập bảng TOEIC đã kiểm duyệt, nguồn và ngày
+- Admin → `/admin/exam-score-conversions`, thẻ IELTS: xem bảng band Listening, Reading Academic và Reading
+  General Training (0–40 câu đúng → band 0–9, bước 0,5) và nhập bảng mới từ Excel/CSV hoặc JSON. Mỗi kỹ
+  năng có trong bảng phải phủ đủ 0–40; kỹ năng không có trong bảng vẫn dùng bảng cũ.
+- Admin → `/admin/exam-score-conversions`, thẻ TOEIC: nhập bảng TOEIC đã kiểm duyệt, nguồn và ngày
   hiệu lực. Không dùng dữ liệu test trong repo làm bảng production. Bảng phải phủ 0–100
   câu đúng mỗi kỹ năng, không trùng/thiếu dải, điểm không giảm và thuộc thang ứng dụng.
   Không có bảng hợp lệ thì chỉ hiện điểm bài tập và từ chối tạo mốc điểm roadmap.

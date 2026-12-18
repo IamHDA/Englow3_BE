@@ -20,6 +20,7 @@ import com.englow3.user.api.PlacementRecorder;
 import com.englow3.user.entity.Role;
 import com.englow3.exam.service.*;
 import com.englow3.exam.dto.command.*;
+import com.englow3.exam.entity.CertificateVariant;
 import com.englow3.exam.entity.SectionType;
 import com.englow3.dictation.service.AdminDictationService;
 import com.englow3.dictation.entity.DictationLessonStatus;
@@ -88,6 +89,34 @@ class ProductionJourneysIntegrationTest extends PostgresIntegrationTest {
         assertThat(lessons.authoringDetail(lesson).id()).isEqualTo(lesson);
         SignedIn.as(jdbc, second, "ADMIN");
         assertThat(lessons.authoringDetail(lesson).id()).isEqualTo(lesson);
+    }
+
+    @Test
+    void anIeltsTablePublishesEachTrackOncePerDateWithItsCefrLevel() {
+        UUID admin = person("ADMIN");
+        SignedIn.as(jdbc, admin, "ADMIN");
+        LocalDate day = LocalDate.now(ZoneOffset.UTC).plusYears(3);
+        var general = List.of(
+                new ConfigureIeltsScoresCommand.Row(SectionType.READING, CertificateVariant.GENERAL, 0, 29,
+                        new BigDecimal("5.5")),
+                new ConfigureIeltsScoresCommand.Row(SectionType.READING, CertificateVariant.GENERAL, 30, 40,
+                        new BigDecimal("7.0")));
+        var tables = conversions
+                .configureIelts(new ConfigureIeltsScoresCommand(day, "Test fixture only; General Training", general));
+        assertThat(tables).anyMatch(r -> r.effectiveFrom().isBefore(day) && r.certificateVariant() == null);
+        assertThat(tables.stream().filter(r -> r.effectiveFrom().equals(day)))
+                .extracting(r -> r.certificateVariant() + ":" + r.rawScoreFrom() + "-" + r.rawScoreTo())
+                .containsExactly("GENERAL:0-29", "GENERAL:30-40");
+        assertThat(jdbc.sql("""
+                select string_agg(cefr_level, ',' order by raw_score_from) from score_conversions
+                 where certificate_type = 'IELTS' and effective_from = :day
+                """).param("day", day).query(String.class).single()).isEqualTo("B2,C1");
+        assertThatThrownBy(() -> conversions.configureIelts(new ConfigureIeltsScoresCommand(day, "Again", general)))
+                .isInstanceOf(ConflictException.class);
+        var listening = List
+                .of(new ConfigureIeltsScoresCommand.Row(SectionType.LISTENING, null, 0, 40, new BigDecimal("6.0")));
+        assertThat(conversions.configureIelts(new ConfigureIeltsScoresCommand(day, "Listening too", listening)))
+                .filteredOn(r -> r.effectiveFrom().equals(day)).hasSize(3);
     }
 
     @Test

@@ -27,5 +27,14 @@ public interface ScoreConversionRepository extends JpaRepository<ScoreConversion
     int insertToeicTable(@Param("rows") String rows, @Param("day") LocalDate day, @Param("source") String source,
             @Param("actor") UUID actor);
 
+    @Modifying
+    @Query(value = """
+            insert into score_conversions(certificate_type, certificate_variant, section_type, raw_score_from, raw_score_to, converted_score, cefr_level, effective_from, source_reference, created_by_user_id)
+            select 'IELTS', r."certificateVariant", r."sectionType", r."rawScoreFrom", r."rawScoreTo", r."convertedScore", r."cefrLevel", :day, :source, :actor
+            from jsonb_to_recordset(cast(:rows as jsonb)) as r("sectionType" text, "certificateVariant" text, "rawScoreFrom" integer, "rawScoreTo" integer, "convertedScore" numeric, "cefrLevel" text)
+            """, nativeQuery = true)
+    int insertIeltsTable(@Param("rows") String rows, @Param("day") LocalDate day, @Param("source") String source,
+            @Param("actor") UUID actor);
+
     List<ScoreConversion> findByCertificateType(CertificateType certificateType);
 }
