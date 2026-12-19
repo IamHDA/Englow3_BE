@@ -1,0 +1,800 @@
+{
+  "paperVersion": 1,
+  "key": "level-check-work-v1",
+  "learningPurpose": "WORK",
+  "title": "Kiểm tra trình độ - Tiếng Anh công việc",
+  "description": "34 câu từ vựng, ngữ pháp, đọc hiểu và 16 câu nghe trong bối cảnh công sở, từ A1 tới C2, làm trong 45 phút. Dành cho người học có mục đích chính là tiếng Anh cho công việc; kết quả là trình độ CEFR như đề chung.",
+  "durationSeconds": 2700,
+  "notes": "Đề viết mới cho mục đích WORK, cùng khung với level-check-v1: mỗi kỹ năng có đúng số câu ở mỗi trình độ như đề chung, để cùng một bảng quy đổi đọc được cả hai. \"answer\" là vị trí đáp án đúng trong \"options\"; loader xếp lại thứ tự để đáp án đúng rải đều A-D.",
+  "sections": [
+    {
+      "type": "READING",
+      "parts": [
+        {
+          "title": "Part 1: Vocabulary",
+          "category": "VOCABULARY",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "Please write your name and phone ____ on this form.",
+                  "options": [
+                    "number",
+                    "table",
+                    "door",
+                    "lunch"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Phone number' là số điện thoại, thông tin thường điền vào mẫu đơn."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "I can't come to the meeting next week because I am on ____.",
+                  "options": [
+                    "holiday",
+                    "salary",
+                    "desk",
+                    "office"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Be on holiday' là đang đi nghỉ, nên không dự họp được."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "Our manager wants the ____ about the new project by Friday, so I am writing it today.",
+                  "options": [
+                    "report",
+                    "printer",
+                    "canteen",
+                    "lift"
+                  ],
+                  "answer": 0,
+                  "explanation": "Thứ có thể 'write' (viết) và nộp cho quản lý là 'report' (báo cáo)."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Could you ____ the meeting room for Thursday afternoon? We need it for two hours.",
+                  "options": [
+                    "book",
+                    "spend",
+                    "wear",
+                    "pass"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Book a room' là đặt phòng trước."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Lan works long hours, but her ____ is quite low, so she is looking for a better-paid job.",
+                  "options": [
+                    "salary",
+                    "schedule",
+                    "career",
+                    "department"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Better-paid job' (việc lương cao hơn) cho thấy điều chị ấy không hài lòng là 'salary' (lương)."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "The customer was unhappy with the late delivery, so she made a ____ to the manager.",
+                  "options": [
+                    "complaint",
+                    "promotion",
+                    "deposit",
+                    "signature"
+                  ],
+                  "answer": 0,
+                  "explanation": "Khách không hài lòng thì 'make a complaint' (khiếu nại)."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The two companies signed the contract after weeks of difficult ____.",
+                  "options": [
+                    "negotiations",
+                    "attendance",
+                    "vacancies",
+                    "refreshments"
+                  ],
+                  "answer": 0,
+                  "explanation": "Trước khi ký hợp đồng là quá trình 'negotiations' (đàm phán)."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Please ____ the attached file and let me know if any of the figures are wrong.",
+                  "options": [
+                    "review",
+                    "resign",
+                    "recruit",
+                    "refund"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Review' là xem lại, kiểm tra tài liệu để tìm chỗ sai."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The project went over ____ because the materials cost more than expected.",
+                  "options": [
+                    "budget",
+                    "agenda",
+                    "deadline",
+                    "headquarters"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Go over budget' là vượt ngân sách, khớp với ý chi phí vật liệu cao hơn dự kiến."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "The merger will allow the two firms to ____ their resources and cut duplicated costs.",
+                  "options": [
+                    "consolidate",
+                    "contemplate",
+                    "confiscate",
+                    "condescend"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Consolidate resources' là hợp nhất nguồn lực, nhờ đó cắt được chi phí trùng lặp."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Senior staff were reluctant to ____ responsibility, so junior employees rarely made decisions on their own.",
+                  "options": [
+                    "delegate",
+                    "denote",
+                    "deplete",
+                    "deviate"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Delegate responsibility' là giao bớt trách nhiệm cho cấp dưới; không giao thì nhân viên mới ít được tự quyết."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "The director's ____ remarks about a competitor were seen as unprofessional and were later withdrawn.",
+                  "options": [
+                    "disparaging",
+                    "discerning",
+                    "dispassionate",
+                    "dissipated"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Disparaging' là chê bai, hạ thấp người khác, nên lời nói bị coi là thiếu chuyên nghiệp và phải rút lại."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: Grammar",
+          "category": "GRAMMAR",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "She ____ in a bank in Da Nang.",
+                  "options": [
+                    "works",
+                    "work",
+                    "working",
+                    "is work"
+                  ],
+                  "answer": 0,
+                  "explanation": "Chủ ngữ 'she' ở hiện tại đơn thì động từ thêm -s: 'works'."
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "____ your office on the third floor?",
+                  "options": [
+                    "Is",
+                    "Are",
+                    "Am",
+                    "Do"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Your office' là danh từ số ít nên câu hỏi dùng 'Is'."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "I ____ the email to the client yesterday afternoon.",
+                  "options": [
+                    "sent",
+                    "send",
+                    "have sent",
+                    "am sending"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Yesterday afternoon' là thời điểm đã qua nên dùng quá khứ đơn 'sent'."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "We have a team meeting ____ Monday morning.",
+                  "options": [
+                    "on",
+                    "in",
+                    "at",
+                    "by"
+                  ],
+                  "answer": 0,
+                  "explanation": "Trước ngày trong tuần (kể cả 'Monday morning') dùng giới từ 'on'."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "This laptop is ____ than the old one, so I can carry it to meetings easily.",
+                  "options": [
+                    "lighter",
+                    "light",
+                    "lightest",
+                    "more light"
+                  ],
+                  "answer": 0,
+                  "explanation": "So sánh hơn của tính từ ngắn 'light' là 'lighter', đi với 'than'."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "The sales report ____ by the finance team every month.",
+                  "options": [
+                    "is prepared",
+                    "prepares",
+                    "is preparing",
+                    "prepared"
+                  ],
+                  "answer": 0,
+                  "explanation": "Báo cáo được đội tài chính chuẩn bị, việc lặp lại hằng tháng: bị động hiện tại đơn 'is prepared'."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "While I ____ the presentation, the projector suddenly stopped working.",
+                  "options": [
+                    "was giving",
+                    "gave",
+                    "am giving",
+                    "have given"
+                  ],
+                  "answer": 0,
+                  "explanation": "Hành động đang diễn ra thì bị việc khác xen vào: quá khứ tiếp diễn 'was giving'."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "If the client ____ our price, we will start the work next week.",
+                  "options": [
+                    "accepts",
+                    "will accept",
+                    "accepted",
+                    "would accept"
+                  ],
+                  "answer": 0,
+                  "explanation": "Câu điều kiện loại 1: mệnh đề 'if' dùng hiện tại đơn 'accepts', mệnh đề chính dùng 'will'."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "It's time we ____ a decision about the new supplier.",
+                  "options": [
+                    "made",
+                    "make",
+                    "will make",
+                    "are making"
+                  ],
+                  "answer": 0,
+                  "explanation": "Sau 'It's time we...' dùng quá khứ đơn 'made' để nói việc đáng lẽ phải làm ngay bây giờ."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The shipment should ____ yesterday, but it is still at the port.",
+                  "options": [
+                    "have arrived",
+                    "arrive",
+                    "arrived",
+                    "be arriving"
+                  ],
+                  "answer": 0,
+                  "explanation": "'Should have + quá khứ phân từ' nói về việc lẽ ra đã xảy ra nhưng không xảy ra."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "She denied ____ the confidential file to a journalist.",
+                  "options": [
+                    "leaking",
+                    "to leak",
+                    "leak",
+                    "leaked"
+                  ],
+                  "answer": 0,
+                  "explanation": "Sau động từ 'deny' dùng danh động từ (V-ing): 'denied leaking'."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Rarely ____ such a strong group of candidates for a single position.",
+                  "options": [
+                    "have we seen",
+                    "we have seen",
+                    "did we saw",
+                    "we saw"
+                  ],
+                  "answer": 0,
+                  "explanation": "Trạng từ phủ định 'Rarely' đứng đầu câu thì đảo trợ động từ lên trước chủ ngữ: 'have we seen'."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "____ the contract been signed earlier, the company would have avoided the price increase.",
+                  "options": [
+                    "Had",
+                    "If",
+                    "Should",
+                    "Were"
+                  ],
+                  "answer": 0,
+                  "explanation": "Đảo ngữ điều kiện loại 3: 'Had + chủ ngữ + quá khứ phân từ' thay cho 'If the contract had been signed'."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "Were the board ____ the merger, the share price would almost certainly fall.",
+                  "options": [
+                    "to reject",
+                    "rejecting",
+                    "rejected",
+                    "reject"
+                  ],
+                  "answer": 0,
+                  "explanation": "Cấu trúc đảo ngữ trang trọng 'Were + chủ ngữ + to + động từ' nói về một giả định ở tương lai."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: Reading",
+          "category": "READING",
+          "instruction": "Read each text and answer the questions.",
+          "sets": [
+            {
+              "content": "STAFF CANTEEN\nOpen 11:30 a.m. - 2:00 p.m., Monday to Friday. Closed on public holidays.\nPlease return your tray after eating.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "When can staff eat in the canteen on a Tuesday?",
+                  "options": [
+                    "From 11:30 a.m. to 2:00 p.m.",
+                    "All day",
+                    "Only on public holidays",
+                    "After 2:00 p.m."
+                  ],
+                  "answer": 0,
+                  "explanation": "Thông báo ghi căng tin mở 11:30-14:00 từ thứ Hai đến thứ Sáu, nên thứ Ba cũng vậy."
+                }
+              ]
+            },
+            {
+              "content": "To all staff: The lift is out of order today. Please use the stairs. If you need help carrying heavy boxes, call reception on extension 101.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "What should staff do if they have heavy boxes?",
+                  "options": [
+                    "Call reception",
+                    "Use the lift",
+                    "Leave them at the door",
+                    "Wait until tomorrow"
+                  ],
+                  "answer": 0,
+                  "explanation": "Thông báo nói cần giúp mang đồ nặng thì gọi lễ tân số máy lẻ 101."
+                }
+              ]
+            },
+            {
+              "content": "Hi team,\nThe client visit has moved from Wednesday to Thursday at 9 a.m. Please send me your sections of the presentation by Wednesday afternoon so that I can put the slides together.\nHa",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why does Ha want the sections by Wednesday afternoon?",
+                  "options": [
+                    "To combine them into one presentation",
+                    "Because the client arrives on Wednesday",
+                    "To send them to the client early",
+                    "Because she is away on Thursday"
+                  ],
+                  "answer": 0,
+                  "explanation": "Ha viết 'so that I can put the slides together', tức là để ghép các phần thành một bài trình bày."
+                }
+              ]
+            },
+            {
+              "content": "Expense claims must be submitted within 30 days of purchase, together with the original receipt. Claims without a receipt will only be accepted if your line manager approves them in writing.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What happens to a claim without a receipt?",
+                  "options": [
+                    "It needs written approval from the line manager.",
+                    "It is always rejected.",
+                    "It is paid after 30 days.",
+                    "It must be submitted twice."
+                  ],
+                  "answer": 0,
+                  "explanation": "Quy định nói yêu cầu không có hoá đơn chỉ được nhận khi quản lý trực tiếp duyệt bằng văn bản."
+                }
+              ]
+            },
+            {
+              "content": "Customer Service Assistant (part-time)\n20 hours a week, including some Saturday mornings. No experience needed - full training provided. Good spoken English required. Apply by 15 March with a CV and a short cover letter.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Which statement about the job is true?",
+                  "options": [
+                    "Applicants do not need previous experience.",
+                    "The job is full-time.",
+                    "Weekend work is never required.",
+                    "Applicants must send a CV only."
+                  ],
+                  "answer": 0,
+                  "explanation": "Tin tuyển dụng ghi 'No experience needed', tức là không cần kinh nghiệm."
+                }
+              ]
+            },
+            {
+              "content": "Over the past few years, hundreds of companies have experimented with a four-day working week, usually keeping pay the same while cutting hours to around thirty-two. Supporters point to the results of large trials: most participating firms reported that output held steady, while staff took fewer sick days and were less likely to quit. Many decided to keep the new schedule once the trial ended.\n\nCritics, however, argue that these findings should be treated with caution. Companies volunteered to take part, so they were probably the ones most confident that the change would work. Moreover, the gains appear easiest to achieve in office-based roles, where meetings can be shortened and routine tasks automated. In hospitals, shops and factories, a shorter week for each employee often means hiring additional staff to cover the same opening hours, which raises costs rather than reducing them.\n\nPerhaps the most useful lesson of the trials is not about the number of days at all. Firms that succeeded typically began by examining how time was actually spent, cutting unnecessary meetings and making clear who was responsible for what. Such changes, it could be argued, would improve productivity whether or not the weekend grew longer.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What happened at most companies that took part in the trials?",
+                  "options": [
+                    "Output stayed about the same.",
+                    "Pay was reduced.",
+                    "More staff left their jobs.",
+                    "Sick days increased."
+                  ],
+                  "answer": 0,
+                  "explanation": "Đoạn đầu nói phần lớn công ty báo cáo 'output held steady', tức là năng suất giữ nguyên."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Why might a shorter week be more expensive for a hospital or a shop?",
+                  "options": [
+                    "Extra staff may be needed to cover the same hours.",
+                    "Meetings there cannot be shortened.",
+                    "Employees there earn higher salaries.",
+                    "Customers expect longer opening hours."
+                  ],
+                  "answer": 0,
+                  "explanation": "Đoạn hai nói ở bệnh viện, cửa hàng, nhà máy phải tuyển thêm người để phủ cùng số giờ mở cửa."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What does the writer suggest in the final paragraph?",
+                  "options": [
+                    "The benefits may come from better organisation rather than fewer days.",
+                    "Companies should return to a five-day week.",
+                    "Shorter meetings reduce staff loyalty.",
+                    "The trials were too short to be useful."
+                  ],
+                  "answer": 0,
+                  "explanation": "Đoạn cuối cho rằng bài học chính là sắp xếp lại cách dùng thời gian (bớt họp, rõ trách nhiệm), điều này giúp năng suất dù có rút ngắn tuần làm việc hay không."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "LISTENING",
+      "parts": [
+        {
+          "title": "Part 1: First day at work",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/work-v1/listening/part1-reception.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "W: Good morning. Welcome to Sunrise Design. How can I help you?\nM: Hello. My name is David Tran. Today is my first day. I'm starting in the marketing team.\nW: Welcome, David. Your manager is Ms Linh. She's in a meeting now, but she'll come down at nine thirty.\nM: Great. Where can I wait?\nW: You can sit over there, next to the window. Here is your staff card. Please wear it at all times.\nM: Thank you. Do I need a password for the computer?\nW: Yes. The IT team will email it to you this morning. Oh, and lunch is free on Fridays in the canteen.\nM: Free lunch? That's nice. Thanks for your help."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "Which team will David work in?",
+                  "options": [
+                    "Marketing",
+                    "Sales",
+                    "IT",
+                    "Finance"
+                  ],
+                  "answer": 0,
+                  "explanation": "David nói: 'I'm starting in the marketing team.'"
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "What time will Ms Linh come down?",
+                  "options": [
+                    "At 9:30",
+                    "At 9:00",
+                    "At 10:30",
+                    "At 11:00"
+                  ],
+                  "answer": 0,
+                  "explanation": "Lễ tân nói: 'she'll come down at nine thirty.'"
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "What does the woman give David?",
+                  "options": [
+                    "A staff card",
+                    "A computer password",
+                    "A lunch ticket",
+                    "A map of the building"
+                  ],
+                  "answer": 0,
+                  "explanation": "Lễ tân nói: 'Here is your staff card. Please wear it at all times.'"
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "How will David get his computer password?",
+                  "options": [
+                    "The IT team will email it.",
+                    "Ms Linh will give it to him.",
+                    "The receptionist will write it down.",
+                    "He will find it on his desk."
+                  ],
+                  "answer": 0,
+                  "explanation": "Lễ tân nói: 'The IT team will email it to you this morning.'"
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "What happens in the canteen on Fridays?",
+                  "options": [
+                    "Lunch is free.",
+                    "It closes early.",
+                    "There is a team meeting.",
+                    "It moves to another floor."
+                  ],
+                  "answer": 0,
+                  "explanation": "Lễ tân nói: 'lunch is free on Fridays in the canteen.'"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: A late delivery",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/work-v1/listening/part2-supplier.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "W: Hi Tom, have you heard from the supplier about the paper order?\nM: Yes, they called this morning. The delivery won't arrive on Monday as planned. Their truck broke down, so it'll come on Wednesday instead.\nW: Wednesday? That's a problem. We're printing the brochures for the trade fair on Tuesday.\nM: I know. I've asked whether they can send part of the order by courier, but that would cost an extra forty dollars.\nW: Forty dollars is fine. It's much cheaper than missing the fair. Can you confirm it with them?\nM: Sure. I'll also ask Accounts to add the courier fee to the invoice, so we don't pay it separately.\nW: Good idea. And let's order earlier next time. Two weeks before the deadline, not one.\nM: Agreed. I'll put a reminder in the team calendar."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why will the delivery be late?",
+                  "options": [
+                    "The supplier's truck broke down.",
+                    "The order went to the wrong address.",
+                    "The paper is out of stock.",
+                    "The courier is on holiday."
+                  ],
+                  "answer": 0,
+                  "explanation": "Tom nói: 'Their truck broke down, so it'll come on Wednesday instead.'"
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why is Wednesday a problem for the woman?",
+                  "options": [
+                    "The brochures must be printed on Tuesday.",
+                    "The trade fair starts on Monday.",
+                    "The office is closed on Wednesday.",
+                    "She will be away that day."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người phụ nữ nói: 'We're printing the brochures for the trade fair on Tuesday.'"
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What does the woman think about the extra cost?",
+                  "options": [
+                    "It is acceptable.",
+                    "It is too expensive.",
+                    "The supplier should pay it.",
+                    "It should be split with Accounts."
+                  ],
+                  "answer": 0,
+                  "explanation": "Cô ấy nói: 'Forty dollars is fine. It's much cheaper than missing the fair.'"
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What will the man put in the team calendar?",
+                  "options": [
+                    "A reminder to order earlier",
+                    "The date of the trade fair",
+                    "The courier's phone number",
+                    "The new invoice"
+                  ],
+                  "answer": 0,
+                  "explanation": "Sau khi thống nhất đặt hàng sớm hơn, Tom nói: 'I'll put a reminder in the team calendar.'"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: An office announcement",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/work-v1/listening/part3-office-move.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "Good morning, everyone. Before we start, I'd like to update you on the office move. As you know, our lease on this building ends in June, and we've signed for a smaller space in Riverside Tower. Because about half of you now work from home two or three days a week, we simply don't need a desk for every person.\n\nThat means we'll be switching to shared desks. You'll book a desk through the new app before you come in, and you'll keep your personal things in a locker rather than on a desk. I know some of you are worried about this, so we'll run a trial on the second floor here for the whole of April. Please tell us honestly what works and what doesn't.\n\nOne more thing: the move itself will happen over the weekend of the twenty-first. The office will be closed on the Friday before, so everyone will work from home that day. Thanks."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Why is the company moving to a smaller office?",
+                  "options": [
+                    "Many staff work from home part of the week.",
+                    "The rent in the current building has risen.",
+                    "The company has fewer employees.",
+                    "Riverside Tower is closer to clients."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người nói giải thích khoảng một nửa nhân viên làm ở nhà hai, ba ngày mỗi tuần nên không cần bàn cho mọi người."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "How will staff get a desk in the new office?",
+                  "options": [
+                    "By booking one in an app",
+                    "By arriving early",
+                    "By asking the manager",
+                    "By leaving their things on it"
+                  ],
+                  "answer": 0,
+                  "explanation": "Người nói: 'You'll book a desk through the new app before you come in.'"
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What is the purpose of the April trial?",
+                  "options": [
+                    "To get feedback on shared desks before the move",
+                    "To test the new building's facilities",
+                    "To choose which team moves first",
+                    "To train staff to use the lockers"
+                  ],
+                  "answer": 0,
+                  "explanation": "Thử nghiệm bàn dùng chung ở tầng hai trong tháng Tư để nhân viên góp ý thật lòng điều gì ổn, điều gì không."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What will happen on the Friday before the move?",
+                  "options": [
+                    "Everyone will work from home.",
+                    "Staff will pack their own desks.",
+                    "The new office will open.",
+                    "The trial will end."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người nói: 'The office will be closed on the Friday before, so everyone will work from home that day.'"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 4: A talk on feedback at work",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/work-v1/listening/part4-feedback.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "Most managers would say they value honest feedback. Yet surveys consistently find that employees receive far less of it than they would like, and that much of what they do receive is too vague to act on. Why should this be?\n\nOne explanation is that managers overestimate how clearly they have communicated. A comment such as \"the report could be stronger\" feels specific to the person saying it, because they know exactly which section they had in mind. To the listener, it is almost meaningless. Research on this so-called illusion of transparency suggests that we routinely assume others can read our intentions far better than they actually can.\n\nAnother factor is timing. Feedback saved for an annual review arrives months after the event, when neither side remembers the details. By contrast, brief comments given within a day or two are not only easier to understand but also less likely to be taken personally, since they concern a single piece of work rather than a whole year's performance.\n\nNone of this means that formal reviews are pointless. But if their role is simply to sum up conversations that have already taken place, they become far less stressful, and arguably far more useful."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "According to the speaker, why is a comment like \"the report could be stronger\" unhelpful?",
+                  "options": [
+                    "It means more to the speaker than to the listener.",
+                    "It is too critical of the employee.",
+                    "It is usually given in writing.",
+                    "It focuses on the wrong section."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người nói giải thích câu đó có vẻ cụ thể với người nói vì họ biết mình muốn nói phần nào, nhưng với người nghe thì gần như vô nghĩa."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What advantage of quick feedback does the speaker mention?",
+                  "options": [
+                    "It is less likely to feel like a personal attack.",
+                    "It removes the need for formal reviews.",
+                    "It can be given without the manager present.",
+                    "It covers a whole year's performance."
+                  ],
+                  "answer": 0,
+                  "explanation": "Góp ý ngắn trong một, hai ngày 'less likely to be taken personally' vì chỉ nói về một việc cụ thể."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "What is the speaker's view of annual reviews?",
+                  "options": [
+                    "They work best when they sum up what has already been discussed.",
+                    "They should be replaced entirely by daily comments.",
+                    "They are the most reliable source of honest feedback.",
+                    "They are stressful because they happen too often."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người nói cho rằng đánh giá chính thức không vô ích, nhưng sẽ đỡ căng thẳng và hữu ích hơn nếu chỉ tổng kết những trao đổi đã diễn ra."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

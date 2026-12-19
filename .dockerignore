@@ -1,4 +1,12 @@
 .git
+**/.env*
+**/*.env
+**/*.pem
+**/*.key
+.agents
+.codex
+deploy
+tools
 .gitignore
 .github
 .claude

@@ -1,0 +1,799 @@
+{
+  "paperVersion": 1,
+  "key": "level-check-v1",
+  "title": "Kiểm tra trình độ - Đề 1",
+  "description": "34 câu từ vựng, ngữ pháp, đọc hiểu và 16 câu nghe, từ A1 tới C2, làm trong 45 phút. Kết quả là trình độ CEFR, dùng cho bài kiểm tra cuối mỗi giai đoạn lộ trình.",
+  "durationSeconds": 2700,
+  "notes": "Câu có \"source\" lấy từ quiz-bank-b1-v1.json (bộ 100 câu của bài quiz cũ, giữ nguyên câu chữ và lời giải); câu có \"source\": null được viết mới để phủ A1 và B2-C2. \"answer\" là vị trí đáp án đúng trong \"options\" của file này; loader xếp lại thứ tự lựa chọn để đáp án đúng rải đều A-D.",
+  "sections": [
+    {
+      "type": "READING",
+      "parts": [
+        {
+          "title": "Part 1: Vocabulary",
+          "category": "VOCABULARY",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "I drink a glass of ____ every morning.",
+                  "options": [
+                    "water",
+                    "chair",
+                    "window",
+                    "pencil"
+                  ],
+                  "answer": 0,
+                  "explanation": "Chỉ 'water' (nước) là thứ uống được; chair, window, pencil là cái ghế, cửa sổ, bút chì."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#15",
+                  "level": "A2",
+                  "content": "Keep your ____ ready; the airline staff will scan it at the gate.",
+                  "options": [
+                    "boarding pass",
+                    "shopping list",
+                    "library card",
+                    "parking ticket"
+                  ],
+                  "answer": 0,
+                  "explanation": "Boarding pass là thẻ lên máy bay, được kiểm tra tại cửa khởi hành. Nhân viên sẽ quét thẻ ở cổng."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#33",
+                  "level": "A2",
+                  "content": "May I ____ your umbrella until the rain stops?",
+                  "options": [
+                    "borrow",
+                    "lend",
+                    "owe",
+                    "replace"
+                  ],
+                  "answer": 0,
+                  "explanation": "Borrow là mượn thứ gì từ người khác để dùng rồi trả lại. Người nói xin dùng ô của người nghe."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#0",
+                  "level": "B1",
+                  "content": "Before the finance team pays the supplier, Mai must ____ the invoice against the purchase order.",
+                  "options": [
+                    "decorate",
+                    "verify",
+                    "postpone",
+                    "borrow"
+                  ],
+                  "answer": 1,
+                  "explanation": "Verify nghĩa là xác minh hoặc đối chiếu thông tin. Mai cần kiểm tra hóa đơn với đơn đặt hàng trước khi thanh toán."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#11",
+                  "level": "B1",
+                  "content": "The candidate is ill, so we need to ____ the interview until next week.",
+                  "options": [
+                    "postpone",
+                    "approve",
+                    "measure",
+                    "repair"
+                  ],
+                  "answer": 0,
+                  "explanation": "Postpone là hoãn một việc sang thời điểm muộn hơn. Buổi phỏng vấn được chuyển sang tuần tới."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#14",
+                  "level": "B1",
+                  "content": "Our travel ____ includes two nights in Hue and a day trip to the lagoon.",
+                  "options": [
+                    "itinerary",
+                    "receipt",
+                    "warranty",
+                    "salary"
+                  ],
+                  "answer": 0,
+                  "explanation": "Itinerary là lịch trình chuyến đi, thường nêu điểm đến và hoạt động. Câu mô tả kế hoạch ở Huế."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#2",
+                  "level": "B2",
+                  "content": "The salary spreadsheet contains private details, so mark it as ____.",
+                  "options": [
+                    "crowded",
+                    "confidential",
+                    "temporary",
+                    "ordinary"
+                  ],
+                  "answer": 1,
+                  "explanation": "Confidential mô tả thông tin cần được giữ kín. Bảng lương có dữ liệu riêng tư nên cần được đánh dấu bảo mật."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#3",
+                  "level": "B2",
+                  "content": "The company will ____ reasonable taxi costs after employees submit their receipts.",
+                  "options": [
+                    "reimburse",
+                    "inspect",
+                    "compare",
+                    "deliver"
+                  ],
+                  "answer": 0,
+                  "explanation": "Reimburse là hoàn lại khoản tiền ai đó đã chi. Nhân viên nộp hóa đơn để được hoàn chi phí taxi."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#10",
+                  "level": "B2",
+                  "content": "All visitors must ____ with the building's safety rules.",
+                  "options": [
+                    "comply",
+                    "succeed",
+                    "belong",
+                    "repeat"
+                  ],
+                  "answer": 0,
+                  "explanation": "Comply with nghĩa là tuân thủ một quy định. Khách đến thăm phải làm theo quy tắc an toàn."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "The new evidence appears to ____ the theory that the two species share a common ancestor.",
+                  "options": [
+                    "corroborate",
+                    "commemorate",
+                    "corrode",
+                    "collaborate"
+                  ],
+                  "answer": 0,
+                  "explanation": "Corroborate nghĩa là củng cố, xác nhận một giả thuyết hay lời khai. Commemorate là tưởng niệm, corrode là ăn mòn, collaborate là hợp tác."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Despite repeated warnings, the council remained ____ about the risk of flooding, and no defences were built.",
+                  "options": [
+                    "complacent",
+                    "compliant",
+                    "complimentary",
+                    "competent"
+                  ],
+                  "answer": 0,
+                  "explanation": "Complacent: chủ quan, tự mãn trước rủi ro. Compliant là tuân thủ, complimentary là khen ngợi hoặc miễn phí, competent là có năng lực."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "Her argument was so ____ that even her harshest critics struggled to find fault with its logic.",
+                  "options": [
+                    "cogent",
+                    "garrulous",
+                    "tenuous",
+                    "perfunctory"
+                  ],
+                  "answer": 0,
+                  "explanation": "Cogent: chặt chẽ, có sức thuyết phục. Garrulous là nói nhiều, tenuous là mong manh, yếu ớt, perfunctory là làm qua loa cho xong."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: Grammar",
+          "category": "GRAMMAR",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "My brother ____ football every Saturday.",
+                  "options": [
+                    "plays",
+                    "play",
+                    "playing",
+                    "is play"
+                  ],
+                  "answer": 0,
+                  "explanation": "Thói quen ở hiện tại đơn; chủ ngữ ngôi thứ ba số ít (my brother) nên động từ thêm -s: plays."
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "There ____ a cat under the table.",
+                  "options": [
+                    "is",
+                    "are",
+                    "am",
+                    "be"
+                  ],
+                  "answer": 0,
+                  "explanation": "'There is' đi với danh từ số ít (a cat)."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#42",
+                  "level": "A2",
+                  "content": "Nora has worked at the clinic ____ 2022.",
+                  "options": [
+                    "for",
+                    "since",
+                    "during",
+                    "until"
+                  ],
+                  "answer": 1,
+                  "explanation": "Since đi với mốc thời gian bắt đầu. Năm 2022 là thời điểm Nora bắt đầu làm việc ở đó."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#62",
+                  "level": "A2",
+                  "content": "I will call you as soon as the train ____.",
+                  "options": [
+                    "arrives",
+                    "will arrive",
+                    "arrived",
+                    "would arrive"
+                  ],
+                  "answer": 0,
+                  "explanation": "Mệnh đề thời gian nói về tương lai thường dùng hiện tại đơn dù mệnh đề chính có will. Do đó dùng arrives."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#64",
+                  "level": "A2",
+                  "content": "We do not have ____ sugar left, so please add it to the shopping list.",
+                  "options": [
+                    "many",
+                    "much",
+                    "a few",
+                    "several"
+                  ],
+                  "answer": 1,
+                  "explanation": "Sugar là danh từ không đếm được nên dùng much trong câu phủ định. Những lựa chọn kia dùng với danh từ đếm được."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#40",
+                  "level": "B1",
+                  "content": "By the time the guests arrived, we ____ the room.",
+                  "options": [
+                    "decorate",
+                    "had decorated",
+                    "will decorate",
+                    "are decorating"
+                  ],
+                  "answer": 1,
+                  "explanation": "Past perfect diễn tả việc hoàn thành trước một mốc trong quá khứ. Phòng được trang trí xong trước lúc khách đến."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#48",
+                  "level": "B1",
+                  "content": "I look forward to ____ your proposal next week.",
+                  "options": [
+                    "review",
+                    "reviewed",
+                    "reviewing",
+                    "be reviewed"
+                  ],
+                  "answer": 2,
+                  "explanation": "Trong look forward to, to là giới từ nên theo sau bằng danh từ hoặc V-ing. Do đó dùng reviewing."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#77",
+                  "level": "B1",
+                  "content": "If I ____ the correct address, I would send the package today.",
+                  "options": [
+                    "know",
+                    "knew",
+                    "will know",
+                    "had known"
+                  ],
+                  "answer": 1,
+                  "explanation": "Câu điều kiện loại hai dùng quá khứ đơn ở mệnh đề if và would ở mệnh đề chính."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#61",
+                  "level": "B2",
+                  "content": "The coach suggested that Linh ____ more water during practice.",
+                  "options": [
+                    "drinks",
+                    "drink",
+                    "drank",
+                    "to drink"
+                  ],
+                  "answer": 1,
+                  "explanation": "Sau suggest that, tiếng Anh trang trọng dùng động từ nguyên mẫu không to. Vì vậy động từ là drink."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#66",
+                  "level": "B2",
+                  "content": "By next June, they ____ this branch for ten years.",
+                  "options": [
+                    "manage",
+                    "managed",
+                    "will have managed",
+                    "are managing"
+                  ],
+                  "answer": 2,
+                  "explanation": "By next June là mốc tương lai; dùng tương lai hoàn thành để nói thời lượng đến mốc đó."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#71",
+                  "level": "B2",
+                  "content": "I wish I ____ more time to practice before last week's performance.",
+                  "options": [
+                    "have",
+                    "had",
+                    "had had",
+                    "will have"
+                  ],
+                  "answer": 2,
+                  "explanation": "Wish diễn tả điều trái thực tế trong quá khứ dùng quá khứ hoàn thành. Người nói tiếc vì đã thiếu thời gian tập."
+                },
+                {
+                  "source": "quiz-bank-b1-v1#74",
+                  "level": "C1",
+                  "content": "No sooner ____ we sat down than the fire alarm rang.",
+                  "options": [
+                    "did",
+                    "had",
+                    "have",
+                    "were"
+                  ],
+                  "answer": 1,
+                  "explanation": "No sooner đầu câu tạo đảo ngữ với quá khứ hoàn thành: No sooner had + chủ ngữ + phân từ."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Had the committee been informed earlier, the project ____ cancelled.",
+                  "options": [
+                    "might not have been",
+                    "will not be",
+                    "will not have been",
+                    "had not been"
+                  ],
+                  "answer": 0,
+                  "explanation": "Câu điều kiện loại 3 đảo ngữ (Had + chủ ngữ + V3) nói về điều trái với quá khứ; mệnh đề chính dùng might/would + have been + V3."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "____ his reservations, he signed the contract without further delay.",
+                  "options": [
+                    "Notwithstanding",
+                    "Nevertheless",
+                    "Albeit",
+                    "Whereas"
+                  ],
+                  "answer": 0,
+                  "explanation": "Notwithstanding là giới từ (= despite), đứng trước cụm danh từ 'his reservations'. Nevertheless là trạng từ, albeit và whereas cần đi với một mệnh đề hoặc tính từ."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: Reading",
+          "category": "READING",
+          "instruction": "Read each text and answer the questions.",
+          "sets": [
+            {
+              "content": "Platform 2 is closed until 11:00 a.m. for track inspection. Trains to Bien Hoa will leave from Platform 4. The ticket office and waiting room are open as usual.",
+              "questions": [
+                {
+                  "source": "quiz-bank-b1-v1#85",
+                  "level": "A2",
+                  "content": "Where should passengers for Bien Hoa go?",
+                  "options": [
+                    "Platform 2",
+                    "Platform 4",
+                    "The ticket office",
+                    "The bus station"
+                  ],
+                  "answer": 1,
+                  "explanation": "Thông báo chỉ rõ tàu đi Biên Hòa sẽ khởi hành từ sân ga số 4 trong lúc sân ga 2 đóng cửa."
+                }
+              ]
+            },
+            {
+              "content": "The walk-in clinic accepts patients from 8 a.m. to 5 p.m. Monday through Friday. On Wednesday, vaccinations are available only by appointment. Emergency care is not provided here.",
+              "questions": [
+                {
+                  "source": "quiz-bank-b1-v1#97",
+                  "level": "A2",
+                  "content": "When can a patient get a Wednesday vaccination?",
+                  "options": [
+                    "Only with an appointment",
+                    "At any time after 5 p.m.",
+                    "Only on weekends",
+                    "Without registering"
+                  ],
+                  "answer": 0,
+                  "explanation": "Vắc-xin vào thứ Tư chỉ dành cho người đã đặt lịch. Phòng khám không cung cấp dịch vụ cấp cứu."
+                }
+              ]
+            },
+            {
+              "content": "On Thursday, the second-floor printer will be unavailable from 1:00 to 3:00 p.m. for maintenance. Use the first-floor printer for urgent documents. Scanning will remain available.",
+              "questions": [
+                {
+                  "source": "quiz-bank-b1-v1#82",
+                  "level": "B1",
+                  "content": "What can staff still do on the second floor during that time?",
+                  "options": [
+                    "Print urgent documents",
+                    "Replace the printer",
+                    "Scan documents",
+                    "Collect new toner"
+                  ],
+                  "answer": 2,
+                  "explanation": "Thông báo nói chức năng quét vẫn hoạt động. Máy in tầng hai tạm ngừng in, còn tài liệu gấp nên in ở tầng một."
+                }
+              ]
+            },
+            {
+              "content": "Your coach ticket can be changed once without a fee if you contact us at least six hours before departure. A later change costs 50,000 dong. Your current coach leaves at 8:00 p.m. today.",
+              "questions": [
+                {
+                  "source": "quiz-bank-b1-v1#90",
+                  "level": "B1",
+                  "content": "By what time must the passenger contact the company to avoid a fee?",
+                  "options": [
+                    "2:00 p.m.",
+                    "6:00 p.m.",
+                    "8:00 p.m.",
+                    "Tomorrow morning"
+                  ],
+                  "answer": 0,
+                  "explanation": "Cần liên hệ trước giờ khởi hành ít nhất sáu tiếng. Từ 8 giờ tối lùi sáu tiếng là 2 giờ chiều."
+                }
+              ]
+            },
+            {
+              "content": "The community library will open late at 10:30 a.m. this Saturday because staff are attending a safety briefing. Book returns can be placed in the outdoor box at any time.",
+              "questions": [
+                {
+                  "source": "quiz-bank-b1-v1#92",
+                  "level": "B1",
+                  "content": "What can readers do before the library opens?",
+                  "options": [
+                    "Borrow a new book",
+                    "Attend the staff briefing",
+                    "Return books in the outdoor box",
+                    "Use the study room"
+                  ],
+                  "answer": 2,
+                  "explanation": "Hộp trả sách ngoài trời sử dụng được bất cứ lúc nào. Thư viện chưa mở cửa để mượn sách hay dùng phòng học."
+                }
+              ]
+            },
+            {
+              "content": "When offices emptied during the pandemic, many commentators predicted the slow death of city centres. Workers, freed from the daily commute, would surely move to cheaper towns and villages, taking their spending with them. Four years on, the picture is more nuanced. Housing data from several European capitals shows that while some households did leave, the exodus was smaller and shorter than expected; in most cities, rents had returned to pre-pandemic levels within two years.\n\nWhat has changed is how central districts are used. Footfall on Mondays and Fridays remains well below its former peak, yet mid-week numbers have almost recovered. Cafés and gyms near stations report that their busiest hours have shifted from early morning to late afternoon. Some landlords have responded by converting surplus office floors into flats, a process that is slower and costlier than it sounds, since older buildings rarely have enough windows or plumbing for residential use.\n\nUrban planners argue that the real risk is not abandonment but inertia: cities that assume workers will return to old routines may find that their centres are busy three days a week and quiet the rest.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What does the writer say about the predictions that people would leave cities?",
+                  "options": [
+                    "They were exaggerated.",
+                    "They proved completely accurate.",
+                    "They applied only to villages.",
+                    "They were made mainly by landlords."
+                  ],
+                  "answer": 0,
+                  "explanation": "Đoạn 1: 'the exodus was smaller and shorter than expected' - số người rời đi ít hơn và ngắn hơn dự đoán, tức dự đoán đã bị phóng đại."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "According to the text, how has the use of central districts changed?",
+                  "options": [
+                    "Fewer people visit on Mondays and Fridays than before.",
+                    "Mid-week visits have fallen sharply.",
+                    "Cafés near stations now open only in the afternoon.",
+                    "Most office buildings have become flats."
+                  ],
+                  "answer": 0,
+                  "explanation": "Đoạn 2: 'Footfall on Mondays and Fridays remains well below its former peak', còn giữa tuần đã gần hồi phục; quán cà phê chỉ đổi giờ đông khách chứ không đổi giờ mở cửa."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Why does the writer mention windows and plumbing?",
+                  "options": [
+                    "To explain why turning offices into homes is difficult",
+                    "To show that older buildings are cheap to rent",
+                    "To suggest that landlords ignore safety rules",
+                    "To argue that old offices should be demolished"
+                  ],
+                  "answer": 0,
+                  "explanation": "Tác giả nói việc đổi văn phòng thành căn hộ chậm và tốn kém hơn tưởng, vì toà nhà cũ hiếm khi đủ cửa sổ hay đường ống nước cho nhà ở."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "LISTENING",
+      "parts": [
+        {
+          "title": "Part 1: At a café",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v1/listening/part1-cafe.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "W: Good morning. Can I help you?\nM: Yes, please. I'd like two coffees and one orange juice.\nW: Small or large coffees?\nM: Large, please. And can I have a piece of chocolate cake too?\nW: Sorry, we don't have any chocolate cake today. We have apple cake.\nM: OK, one apple cake, then. How much is that?\nW: That's eleven dollars fifty, please.\nM: Here's fifteen dollars.\nW: Thank you. Here's your change, three dollars fifty. Your drinks will be ready in five minutes."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "How many coffees does the man order?",
+                  "options": [
+                    "Two",
+                    "One",
+                    "Three",
+                    "Four"
+                  ],
+                  "answer": 0,
+                  "explanation": "Người đàn ông nói: 'I'd like two coffees and one orange juice.'"
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "What size are the coffees?",
+                  "options": [
+                    "Large",
+                    "Small",
+                    "Medium",
+                    "Extra large"
+                  ],
+                  "answer": 0,
+                  "explanation": "Khi được hỏi 'Small or large coffees?', anh ấy trả lời 'Large, please.'"
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "Why does the man buy apple cake?",
+                  "options": [
+                    "There is no chocolate cake today.",
+                    "He does not like chocolate.",
+                    "Apple cake is cheaper.",
+                    "His friend asked for it."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người phụ nữ nói hôm nay không có bánh sô-cô-la: 'we don't have any chocolate cake today.'"
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "How much does the order cost?",
+                  "options": [
+                    "$11.50",
+                    "$15.00",
+                    "$3.50",
+                    "$5.00"
+                  ],
+                  "answer": 0,
+                  "explanation": "Tổng tiền là 'eleven dollars fifty'. 15 đô là số tiền anh ấy đưa, 3,50 đô là tiền thối lại."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "When will the drinks be ready?",
+                  "options": [
+                    "In five minutes",
+                    "In fifteen minutes",
+                    "In fifty minutes",
+                    "Immediately"
+                  ],
+                  "answer": 0,
+                  "explanation": "Câu cuối: 'Your drinks will be ready in five minutes.'"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: Planning a meeting",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v1/listening/part2-meeting.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "M: Hi Sarah, are you still coming to the team meeting on Thursday?\nW: Actually, I wanted to talk to you about that. My train was cancelled last week and I missed the start, so this time I'm going to join online instead.\nM: That's fine. Just remember the link has changed. Lucy sent a new one yesterday.\nW: Oh, I didn't see that. I'll check my email. Is the meeting still at ten?\nM: No, it's been moved to half past eleven, because the manager has a call with a client first.\nW: Half past eleven... that's going to be tight. I've got a dentist appointment at one.\nM: It should only last an hour, so you'll be fine. Oh, and could you bring the sales figures for March? We need them for the budget discussion.\nW: Sure. I'll email them to everyone before the meeting, so people can read them in advance."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why will Sarah join the meeting online?",
+                  "options": [
+                    "She had a problem with her train last time.",
+                    "She is feeling ill.",
+                    "The office will be closed.",
+                    "Her manager asked her to."
+                  ],
+                  "answer": 0,
+                  "explanation": "Sarah nói tuần trước tàu bị huỷ nên cô đến muộn, vì vậy lần này cô họp trực tuyến."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What did Lucy do yesterday?",
+                  "options": [
+                    "She sent a new meeting link.",
+                    "She cancelled the meeting.",
+                    "She booked a meeting room.",
+                    "She called the client."
+                  ],
+                  "answer": 0,
+                  "explanation": "'The link has changed. Lucy sent a new one yesterday.'"
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What time will the meeting start?",
+                  "options": [
+                    "11:30",
+                    "10:00",
+                    "1:00",
+                    "12:30"
+                  ],
+                  "answer": 0,
+                  "explanation": "Cuộc họp dời sang 'half past eleven' vì quản lý có cuộc gọi với khách hàng trước đó."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What will Sarah do with the sales figures?",
+                  "options": [
+                    "Email them to everyone before the meeting",
+                    "Print them at the meeting",
+                    "Present them after her dentist appointment",
+                    "Ask Lucy to check them"
+                  ],
+                  "answer": 0,
+                  "explanation": "Sarah nói: 'I'll email them to everyone before the meeting.'"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: A museum tour",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v1/listening/part3-museum.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "Good afternoon, everyone, and welcome to the Riverside Museum. Before we begin the tour, a few practical points.\n\nThe museum was originally a textile factory, and the building you're standing in dates from 1868. Because of its age, the upper galleries can only hold forty visitors at a time, so if a member of staff asks you to wait on the stairs, that's the reason.\n\nPhotography is allowed throughout the museum, but please switch off your flash in the Silk Room. The fabrics there are over two hundred years old, and light damages them far more quickly than you might expect.\n\nToday's tour lasts about ninety minutes. We'll finish in the café on the ground floor, where your ticket entitles you to a free hot drink. Anyone who'd like to explore further is welcome to stay until closing time at six, although the temporary exhibition on the top floor closes an hour earlier for cleaning."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What was the museum building originally used for?",
+                  "options": [
+                    "Making cloth",
+                    "Storing grain",
+                    "Housing factory workers",
+                    "Selling silk"
+                  ],
+                  "answer": 0,
+                  "explanation": "Toà nhà vốn là 'a textile factory' - xưởng dệt, tức nơi làm ra vải."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Why might visitors be asked to wait on the stairs?",
+                  "options": [
+                    "The upper galleries have a limit on visitors.",
+                    "The stairs are being repaired.",
+                    "The tour guide is late.",
+                    "The lift is out of order."
+                  ],
+                  "answer": 0,
+                  "explanation": "Các phòng tầng trên chỉ chứa được 40 khách một lúc, nên nhân viên có thể bảo khách chờ ở cầu thang."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Why is flash photography not allowed in the Silk Room?",
+                  "options": [
+                    "Light can damage the old fabrics.",
+                    "The room is too dark for photos.",
+                    "It disturbs other visitors.",
+                    "The fabrics there are copies."
+                  ],
+                  "answer": 0,
+                  "explanation": "Vải trong phòng đã hơn 200 năm tuổi và 'light damages them far more quickly than you might expect'."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "When does the temporary exhibition close?",
+                  "options": [
+                    "At five o’clock",
+                    "At six o’clock",
+                    "After ninety minutes",
+                    "When the tour ends"
+                  ],
+                  "answer": 0,
+                  "explanation": "Bảo tàng đóng cửa lúc 6 giờ, còn triển lãm tạm thời 'closes an hour earlier', tức 5 giờ."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 4: A lecture on multitasking",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v1/listening/part4-lecture.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "In today's lecture I want to challenge a fairly widespread assumption: that multitasking is simply a matter of practice, and that people who do it often eventually become good at it.\n\nThe research tells a rather different story. In a series of experiments, participants who described themselves as heavy media multitaskers were compared with those who rarely switched between tasks. One might expect the frequent multitaskers to outperform the others when asked to switch rapidly between two activities. In fact, they performed worse. They were more easily distracted by irrelevant information and slower to refocus after each switch.\n\nNow, we should be cautious here. These studies show a correlation, not a cause. It may be that habitual multitasking erodes our ability to filter out distractions, but it is equally plausible that people who are already easily distracted are drawn to multitasking in the first place.\n\nWhat does seem clear is that the costs of switching are largely invisible to the person doing it. Participants consistently overestimated how well they had performed, which goes some way towards explaining why the habit is so persistent."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What assumption does the lecturer intend to question?",
+                  "options": [
+                    "That multitasking improves with practice",
+                    "That multitasking is always harmful",
+                    "That people use more media than before",
+                    "That experiments on attention are unreliable"
+                  ],
+                  "answer": 0,
+                  "explanation": "Mở đầu bài giảng: 'multitasking is simply a matter of practice, and that people who do it often eventually become good at it' - đây là giả định người giảng muốn phản bác."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What happened when heavy multitaskers had to switch between tasks?",
+                  "options": [
+                    "They did less well than the others.",
+                    "They did better than expected.",
+                    "They refused to continue.",
+                    "They performed as well as the others."
+                  ],
+                  "answer": 0,
+                  "explanation": "'In fact, they performed worse' - họ dễ bị phân tâm hơn và tập trung lại chậm hơn."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "What is the lecturer's point about correlation and cause?",
+                  "options": [
+                    "It is unclear whether multitasking causes distraction or the other way round.",
+                    "Multitasking has been proved to damage concentration.",
+                    "Easily distracted people tend to avoid multitasking.",
+                    "The experiments measured the wrong kind of distraction."
+                  ],
+                  "answer": 0,
+                  "explanation": "Người giảng nói có thể thói quen làm nhiều việc làm giảm khả năng lọc nhiễu, nhưng cũng có thể người vốn dễ phân tâm mới hay làm nhiều việc - chưa rõ cái nào là nguyên nhân."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

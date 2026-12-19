@@ -5,7 +5,6 @@ import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-/** fieldErrors only exists on validation errors, traceId only inside the scope of a request. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ApiErrorResponse(String code, String message, Map<String, String> fieldErrors, String traceId,
         Instant timestamp) {

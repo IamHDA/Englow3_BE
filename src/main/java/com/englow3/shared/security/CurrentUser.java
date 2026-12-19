@@ -19,6 +19,12 @@ public class CurrentUser {
         return requireJwt().getClaimAsString("email");
     }
 
+    public boolean hasRole(String role) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> Roles.authority(role).equals(authority.getAuthority()));
+    }
+
     private Jwt requireJwt() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof JwtAuthenticationToken token)) {

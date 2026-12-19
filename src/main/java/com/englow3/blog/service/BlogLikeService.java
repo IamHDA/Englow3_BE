@@ -1,0 +1,60 @@
+package com.englow3.blog.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.englow3.blog.dto.result.LikeStateResult;
+import com.englow3.blog.entity.BlogPost;
+import com.englow3.blog.repository.BlogPostLikeRepository;
+import com.englow3.blog.repository.BlogPostRepository;
+import com.englow3.shared.error.NotFoundException;
+import com.englow3.shared.ratelimit.UserRateLimiter;
+import com.englow3.user.api.UserDirectory;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class BlogLikeService {
+
+    static final int MAX_LIKES_PER_WINDOW = 60;
+    static final Duration LIKE_WINDOW = Duration.ofMinutes(1);
+
+    private final UserDirectory userDirectory;
+    private final BlogReadRule readRule;
+    private final BlogPostRepository postRepo;
+    private final BlogPostLikeRepository likeRepo;
+    private final UserRateLimiter rateLimiter;
+    private final Clock clock;
+
+    @Transactional
+    public LikeStateResult like(UUID postId) {
+        UUID me = userDirectory.requireCurrentUserId();
+        rateLimiter.check(me, "blog-like", MAX_LIKES_PER_WINDOW, LIKE_WINDOW);
+
+        BlogPost post = postRepo.findById(postId).filter(found -> readRule.canRead(found, me))
+                .orElseThrow(() -> postNotFound(postId));
+        post.ensureOpenForInteraction();
+
+        likeRepo.insertIfAbsent(postId, me, Instant.now(clock));
+        return new LikeStateResult(true, likeRepo.countByIdPostId(postId));
+    }
+
+    @Transactional
+    public LikeStateResult unlike(UUID postId) {
+        UUID me = userDirectory.requireCurrentUserId();
+        BlogPost post = postRepo.findById(postId).orElseThrow(() -> postNotFound(postId));
+        likeRepo.deleteLike(postId, me);
+        long likeCount = readRule.canRead(post, me) ? likeRepo.countByIdPostId(postId) : 0;
+        return new LikeStateResult(false, likeCount);
+    }
+
+    private static NotFoundException postNotFound(UUID postId) {
+        return new NotFoundException("No post with id %s".formatted(postId));
+    }
+}

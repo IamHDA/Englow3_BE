@@ -1,0 +1,549 @@
+{
+  "paperVersion": 1,
+  "key": "level-check-v2",
+  "title": "Kiểm tra trình độ - Đề 2",
+  "description": "34 câu từ vựng, ngữ pháp, đọc hiểu và 16 câu nghe, từ A1 tới C2, làm trong 45 phút. Kết quả là trình độ CEFR, dùng cho bài kiểm tra cuối mỗi giai đoạn lộ trình.",
+  "durationSeconds": 2700,
+  "notes": "Đề chung thứ hai, viết mới toàn bộ (không lấy câu nào từ level-check-v1 hay quiz-bank-b1-v1), cùng khung với level-check-v1: mỗi kỹ năng có đúng số câu ở mỗi trình độ như đề 1, để cùng một bảng quy đổi đọc được cả hai. \"answer\" là vị trí đáp án đúng trong \"options\"; loader xếp lại thứ tự để đáp án đúng rải đều A-D.",
+  "sections": [
+    {
+      "type": "READING",
+      "parts": [
+        {
+          "title": "Part 1: Vocabulary",
+          "category": "VOCABULARY",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "It's very cold outside. Put on your ____ before you go out.",
+                  "options": ["coat", "spoon", "bed", "lamp"],
+                  "answer": 0,
+                  "explanation": "Trời lạnh nên cần mặc áo khoác (coat). Spoon là cái thìa, bed là cái giường, lamp là cái đèn."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "I can't hear the TV. Can you turn up the ____, please?",
+                  "options": ["volume", "weather", "ticket", "menu"],
+                  "answer": 0,
+                  "explanation": "Turn up the volume là tăng âm lượng. Người nói không nghe rõ tiếng TV nên nhờ vặn to lên."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "My grandmother is ill, so I'm going to ____ her in hospital this afternoon.",
+                  "options": ["visit", "wait", "spend", "arrive"],
+                  "answer": 0,
+                  "explanation": "Visit somebody là đến thăm ai đó. Wait cần đi với for, spend dùng cho thời gian hoặc tiền, arrive cần đi với at hoặc in."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Our flight was ____ because of the storm, so we had to stay at the airport hotel.",
+                  "options": ["cancelled", "invented", "refused", "improved"],
+                  "answer": 0,
+                  "explanation": "Cancelled là bị hủy. Vì bão nên chuyến bay bị hủy và hành khách phải ở lại khách sạn sân bay."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Could you ____ me about the dentist appointment tomorrow? I always forget.",
+                  "options": ["remind", "remember", "repeat", "report"],
+                  "answer": 0,
+                  "explanation": "Remind somebody about something là nhắc ai đó về việc gì. Remember là tự mình nhớ, không đi với tân ngữ chỉ người theo nghĩa này."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "She has a lot of ____ in teaching young children; she has done it for fifteen years.",
+                  "options": ["experience", "experiment", "expense", "expression"],
+                  "answer": 0,
+                  "explanation": "Experience là kinh nghiệm. Cô ấy đã dạy trẻ nhỏ mười lăm năm. Experiment là thí nghiệm, expense là chi phí, expression là sự biểu lộ."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The government has introduced new measures to ____ air pollution in large cities.",
+                  "options": ["tackle", "celebrate", "borrow", "decorate"],
+                  "answer": 0,
+                  "explanation": "Tackle a problem là giải quyết, xử lý một vấn đề. Các biện pháp mới nhằm giảm ô nhiễm không khí."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The two reports ____ on several key points, so it is hard to know which one is correct.",
+                  "options": ["differ", "depend", "insist", "rely"],
+                  "answer": 0,
+                  "explanation": "Differ on something là khác nhau ở điểm nào đó. Hai báo cáo không thống nhất nên khó biết bản nào đúng."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "After months of negotiations, both sides finally reached a ____.",
+                  "options": ["compromise", "comparison", "complaint", "component"],
+                  "answer": 0,
+                  "explanation": "Reach a compromise là đi đến thỏa hiệp. Comparison là sự so sánh, complaint là lời phàn nàn, component là bộ phận."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "The minister's ____ answers about the scandal only made journalists more suspicious.",
+                  "options": ["evasive", "lavish", "fragile", "punctual"],
+                  "answer": 0,
+                  "explanation": "Evasive: né tránh, trả lời lảng đi. Câu trả lời né tránh khiến nhà báo càng nghi ngờ. Lavish là xa hoa, fragile là dễ vỡ, punctual là đúng giờ."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Rising energy costs have steadily ____ the company's profits over the past two years.",
+                  "options": ["eroded", "erected", "evicted", "evoked"],
+                  "answer": 0,
+                  "explanation": "Erode nghĩa đen là xói mòn, nghĩa bóng là làm suy giảm dần. Chi phí năng lượng tăng làm lợi nhuận giảm dần. Erect là dựng lên, evict là trục xuất, evoke là gợi lên."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "It would be unwise to ____ from such a small sample to the whole population.",
+                  "options": ["extrapolate", "exacerbate", "expropriate", "exonerate"],
+                  "answer": 0,
+                  "explanation": "Extrapolate: suy rộng từ dữ liệu đã có ra phạm vi lớn hơn. Exacerbate là làm trầm trọng thêm, expropriate là tịch thu, exonerate là minh oan."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: Grammar",
+          "category": "GRAMMAR",
+          "instruction": "Choose the word or phrase that best completes each sentence.",
+          "sets": [
+            {
+              "content": null,
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "We ____ to school by bus every day.",
+                  "options": ["go", "goes", "going", "are go"],
+                  "answer": 0,
+                  "explanation": "Thói quen hằng ngày dùng hiện tại đơn; chủ ngữ we nên động từ giữ nguyên: go."
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "Look! The children ____ in the garden.",
+                  "options": ["are playing", "play", "plays", "is playing"],
+                  "answer": 0,
+                  "explanation": "Look! cho biết hành động đang diễn ra nên dùng hiện tại tiếp diễn. The children là số nhiều nên dùng are playing."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "I ____ to Da Nang with my family last summer.",
+                  "options": ["went", "go", "have gone", "was go"],
+                  "answer": 0,
+                  "explanation": "Last summer là thời điểm đã kết thúc trong quá khứ nên dùng quá khứ đơn: went."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "This suitcase is ____ than that one.",
+                  "options": ["heavier", "heavy", "more heavy", "heaviest"],
+                  "answer": 0,
+                  "explanation": "So sánh hơn với than. Tính từ heavy kết thúc bằng -y nên đổi thành heavier."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "You ____ wear a helmet when you ride a motorbike. It's the law.",
+                  "options": ["must", "might", "can't", "needn't"],
+                  "answer": 0,
+                  "explanation": "Must diễn tả sự bắt buộc. Đội mũ bảo hiểm là quy định của pháp luật. Might là có thể, can't là không được, needn't là không cần."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "The bridge ____ in 1995 and is still in good condition.",
+                  "options": ["was built", "built", "has built", "is building"],
+                  "answer": 0,
+                  "explanation": "Cây cầu được xây (bị động) vào một năm cụ thể trong quá khứ nên dùng bị động quá khứ đơn: was built."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "I'm used to ____ up early because I work at a bakery.",
+                  "options": ["getting", "get", "got", "have got"],
+                  "answer": 0,
+                  "explanation": "Be used to (đã quen với) có to là giới từ, nên theo sau là V-ing: getting."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "This is the restaurant ____ we had our first date.",
+                  "options": ["where", "which", "who", "what"],
+                  "answer": 0,
+                  "explanation": "Where thay cho nơi chốn (the restaurant) và mệnh đề sau đã đủ chủ ngữ, tân ngữ. Which chỉ dùng khi thiếu chủ ngữ hoặc tân ngữ."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "If she had left home earlier, she ____ the train yesterday.",
+                  "options": ["would have caught", "would catch", "will catch", "had caught"],
+                  "answer": 0,
+                  "explanation": "Câu điều kiện loại 3 nói về điều trái với quá khứ (yesterday): If + had V3, would have + V3."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "He denied ____ the documents from the office.",
+                  "options": ["taking", "to take", "take", "to have took"],
+                  "answer": 0,
+                  "explanation": "Deny (chối, phủ nhận) theo sau là V-ing: denied taking."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "The manager, ____ office is on the third floor, will see you now.",
+                  "options": ["whose", "who", "whom", "which"],
+                  "answer": 0,
+                  "explanation": "Whose chỉ sự sở hữu (văn phòng của người quản lý) và đứng trước danh từ office."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "Not only ____ late, but he also forgot the presentation slides.",
+                  "options": ["was he", "he was", "did he", "he did"],
+                  "answer": 0,
+                  "explanation": "Not only đứng đầu câu gây đảo ngữ. Câu gốc là he was late nên đảo thành was he. Did he cần thêm động từ nguyên mẫu."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "It's high time the council ____ something about the traffic in the city centre.",
+                  "options": ["did", "does", "will do", "has done"],
+                  "answer": 0,
+                  "explanation": "It's high time + chủ ngữ + quá khứ đơn diễn tả việc lẽ ra phải làm từ lâu, dù nói về hiện tại: did."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "So ____ the demand for tickets that the organisers added a second performance.",
+                  "options": ["great was", "was great", "great is", "greatly was"],
+                  "answer": 0,
+                  "explanation": "So + tính từ đứng đầu câu gây đảo ngữ: So great was the demand... that... (nhu cầu lớn đến mức...). Thì quá khứ khớp với added."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: Reading",
+          "category": "READING",
+          "instruction": "Read each text and answer the questions.",
+          "sets": [
+            {
+              "content": "CITY SWIMMING POOL\nOpen every day, 6 a.m. to 9 p.m.\nClosed on Monday mornings until 12 noon for cleaning.\nChildren under 10 must swim with an adult.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "When can people NOT use the pool?",
+                  "options": ["Monday at 10 a.m.", "Tuesday at 7 a.m.", "Sunday at 8 p.m.", "Friday at 12 noon"],
+                  "answer": 0,
+                  "explanation": "Bể bơi đóng cửa sáng thứ Hai đến 12 giờ trưa để dọn dẹp, nên 10 giờ sáng thứ Hai không bơi được. Các giờ còn lại đều trong giờ mở cửa."
+                }
+              ]
+            },
+            {
+              "content": "Hi Tom, I'm really sorry, but I can't meet you at the cinema at 7 tonight. My boss has asked me to stay late at work. Can we see the film on Saturday afternoon instead? I'll buy the tickets this time. - Anna",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "Why is Anna writing to Tom?",
+                  "options": ["To change their plan to see a film", "To invite Tom to her office", "To ask Tom to buy the tickets", "To say she did not enjoy the film"],
+                  "answer": 0,
+                  "explanation": "Anna không đến rạp tối nay được vì phải ở lại làm muộn, nên đề nghị đổi sang chiều thứ Bảy. Chính cô sẽ mua vé."
+                }
+              ]
+            },
+            {
+              "content": "Notice to residents: The car park will be repainted on 14 and 15 May. Cars left in the car park on these days will be moved at the owner's cost. Free parking is available at the sports centre on Lake Street, a five-minute walk away.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What should residents do on 14 and 15 May?",
+                  "options": ["Park their cars somewhere else", "Pay a fee to use the car park", "Help repaint the parking spaces", "Leave their car keys with the painters"],
+                  "answer": 0,
+                  "explanation": "Xe để lại trong bãi sẽ bị dời đi và chủ xe chịu phí, nên cư dân nên đỗ chỗ khác, ví dụ bãi miễn phí ở trung tâm thể thao."
+                }
+              ]
+            },
+            {
+              "content": "Spring Sale at GreenLeaf Furniture: 30% off all sofas until 31 March. Members get an extra 10% off. Free delivery on orders over 5 million dong; smaller orders are delivered for 200,000 dong.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Which customer has to pay for delivery?",
+                  "options": ["A customer whose order totals 3 million dong", "A member who orders a sofa worth 6 million dong", "Any customer who buys before 31 March", "Every member of the shop"],
+                  "answer": 0,
+                  "explanation": "Chỉ đơn trên 5 triệu đồng mới được giao miễn phí; đơn nhỏ hơn mất phí 200.000 đồng. Đơn 3 triệu đồng phải trả phí giao hàng, dù có là thành viên hay không."
+                }
+              ]
+            },
+            {
+              "content": "Beginners' Photography Course: six Tuesday evenings, starting 4 June. Bring your own camera; a phone is fine for the first two lessons. Places are limited to 12, so book online by 28 May. Payment is due on the first evening.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What must people who want to join do before 28 May?",
+                  "options": ["Reserve a place online", "Pay for the whole course", "Buy a new camera", "Attend the first lesson"],
+                  "answer": 0,
+                  "explanation": "Phải đặt chỗ trên mạng trước ngày 28/5 vì chỉ có 12 chỗ. Học phí trả vào buổi đầu tiên, và hai buổi đầu dùng điện thoại cũng được."
+                }
+              ]
+            },
+            {
+              "content": "For years, students have been told that typing notes on a laptop is the efficient choice: it is faster, neater and easier to search. A well-known series of studies, however, suggested that students who took notes by hand understood lectures better. The explanation offered was simple. Because nobody can write as fast as a lecturer speaks, handwriting forces students to select and summarise, whereas typists tend to record the lecture almost word for word without thinking much about it.\n\nLater attempts to repeat these experiments produced less dramatic results. In several replications the advantage of handwriting was small, and in some it disappeared altogether. Researchers now suspect that the tool matters less than the habit: a student who types but deliberately rephrases ideas in their own words may do just as well as one who writes with a pen.\n\nThat does not mean the original finding was worthless. It drew attention to something teachers had long taken for granted, namely that the act of processing information, not merely storing it, is what produces learning. The more useful question, then, is not which device students should carry into the lecture hall, but how they can be persuaded to think while they take notes.",
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "According to the first paragraph, why might handwriting help students understand lectures?",
+                  "options": ["It makes them choose what is important.", "It is easier to search later.", "It lets them record every word.", "It is faster than typing."],
+                  "answer": 0,
+                  "explanation": "Đoạn 1: không ai viết tay kịp tốc độ giảng viên nói nên người viết tay buộc phải chọn lọc và tóm tắt ('forces students to select and summarise'). Ghi lại từng chữ là đặc điểm của người gõ máy."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What happened when other researchers repeated the studies?",
+                  "options": ["They found a smaller difference, or none at all.", "They confirmed a large advantage for handwriting.", "They showed that laptops were always better.", "They could not find students to take part."],
+                  "answer": 0,
+                  "explanation": "Đoạn 2: kết quả lặp lại 'less dramatic', lợi thế của viết tay nhỏ và có nghiên cứu không còn thấy khác biệt ('disappeared altogether')."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What is the writer's main conclusion?",
+                  "options": ["How students process information matters more than the tool they use.", "Laptops should be banned from lecture halls.", "The original studies were completely wrong.", "Teachers should stop asking students to take notes."],
+                  "answer": 0,
+                  "explanation": "Đoạn 3: điều tạo ra việc học là quá trình xử lý thông tin, nên câu hỏi đáng hỏi không phải là dùng thiết bị nào mà là làm sao để sinh viên suy nghĩ khi ghi chép. Tác giả cũng nói nghiên cứu ban đầu không vô giá trị."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "LISTENING",
+      "parts": [
+        {
+          "title": "Part 1: In a clothes shop",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v2/listening/part1-clothes-shop.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "W: Hello. Can I help you?\nM: Yes, please. I'm looking for a T-shirt for my son. He's eight.\nW: OK. What colour does he like?\nM: Blue is his favourite colour.\nW: We have this blue one with a dog on it. It's twelve dollars.\nM: That's nice. Do you have it in a bigger size? He's quite tall for his age.\nW: Yes, here's the size for nine- to ten-year-olds.\nM: Great, I'll take it. Can I pay by card?\nW: Sorry, our card machine isn't working today. Cash only.\nM: No problem. Here's twenty dollars.\nW: Thank you. And here's your change, eight dollars. We're open until nine if he wants to change it."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "Who is the T-shirt for?",
+                  "options": ["The man's son", "The man's daughter", "The man's wife", "The man himself"],
+                  "answer": 0,
+                  "explanation": "Người đàn ông nói: 'I'm looking for a T-shirt for my son.'"
+                },
+                {
+                  "source": null,
+                  "level": "A1",
+                  "content": "What colour is the T-shirt?",
+                  "options": ["Blue", "Red", "Green", "White"],
+                  "answer": 0,
+                  "explanation": "Con trai anh thích màu xanh dương ('Blue is his favourite colour') và người bán đưa chiếc áo màu xanh có hình con chó."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "Why does the man ask for a bigger size?",
+                  "options": ["His son is tall.", "The small one is dirty.", "The small one costs more.", "His son is ten years old."],
+                  "answer": 0,
+                  "explanation": "Anh ấy nói con trai khá cao so với tuổi: 'He's quite tall for his age.' Con trai anh mới tám tuổi."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "How does the man pay?",
+                  "options": ["With cash", "By card", "By phone", "With a voucher"],
+                  "answer": 0,
+                  "explanation": "Máy quẹt thẻ hỏng ('Cash only') nên anh trả tiền mặt hai mươi đô."
+                },
+                {
+                  "source": null,
+                  "level": "A2",
+                  "content": "How much change does the man get?",
+                  "options": ["$8", "$12", "$20", "$9"],
+                  "answer": 0,
+                  "explanation": "Áo giá 12 đô, anh đưa 20 đô và nhận lại 'eight dollars'. Số chín là giờ cửa hàng đóng cửa."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 2: Planning a weekend trip",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v2/listening/part2-weekend-trip.mp3",
+              "recording": {
+                "part": 3,
+                "transcript": "M: Linh, have you booked the bus to Da Lat yet?\nW: Not yet. I tried last night, but the website kept crashing. I'll phone the bus company this afternoon instead.\nM: OK. Remember there are four of us now. Minh's decided to come after all.\nW: Really? Last week he said he had to work.\nM: He swapped shifts with a colleague, so he's free. That's four seats on the Friday night bus, then.\nW: Actually, I'd rather take the Saturday morning bus. The night bus is cheaper, but I can never sleep on it, and I don't want to spend our first day feeling exhausted.\nM: Fair enough. What about somewhere to stay? The hotel by the lake is fully booked.\nW: I found a homestay a bit outside the centre. It's quieter and breakfast is included, but we'll need to rent motorbikes to get around.\nM: That sounds fine. I'll sort out the motorbikes if you deal with the bus tickets."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why hasn't the woman booked the bus yet?",
+                  "options": ["The website was not working.", "She forgot about it.", "The bus was already full.", "She was waiting for Minh to decide."],
+                  "answer": 0,
+                  "explanation": "Cô ấy nói 'the website kept crashing', nên chiều nay sẽ gọi điện cho nhà xe."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why can Minh go on the trip now?",
+                  "options": ["He changed shifts with a colleague.", "He lost his job last week.", "His manager is coming too.", "He finished his work early."],
+                  "answer": 0,
+                  "explanation": "Người đàn ông nói 'He swapped shifts with a colleague, so he's free.'"
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "Why does the woman prefer the morning bus?",
+                  "options": ["She cannot sleep on the night bus.", "It is cheaper than the night bus.", "The night bus is fully booked.", "It stops near the lake."],
+                  "answer": 0,
+                  "explanation": "Cô ấy không ngủ được trên xe đêm ('I can never sleep on it') và không muốn mệt vào ngày đầu. Xe đêm mới là xe rẻ hơn."
+                },
+                {
+                  "source": null,
+                  "level": "B1",
+                  "content": "What will the man do?",
+                  "options": ["Arrange the motorbikes", "Book the bus tickets", "Call the hotel by the lake", "Look for a homestay"],
+                  "answer": 0,
+                  "explanation": "Câu cuối: 'I'll sort out the motorbikes if you deal with the bus tickets.' Người phụ nữ lo vé xe."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 3: A new recycling scheme",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v2/listening/part3-recycling.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "Good evening, and thank you for coming to this information session on the city's new recycling scheme, which starts on the first of September.\n\nThe biggest change is that households will no longer need to sort paper, plastic and metal into separate bins. All dry recyclables will now go into the single green bin you'll receive in August. Glass is the one exception. Because broken glass injures workers at the sorting centre, it should still be taken to one of the bottle banks around the city.\n\nFood waste will be collected every week, rather than every two weeks as it is now, in the small brown caddy. Please don't line it with plastic bags. The compostable bags we'll send you are free, and you can order more on the council website.\n\nGeneral rubbish, on the other hand, will be collected less often, once every two weeks. We know some of you are worried about this, particularly families with young children. If you regularly have more rubbish than fits in your bin, you can apply for a larger one, but we'd ask you to try the new system for at least two months first, since most households find their general waste drops considerably once food is collected separately."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What will change about paper, plastic and metal?",
+                  "options": ["They can all go in the same bin.", "They must be sorted into three bins.", "They will be collected every week.", "They must be taken to bottle banks."],
+                  "answer": 0,
+                  "explanation": "Người dân không cần phân loại giấy, nhựa, kim loại nữa; tất cả bỏ chung vào thùng xanh ('the single green bin'). Chỉ thủy tinh phải mang đến điểm thu gom chai."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "Why should glass still go to bottle banks?",
+                  "options": ["It can hurt people at the sorting centre.", "The green bin is too small for it.", "Glass cannot be recycled.", "People are paid for bringing glass."],
+                  "answer": 0,
+                  "explanation": "'Because broken glass injures workers at the sorting centre': thủy tinh vỡ làm công nhân ở trung tâm phân loại bị thương."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What does the speaker say about bags for food waste?",
+                  "options": ["The council provides them free of charge.", "Any plastic bag can be used.", "Residents must buy them online.", "They will be collected every two weeks."],
+                  "answer": 0,
+                  "explanation": "Không dùng túi nhựa; túi phân hủy sinh học do thành phố gửi miễn phí ('are free') và có thể đặt thêm trên website. Rác thực phẩm được thu mỗi tuần."
+                },
+                {
+                  "source": null,
+                  "level": "B2",
+                  "content": "What does the speaker advise residents who are worried about general rubbish?",
+                  "options": ["Try the new system before asking for a bigger bin.", "Apply for a larger bin immediately.", "Put extra rubbish in the food waste caddy.", "Take their rubbish to the sorting centre."],
+                  "answer": 0,
+                  "explanation": "Có thể xin thùng lớn hơn, nhưng nên thử hệ thống mới ít nhất hai tháng trước ('try the new system for at least two months first')."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Part 4: A lecture on the planning fallacy",
+          "category": "LISTENING",
+          "instruction": "Listen to the recording and answer the questions.",
+          "sets": [
+            {
+              "content": null,
+              "audioKey": "level-check/v2/listening/part4-planning-fallacy.mp3",
+              "recording": {
+                "part": 4,
+                "transcript": "Today I'd like to look at what psychologists call the planning fallacy: our persistent tendency to underestimate how long a task will take, even when we know from experience that similar tasks have overrun.\n\nWhat makes the phenomenon so striking is not the optimism itself, but how selective it is. When people are asked to predict how long a friend will take to finish a project, their estimates are noticeably more realistic. It seems we judge others by their track record, but ourselves by our intentions. We picture the task unfolding as planned, and give little weight to the interruptions, illnesses and unexpected complications that, taken together, are almost certain to occur.\n\nOne remedy that has received a good deal of attention is known as reference-class forecasting. Rather than building an estimate from the details of the project in hand, you begin by asking how long comparable projects have actually taken, and only then adjust for whatever is genuinely unusual about your own. Large infrastructure projects that have adopted this approach have, on the whole, produced considerably more accurate budgets.\n\nIt would be naive, however, to treat the planning fallacy purely as an error of judgement. In many organisations, an optimistic estimate is precisely what gets a project approved. Where that is the case, the bias is not so much a flaw in individual thinking as a rational response to the incentives people face."
+              },
+              "questions": [
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "What does the speaker find most striking about the planning fallacy?",
+                  "options": ["People are more realistic about other people's tasks than their own.", "People are optimistic about the future at all.", "It only affects very large projects.", "Experience eventually removes it."],
+                  "answer": 0,
+                  "explanation": "Điều đáng chú ý là tính chọn lọc: đoán thời gian cho bạn bè thì thực tế hơn, vì ta đánh giá người khác theo thành tích cũ còn đánh giá bản thân theo ý định ('by our intentions')."
+                },
+                {
+                  "source": null,
+                  "level": "C1",
+                  "content": "In reference-class forecasting, what do you do first?",
+                  "options": ["Find out how long similar projects actually took.", "List every detail of your own project.", "Ask a friend to make the estimate for you.", "Add extra time for possible illnesses."],
+                  "answer": 0,
+                  "explanation": "Bắt đầu bằng việc xem các dự án tương tự thực tế mất bao lâu ('how long comparable projects have actually taken'), sau đó mới điều chỉnh theo điểm riêng của dự án mình."
+                },
+                {
+                  "source": null,
+                  "level": "C2",
+                  "content": "What point does the speaker make at the end of the lecture?",
+                  "options": ["Underestimating can be a sensible reaction to how projects get approved.", "Organisations should refuse all optimistic estimates.", "Individuals alone are to blame for the bias.", "Incentives tend to make estimates more accurate."],
+                  "answer": 0,
+                  "explanation": "Ở nhiều tổ chức, ước tính lạc quan mới giúp dự án được duyệt, nên thiên kiến này là phản ứng hợp lý trước cơ chế khuyến khích ('a rational response to the incentives') chứ không chỉ là lỗi tư duy cá nhân."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

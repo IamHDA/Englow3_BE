@@ -1,0 +1,38 @@
+package com.englow3.blog.dto.response;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.englow3.blog.dto.result.ModerationTargetResult;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public record ModerationTargetResponse(String targetType, UUID targetId, String targetStatus,
+        @Schema(nullable = true) Content content, @Schema(nullable = true) BlogAuthorResponse author,
+        List<Report> reports) {
+
+    public record Content(@Schema(nullable = true) String title, String body, List<BlogImageResponse> images,
+            List<BlogTagResponse> tags, @Schema(nullable = true) UUID postId, Instant createdAt) {
+    }
+
+    public record Report(UUID id, @Schema(nullable = true) BlogAuthorResponse reporter, String reason,
+            @Schema(nullable = true) String detail, String status, @Schema(nullable = true) String resolutionNote,
+            Instant createdAt, @Schema(nullable = true) Instant resolvedAt) {
+    }
+
+    public static ModerationTargetResponse from(ModerationTargetResult result) {
+        Content content = result.content() == null ? null
+                : new Content(result.content().title(), result.content().body(),
+                        result.content().images().stream().map(BlogImageResponse::from).toList(),
+                        result.content().tags().stream().map(BlogTagResponse::from).toList(), result.content().postId(),
+                        result.content().createdAt());
+        List<Report> reports = result.reports().stream()
+                .map(report -> new Report(report.id(), BlogAuthorResponse.from(report.reporter()),
+                        report.reason().name(), report.detail(), report.status().name(), report.resolutionNote(),
+                        report.createdAt(), report.resolvedAt()))
+                .toList();
+        return new ModerationTargetResponse(result.targetType().name(), result.targetId(), result.targetStatus(),
+                content, BlogAuthorResponse.from(result.author()), reports);
+    }
+}

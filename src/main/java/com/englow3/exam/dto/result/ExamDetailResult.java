@@ -1,0 +1,70 @@
+package com.englow3.exam.dto.result;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.englow3.exam.entity.CertificateType;
+import com.englow3.exam.entity.CertificateVariant;
+import com.englow3.exam.entity.DifficultyLevel;
+import com.englow3.exam.entity.Exam;
+import com.englow3.exam.entity.ExamSection;
+import com.englow3.exam.entity.ExamStatus;
+import com.englow3.exam.entity.ExamType;
+import com.englow3.exam.entity.QuestionType;
+import com.englow3.exam.entity.ResponseTaskType;
+import com.englow3.exam.entity.SectionPart;
+import com.englow3.exam.entity.SectionType;
+import com.englow3.exam.entity.SkillType;
+import com.englow3.exam.entity.TargetLevel;
+
+public record ExamDetailResult(UUID id, String title, String description, ExamType examType,
+        CertificateType certificateType, CertificateVariant certificateVariant, TargetLevel targetLevel,
+        int durationSeconds, BigDecimal maxRawScore, BigDecimal passScore, ExamStatus status, UUID createdByUserId,
+        Instant publishedAt, Instant createdAt, List<AdminSection> sections) {
+
+    public static ExamDetailResult of(Exam exam, List<AdminSection> sections) {
+        return new ExamDetailResult(exam.getId(), exam.getTitle(), exam.getDescription(), exam.getExamType(),
+                exam.getCertificateType(), exam.getCertificateVariant(), exam.getTargetLevel(),
+                exam.getDurationSeconds(), exam.getMaxRawScore(), exam.getPassScore(), exam.getStatus(),
+                exam.getCreatedByUserId(), exam.getPublishedAt(), exam.getCreatedAt(), sections);
+    }
+
+    public record AdminSection(UUID id, SectionType sectionType, int orderNo, BigDecimal maxRawScore,
+            boolean scoredByCriteria, Integer timeLimitSeconds, List<AdminPart> parts) {
+
+        public static AdminSection of(ExamSection section, List<AdminPart> parts) {
+            return new AdminSection(section.getId(), section.getSectionType(), section.getOrderNo(),
+                    section.getMaxRawScore(), section.isScoredByCriteria(), section.getTimeLimitSeconds(), parts);
+        }
+    }
+
+    public record AdminPart(UUID id, int orderNo, String title, String instruction, String content, String audioUrl,
+            String imageUrl, List<QuestionSetResult> questionSets) {
+
+        public static AdminPart of(SectionPart part, String audioUrl, String imageUrl,
+                List<QuestionSetResult> questionSets) {
+            return new AdminPart(part.getId(), part.getOrderNo(), part.getTitle(), part.getInstruction(),
+                    part.getContent(), audioUrl, imageUrl, questionSets);
+        }
+    }
+
+    public record QuestionSetResult(UUID id, String title, String instruction, int orderNo, String content,
+            String audioUrl, String imageUrl, UUID sourceQuestionSetId, List<QuestionResult> questions,
+            List<SetOptionResult> setOptions) {
+    }
+
+    public record SetOptionResult(UUID id, String label, String content, int orderNo) {
+    }
+
+    public record QuestionResult(UUID id, QuestionType questionType, String content, DifficultyLevel difficultyLevel,
+            SkillType skillType, String questionCategory, int orderNo, BigDecimal maxRawScore, String explanation,
+            UUID sourceQuestionId, List<QuestionOptionResult> options, List<AcceptedAnswerResult> acceptedAnswers,
+            List<String> matchingLabels, String rubricNotes, String sampleAnswer, Integer minimumWords,
+            ResponseTaskType taskType) {
+    }
+
+    public record AcceptedAnswerResult(UUID id, String text, boolean caseSensitive, int orderNo) {
+    }
+}
