@@ -1,5 +1,6 @@
 package com.englow3.tutor.service;
 
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.englow3.ai.api.AiJobQueue;
@@ -15,6 +16,7 @@ public class TutorDataService {
     private final UserDirectory users;
     private final AiJobQueue jobs;
     private final TutorDataRepository dataRepo;
+    private final TutorAccessService access;
 
     @Transactional(readOnly = true)
     public TutorDataPageResult export(String kind, int page) {
@@ -30,5 +32,16 @@ public class TutorDataService {
         jobs.lockBudget(user);
         jobs.purgeTutorData(user);
         dataRepo.purge(user);
+    }
+
+    @Transactional
+    public void purgeConversation(UUID id) {
+        // ------------- [1]. Budget before the conversation, the order a send takes them in -------------
+        var user = users.requireCurrentUserId();
+        jobs.lockBudget(user);
+        access.lockOwned(id, user);
+        // ------------- [2]. Scrub its queued replies, then delete it and fence its old requests -------------
+        jobs.purgeTutorReplies(dataRepo.messageIds(id), user);
+        dataRepo.purgeConversation(user, id);
     }
 }

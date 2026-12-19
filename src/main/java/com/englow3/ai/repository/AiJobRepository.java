@@ -1,6 +1,7 @@
 package com.englow3.ai.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,6 +68,11 @@ public interface AiJobRepository extends JpaRepository<AiJob, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from AiJob j where j.targetType = :type and j.targetId = :target and j.requestedByUserId = :user")
     List<AiJob> lockOwnedTarget(@Param("type") String type, @Param("target") UUID target, @Param("user") UUID user);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from AiJob j where j.targetType = :type and j.targetId in :targets and j.requestedByUserId = :user order by j.id")
+    List<AiJob> lockOwnedTargets(@Param("type") String type, @Param("targets") Collection<UUID> targets,
+            @Param("user") UUID user);
 
     long countByQueueScopeAndStatus(String queueScope, AiJobStatus status);
 

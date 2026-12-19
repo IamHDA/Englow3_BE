@@ -125,6 +125,14 @@ public class AiJobWorkerQueue implements AiJobQueue {
         jobRepo.lockTutorDataForUser(userId).forEach(job -> job.purgeContent(clock.instant()));
     }
 
+    @Override
+    @Transactional
+    public void purgeTutorReplies(List<UUID> messageIds, UUID userId) {
+        if (messageIds.isEmpty())
+            return;
+        jobRepo.lockOwnedTargets("TUTOR_MESSAGE", messageIds, userId).forEach(job -> job.purgeContent(clock.instant()));
+    }
+
     @Value("${app.ai.provider}")
     private String providerName;
 
@@ -138,6 +146,13 @@ public class AiJobWorkerQueue implements AiJobQueue {
     private int platformDailyRequestLimit;
 
     private static final short MAX_RETRY_COUNT = 3;
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOpenJob(String targetType, UUID targetId) {
+        return jobRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDesc(targetType, targetId).stream()
+                .anyMatch(job -> job.getStatus() == AiJobStatus.PENDING || job.getStatus() == AiJobStatus.RUNNING);
+    }
 
     @Override
     @Transactional(readOnly = true)

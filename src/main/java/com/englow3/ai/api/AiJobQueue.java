@@ -22,6 +22,8 @@ public interface AiJobQueue {
 
     void purgeTutorData(UUID userId);
 
+    void purgeTutorReplies(List<UUID> messageIds, UUID userId);
+
     Operations operations();
 
     record Operations(long pending, long running, long completedToday, long failedToday, Instant oldestPendingAt,
@@ -36,6 +38,9 @@ public interface AiJobQueue {
     }
 
     boolean hasDailyAllowance(UUID userId);
+
+    /** Whether a job for this target is still waiting or running. */
+    boolean hasOpenJob(String targetType, UUID targetId);
 
     int remainingDailyAllowance(UUID userId);
 

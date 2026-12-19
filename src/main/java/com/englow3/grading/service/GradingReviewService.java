@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
+import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
@@ -77,6 +78,13 @@ public class GradingReviewService {
         return afterWrite(id);
     }
 
+    public ReviewGradingResult requestAiDraft(UUID id, int revision) {
+        AnswerGrading grading = requireRevision(id, revision);
+        gradingService.requestAiDraft(
+                new RequestAiDraftCommand(grading.getAnswerId(), revision, users.requireCurrentUserId()));
+        return afterWrite(id);
+    }
+
     public ReviewGradingResult correct(UUID id, int revision, String report, String note) {
         if (!isAdmin()) {
             throw new ForbiddenException("Only an administrator may correct a completed grade");
@@ -119,6 +127,9 @@ public class GradingReviewService {
                 : storage.presignGet(speakingBucket, row.audioObjectKey(), AUDIO_LINK).toString();
         return new ReviewGradingResult(row.id(), row.answerId(), row.submittedBy(), row.skill(), row.revision(),
                 row.status(), row.promptSnapshot(), row.answerText(), audioUrl, row.report(), row.transcript(),
-                row.overall(), row.assignedTo(), row.reviewerId(), row.note(), row.createdAt(), row.gradedAt());
+                row.overall(), row.assignedTo(), row.reviewerId(), row.note(), row.createdAt(), row.gradedAt(),
+                row.aiReport() == null ? null
+                        : new ReviewGradingResult.AiDraft(row.aiReport(), row.aiOverall(), row.aiTranscript(),
+                                row.aiDraftedAt()));
     }
 }

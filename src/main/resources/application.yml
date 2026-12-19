@@ -91,6 +91,9 @@ app:
   grading:
     automatic-writing: ${GRADING_AUTOMATIC_WRITING:${ASSESSMENT_AUTOMATIC_WRITING:true}}
     automatic-speaking: ${GRADING_AUTOMATIC_SPEAKING:${ASSESSMENT_AUTOMATIC_SPEAKING:true}}
+    # true: the AI only leaves a draft and a teacher must confirm it (the learner sees no mark until then);
+    # false: the AI's mark is final, a teacher steps in only when the AI fails or the allowance is spent.
+    ai-requires-review: ${GRADING_AI_REQUIRES_REVIEW:true}
   # The day every daily figure is counted in - streaks, today's tasks and quests, per-day charts, the AI allowance.
   # The learners' zone, not UTC: see StudyCalendar.
   calendar:

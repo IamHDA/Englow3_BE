@@ -28,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.englow3.grading.dto.command.AssignReviewerCommand;
 import com.englow3.grading.dto.command.CorrectGradingCommand;
 import com.englow3.grading.dto.command.MarkGradingCommand;
+import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
@@ -68,7 +69,7 @@ class GradingReviewServiceTest {
     private Row row(UUID id, String audioKey, boolean visible) {
         return new Row(id, answerId, UUID.randomUUID(), audioKey == null ? "WRITING" : "SPEAKING", 1, "NEEDS_REVIEW",
                 "{}", audioKey == null ? "essay" : null, audioKey, null, null, null, reviewer, null, null, NOW, null,
-                visible);
+                null, null, null, null, visible);
     }
 
     private AnswerGrading existing(int revision) {
@@ -92,6 +93,30 @@ class GradingReviewServiceTest {
 
     private static String codeOf(Throwable thrown) {
         return ((DomainException) thrown).getCode();
+    }
+
+    @Test
+    void theDetailCarriesWhatTheAiDraftedForTheTeacherOnly() {
+        UUID id = UUID.randomUUID();
+        Row drafted = new Row(id, answerId, UUID.randomUUID(), "WRITING", 1, "NEEDS_REVIEW", "{}", "essay", null, null,
+                null, null, reviewer, null, null, NOW, null, "{\"overall\":6.5}", null, new BigDecimal("6.5"), NOW,
+                true);
+        when(query.find(id, actor, false)).thenReturn(Optional.of(drafted));
+
+        ReviewGradingResult detail = service.detail(id);
+
+        assertThat(detail.aiDraft().overall()).isEqualByComparingTo("6.5");
+        assertThat(detail.aiDraft().report()).isEqualTo("{\"overall\":6.5}");
+        assertThat(detail.overall()).isNull();
+        assertThat(detail.report()).isNull();
+    }
+
+    @Test
+    void aGradingTheAiNeverDraftedHasNoAiDraft() {
+        UUID id = UUID.randomUUID();
+        when(query.find(id, actor, false)).thenReturn(Optional.of(row(id, null, true)));
+
+        assertThat(service.detail(id).aiDraft()).isNull();
     }
 
     @Test
@@ -237,6 +262,25 @@ class GradingReviewServiceTest {
 
         verify(gradingService)
                 .markByReviewer(new MarkGradingCommand(answerId, 1, actor, "{\"report\":1}", "heard", "Fine"));
+    }
+
+    @Test
+    void askingForAnAiDraftHandsTheGradingToTheGradingServiceAsTheCaller() {
+        existing(1);
+        when(query.find(gradingId, actor, true)).thenReturn(Optional.of(row(gradingId, null, true)));
+
+        service.requestAiDraft(gradingId, 1);
+
+        verify(gradingService).requestAiDraft(new RequestAiDraftCommand(answerId, 1, actor));
+    }
+
+    @Test
+    void askingForAnAiDraftOnARevisionThatIsNotTheRowsOwnIsRefusedWithoutQueueing() {
+        existing(2);
+
+        assertThatThrownBy(() -> service.requestAiDraft(gradingId, 1)).isInstanceOf(ConflictException.class);
+
+        verifyNoInteractions(gradingService);
     }
 
     @Test

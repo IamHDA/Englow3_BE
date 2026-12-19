@@ -101,7 +101,11 @@ exhaustion is a distinct terminal error, not a completed truncated answer.
 
 Archive only hides a conversation. Tutor deletion removes conversations,
 messages, answer snapshots, reports and queue content, while retaining allowance
-accounting and short-lived delivery IDs. Recording deletion is retried durably;
+accounting and short-lived delivery IDs. A learner can also delete one
+conversation for good (`DELETE /api/tutor/data/conversations/{id}`): the same
+clean-up limited to that conversation - its messages, versions, reports, memory
+and queued reply payloads go, its delivery IDs are fenced, and recordings, which
+belong to no conversation, are left to their own expiry. Recording deletion is retried durably;
 recordings otherwise expire after 24 hours. JSON export contains conversations,
 versions, report status/learner notes and transcript metadata, not provider keys
 or reviewer-private notes. Export is paged and reflects the data as read; it is

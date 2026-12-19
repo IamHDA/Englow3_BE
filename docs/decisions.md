@@ -563,6 +563,16 @@ và trường của `assessment`/full test (xem bước 7).
   (bỏ `GRADING_DAILY_LIMIT_REACHED` và `AnswerGrader.canAfford`); bài nào lúc nộp không còn lượt AI thì sang hàng chờ
   giáo viên như nhánh dự phòng sẵn có. Lý do: người học không phải bỏ dở đề chỉ vì đã dùng hết lượt AI trong ngày, và
   hành vi khớp với mô tả trong đồ án ("không còn lượt AI thì chuyển cho giáo viên chấm").
+  **Đổi 2026-12-18: AI chỉ chấm nháp, giáo viên chốt.** Khi `app.grading.ai-requires-review=true` (`GRADING_AI_REQUIRES_REVIEW`, mặc định
+  bật), kết quả AI không còn hoàn tất lần chấm: `AnswerGrading.draftByAi` lưu báo cáo, điểm và bản chép lời vào các cột `ai_*` (V137),
+  lần chấm sang `NEEDS_REVIEW`, không phát `AnswerGraded`. Người học không thấy điểm cho tới khi giáo viên chốt (`completeByReviewer`);
+  trang chấm của giáo viên điền sẵn điểm và nhận xét từ bản nháp (trường `aiDraft` của `/api/admin/gradings`), lý do vẫn do giáo viên
+  nhập. Bản nháp được giữ lại sau khi chốt để đo độ lệch giữa AI và giáo viên. Đặt `false` thì AI hoàn tất lần chấm như trước.
+  Lý do: khớp use case "Chấm bài Writing/Speaking thủ công" của đồ án và điểm AI chưa được hiệu chỉnh với giám khảo.
+  **Nút "Nhờ AI chấm nháp" (2026-12-18):** `POST /api/admin/gradings/{id}/ai-draft` cho giáo viên chịu trách nhiệm (hoặc quản trị) xếp
+  một việc `ANSWER_GRADING` cho bài đang `NEEDS_REVIEW` chưa có bản nháp, kể cả bài nộp trước khi bật chấm tự động. Lượt AI trừ vào
+  hạn mức của người bấm; không xếp trùng khi đang có việc mở. Kết quả về thành `aiDraft`, lần chấm vẫn `NEEDS_REVIEW`.
+  **Hàng chờ giáo viên sắp xếp mới nhất lên đầu (2026-12-18)**, thay cho cũ nhất lên đầu: bài vừa nộp phải thấy ngay ở trang đầu.
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`
   dùng. Admin chọn khi soạn đề; loại task đi kèm bản chụp đề để AI chấm đúng tiêu chí (Task 1 mô tả

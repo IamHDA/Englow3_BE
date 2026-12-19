@@ -59,4 +59,35 @@ class TutorDataIntegrationTest extends PostgresIntegrationTest {
                 jdbc.sql("select count(*) from ai_jobs where requested_by_user_id=:user and input_payload<>'{}'::jsonb")
                         .param("user", user).query(Long.class).single()).isZero();
     }
+
+    @Test
+    void deletingOneConversationKeepsTheOthersAndOnlyItsOwnerCanDoIt() {
+        var fixture = new LearnerFixture(jdbc);
+        UUID user = fixture.learner(), other = fixture.learner();
+        SignedIn.as(jdbc, user);
+        ReflectionTestUtils.setField(access, "enabled", true);
+        var command = new SendTutorMessageCommand(null, "Explain articles.", null, UUID.randomUUID(), "GENERAL", false);
+        var doomed = tutor.send(command);
+        var kept = tutor
+                .send(new SendTutorMessageCommand(null, "Explain tenses.", null, UUID.randomUUID(), "GENERAL", false));
+        UUID doomedId = doomed.conversation().id(), doomedAnswer = doomed.messages().get(1).id();
+
+        SignedIn.as(jdbc, other);
+        assertThatThrownBy(() -> data.purgeConversation(doomedId)).hasMessageContaining("Conversation not found");
+        SignedIn.as(jdbc, user);
+        data.purgeConversation(doomedId);
+        writer.storeReply(doomedAnswer, 0, "Late provider completion", "test", 1, 1);
+
+        assertThat(jdbc.sql("select id from tutor_conversations where user_id=:user").param("user", user)
+                .query(UUID.class).list()).containsExactly(kept.conversation().id());
+        assertThat(jdbc.sql("select count(*) from tutor_messages where tutor_conversation_id=:id").param("id", doomedId)
+                .query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select input_payload::text from ai_jobs where target_id=:id").param("id", doomedAnswer)
+                .query(String.class).single()).isEqualTo("{}");
+        assertThat(jdbc.sql("select input_payload::text from ai_jobs where target_id=:id")
+                .param("id", kept.messages().get(1).id()).query(String.class).single()).isNotEqualTo("{}");
+        assertThat(jobs.usage(user).used()).isEqualTo(2);
+        assertThatThrownBy(() -> tutor.send(command)).hasMessageContaining("deleted Tutor data");
+        assertThatThrownBy(() -> data.purgeConversation(doomedId)).hasMessageContaining("Conversation not found");
+    }
 }

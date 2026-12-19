@@ -1,6 +1,7 @@
 package com.englow3.grading.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -221,28 +223,30 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void anAdministratorSeesGradingsStaffDoNot() {
-        UUID early = waiting(null, Instant.parse("2000-01-01T00:00:00Z"));
-        UUID held = waiting(other, Instant.parse("2000-01-01T00:00:01Z"));
+        // Newest first: these two are dated far ahead so they lead the page whatever else the suite left behind.
+        UUID early = waiting(null, Instant.parse("2100-01-01T00:00:00Z"));
+        UUID held = waiting(other, Instant.parse("2100-01-01T00:00:01Z"));
         assign(held, other, true);
 
         Page<Row> page = query.page(me, true, AnswerGradingStatus.NEEDS_REVIEW, 0, 100);
 
-        assertThat(page.getContent()).extracting(Row::id).startsWith(early, held);
-        assertThat(page.getContent().get(1).assignedTo()).isEqualTo(other);
+        assertThat(page.getContent()).extracting(Row::id).startsWith(held, early);
+        assertThat(page.getContent().get(0).assignedTo()).isEqualTo(other);
         assertThat(query.find(held, me, false)).get().extracting(Row::visible).isEqualTo(false);
         assertThat(query.find(held, me, true)).get().extracting(Row::visible).isEqualTo(true);
     }
 
     @Test
-    void pagesFollowCreationTimeThenIdAndCountEverythingTheCallerMaySee() {
+    void pagesListTheNewestFirstThenByIdAndCountEverythingTheCallerMaySee() {
         UUID oldest = waiting(me, BASE);
         UUID tieA = waiting(me, BASE.plusSeconds(60));
         UUID tieB = waiting(me, BASE.plusSeconds(60));
         UUID newer = waiting(me, BASE.plusSeconds(120));
         UUID newest = waiting(me, BASE.plusSeconds(180));
         var tied = java.util.stream.Stream.of(tieA, tieB)
-                // Postgres orders uuids as unsigned bytes, which is the order of their hex text, not UUID.compareTo.
-                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+                // Postgres orders uuids as unsigned bytes, which is the order of their hex text, not UUID.compareTo;
+                // the page lists them from the highest id down.
+                .sorted(java.util.Comparator.comparing(UUID::toString).reversed()).toList();
 
         Page<Row> first = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 2);
         Page<Row> second = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 1, 2);
@@ -250,9 +254,9 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
         assertThat(first.getTotalElements()).isEqualTo(5);
         assertThat(first.getTotalPages()).isEqualTo(3);
-        assertThat(first.getContent()).extracting(Row::id).containsExactly(oldest, tied.get(0));
-        assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(1), newer);
-        assertThat(third.getContent()).extracting(Row::id).containsExactly(newest);
+        assertThat(first.getContent()).extracting(Row::id).containsExactly(newest, newer);
+        assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(0), tied.get(1));
+        assertThat(third.getContent()).extracting(Row::id).containsExactly(oldest);
         assertThat(query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 3, 2).getContent()).isEmpty();
     }
 
@@ -279,5 +283,37 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
         assertThat(row.createdAt()).isEqualTo(BASE);
         assertThat(row.gradedAt()).isEqualTo(BASE);
         assertThat(query.find(UUID.randomUUID(), me, false)).isEmpty();
+    }
+
+    @Test
+    void anAiDraftIsReadBackWithoutBecomingTheResult() {
+        UUID id = waiting(me, BASE);
+        jdbc.sql("""
+                update answer_gradings set ai_report = cast(:report as jsonb), ai_overall = 6.0, ai_drafted_at = now()
+                where id = :id
+                """).param("report", REPORT).param("id", id).update();
+
+        Row row = query.find(id, me, false).orElseThrow();
+
+        assertThat(row.aiReport()).contains("TASK_RESPONSE");
+        assertThat(row.aiOverall()).isEqualByComparingTo("6.0");
+        assertThat(row.aiDraftedAt()).isNotNull();
+        assertThat(row.report()).isNull();
+        assertThat(row.overall()).isNull();
+        assertThat(row.gradedAt()).isNull();
+    }
+
+    @Test
+    void theDraftColumnsAreAllOrNothingAndKeepTheMarkingScale() {
+        UUID half = waiting(me, BASE);
+        UUID partial = waiting(me, BASE.plusSeconds(1));
+
+        assertThatThrownBy(() -> jdbc.sql("update answer_gradings set ai_overall = 6.0 where id = :id")
+                .param("id", partial).update()).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.sql("""
+                update answer_gradings set ai_report = cast(:report as jsonb), ai_overall = 6.3, ai_drafted_at = now()
+                where id = :id
+                """).param("report", REPORT).param("id", half).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

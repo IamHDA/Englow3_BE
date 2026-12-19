@@ -58,4 +58,21 @@ public class TutorDataRepository {
                 .param("user", user).update();
         jdbc.sql("delete from tutor_conversations where user_id=:user").param("user", user).update();
     }
+
+    public List<UUID> messageIds(UUID conversation) {
+        return jdbc.sql("select id from tutor_messages where tutor_conversation_id=:conversation")
+                .param("conversation", conversation).query(UUID.class).list();
+    }
+
+    public void purgeConversation(UUID user, UUID conversation) {
+        jdbc.sql(
+                "insert into tutor_deleted_requests(user_id,client_message_id) select user_id,client_message_id from tutor_requests where user_id=:user and conversation_id=:conversation on conflict do nothing")
+                .param("user", user).param("conversation", conversation).update();
+        jdbc.sql(
+                "update tutor_audit set note=null where target_id in (select r.id from tutor_reports r join tutor_messages m on m.id=r.message_id where r.reporter_id=:user and m.tutor_conversation_id=:conversation)")
+                .param("user", user).param("conversation", conversation).update();
+        // Messages, requests, reply versions, reports and memory go with the conversation (on delete cascade).
+        jdbc.sql("delete from tutor_conversations where id=:conversation and user_id=:user")
+                .param("conversation", conversation).param("user", user).update();
+    }
 }

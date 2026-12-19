@@ -25,7 +25,7 @@ public class GradingReviewQuery {
     private static final String COLUMNS = """
             g.id, g.answer_id, g.submitted_by, g.skill, g.revision, g.status, g.prompt_snapshot, g.answer_text,
             g.audio_object_key, g.report, g.transcript, g.overall, a.reviewer_id as assigned_to, g.reviewer_id,
-            g.note, g.created_at, g.graded_at,
+            g.note, g.created_at, g.graded_at, g.ai_report, g.ai_transcript, g.ai_overall, g.ai_drafted_at,
             """;
     private static final String FROM = """
             from answer_gradings g
@@ -45,7 +45,7 @@ public class GradingReviewQuery {
     public record Row(UUID id, UUID answerId, UUID submittedBy, String skill, int revision, String status,
             String promptSnapshot, String answerText, String audioObjectKey, String report, String transcript,
             BigDecimal overall, UUID assignedTo, UUID reviewerId, String note, Instant createdAt, Instant gradedAt,
-            boolean visible) {
+            String aiReport, String aiTranscript, BigDecimal aiOverall, Instant aiDraftedAt, boolean visible) {
     }
 
     public Page<Row> page(UUID actor, boolean seeAll, AnswerGradingStatus status, int page, int size) {
@@ -54,7 +54,7 @@ public class GradingReviewQuery {
                 .param("seeAll", seeAll).query(Long.class).single();
         List<Row> rows = jdbc
                 .sql("select " + COLUMNS + " true as visible " + FROM + where
-                        + " order by g.created_at, g.id limit :size offset :offset")
+                        + " order by g.created_at desc, g.id desc limit :size offset :offset")
                 .param("status", status.name()).param("actor", actor).param("seeAll", seeAll).param("size", size)
                 .param("offset", (long) page * size).query(GradingReviewQuery::row).list();
         return new PageImpl<>(rows, PageRequest.of(page, size), total);
@@ -74,6 +74,7 @@ public class GradingReviewQuery {
                 rs.getString("audio_object_key"), rs.getString("report"), rs.getString("transcript"),
                 rs.getBigDecimal("overall"), rs.getObject("assigned_to", UUID.class),
                 rs.getObject("reviewer_id", UUID.class), rs.getString("note"), SqlTime.read(rs, "created_at"),
-                SqlTime.read(rs, "graded_at"), rs.getBoolean("visible"));
+                SqlTime.read(rs, "graded_at"), rs.getString("ai_report"), rs.getString("ai_transcript"),
+                rs.getBigDecimal("ai_overall"), SqlTime.read(rs, "ai_drafted_at"), rs.getBoolean("visible"));
     }
 }
