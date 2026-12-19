@@ -876,7 +876,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void commentsAreListedOldestFirstAcrossPages() {
+    void commentsAreListedNewestFirstAcrossPages() {
         UUID author = fixture.learner();
         UUID reader = fixture.learner();
         UUID post = insertPost(author, marker + " discussed");
@@ -889,10 +889,10 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         var firstPage = commentService.list(post, PageRequest.of(0, 2));
         var lastPage = commentService.list(post, PageRequest.of(2, 2));
 
-        assertThat(firstPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 0",
-                "comment 1");
+        assertThat(firstPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 4",
+                "comment 3");
         assertThat(firstPage.getTotalElements()).isEqualTo(5);
-        assertThat(lastPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 4");
+        assertThat(lastPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 0");
     }
 
     @Test
