@@ -788,13 +788,13 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         SignedIn.as(jdbc, postAuthor);
         List<BlogCommentResult> asPostAuthor = commentService.list(post, PageRequest.of(0, 20)).getContent();
 
-        assertThat(asCommenter).extracting(BlogCommentResult::body).containsExactly("hidden one", "visible one",
-                "removed one", "visible two");
-        assertThat(asCommenter).extracting(BlogCommentResult::status).containsExactly(BlogCommentStatus.HIDDEN,
-                BlogCommentStatus.VISIBLE, BlogCommentStatus.REMOVED, BlogCommentStatus.VISIBLE);
-        assertThat(asCommenter).extracting(BlogCommentResult::canEdit).containsExactly(false, false, false, true);
-        assertThat(asBystander).extracting(BlogCommentResult::body).containsExactly("visible one", "visible two");
-        assertThat(asPostAuthor).extracting(BlogCommentResult::body).containsExactly("visible one", "visible two");
+        assertThat(asCommenter).extracting(BlogCommentResult::body).containsExactly("visible two", "removed one",
+                "visible one", "hidden one");
+        assertThat(asCommenter).extracting(BlogCommentResult::status).containsExactly(BlogCommentStatus.VISIBLE,
+                BlogCommentStatus.REMOVED, BlogCommentStatus.VISIBLE, BlogCommentStatus.HIDDEN);
+        assertThat(asCommenter).extracting(BlogCommentResult::canEdit).containsExactly(true, false, false, false);
+        assertThat(asBystander).extracting(BlogCommentResult::body).containsExactly("visible two", "visible one");
+        assertThat(asPostAuthor).extracting(BlogCommentResult::body).containsExactly("visible two", "visible one");
     }
 
     @Test

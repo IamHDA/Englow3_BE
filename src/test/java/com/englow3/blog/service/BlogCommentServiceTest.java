@@ -134,17 +134,17 @@ class BlogCommentServiceTest {
         }
 
         @Test
-        void commentsAreOldestFirstWithTheIdBreakingTiesAndAPageIsAtMostFifty() {
+        void commentsAreNewestFirstWithTheIdBreakingTiesAndAPageIsAtMostFifty() {
             BlogPost post = postBy(other);
             when(commentRepo.findVisible(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
 
-            service.list(post.getId(), PageRequest.of(3, 500, Sort.by("createdAt").descending()));
+            service.list(post.getId(), PageRequest.of(3, 500, Sort.by("createdAt").ascending()));
 
             ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
             verify(commentRepo).findVisible(any(), any(), page.capture());
             assertThat(page.getValue().getPageNumber()).isEqualTo(3);
             assertThat(page.getValue().getPageSize()).isEqualTo(50);
-            assertThat(page.getValue().getSort()).isEqualTo(Sort.by("createdAt", "id"));
+            assertThat(page.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         }
 
         @Test
