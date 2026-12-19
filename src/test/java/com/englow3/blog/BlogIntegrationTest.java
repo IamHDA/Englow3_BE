@@ -788,13 +788,13 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         SignedIn.as(jdbc, postAuthor);
         List<BlogCommentResult> asPostAuthor = commentService.list(post, PageRequest.of(0, 20)).getContent();
 
-        assertThat(asCommenter).extracting(BlogCommentResult::body).containsExactly("hidden one", "visible one",
-                "removed one", "visible two");
-        assertThat(asCommenter).extracting(BlogCommentResult::status).containsExactly(BlogCommentStatus.HIDDEN,
-                BlogCommentStatus.VISIBLE, BlogCommentStatus.REMOVED, BlogCommentStatus.VISIBLE);
-        assertThat(asCommenter).extracting(BlogCommentResult::canEdit).containsExactly(false, false, false, true);
-        assertThat(asBystander).extracting(BlogCommentResult::body).containsExactly("visible one", "visible two");
-        assertThat(asPostAuthor).extracting(BlogCommentResult::body).containsExactly("visible one", "visible two");
+        assertThat(asCommenter).extracting(BlogCommentResult::body).containsExactly("visible two", "removed one",
+                "visible one", "hidden one");
+        assertThat(asCommenter).extracting(BlogCommentResult::status).containsExactly(BlogCommentStatus.VISIBLE,
+                BlogCommentStatus.REMOVED, BlogCommentStatus.VISIBLE, BlogCommentStatus.HIDDEN);
+        assertThat(asCommenter).extracting(BlogCommentResult::canEdit).containsExactly(true, false, false, false);
+        assertThat(asBystander).extracting(BlogCommentResult::body).containsExactly("visible two", "visible one");
+        assertThat(asPostAuthor).extracting(BlogCommentResult::body).containsExactly("visible two", "visible one");
     }
 
     @Test
@@ -876,7 +876,7 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void commentsAreListedOldestFirstAcrossPages() {
+    void commentsAreListedNewestFirstAcrossPages() {
         UUID author = fixture.learner();
         UUID reader = fixture.learner();
         UUID post = insertPost(author, marker + " discussed");
@@ -889,10 +889,10 @@ class BlogIntegrationTest extends PostgresIntegrationTest {
         var firstPage = commentService.list(post, PageRequest.of(0, 2));
         var lastPage = commentService.list(post, PageRequest.of(2, 2));
 
-        assertThat(firstPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 0",
-                "comment 1");
+        assertThat(firstPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 4",
+                "comment 3");
         assertThat(firstPage.getTotalElements()).isEqualTo(5);
-        assertThat(lastPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 4");
+        assertThat(lastPage.getContent()).extracting(BlogCommentResult::body).containsExactly("comment 0");
     }
 
     @Test

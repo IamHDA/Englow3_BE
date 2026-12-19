@@ -53,9 +53,10 @@ public class BlogCommentService {
         UUID me = userDirectory.requireCurrentUserId();
         postRepo.findById(postId).filter(post -> readRule.canRead(post, me)).orElseThrow(() -> postNotFound(postId));
 
-        Pageable oldestFirst = PageRequest.of(page.getPageNumber(),
-                Math.max(1, Math.min(page.getPageSize(), MAX_PAGE_SIZE)), Sort.by("createdAt", "id"));
-        Page<BlogComment> comments = commentRepo.findVisible(postId, me, oldestFirst);
+        Pageable newestFirst = PageRequest.of(page.getPageNumber(),
+                Math.max(1, Math.min(page.getPageSize(), MAX_PAGE_SIZE)),
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Page<BlogComment> comments = commentRepo.findVisible(postId, me, newestFirst);
 
         Set<UUID> authorIds = comments.stream().map(BlogComment::getAuthorId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
