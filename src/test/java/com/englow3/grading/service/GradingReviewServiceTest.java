@@ -32,6 +32,7 @@ import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.grading.repository.AnswerGradingRepository;
@@ -129,17 +130,39 @@ class GradingReviewServiceTest {
 
     @Test
     void theListDefaultsToGradingsWaitingForAPerson() {
-        when(query.page(any(), eq(false), any(), anyInt(), anyInt()))
+        when(query.page(any(), eq(false), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        service.list(null, 0, 20);
+        service.list(null, null, 0, 20);
 
-        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 20);
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 20);
+    }
+
+    @Test
+    void theListNarrowsToWritingOrSpeakingWhenAsked() {
+        when(query.page(any(), eq(false), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        service.list(null, "SPEAKING", 0, 20);
+        service.list(null, "WRITING", 0, 20);
+        service.list(null, " ", 0, 20);
+
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, GradingSkill.SPEAKING, 0, 20);
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, GradingSkill.WRITING, 0, 20);
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 20);
+    }
+
+    @Test
+    void anUnknownSkillIsRefusedBeforeAnythingIsRead() {
+        assertThatThrownBy(() -> service.list(null, "LISTENING", 0, 20)).isInstanceOf(BadRequestException.class)
+                .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_SKILL_INVALID"));
+
+        verifyNoInteractions(query);
     }
 
     @Test
     void anUnknownStatusIsRefusedBeforeAnythingIsRead() {
-        assertThatThrownBy(() -> service.list("DONE", 0, 20)).isInstanceOf(BadRequestException.class)
+        assertThatThrownBy(() -> service.list("DONE", null, 0, 20)).isInstanceOf(BadRequestException.class)
                 .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("GRADING_STATUS_INVALID"));
 
         verifyNoInteractions(query);
@@ -148,35 +171,35 @@ class GradingReviewServiceTest {
     @Test
     void anAdministratorAsksForEverything() {
         when(currentUser.hasRole("ADMIN")).thenReturn(true);
-        when(query.page(any(), eq(true), any(), anyInt(), anyInt()))
+        when(query.page(any(), eq(true), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        service.list("COMPLETED", 0, 20);
+        service.list("COMPLETED", null, 0, 20);
 
-        verify(query).page(actor, true, AnswerGradingStatus.COMPLETED, 0, 20);
+        verify(query).page(actor, true, AnswerGradingStatus.COMPLETED, null, 0, 20);
     }
 
     @Test
     void thePageSizeIsKeptBetweenOneAndAHundredAndThePageAtZeroOrMore() {
-        when(query.page(any(), eq(false), any(), anyInt(), anyInt()))
+        when(query.page(any(), eq(false), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        service.list(null, -3, 0);
-        service.list(null, 2, 1000);
+        service.list(null, null, -3, 0);
+        service.list(null, null, 2, 1000);
 
-        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 1);
-        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, 2, 100);
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 1);
+        verify(query).page(actor, false, AnswerGradingStatus.NEEDS_REVIEW, null, 2, 100);
     }
 
     @Test
     void onlyTheRowsOfThePageAreSignedAndOnlySpeakingOnesHaveALink() throws Exception {
         UUID speaking = UUID.randomUUID();
-        when(query.page(any(), eq(false), any(), anyInt(), anyInt())).thenReturn(new PageImpl<>(
+        when(query.page(any(), eq(false), any(), any(), anyInt(), anyInt())).thenReturn(new PageImpl<>(
                 List.of(row(speaking, "rec/a.wav", true), row(gradingId, null, true)), PageRequest.of(0, 20), 41));
         when(storage.presignGet("speaking", "rec/a.wav", Duration.ofMinutes(10)))
                 .thenReturn(URI.create("https://files.example/rec/a.wav?sig=1").toURL());
 
-        var page = service.list(null, 0, 20);
+        var page = service.list(null, null, 0, 20);
 
         assertThat(page.getTotalElements()).isEqualTo(41);
         assertThat(page.getContent()).extracting(ReviewGradingResult::audioUrl)

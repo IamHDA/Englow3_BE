@@ -195,10 +195,12 @@ public class AnswerGradingService implements AnswerGrader {
         answerReviewAssignmentRepo.save(assignment);
     }
 
+    /**
+     * Whether the caller may take or hand over this grading: they hold it, or nobody does and it waits for a person.
+     */
     private static boolean inQueueOf(UUID actor, AnswerGrading grading, boolean assigned, UUID holder) {
         return !actor.equals(grading.getSubmittedBy()) && (actor.equals(holder) || actor.equals(grading.getReviewerId())
-                || (grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW && !assigned
-                        && actor.equals(grading.getPromptAuthorId())));
+                || (grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW && !assigned));
     }
 
     @Transactional

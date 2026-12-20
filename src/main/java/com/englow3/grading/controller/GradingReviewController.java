@@ -39,9 +39,10 @@ public class GradingReviewController {
 
     @GetMapping
     public ResponseEntity<PageResponse<ReviewGradingResponse>> list(@RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity
-                .ok(PageResponse.from(gradingReviewService.list(status, page, size).map(ReviewGradingResponse::from)));
+            @RequestParam(required = false) String skill, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(PageResponse
+                .from(gradingReviewService.list(status, skill, page, size).map(ReviewGradingResponse::from)));
     }
 
     @GetMapping("/{id}")

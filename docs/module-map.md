@@ -747,7 +747,9 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
 - **Ai được chấm:** lần chấm `NEEDS_REVIEW` do người được giao chấm; chưa ai được giao thì tác
   giả đề bài (`prompt_author_id`, `grading.api.AnswerGrader.Request.promptAuthorId`, có thể
   trống) chấm; đã giao người khác thì tác giả mất quyền đó. Admin chấm được mọi bài. Không ai
-  chấm bài của chính mình. Admin giao người (cần `expectedRevision` và lý do), chỉ giao được lần
+  chấm bài của chính mình. **Staff nhận (tự giao cho mình) được mọi bài `NEEDS_REVIEW` chưa ai giữ**
+  (không cần là tác giả đề), rồi chấm; bài đã có người giữ thì chỉ người đó hoặc admin chấm. Chỉ admin
+  giao cho người khác (cần `expectedRevision` và lý do); chỉ giao được lần
   chấm `NEEDS_REVIEW` hoặc `FAILED`, và chỉ cho staff/admin. Lần chấm `FAILED` phải được gửi cho
   người chấm (`sendToReview`) trước khi chấm. Chấm xong thì phân công kết thúc. Luật này nằm ở
   `AnswerGradingService` vì cần vai trò và phân công; hàng đợi sẽ dùng lại đúng luật đó.
@@ -758,7 +760,7 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
   (`idx_answer_review_assignments_reviewer`) và `idx_answer_gradings_queue(status, created_at, id)`.
 - **Hàng đợi giáo viên (đã làm lại trên `grading`, thay bản SQL thô của `testing`):** `controller.GradingReviewController`
   (`/api/admin/gradings`, STAFF hoặc ADMIN, đúng hợp đồng web/mobile) gọi `GradingReviewService`; lỗi trả phản hồi chuẩn có `code`.
-  - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
+  - `GET /reviewers` (`UserDirectory.backOfficeUsers`), `GET ?status=&skill=&page=&size=` (mặc định `NEEDS_REVIEW`, `size` mặc định 20
     và kẹp 1-100, status lạ là `GRADING_STATUS_INVALID`), `GET /{id}` (`NOT_FOUND`, `ACCESS_DENIED`),
     `POST /{id}/assign`, `POST /{id}/review`, `POST /{id}/correct` (chỉ ADMIN, staff nhận `ACCESS_DENIED`).
     Ghi đi qua `AnswerGradingService` (`assignReviewer`, `markByReviewer`, `correct`); `id` là id dòng chấm, `revision` trong
@@ -767,10 +769,10 @@ Chạy chấm bài Writing/Speaking: AI và hàng đợi giáo viên. Xem [D-EXA
     `grading`: chỉ revision mới nhất của mỗi câu (`not exists` revision lớn hơn), người đang giữ bài lấy bằng `left join` phân công
     đang hiệu lực, sắp theo `created_at, id`. Link tải ghi âm (presign 10 phút, bucket `app.storage.speaking-bucket`) chỉ
     ký cho các dòng của trang, sau khi đọc xong, ngoài transaction.
-  - **Ai thấy gì:** admin thấy tất cả. Người khác không bao giờ thấy bài của chính mình; ngoài ra thấy bài mình đang giữ, bài
-    mình đã chấm, và bài `NEEDS_REVIEW` chưa ai giữ mà mình là tác giả đề bài (cùng luật với `markByReviewer`: tác giả là người chấm
-    mặc định, mất quyền khi đã giao người khác). Bài chưa ai giữ và không rõ tác giả chỉ admin thấy và giao. Luật này có hai bản
-    cùng nội dung, SQL ở `GradingReviewQuery` và `AnswerGradingService.inQueueOf`; sửa cùng lúc.
+  - **Ai thấy gì:** admin thấy tất cả. Staff thấy toàn bộ hàng chờ và bài đã chấm (kể cả bài do AI chấm) trừ bài của chính mình
+    (`g.submitted_by <> :actor`), cùng cột người đang giữ để biết bài nào còn nhận được. Muốn chấm thì phải nhận trước (`inQueueOf`:
+    bài `NEEDS_REVIEW` chưa ai giữ) hoặc đang giữ nó. Danh sách lọc theo kỹ năng bằng `?skill=WRITING|SPEAKING` (không gửi thì lấy
+    cả hai; giá trị lạ là `GRADING_SKILL_INVALID`) để web chia hai nút Viết/Nói.
   - Không có cờ `app.grading.automatic-enabled`.
 - **DB bảo đảm:** một câu chỉ có một lần chấm đang chờ; `revision` duy nhất trên mỗi câu; một
   lần chấm chỉ có một phân công đang hiệu lực; điểm trong 0-9 theo nửa band; người chấm không

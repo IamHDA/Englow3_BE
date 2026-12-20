@@ -642,11 +642,24 @@ class AnswerGradingServiceTest {
     }
 
     @Test
-    void staffWhoAreNeitherTheHolderNorTheAuthorDoNotSeeTheGradingSoCannotAssignIt() {
+    void anyStaffMayClaimAGradingThatWaitsForAPersonAndNobodyHolds() {
         signedInAs("STAFF");
+        when(users.isBackOfficeUser(reviewer)).thenReturn(true);
         gradingWaitingForAPerson(author);
 
-        assertThatThrownBy(() -> service.assignReviewer(assign(reviewer, reviewer, null)))
+        service.assignReviewer(assign(reviewer, reviewer, null));
+
+        ArgumentCaptor<AnswerReviewAssignment> saved = ArgumentCaptor.forClass(AnswerReviewAssignment.class);
+        verify(answerReviewAssignmentRepo).save(saved.capture());
+        assertThat(saved.getValue().getReviewerId()).isEqualTo(reviewer);
+    }
+
+    @Test
+    void staffMayNotClaimAGradingAnotherReviewerHolds() {
+        signedInAs("STAFF");
+        assignedTo(gradingWaitingForAPerson(author), author);
+
+        assertThatThrownBy(() -> service.assignReviewer(assign(reviewer, reviewer, author)))
                 .isInstanceOf(ForbiddenException.class)
                 .satisfies(thrown -> assertThat(codeOf(thrown)).isEqualTo("ACCESS_DENIED"));
 

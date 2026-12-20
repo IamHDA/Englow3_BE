@@ -15,6 +15,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.shared.persistence.SqlTime;
 import com.englow3.support.ExamFixture;
@@ -26,7 +27,9 @@ import com.englow3.support.PostgresIntegrationTest;
  * include another test's rows. The administrator case is the exception and sorts its own rows first by their age.
  */
 class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
-    private static final Instant BASE = Instant.parse("2026-01-01T00:00:00Z");
+    // Dated far ahead: the queue lists the newest first, so these rows lead the page whatever else the suite left
+    // behind.
+    private static final Instant BASE = Instant.parse("2100-01-01T00:00:00Z");
     private static final String REPORT = """
             {"criteria":[{"key":"TASK_RESPONSE","score":6,"feedback":"a"},{"key":"COHERENCE_COHESION","score":6,"feedback":"b"},
             {"key":"LEXICAL_RESOURCE","score":6,"feedback":"c"},{"key":"GRAMMATICAL_RANGE","score":6,"feedback":"d"}]}
@@ -132,17 +135,23 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
     }
 
     private Page<Row> mine(AnswerGradingStatus status) {
-        return query.page(me, false, status, 0, 100);
+        return query.page(me, false, status, null, 0, 100);
+    }
+
+    private Row row(Page<Row> page, UUID id) {
+        return page.getContent().stream().filter(row -> row.id().equals(id)).findFirst().orElseThrow();
     }
 
     @Test
     void aCorrectedAnswerShowsOnlyItsLatestRevision() {
         UUID answer = answer(learner);
-        completedBy(grading(answer, 1, "COMPLETED", learner, other, BASE), me);
+        UUID older = grading(answer, 1, "COMPLETED", learner, other, BASE);
+        completedBy(older, me);
         UUID latest = grading(answer, 2, "COMPLETED", learner, other, BASE.plusSeconds(60));
         completedBy(latest, me);
 
-        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).containsExactly(latest);
+        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).contains(latest)
+                .doesNotContain(older);
     }
 
     @Test
@@ -152,16 +161,17 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
         UUID latest = grading(answer, 2, "NEEDS_REVIEW", learner, me, BASE.plusSeconds(60));
 
         assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).doesNotContain(older);
-        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).containsExactly(latest);
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).contains(latest);
     }
 
     @Test
-    void staffSeeAWaitingGradingNobodyHoldsOnlyWhenTheyWroteThePrompt() {
+    void staffSeeEveryWaitingGradingWhoeverWroteThePrompt() {
         UUID wroteIt = waiting(me, BASE);
-        waiting(other, BASE);
-        waiting(null, BASE);
+        UUID anotherAuthor = waiting(other, BASE);
+        UUID noAuthor = waiting(null, BASE);
 
-        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).containsExactly(wroteIt);
+        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).extracting(Row::id).contains(wroteIt,
+                anotherAuthor, noAuthor);
     }
 
     @Test
@@ -169,18 +179,15 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
         UUID held = waiting(other, BASE);
         assign(held, me, true);
 
-        Page<Row> page = mine(AnswerGradingStatus.NEEDS_REVIEW);
-
-        assertThat(page.getContent()).extracting(Row::id).containsExactly(held);
-        assertThat(page.getContent().get(0).assignedTo()).isEqualTo(me);
+        assertThat(row(mine(AnswerGradingStatus.NEEDS_REVIEW), held).assignedTo()).isEqualTo(me);
     }
 
     @Test
-    void theAuthorLosesAGradingOnceSomeoneElseHoldsIt() {
+    void aGradingHeldBySomeoneElseStillShowsWhoHoldsIt() {
         UUID moved = waiting(me, BASE);
         assign(moved, other, true);
 
-        assertThat(mine(AnswerGradingStatus.NEEDS_REVIEW).getContent()).isEmpty();
+        assertThat(row(mine(AnswerGradingStatus.NEEDS_REVIEW), moved).assignedTo()).isEqualTo(other);
     }
 
     @Test
@@ -192,8 +199,28 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
 
         Page<Row> page = mine(AnswerGradingStatus.NEEDS_REVIEW);
 
-        assertThat(page.getContent()).extracting(Row::id).containsExactly(back);
-        assertThat(page.getContent().get(0).assignedTo()).isNull();
+        assertThat(row(page, back).assignedTo()).isNull();
+        assertThat(row(page, stillNotMine).assignedTo()).isNull();
+    }
+
+    @Test
+    void theQueueNarrowsToWritingOrSpeakingAndCountsOnlyThatSkill() {
+        UUID written = waiting(me, BASE.plusSeconds(1));
+        UUID spoken = waiting(me, BASE.plusSeconds(2));
+        jdbc.sql("""
+                update answer_gradings set skill = 'SPEAKING', answer_text = null, audio_object_key = 'speaking/a.webm'
+                where id = :id
+                """).param("id", spoken).update();
+
+        Page<Row> writing = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, GradingSkill.WRITING, 0, 100);
+        Page<Row> speaking = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, GradingSkill.SPEAKING, 0, 100);
+        Page<Row> both = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 100);
+
+        assertThat(writing.getContent()).extracting(Row::id).contains(written).doesNotContain(spoken);
+        assertThat(speaking.getContent()).extracting(Row::id).contains(spoken).doesNotContain(written);
+        assertThat(speaking.getContent()).extracting(Row::skill).containsOnly("SPEAKING");
+        assertThat(both.getContent()).extracting(Row::id).contains(written, spoken);
+        assertThat(both.getTotalElements()).isEqualTo(writing.getTotalElements() + speaking.getTotalElements());
     }
 
     @Test
@@ -211,29 +238,30 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void staffSeeCompletedGradingsOnlyWhenTheyMarkedThem() {
+    void staffSeeEveryCompletedGradingTheAiOnesToo() {
         UUID marked = grading(answer(learner), 1, "COMPLETED", learner, other, BASE);
         completedBy(marked, me);
         UUID byOther = grading(answer(learner), 1, "COMPLETED", learner, me, BASE);
         completedBy(byOther, other);
-        grading(answer(learner), 1, "COMPLETED", learner, me, BASE);
+        UUID byAi = grading(answer(learner), 1, "COMPLETED", learner, me, BASE);
 
-        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).containsExactly(marked);
+        assertThat(mine(AnswerGradingStatus.COMPLETED).getContent()).extracting(Row::id).contains(marked, byOther,
+                byAi);
     }
 
     @Test
-    void anAdministratorSeesGradingsStaffDoNot() {
-        // Newest first: these two are dated far ahead so they lead the page whatever else the suite left behind.
-        UUID early = waiting(null, Instant.parse("2100-01-01T00:00:00Z"));
-        UUID held = waiting(other, Instant.parse("2100-01-01T00:00:01Z"));
+    void anAdministratorSeesTheWholeQueueIncludingTheirOwnAnswers() {
+        UUID early = waiting(null, BASE);
+        UUID held = waiting(other, BASE.plusSeconds(1));
         assign(held, other, true);
+        UUID own = grading(answer(me), 1, "NEEDS_REVIEW", me, other, BASE.plusSeconds(2));
 
-        Page<Row> page = query.page(me, true, AnswerGradingStatus.NEEDS_REVIEW, 0, 100);
+        Page<Row> page = query.page(me, true, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 100);
 
-        assertThat(page.getContent()).extracting(Row::id).startsWith(held, early);
-        assertThat(page.getContent().get(0).assignedTo()).isEqualTo(other);
-        assertThat(query.find(held, me, false)).get().extracting(Row::visible).isEqualTo(false);
-        assertThat(query.find(held, me, true)).get().extracting(Row::visible).isEqualTo(true);
+        assertThat(page.getContent()).extracting(Row::id).startsWith(own, held, early);
+        assertThat(row(page, held).assignedTo()).isEqualTo(other);
+        assertThat(query.find(held, me, false)).get().extracting(Row::visible).isEqualTo(true);
+        assertThat(query.find(own, me, true)).get().extracting(Row::visible).isEqualTo(true);
     }
 
     @Test
@@ -248,16 +276,15 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
                 // the page lists them from the highest id down.
                 .sorted(java.util.Comparator.comparing(UUID::toString).reversed()).toList();
 
-        Page<Row> first = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 0, 2);
-        Page<Row> second = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 1, 2);
-        Page<Row> third = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 2, 2);
+        Page<Row> first = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, null, 0, 2);
+        Page<Row> second = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, null, 1, 2);
+        Page<Row> third = query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, null, 2, 2);
 
-        assertThat(first.getTotalElements()).isEqualTo(5);
-        assertThat(first.getTotalPages()).isEqualTo(3);
+        // Staff read the whole queue now, so rows another test left behind may follow these five; these lead it.
+        assertThat(first.getTotalElements()).isGreaterThanOrEqualTo(5);
         assertThat(first.getContent()).extracting(Row::id).containsExactly(newest, newer);
         assertThat(second.getContent()).extracting(Row::id).containsExactly(tied.get(0), tied.get(1));
-        assertThat(third.getContent()).extracting(Row::id).containsExactly(oldest);
-        assertThat(query.page(me, false, AnswerGradingStatus.NEEDS_REVIEW, 3, 2).getContent()).isEmpty();
+        assertThat(third.getContent()).extracting(Row::id).startsWith(oldest);
     }
 
     @Test

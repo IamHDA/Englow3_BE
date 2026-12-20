@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.GradingSkill;
 import com.englow3.shared.persistence.SqlTime;
 
 import lombok.RequiredArgsConstructor;
@@ -31,9 +32,9 @@ public class GradingReviewQuery {
             from answer_gradings g
             left join answer_review_assignments a on a.grading_id = g.id and a.ended_at is null
             """;
+    /** Back office reads the whole queue, except the answers it wrote itself. */
     private static final String VISIBLE = """
-            (:seeAll or (g.submitted_by <> :actor and (a.reviewer_id = :actor or g.reviewer_id = :actor
-                or (g.status = 'NEEDS_REVIEW' and a.id is null and g.prompt_author_id = :actor))))
+            (:seeAll or g.submitted_by <> :actor)
             """;
     private static final String LATEST = """
             not exists (select 1 from answer_gradings newer where newer.answer_id = g.answer_id
@@ -48,15 +49,24 @@ public class GradingReviewQuery {
             String aiReport, String aiTranscript, BigDecimal aiOverall, Instant aiDraftedAt, boolean visible) {
     }
 
-    public Page<Row> page(UUID actor, boolean seeAll, AnswerGradingStatus status, int page, int size) {
-        String where = " where g.status = :status and " + LATEST + " and " + VISIBLE;
-        long total = jdbc.sql("select count(*) " + FROM + where).param("status", status.name()).param("actor", actor)
-                .param("seeAll", seeAll).query(Long.class).single();
-        List<Row> rows = jdbc
+    /** One page of the queue; {@code skill} narrows it to Writing or Speaking, {@code null} keeps both. */
+    public Page<Row> page(UUID actor, boolean seeAll, AnswerGradingStatus status, GradingSkill skill, int page,
+            int size) {
+        String where = " where g.status = :status and " + LATEST + " and " + VISIBLE
+                + (skill == null ? "" : " and g.skill = :skill");
+        var count = jdbc.sql("select count(*) " + FROM + where).param("status", status.name()).param("actor", actor)
+                .param("seeAll", seeAll);
+        var select = jdbc
                 .sql("select " + COLUMNS + " true as visible " + FROM + where
                         + " order by g.created_at desc, g.id desc limit :size offset :offset")
                 .param("status", status.name()).param("actor", actor).param("seeAll", seeAll).param("size", size)
-                .param("offset", (long) page * size).query(GradingReviewQuery::row).list();
+                .param("offset", (long) page * size);
+        if (skill != null) {
+            count = count.param("skill", skill.name());
+            select = select.param("skill", skill.name());
+        }
+        long total = count.query(Long.class).single();
+        List<Row> rows = select.query(GradingReviewQuery::row).list();
         return new PageImpl<>(rows, PageRequest.of(page, size), total);
     }
 

@@ -15,6 +15,7 @@ import com.englow3.grading.dto.command.RequestAiDraftCommand;
 import com.englow3.grading.dto.result.ReviewGradingResult;
 import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
+import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.query.GradingReviewQuery.Row;
 import com.englow3.grading.repository.AnswerGradingRepository;
@@ -48,10 +49,12 @@ public class GradingReviewService {
         return users.backOfficeUsers();
     }
 
-    public Page<ReviewGradingResult> list(String status, int page, int size) {
+    public Page<ReviewGradingResult> list(String status, String skill, int page, int size) {
         AnswerGradingStatus wanted = status(status);
+        GradingSkill wantedSkill = skill(skill);
         UUID actor = users.requireCurrentUserId();
-        return query.page(actor, isAdmin(), wanted, Math.max(0, page), Math.min(MAX_SIZE, Math.max(1, size)))
+        return query
+                .page(actor, isAdmin(), wanted, wantedSkill, Math.max(0, page), Math.min(MAX_SIZE, Math.max(1, size)))
                 .map(this::result);
     }
 
@@ -115,6 +118,18 @@ public class GradingReviewService {
             return AnswerGradingStatus.valueOf(status);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("GRADING_STATUS_INVALID", "Invalid grading status");
+        }
+    }
+
+    /** Writing or Speaking narrows the queue; no value keeps both. */
+    private static GradingSkill skill(String skill) {
+        if (skill == null || skill.isBlank()) {
+            return null;
+        }
+        try {
+            return GradingSkill.valueOf(skill);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("GRADING_SKILL_INVALID", "Invalid grading skill");
         }
     }
 
