@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -8,7 +9,11 @@ from app.config import Settings
 from app.errors import ProviderError, is_retryable_http_status, retry_after_seconds
 from app.schemas import LlmGenerateRequest, LlmGenerateResponse
 
-OPENAI_MODEL_PREFIX = "gpt-"
+GROQ_REASONING_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
+# GPT-5 and later plus the o-series. Chat variants, o1-mini and o1-preview take no effort.
+OPENAI_REASONING_MODEL = re.compile(
+    r"(?!.*-chat)(?!o1-(?:mini|preview))(?:gpt-[5-9]|o[1-9])(?![0-9])"
+)
 
 
 class OpenAiCompatibleProvider:
@@ -228,22 +233,17 @@ class OpenAiCompatibleProvider:
             ) from exc
 
     def _reasoning_options(self, request: LlmGenerateRequest, body: dict[str, Any]) -> None:
-        # Verified Groq GPT-OSS capability only. Other providers keep their existing contract.
-        if self._settings.llm_base_url.host == "api.groq.com" and request.model in (
-            "openai/gpt-oss-20b",
-            "openai/gpt-oss-120b",
-        ):
-            body["reasoning_effort"] = (
-                request.reasoning_effort or self._settings.llm_reasoning_effort
-            )
-            body["max_completion_tokens"] = body.pop("max_tokens")
+        # Only documented host and model pairs. Other providers keep their existing contract.
+        host = self._settings.llm_base_url.host
+        on_groq = host == "api.groq.com" and request.model in GROQ_REASONING_MODELS
+        on_openai = host == "api.openai.com" and OPENAI_REASONING_MODEL.match(request.model)
+        if not on_groq and not on_openai:
             return
-        # OpenAI's own GPT models refuse `max_tokens` and any `temperature` but the default
-        # (a 400), and want `max_completion_tokens`. Groq names its models "openai/...", so
-        # none of them match.
-        if request.model.startswith(OPENAI_MODEL_PREFIX):
-            body["max_completion_tokens"] = body.pop("max_tokens")
-            body.pop("temperature", None)
+        body["reasoning_effort"] = request.reasoning_effort or self._settings.llm_reasoning_effort
+        body["max_completion_tokens"] = body.pop("max_tokens")
+        if on_openai:
+            # OpenAI reasoning models answer 400 to a custom temperature.
+            del body["temperature"]
 
     @staticmethod
     def _invalid_json_refusal(response: httpx.Response) -> bool:
