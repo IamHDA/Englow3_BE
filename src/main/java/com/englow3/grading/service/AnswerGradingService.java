@@ -87,7 +87,7 @@ public class AnswerGradingService implements AnswerGrader {
             grading.letTheAiDecide();
         }
         // ------------- [3]. Queue it for the AI while the allowance lasts, otherwise send it to a person -------------
-        if (automatic(skill) && allowanceLeft(request.submittedBy())) {
+        if (marksOnItsOwn(skill, grading.isAiFinal()) && allowanceLeft(request.submittedBy())) {
             queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
                     request.submittedBy());
         } else {
@@ -144,8 +144,12 @@ public class AnswerGradingService implements AnswerGrader {
         return correction.getId();
     }
 
-    private boolean automatic(GradingSkill skill) {
-        return aiEnabled && (skill == GradingSkill.WRITING ? automaticWriting : automaticSpeaking);
+    /**
+     * Whether an answer goes to the AI without anyone asking. A practice answer does whenever the AI is on: the learner
+     * is waiting for its mark, and the per-skill switches decide only what a full sitting does.
+     */
+    private boolean marksOnItsOwn(GradingSkill skill, boolean practice) {
+        return aiEnabled && (practice || (skill == GradingSkill.WRITING ? automaticWriting : automaticSpeaking));
     }
 
     private String payload(AnswerGrading grading) {
@@ -256,7 +260,7 @@ public class AnswerGradingService implements AnswerGrader {
     public boolean draftMissing(UUID gradingId) {
         // ------------- [1]. Lock it and check it still waits for a first draft -------------
         AnswerGrading grading = answerGradingRepo.lockById(gradingId).orElse(null);
-        if (grading == null || !grading.awaitsAiDraft() || !automatic(grading.getSkill())) {
+        if (grading == null || !grading.awaitsAiDraft() || !marksOnItsOwn(grading.getSkill(), grading.isAiFinal())) {
             return false;
         }
         // ------------- [2]. A teacher who holds it marks it by hand, or asks for the draft herself -------------

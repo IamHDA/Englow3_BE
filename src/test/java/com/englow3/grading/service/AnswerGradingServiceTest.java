@@ -1034,4 +1034,16 @@ class AnswerGradingServiceTest {
 
         assertThat(savedGrading().isAiFinal()).isTrue();
     }
+
+    @Test
+    void aPracticeAnswerGoesToTheAiEvenWithAutomaticMarkingOffForItsSkill() {
+        markAutomatically(false, false);
+        allowanceLeft(true);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(new AnswerGrader.Request(answerId, learner, author, "WRITING", "{}", "My essay", null, true));
+
+        verify(queue).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), eq(learner));
+        assertThat(savedGrading().getStatus()).isEqualTo(AnswerGradingStatus.QUEUED);
+    }
 }
