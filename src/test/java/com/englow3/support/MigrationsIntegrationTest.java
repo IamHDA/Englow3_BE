@@ -93,4 +93,22 @@ class MigrationsIntegrationTest extends PostgresIntegrationTest {
         // Same for a gender nobody recognises: stored as null rather than breaking the enum on every later read.
         assertThat(row[1]).isNull();
     }
+
+    /**
+     * A variant the enum does not name makes Hibernate throw while it loads the exam, and every learner who sat that
+     * paper then gets a 500 on their exam history. The column must refuse what CertificateVariant cannot read.
+     */
+    @Test
+    void refusesAnExamVariantTheEnumDoesNotName() {
+        String clause = jdbc.sql("""
+                select cc.check_clause
+                  from information_schema.check_constraints cc
+                 where cc.constraint_schema = 'englow3' and cc.constraint_name = 'ck_exams_certificate_variant'
+                """).query(String.class).single();
+
+        for (var variant : com.englow3.exam.entity.CertificateVariant.values()) {
+            assertThat(clause).contains("'" + variant.name() + "'");
+        }
+        assertThat(clause).doesNotContain("'SW'");
+    }
 }
