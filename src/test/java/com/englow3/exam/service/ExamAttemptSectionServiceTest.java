@@ -532,6 +532,8 @@ class ExamAttemptSectionServiceTest {
         assertThat(request.skill()).isEqualTo("WRITING");
         assertThat(request.answerText()).isEqualTo("My essay");
         assertThat(request.audioObjectKey()).isNull();
+        // A full sitting: the school's rule on who confirms the mark applies.
+        assertThat(request.aiFinal()).isFalse();
         JsonNode snapshot = JsonMapper.builderWithJackson2Defaults().build().readTree(request.promptSnapshot());
         assertThat(snapshot.propertyNames()).containsExactlyInAnyOrder("prompt", "taskType", "rubricNotes",
                 "minimumWords");
@@ -1972,6 +1974,8 @@ class ExamAttemptSectionServiceTest {
         AnswerGrader.Request request = gradingRequests(1).get(0);
         assertThat(request.skill()).isEqualTo("WRITING");
         assertThat(request.promptSnapshot()).contains("Discuss both views").contains("TASK_2");
+        // A practice: the AI's mark is the result, with no teacher to wait for.
+        assertThat(request.aiFinal()).isTrue();
         assertThat(section(SectionType.WRITING).getStatus()).isEqualTo(AttemptSectionStatus.SUBMITTED);
         assertThat(attempt.getStatus()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);
         assertThat(result.status()).isEqualTo(ExamAttemptStatus.AWAITING_GRADES);

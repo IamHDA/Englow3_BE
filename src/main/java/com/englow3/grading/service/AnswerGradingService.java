@@ -83,6 +83,9 @@ public class AnswerGradingService implements AnswerGrader {
         AnswerGrading grading = AnswerGrading.request(request.answerId(), request.submittedBy(),
                 request.promptAuthorId(), skill, request.promptSnapshot(), request.answerText(),
                 request.audioObjectKey(), clock.instant());
+        if (request.aiFinal()) {
+            grading.letTheAiDecide();
+        }
         // ------------- [3]. Queue it for the AI while the allowance lasts, otherwise send it to a person -------------
         if (automatic(skill) && allowanceLeft(request.submittedBy())) {
             queue.enqueueAnswerGrading(grading.getId(), payload(grading), "grading:" + grading.getId(), "productive-v1",
@@ -114,8 +117,9 @@ public class AnswerGradingService implements AnswerGrader {
     public void recordResult(UUID gradingId, String report, String transcript) {
         answerGradingRepo.lockById(gradingId).ifPresent(grading -> {
             GradingRubric.Scored scored = GradingRubric.parseScored(mapper, grading.getSkill(), report);
-            if (aiRequiresReview || grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW) {
-                // The AI only proposes: a teacher confirms it before the learner sees a mark.
+            if ((aiRequiresReview && !grading.isAiFinal()) || grading.getStatus() == AnswerGradingStatus.NEEDS_REVIEW) {
+                // The AI only proposes: a teacher confirms it before the learner sees a mark. A practice answer
+                // is the exception, unless it already went to a teacher.
                 grading.draftByAi(scored.report(), scored.overall(), transcript, clock.instant());
             } else if (grading.completeByAi(scored.report(), scored.overall(), transcript, clock.instant())) {
                 events.publishEvent(new AnswerGraded(grading.getAnswerId()));

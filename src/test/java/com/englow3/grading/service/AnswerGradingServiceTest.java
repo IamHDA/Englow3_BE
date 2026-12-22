@@ -1010,4 +1010,28 @@ class AnswerGradingServiceTest {
 
         assertThat(service.gradingsMissingDraft(10)).containsExactly(waiting);
     }
+
+    @Test
+    void theAiMarkOfAPracticeAnswerIsItsResultEvenWhenTeachersConfirmOtherMarks() {
+        ReflectionTestUtils.setField(service, "aiRequiresReview", true);
+        AnswerGrading grading = queuedGrading(author);
+        grading.letTheAiDecide();
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+
+        service.recordResult(grading.getId(), REPORT, null);
+
+        assertThat(grading.getStatus()).isEqualTo(AnswerGradingStatus.COMPLETED);
+        verify(events).publishEvent(any(AnswerGraded.class));
+    }
+
+    @Test
+    void aPracticeAnswerKeepsThatChoiceFromTheMomentItIsHandedIn() {
+        markAutomatically(true, true);
+        allowanceLeft(true);
+        when(answerGradingRepo.findFirstByAnswerIdOrderByRevisionDesc(answerId)).thenReturn(Optional.empty());
+
+        service.request(new AnswerGrader.Request(answerId, learner, author, "WRITING", "{}", "My essay", null, true));
+
+        assertThat(savedGrading().isAiFinal()).isTrue();
+    }
 }

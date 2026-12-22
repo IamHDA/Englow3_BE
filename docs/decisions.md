@@ -569,6 +569,11 @@ và trường của `assessment`/full test (xem bước 7).
   trang chấm của giáo viên điền sẵn điểm và nhận xét từ bản nháp (trường `aiDraft` của `/api/admin/gradings`), lý do vẫn do giáo viên
   nhập. Bản nháp được giữ lại sau khi chốt để đo độ lệch giữa AI và giáo viên. Đặt `false` thì AI hoàn tất lần chấm như trước.
   Lý do: khớp use case "Chấm bài Writing/Speaking thủ công" của đồ án và điểm AI chưa được hiệu chỉnh với giám khảo.
+  **Đổi 2026-12-23: bài luyện tập trả điểm AI ngay.** Lượt `PRACTICE` gửi bài với `AnswerGrader.Request.aiFinal`, lưu ở
+  `answer_gradings.ai_final` (V139): AI chấm xong là `COMPLETED` và người học thấy kết quả, kể cả khi
+  `GRADING_AI_REQUIRES_REVIEW=true`. Lượt thi đầy đủ (`FULL`) vẫn chờ giáo viên chốt. AI lỗi, tắt hoặc hết lượt thì bài luyện
+  tập cũng sang giáo viên. Bài đã nộp trước thay đổi này giữ nguyên. Lý do: luyện tập cần phản hồi ngay, điểm của nó không tính
+  vào band hay tiến độ thi.
   **Nút "Nhờ AI chấm nháp" (2026-12-18):** `POST /api/admin/gradings/{id}/ai-draft` cho giáo viên chịu trách nhiệm (hoặc quản trị) xếp
   một việc `ANSWER_GRADING` cho bài đang `NEEDS_REVIEW` chưa có bản nháp, kể cả bài nộp trước khi bật chấm tự động. Lượt AI trừ vào
   hạn mức của người bấm; không xếp trùng khi đang có việc mở. Kết quả về thành `aiDraft`, lần chấm vẫn `NEEDS_REVIEW`.

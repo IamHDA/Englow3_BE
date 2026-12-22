@@ -27,6 +27,8 @@ public class AnswerGrading extends BasePersistedEntity {
     private int revision;
     private UUID submittedBy;
     private UUID promptAuthorId;
+    /** The AI's mark is the result, with no teacher to confirm it: a practice answer. */
+    private boolean aiFinal;
     @Enumerated(EnumType.STRING)
     private GradingSkill skill;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -87,6 +89,11 @@ public class AnswerGrading extends BasePersistedEntity {
         grading.status = AnswerGradingStatus.QUEUED;
         grading.createdAt = now;
         return grading;
+    }
+
+    /** Lets the AI's mark stand on its own. Decided at hand-in, before the answer reaches the AI. */
+    public void letTheAiDecide() {
+        aiFinal = true;
     }
 
     /** The caller acted on the revision it saw; a newer one means someone changed the grading meanwhile. */

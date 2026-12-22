@@ -111,7 +111,7 @@ public class ExamSectionHandInService {
                     : AttemptAnswer.spoken(attempt.getId(), question.id(), recording, now);
             answers.add(answer);
             requests.add(new AnswerGrader.Request(answer.getId(), attempt.getUserId(), exam.getCreatedByUserId(),
-                    written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording));
+                    written ? "WRITING" : "SPEAKING", promptSnapshot(question), text, recording, attempt.isPractice()));
         }
         // ------------- [3]. Close the section; with nothing to grade, score it at once -------------
         attempt.submitSection(section, now);
