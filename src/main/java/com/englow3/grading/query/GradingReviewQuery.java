@@ -49,6 +49,22 @@ public class GradingReviewQuery {
             String aiReport, String aiTranscript, BigDecimal aiOverall, Instant aiDraftedAt, boolean visible) {
     }
 
+    /**
+     * Gradings that wait for a person with no AI draft, that nobody holds and that this queue never offered to the AI
+     * (the AI or the automatic grading was off when they were handed in), oldest first. Reads {@code ai_jobs}, which
+     * {@code ai} owns: a grading whose job failed is left to a teacher rather than tried again for ever.
+     */
+    public List<UUID> awaitingFirstDraft(String queueScope, Instant handedInBefore, int limit) {
+        String where = " where g.status = 'NEEDS_REVIEW' and g.ai_drafted_at is null and a.grading_id is null"
+                + " and g.created_at < :before and " + LATEST + """
+                        and not exists (select 1 from ai_jobs j where j.job_type = 'ANSWER_GRADING'
+                            and j.target_id = g.id and j.queue_scope = :scope)
+                        """;
+        return jdbc.sql("select g.id " + FROM + where + " order by g.created_at, g.id limit :limit")
+                .param("before", SqlTime.at(handedInBefore)).param("scope", queueScope).param("limit", limit)
+                .query(UUID.class).list();
+    }
+
     /** One page of the queue; {@code skill} narrows it to Writing or Speaking, {@code null} keeps both. */
     public Page<Row> page(UUID actor, boolean seeAll, AnswerGradingStatus status, GradingSkill skill, int page,
             int size) {

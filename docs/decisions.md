@@ -572,6 +572,12 @@ và trường của `assessment`/full test (xem bước 7).
   **Nút "Nhờ AI chấm nháp" (2026-12-18):** `POST /api/admin/gradings/{id}/ai-draft` cho giáo viên chịu trách nhiệm (hoặc quản trị) xếp
   một việc `ANSWER_GRADING` cho bài đang `NEEDS_REVIEW` chưa có bản nháp, kể cả bài nộp trước khi bật chấm tự động. Lượt AI trừ vào
   hạn mức của người bấm; không xếp trùng khi đang có việc mở. Kết quả về thành `aiDraft`, lần chấm vẫn `NEEDS_REVIEW`.
+  **Tự chấm nháp bù (2026-12-22):** bài nộp lúc AI hoặc chấm tự động đang tắt (hoặc hết lượt) sang `NEEDS_REVIEW` mà chưa có việc
+  nào, nên giáo viên phải bấm nút mới có bản nháp. `grading.worker.GradingDraftBackfillWorker` (5 phút một lần, 10 bài một lượt, chỉ
+  chạy ở tiến trình có `AI_WORKER_ENABLED=true`) xếp việc `ANSWER_GRADING` cho bài `NEEDS_REVIEW` chưa có bản nháp, chưa ai nhận,
+  nộp trước đó hơn 2 phút và chưa từng có việc nào trong hàng này (`GradingReviewQuery.awaitingFirstDraft`, đọc `ai_jobs` chỉ để
+  loại bài đã thử). Tôn trọng cờ `GRADING_AUTOMATIC_*` của kỹ năng và hạn mức của người nộp; khóa idempotency kèm hàng nên mỗi bài
+  chỉ được xếp một lần bù, bài có việc lỗi vẫn để giáo viên bấm nút. Tắt bằng `GRADING_AI_BACKFILL_ENABLED=false`.
   **Hàng chờ giáo viên sắp xếp mới nhất lên đầu (2026-12-18)**, thay cho cũ nhất lên đầu: bài vừa nộp phải thấy ngay ở trang đầu.
 - **Loại task của câu viết/nói** (chốt 2026-11-29): câu `WRITTEN_RESPONSE` có loại `TASK_1` hoặc
   `TASK_2`, câu `SPOKEN_RESPONSE` có `PART_1`, `PART_2` hoặc `PART_3` - cùng bộ giá trị `assessment`

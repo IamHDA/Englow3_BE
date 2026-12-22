@@ -63,6 +63,9 @@ skills, and onboarding.
   posts, comments, images, tags, likes and saves (never another member's comments or reports).
   The export uses one repeatable-read snapshot and reports its
   per-kind row limit and possibly truncated sections in `exportMetadata`.
+- **Grading backfill (declared read-only join):** `grading/query/GradingReviewQuery.awaitingFirstDraft` reads `ai_jobs`
+  (owned by `ai`) to leave out an answer whose draft job this queue already tried; `grading.worker.GradingDraftBackfillWorker`
+  then enqueues the draft through `AiJobQueue`. It never writes `ai_jobs` itself.
 - **Cross-module reference:** `learner_profiles.placement_attempt_id` stores an exam
   attempt UUID. It is not a JPA relationship to the exam module. So does
   `learner_profiles.level_check_attempt_id` (no foreign key): it holds the

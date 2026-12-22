@@ -128,6 +128,11 @@ public class AnswerGrading extends BasePersistedEntity {
         return true;
     }
 
+    /** Whether the grading waits for a person and the AI has not drafted a mark for it. */
+    public boolean awaitsAiDraft() {
+        return status == AnswerGradingStatus.NEEDS_REVIEW && aiReport == null;
+    }
+
     /** A teacher may ask the AI for a draft only while the grading waits for a person and has none yet. */
     public void requireAiDraftable() {
         if (status != AnswerGradingStatus.NEEDS_REVIEW) {

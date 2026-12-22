@@ -94,6 +94,11 @@ app:
     # true: the AI only leaves a draft and a teacher must confirm it (the learner sees no mark until then);
     # false: the AI's mark is final, a teacher steps in only when the AI fails or the allowance is spent.
     ai-requires-review: ${GRADING_AI_REQUIRES_REVIEW:true}
+    # Offers the AI the answers that reached a teacher without a draft (the AI or the automatic grading was off at
+    # hand-in), on the process that runs the AI worker.
+    ai-backfill:
+      enabled: ${GRADING_AI_BACKFILL_ENABLED:true}
+      interval: ${GRADING_AI_BACKFILL_INTERVAL:5m}
   # The day every daily figure is counted in - streaks, today's tasks and quests, per-day charts, the AI allowance.
   # The learners' zone, not UTC: see StudyCalendar.
   calendar:

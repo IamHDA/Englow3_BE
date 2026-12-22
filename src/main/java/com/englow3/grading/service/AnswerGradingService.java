@@ -1,6 +1,7 @@
 package com.englow3.grading.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -29,6 +30,7 @@ import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.entity.AnswerReviewAssignment;
 import com.englow3.grading.entity.GradingSkill;
 import com.englow3.grading.helper.GradingRubric;
+import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.repository.AnswerGradingRepository;
 import com.englow3.grading.repository.AnswerReviewAssignmentRepository;
 import com.englow3.shared.error.BadRequestException;
@@ -53,7 +55,13 @@ public class AnswerGradingService implements AnswerGrader {
     private final AnswerReviewAssignmentRepository answerReviewAssignmentRepo;
     private final UserDirectory users;
     private final CurrentUser currentUser;
+    private final GradingReviewQuery reviewQuery;
 
+    /** A grading younger than this may still be on its way into the queue, so the backfill leaves it alone. */
+    private static final Duration BACKFILL_MIN_AGE = Duration.ofMinutes(2);
+
+    @Value("${app.ai.queue-scope}")
+    private String queueScope;
     @Value("${app.ai.enabled}")
     private boolean aiEnabled;
     @Value("${app.grading.automatic-writing}")
@@ -224,6 +232,40 @@ public class AnswerGradingService implements AnswerGrader {
                 command.note(), now);
         held.ifPresent(assignment -> assignment.end(now));
         events.publishEvent(new AnswerGraded(grading.getAnswerId()));
+    }
+
+    /** The gradings the AI should still draft: waiting for a person, no draft, nobody holds them, never queued. */
+    @Transactional(readOnly = true)
+    public List<UUID> gradingsMissingDraft(int limit) {
+        if (!aiEnabled) {
+            return List.of();
+        }
+        return reviewQuery.awaitingFirstDraft(queueScope, clock.instant().minus(BACKFILL_MIN_AGE), limit);
+    }
+
+    /**
+     * Offers one such grading to the AI, as if it had been handed in now. Does nothing when the automatic grading of
+     * its skill is off, a teacher has taken it, or its learner's daily allowance is spent. The key carries the queue,
+     * so a grading is offered once per queue and a failed draft is never tried again for ever.
+     */
+    @Transactional
+    public boolean draftMissing(UUID gradingId) {
+        // ------------- [1]. Lock it and check it still waits for a first draft -------------
+        AnswerGrading grading = answerGradingRepo.lockById(gradingId).orElse(null);
+        if (grading == null || !grading.awaitsAiDraft() || !automatic(grading.getSkill())) {
+            return false;
+        }
+        // ------------- [2]. A teacher who holds it marks it by hand, or asks for the draft herself -------------
+        if (answerReviewAssignmentRepo.findByGradingIdAndEndedAtIsNull(gradingId).isPresent()) {
+            return false;
+        }
+        // ------------- [3]. Spend the learner's allowance, as a draft asked for at hand-in would -------------
+        if (!allowanceLeft(grading.getSubmittedBy())) {
+            return false;
+        }
+        queue.enqueueAnswerGrading(gradingId, payload(grading), "grading:" + gradingId + ":backfill:" + queueScope,
+                "productive-v1", grading.getSubmittedBy());
+        return true;
     }
 
     @Transactional

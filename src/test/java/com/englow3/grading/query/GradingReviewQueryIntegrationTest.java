@@ -68,6 +68,7 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
      */
     @AfterEach
     void removeRows() {
+        jdbc.sql("delete from ai_jobs where idempotency_key like 'backfill-test:%'").update();
         jdbc.sql(
                 "delete from attempt_answers where exam_attempt_id in (select id from exam_attempts where exam_id = :e)")
                 .param("e", examId).update();
@@ -342,5 +343,38 @@ class GradingReviewQueryIntegrationTest extends PostgresIntegrationTest {
                 where id = :id
                 """).param("report", REPORT).param("id", half).update())
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void job(UUID grading, String scope) {
+        jdbc.sql("""
+                insert into ai_jobs (id, job_type, target_type, target_id, status, provider_name, model_name,
+                    prompt_version, input_payload, idempotency_key, queue_scope)
+                values (:id, 'ANSWER_GRADING', 'ANSWER_GRADING', :grading, 'FAILED', 'p', 'm', 'v', cast('{}' as jsonb),
+                    :key, :scope)
+                """).param("id", UUID.randomUUID()).param("grading", grading)
+                .param("key", "backfill-test:" + UUID.randomUUID()).param("scope", scope).update();
+    }
+
+    @Test
+    void theBackfillFindsOnlyWhatWaitsForAPersonWithNoDraftNoHolderAndNoJobInThisQueue() {
+        UUID untouched = waiting(me, BASE);
+        UUID drafted = waiting(me, BASE);
+        jdbc.sql("""
+                update answer_gradings set ai_report = cast(:report as jsonb), ai_overall = 6.0, ai_drafted_at = :at
+                where id = :id
+                """).param("report", REPORT).param("at", SqlTime.at(BASE)).param("id", drafted).update();
+        UUID held = waiting(me, BASE);
+        assign(held, other, true);
+        UUID triedHere = waiting(me, BASE);
+        job(triedHere, "backfill-test-scope");
+        UUID triedElsewhere = waiting(me, BASE);
+        job(triedElsewhere, "another-scope");
+        UUID tooFresh = waiting(me, BASE.plusSeconds(600));
+        UUID marked = grading(answer(learner), 1, "COMPLETED", learner, other, BASE);
+
+        var found = query.awaitingFirstDraft("backfill-test-scope", BASE.plusSeconds(60), 10_000);
+
+        assertThat(found).contains(untouched, triedElsewhere).doesNotContain(drafted, held, triedHere, tooFresh,
+                marked);
     }
 }

@@ -44,6 +44,7 @@ import com.englow3.grading.entity.AnswerGrading;
 import com.englow3.grading.entity.AnswerGradingStatus;
 import com.englow3.grading.entity.AnswerReviewAssignment;
 import com.englow3.grading.entity.GradingSkill;
+import com.englow3.grading.query.GradingReviewQuery;
 import com.englow3.grading.repository.AnswerGradingRepository;
 import com.englow3.grading.repository.AnswerReviewAssignmentRepository;
 import com.englow3.shared.error.BadRequestException;
@@ -73,9 +74,10 @@ class AnswerGradingServiceTest {
             AnswerReviewAssignmentRepository.class);
     private final UserDirectory users = mock(UserDirectory.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
+    private final GradingReviewQuery reviewQuery = mock(GradingReviewQuery.class);
     private final AnswerGradingService service = new AnswerGradingService(answerGradingRepo, queue,
             JsonMapper.builderWithJackson2Defaults().build(), Clock.fixed(NOW, ZoneOffset.UTC), events,
-            answerReviewAssignmentRepo, users, currentUser);
+            answerReviewAssignmentRepo, users, currentUser, reviewQuery);
 
     private final UUID answerId = UUID.randomUUID();
     private final UUID learner = UUID.randomUUID();
@@ -929,5 +931,83 @@ class AnswerGradingServiceTest {
         assertThatThrownBy(() -> service.markByReviewer(mark(author))).isInstanceOf(NotFoundException.class);
 
         verifyNoInteractions(events);
+    }
+
+    private AnswerGrading missingDraft() {
+        markAutomatically(true, true);
+        ReflectionTestUtils.setField(service, "queueScope", "testing");
+        AnswerGrading grading = gradingWaitingForAPerson(author);
+        when(answerGradingRepo.lockById(grading.getId())).thenReturn(Optional.of(grading));
+        allowanceLeft(true);
+        return grading;
+    }
+
+    @Test
+    void theBackfillOffersAGradingThatNeverReachedTheAiOnTheLearnersAllowance() {
+        AnswerGrading grading = missingDraft();
+
+        assertThat(service.draftMissing(grading.getId())).isTrue();
+
+        verify(queue).enqueueAnswerGrading(eq(grading.getId()), anyString(),
+                eq("grading:" + grading.getId() + ":backfill:testing"), eq("productive-v1"), eq(learner));
+    }
+
+    @Test
+    void theBackfillLeavesAGradingAloneWhenItsSkillIsNotMarkedAutomatically() {
+        AnswerGrading grading = missingDraft();
+        markAutomatically(false, true);
+
+        assertThat(service.draftMissing(grading.getId())).isFalse();
+
+        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void theBackfillLeavesAGradingATeacherAlreadyHolds() {
+        AnswerGrading grading = missingDraft();
+        assignedTo(grading, reviewer);
+
+        assertThat(service.draftMissing(grading.getId())).isFalse();
+
+        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void theBackfillSpendsNothingOnceTheLearnersAllowanceIsUsedUp() {
+        AnswerGrading grading = missingDraft();
+        allowanceLeft(false);
+
+        assertThat(service.draftMissing(grading.getId())).isFalse();
+
+        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void theBackfillLeavesAGradingTheAiAlreadyDrafted() {
+        AnswerGrading grading = missingDraft();
+        grading.draftByAi(REPORT, BigDecimal.valueOf(6), null, NOW);
+
+        assertThat(service.draftMissing(grading.getId())).isFalse();
+
+        verify(queue, never()).enqueueAnswerGrading(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void theBackfillLooksForNothingWhileTheAiIsOff() {
+        ReflectionTestUtils.setField(service, "aiEnabled", false);
+
+        assertThat(service.gradingsMissingDraft(10)).isEmpty();
+
+        verifyNoInteractions(reviewQuery);
+    }
+
+    @Test
+    void theBackfillSkipsAnswersTooFreshToHaveReachedTheQueueYet() {
+        ReflectionTestUtils.setField(service, "aiEnabled", true);
+        ReflectionTestUtils.setField(service, "queueScope", "testing");
+        UUID waiting = UUID.randomUUID();
+        when(reviewQuery.awaitingFirstDraft("testing", NOW.minusSeconds(120), 10)).thenReturn(List.of(waiting));
+
+        assertThat(service.gradingsMissingDraft(10)).containsExactly(waiting);
     }
 }
