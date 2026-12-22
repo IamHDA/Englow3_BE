@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     llm_enabled: bool = False
     llm_base_url: AnyHttpUrl = AnyHttpUrl("https://api.groq.com/openai/v1")
     llm_api_key: SecretStr = SecretStr("")
-    llm_reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    llm_reasoning_effort: Literal["low", "medium", "high"] = "low"
 
     embedding_enabled: bool = False
     embedding_base_url: AnyHttpUrl = AnyHttpUrl("https://api.openai.com/v1")

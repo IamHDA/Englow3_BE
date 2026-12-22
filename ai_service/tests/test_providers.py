@@ -80,6 +80,80 @@ def test_llm_provider_normalizes_openai_compatible_response():
     assert result.output_tokens == 4
 
 
+def sent_body(base_url: str, model: str, streaming: bool = False, **changes) -> dict:
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        if streaming:
+            frame = {"choices": [{"delta": {"content": "answer"}}]}
+            return httpx.Response(200, text=f"data: {json.dumps(frame)}\n\ndata: [DONE]\n\n")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
+
+    async def run():
+        request = llm_request().model_copy(update={"model": model, **changes})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAiCompatibleProvider(client, configured(llm_base_url=base_url))
+            if streaming:
+                async for _ in provider.stream(request):
+                    pass
+            else:
+                await provider.generate(request)
+
+    asyncio.run(run())
+    return sent[0]
+
+
+OPENAI = "https://api.openai.com/v1"
+GROQ = "https://api.groq.com/openai/v1"
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize(
+    "model", ["gpt-5", "gpt-5-mini", "gpt-5.4", "gpt-6.1-sol", "o3", "o4-mini"]
+)
+def test_openai_reasoning_models_default_to_low_effort_without_a_temperature(model, streaming):
+    body = sent_body(OPENAI, model, streaming)
+
+    assert body["reasoning_effort"] == "low"
+    assert body["max_completion_tokens"] == 100
+    assert "max_tokens" not in body
+    assert "temperature" not in body
+
+
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "openai/gpt-oss-120b"])
+def test_groq_reasoning_models_default_to_low_effort_and_keep_the_temperature(model):
+    body = sent_body(GROQ, model)
+
+    assert body["reasoning_effort"] == "low"
+    assert body["max_completion_tokens"] == 100
+    assert body["temperature"] == 0.2
+
+
+def test_a_requested_effort_overrides_the_default():
+    assert sent_body(OPENAI, "gpt-5", reasoning_effort="high")["reasoning_effort"] == "high"
+
+
+@pytest.mark.parametrize(
+    ("base_url", "model"),
+    [
+        (OPENAI, "gpt-4.1"),
+        (OPENAI, "gpt-4o"),
+        (OPENAI, "gpt-5-chat-latest"),
+        (OPENAI, "o1-mini"),
+        (GROQ, "llama-3.3-70b-versatile"),
+        ("https://llm.example/v1", "gpt-5"),
+    ],
+)
+def test_other_models_keep_the_plain_request_shape(base_url, model):
+    body = sent_body(base_url, model)
+
+    assert "reasoning_effort" not in body
+    assert "max_completion_tokens" not in body
+    assert body["max_tokens"] == 100
+    assert body["temperature"] == 0.2
+
+
 def test_a_full_length_essay_fits_the_grading_request():
     # Writing answers are capped at 30000 characters on web, mobile and the backend. Grading
     # sends the essay inside user_prompt; the 20000 cap on ChatTurn.content is for tutor
