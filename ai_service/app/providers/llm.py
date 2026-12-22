@@ -152,6 +152,8 @@ class OpenAiCompatibleProvider:
                 headers={"Authorization": f"Bearer {api_key}"},
                 json=body,
             ) as response:
+                if response.is_error:
+                    await response.aread()  # a streamed error body is not read by itself
                 response.raise_for_status()
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
