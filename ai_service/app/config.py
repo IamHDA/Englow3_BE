@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     environment: str = Field(default="development", pattern="^(development|test|production)$")
     release_sha: str = "unknown"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     internal_api_key: SecretStr = SecretStr("")
 
     llm_enabled: bool = False
