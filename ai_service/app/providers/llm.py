@@ -8,6 +8,8 @@ from app.config import Settings
 from app.errors import ProviderError, is_retryable_http_status, retry_after_seconds
 from app.schemas import LlmGenerateRequest, LlmGenerateResponse
 
+OPENAI_MODEL_PREFIX = "gpt-"
+
 
 class OpenAiCompatibleProvider:
     def __init__(self, client: httpx.AsyncClient, settings: Settings) -> None:
@@ -235,6 +237,13 @@ class OpenAiCompatibleProvider:
                 request.reasoning_effort or self._settings.llm_reasoning_effort
             )
             body["max_completion_tokens"] = body.pop("max_tokens")
+            return
+        # OpenAI's own GPT models refuse `max_tokens` and any `temperature` but the default
+        # (a 400), and want `max_completion_tokens`. Groq names its models "openai/...", so
+        # none of them match.
+        if request.model.startswith(OPENAI_MODEL_PREFIX):
+            body["max_completion_tokens"] = body.pop("max_tokens")
+            body.pop("temperature", None)
 
     @staticmethod
     def _invalid_json_refusal(response: httpx.Response) -> bool:

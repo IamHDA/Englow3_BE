@@ -80,6 +80,29 @@ def test_llm_provider_normalizes_openai_compatible_response():
     assert result.output_tokens == 4
 
 
+def test_openai_gpt_models_get_max_completion_tokens_and_the_default_temperature():
+    async def run(model):
+        seen = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+        question = llm_request().model_copy(update={"model": model})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await OpenAiCompatibleProvider(client, configured()).generate(question)
+        return seen
+
+    gpt = asyncio.run(run("gpt-6.1-terra"))
+    assert gpt["max_completion_tokens"] == 100
+    assert "max_tokens" not in gpt
+    assert "temperature" not in gpt
+    other = asyncio.run(run("test-model"))
+    assert other["max_tokens"] == 100
+    assert other["temperature"] == 0.2
+    assert "max_completion_tokens" not in other
+
+
 def test_a_full_length_essay_fits_the_grading_request():
     # Writing answers are capped at 30000 characters on web, mobile and the backend. Grading
     # sends the essay inside user_prompt; the 20000 cap on ChatTurn.content is for tutor
