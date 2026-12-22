@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config import Settings, get_settings
-from app.errors import ServiceError
+from app.errors import ServiceError, provider_refusal
 from app.providers.embeddings import OpenAiCompatibleEmbeddingProvider
 from app.providers.llm import OpenAiCompatibleProvider
 from app.providers.speech import AzureSpeechProvider
@@ -31,8 +31,27 @@ from app.security import require_internal_api_key
 logger = logging.getLogger(__name__)
 
 
+def _configure_logging(level: str) -> None:
+    # uvicorn sets up only its own loggers, so without this every INFO line here is dropped.
+    # Only "app" gets the level: httpx at INFO would log every provider URL.
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("app").setLevel(level)
+
+
+def _log_failure(path: str, exc: ServiceError) -> None:
+    logger.warning(
+        "AI request failed path=%s code=%s status=%s retryable=%s provider=%s",
+        path,
+        exc.code,
+        exc.status_code,
+        exc.retryable,
+        provider_refusal(exc),
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     configured = settings or get_settings()
+    _configure_logging(configured.log_level)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -83,7 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     @app.exception_handler(ServiceError)
-    async def service_error_handler(_: Request, exc: ServiceError) -> JSONResponse:
+    async def service_error_handler(request: Request, exc: ServiceError) -> JSONResponse:
+        _log_failure(request.url.path, exc)
         return JSONResponse(
             status_code=exc.status_code,
             headers={"Retry-After": str(exc.retry_after_seconds)}
@@ -159,8 +179,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     async for event in request.app.state.llm_provider.stream(body):
                         yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
             except TimeoutError:
+                _log_failure(
+                    request.url.path,
+                    ServiceError("AI_PROVIDER_TIMEOUT", "Generation timed out", 504, True),
+                )
                 yield 'data: {"error":{"code":"AI_PROVIDER_TIMEOUT","retryable":true}}\n\n'
             except ServiceError as exc:
+                _log_failure(request.url.path, exc)
                 yield (
                     "data: "
                     + json.dumps(
