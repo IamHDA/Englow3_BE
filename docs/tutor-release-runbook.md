@@ -41,9 +41,10 @@ Media URLs and storage keys are omitted. Chatting alone does not award practice 
   Notes have a cursor, epoch and prompt version; they are not a verified profile.
 - `TUTOR_AUDIO_BUCKET` defaults to the existing private `speaking` bucket.
   Keep `TUTOR_MAINTENANCE_ENABLED=true` even when the provider is disabled.
-- `AI_SERVICE_LLM_REASONING_EFFORT=medium` preserves the adapter's generic default.
-  Tutor explicitly requests low effort and a 2,048-token completion budget on
-  supported Groq GPT-OSS models. Other compatible providers retain their normal
+- `AI_SERVICE_LLM_REASONING_EFFORT` defaults to `low` in the adapter. It applies to
+  Groq GPT-OSS models and to OpenAI GPT-5 or later and o-series models, unless the
+  request names its own effort. Tutor explicitly requests low effort and a
+  2,048-token completion budget. Other compatible providers retain their normal
   request shape. No reasoning trace is returned as a learner answer.
 - BFF's Vercel function and web SSE route allow 60 seconds. Streams reconnect
   before that limit and can fall back to lightweight reply polling.
